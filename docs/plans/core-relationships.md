@@ -818,6 +818,20 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 - 5.5 검증: 단계 관문 `exit=0`(스펙 해시 줄은 `161cc2e`), 증명 `changed=(packages/core/src/command/source-guard.test.ts packages/cli/src/core-entry.test.ts packages/core/src/command/schemas.test.ts packages/core/src/testing/commands.ts packages/core/src/command/handlers.test.ts packages/core/src/command/undo-roundtrip.test.ts packages/core/src/command/paths.test.ts)`로 `exit=0`. **93개 파일 1729개 통과**(1607 + 122), `pnpm test` **74.63초**. F03 시간 테스트의 길(성공한 `attribute.update`)은 바뀌지 않았다(`editor.ts`는 끝의 검증이 거부할 때만 문구를 구한다).
 - 열어 둔 것: 멤버 문구와 멤버의 FR-07 (2)(단계 6), F03 처리가 표시를 부르는 사례들(AC-06의 자기 참조와 PK, `id → t1 → t2 → t3`의 타입 변경, AC-07의 이름 전파·언 속성의 확인, 언 속성이 따라가지 못함의 행. 단계 7).
 
+### 단계 5 리뷰 대응 (2026-11-29)
+
+리뷰: 막는 것 0, 경고 4(모두 테스트가 없거나 스펙에 문장이 없는 곳. D-13). 리드가 구현의 동작을 스펙에 네 문장으로 적었다(`b310bd9`: FR-05 "받는 조건"의 `unset`·`set` 뒤, FR-07의 "그 링크의 대상"은 출처를 가진 속성 모두, 부록 A의 FR-07 (1)·(2)의 자리. `-spec.txt`가 그 커밋이다). 커밋 `Close the Phase 5 review`. 코드는 바꾸지 않았다. 테스트는 `kinds.test.ts`의 `describe('전환과 롤네임: 단계 5 리뷰')` 넷이고, 지금 코드에서 쓰자마자 통과하므로 변이로 실패를 봤다(하나씩 넣고 `command/` 전체를 돌린 뒤 되돌림).
+
+| # | 지적 | 사례 | 변이 | 실패 |
+| --- | --- | --- | --- | --- |
+| 1 | 관계의 `scope` 변경이 자식을 표시하는지 | PC의 비식별 `r`에 `set.scope: physical` → `c.id`에 `scope: physical`, 이어서 `unset: [scope]` → `scope` 키가 없다 | `syncChanged`에서 `before.scope !== after.scope ||`를 지움 | 1(이 사례) |
+| 2 | 롤네임 조건을 그 명령의 `set`/`unset` 뒤에 봄 | `p`(`id`, `nm`, PK `[id]`, AK `ak` `[nm]`), `c`(`seq`, 이름이 `nm`인 `cnm`)에 `r`을 만든 뒤 `{ set: { parentKey: ak }, rolenames: { nm: { name: pnm } } }` → `issues` 0개, `c`에 롤네임 속성 `pnm`(출처 `(r, nm)`)이 끝에 생긴다 | 롤네임 조건을 `applyUpdate` 앞으로 | 1(이 사례. `not-found`가 된다) |
+| 3 | FR-07 (1)과 롤네임 조건의 순서 | PK 없는 `p`(`id`), `c`(`seq`, `id` ← `(r, id)`, PK `[seq, id]`), 식별 `r`에 `{ set: { kind: non-identifying }, rolenames: { id: { name: x } } }` → 고칠 수 없는 속성 문구(`"id"`, `"c"`, `"r"`), `not-found`가 아니다 | FR-07 (1)의 확인을 롤네임 조건 뒤로 | 2(이 사례, `link-refusals.test.ts`의 행) |
+| 4 | "그 링크의 대상"의 넓은 읽기 | `p`(`id`, `x`, PK `[id]`), PK 없는 `q`(`x`), `c`(`id` ← `(r, id)`, `x` ← `(r, x)`·`(q, x)`, PK `[id, x]`), 식별 `r`, 비식별 `q`에서 `r`을 비식별로 → 고칠 수 없는 속성 문구(`"x"`, `"c"`, `"q"`). `(r, x)`는 `r`이 더는 고르지 않는 낡은 출처다 | `frozenTarget`이 맞출 수 있는 링크에서는 원본이 고른 키에 있는 출처만 대상으로 봄(좁은 읽기) | 1(이 사례). 처음 넣은 변이(쌍을 가진 속성만, 맞출 수 없는 링크에서도)는 너무 넓어 6개가 실패했다. 좁은 읽기만 남기도록 고쳐 넣었다 |
+
+- **서브타입 처리와 새 순서 문장**: `subtype.removeMember`와 `subtype.delete`는 링크(멤버, 마지막이면 묶음째)를 없앤 바로 뒤, `removeEdges` 전, 표시(단계) 전에 FR-07 (2)를 보고 `subtype.delete`는 멤버 순서로 본다(`frozenAfter`). `relationship.delete`도 같은 자리다. FR-07 (1)은 `relationship.update`에만 있고 `unset`·`set` 전, 롤네임 조건 전이다. 고칠 것이 없다.
+- 검증: 단계 관문 `exit=0`(스펙 해시 줄은 `b310bd9`), 증명 `changed`는 단계 6과 같은 일곱(`kinds.test.ts`는 기준 커밋에 없는 F04 파일이라 표에 들지 않는다)으로 `exit=0`. **94개 파일 1815개 통과**(1811 + 4), `pnpm test` **76.15초**. F03 시간 테스트의 길은 바뀌지 않았다(테스트만 더했다).
+
 ### 단계 6 (2026-11-29)
 
 - 6.1: `schemas.test.ts` "명령 스키마": 26종(`APPENDIX_A`에 여섯), `formatPosition`의 서브타입 자리(멤버 명령의 필드는 `/properties/members/items/properties/…`, `subtype`·`before`와 `resync`는 자리가 없다), `TRANSCRIBED`에 `completeness`·`exclusivity`·`discriminatorValue`, 새 갈래 `members`(형식의 멤버에서 `id`만 선택으로 바꾼 것. `entity`·`id`는 공통 ID, `discriminatorValue`는 형식의 것을 `toEqual`), 고정 목록에 서브타입 자리 다섯. `testing/commands.ts`에 표본 여섯(`subtype.create`·`addMember`는 빈 모델에 명령으로 만든 `s`·`m`에서, 나머지 넷은 예제의 `customer_type`에서)과 서브타입 `invalid-command` 다섯(멤버 없음, `entity` 없는 멤버, `set.supertype`, 멤버의 `set.entity`, `resync: false`). 수 20 → 26: `handlers.test.ts`, `undo-roundtrip.test.ts`, `cli`의 `core-entry.test.ts`. `serializable.test.ts`·`hostile.test.ts`는 수가 없어 고치지 않았다(표본 여섯을 그대로 돈다). F04의 파일 `phase-editor.test.ts`의 "F03 표본만" 수를 `- 3` → `- 9`로(관계·서브타입 표본 아홉을 거른다). `command/handlers-links.test.ts`, `describe('명령 동작: 관계와 서브타입')`, 테스트 11개: 링크 표본 아홉마다 깊이 얼린 시작에서 기대 항목, 고정점, 시작 모델이 스냅숏과 같음, `undo`가 같은 객체. 아홉 종류를 섞은 예제의 묶음(새 관계, 만들고 고치고 지우는 서브타입, 멤버를 빼고 같은 ID로 다시 넣기, 식별로 바꾸기, 관계 지우기)이 받아들여지고 고정점이며 `undo`·`redo`가 같은 객체다.
@@ -867,5 +881,5 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 
 ---
 
-마지막 수정: 2026-11-29 (단계 6 구현 기록)
+마지막 수정: 2026-11-29 (단계 5 리뷰 대응)
 상태: 🔄 진행 중 (단계 7/10)

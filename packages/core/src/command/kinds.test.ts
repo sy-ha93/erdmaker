@@ -464,3 +464,138 @@ describe('전환과 롤네임', () => {
     expect(result.issues.map((issue) => issue.rule)).toContain('R07');
   });
 });
+
+describe('전환과 롤네임: 단계 5 리뷰', () => {
+  test('a scope change of r marks c: set.scope physical writes it on c.id, unset takes it away (FR-04)', () => {
+    const one = scenario(withR(), update('r', { set: { scope: 'physical' } }));
+    expect(succeeded(one.result).issues).toEqual([]);
+    expect(entityOf(one.editor.model, 'c').attributes[1]).toEqual({
+      id: 'id',
+      name: 'id',
+      type: { base: 'integer' },
+      nullable: false,
+      migratedFrom: [from('r', 'id')],
+      scope: 'physical',
+    });
+    const two = scenario(
+      one.editor.model as Model,
+      update('r', { unset: ['scope'] }),
+    );
+    expect(succeeded(two.result).issues).toEqual([]);
+    expect('scope' in entityOf(two.editor.model, 'c').attributes[1]!).toBe(
+      false,
+    );
+  });
+
+  test('the rolename conditions see the link after its own set: a new parentKey and a rolename for its attribute in one command (FR-05)', () => {
+    const start = made(
+      handModel({
+        entities: [
+          entity(
+            'p',
+            ['id', 'nm'],
+            [
+              ['pk', 'primary', ['id']],
+              ['ak', 'alternate', ['nm']],
+            ],
+          ),
+          entity(
+            'c',
+            ['seq', attr('cnm', { name: 'nm' })],
+            [['pk', 'primary', ['seq']]],
+          ),
+        ],
+      }),
+      createR(),
+    );
+    const { editor, result } = scenario(
+      start,
+      update('r', {
+        set: { parentKey: 'ak' },
+        rolenames: { nm: { name: 'pnm' } },
+      }),
+    );
+    expect(succeeded(result).issues).toEqual([]);
+    expect(entityOf(editor.model, 'c').attributes).toEqual([
+      attr('seq'),
+      attr('cnm', { name: 'nm' }),
+      {
+        id: 'pnm',
+        name: 'pnm',
+        type: { base: 'integer' },
+        nullable: false,
+        migratedFrom: [from('r', 'nm')],
+        rolenamed: true,
+      },
+    ]);
+  });
+
+  test('FR-07 (1) comes before the rolename conditions: a frozen target is the refusal, not the not-found of the unsyncable link (appendix A)', () => {
+    const dirty = handModel({
+      entities: [
+        entity('p', ['id']),
+        entity(
+          'c',
+          [
+            'seq',
+            attr('id', { nullable: false, migratedFrom: [from('r', 'id')] }),
+          ],
+          [['pk', 'primary', ['seq', 'id']]],
+        ),
+      ],
+      relationships: [rel('r', 'identifying', 'p', 'c')],
+    });
+    const { result } = scenario(
+      dirty,
+      update('r', {
+        set: { kind: 'non-identifying' },
+        rolenames: { id: { name: 'x' } },
+      }),
+    );
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: broken(
+        'attribute "id" of entity "c" cannot be changed while relationship "r" is broken: repair or remove it first',
+      ),
+      issues: [],
+    });
+  });
+
+  test('the targets of FR-07 (1) are every attribute with an origin of the link: a stale origin of r beside one of the broken q refuses r away from identifying', () => {
+    // c.x has (r, x), which r no longer migrates, and (q, x); q cannot be synced.
+    const dirty = handModel({
+      entities: [
+        entity('p', ['id', 'x'], [['pk', 'primary', ['id']]]),
+        entity('q', ['x']),
+        entity(
+          'c',
+          [
+            attr('id', { nullable: false, migratedFrom: [from('r', 'id')] }),
+            attr('x', {
+              nullable: false,
+              migratedFrom: [from('r', 'x'), from('q', 'x')],
+            }),
+          ],
+          [['pk', 'primary', ['id', 'x']]],
+        ),
+      ],
+      relationships: [
+        rel('r', 'identifying', 'p', 'c'),
+        rel('q', 'non-identifying', 'q', 'c'),
+      ],
+    });
+    const { result } = scenario(
+      dirty,
+      update('r', { set: { kind: 'non-identifying' } }),
+    );
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: broken(
+        'attribute "x" of entity "c" cannot be changed while relationship "q" is broken: repair or remove it first',
+      ),
+      issues: [],
+    });
+  });
+});
