@@ -340,6 +340,7 @@ export function naiveReconcile(
   start: ReadonlyModel,
   entityId: string,
   rolenameInput: readonly NaiveRolenames[] = [],
+  suffixes?: Map<string, number>,
 ): NaiveResult {
   const found = entitiesWith(model, entityId);
   const unchanged = (e: Rec): Extract<NaiveResult, { ok: true }> => ({
@@ -613,10 +614,14 @@ export function naiveReconcile(
     return own(s.old, 'name');
   };
   const takenId = (id: string) => slots.some((s) => !s.deleted && s.id === id);
+  // F03 FR-05: within one execute the suffix of a base only grows.
   const freeId = (base: string) => {
     if (!takenId(base)) return base;
-    for (let n = 2; ; n += 1)
-      if (!takenId(`${base}_${n}`)) return `${base}_${n}`;
+    for (let n = suffixes?.get(base) ?? 2; ; n += 1)
+      if (!takenId(`${base}_${n}`)) {
+        suffixes?.set(base, n + 1);
+        return `${base}_${n}`;
+      }
   };
 
   // 4. The new pairs, in pair order.
@@ -958,4 +963,141 @@ export function naiveReconcile(
     diverged,
     frozen: frozenIds,
   };
+}
+
+export type NaivePhaseResult =
+  | { ok: false; code: 'id-taken' | 'validation'; message: string }
+  | { ok: 'endless' }
+  | {
+      ok: true;
+      model: ReadonlyModel;
+      /** The entities reconciled, in id order. */
+      reached: string[];
+    };
+
+const BROKE = 'The command would break the model: ';
+
+/**
+ * The reconcile phase of one sub-command (F04 FR-04), naively: the marked
+ * entities whose id is one entity's, then sweeps over every entity reached so
+ * far in id order, each reconciled from the model as it is then; the first
+ * that changes is put in and the sweep starts again (the spec's order: the
+ * first id goes first), until a whole sweep changes nothing. An entity
+ * whose keys or key attributes a reconcile changed brings the children of
+ * its outgoing links in. After `bound` changes the phase is `endless`. Then the two end checks: a diverged
+ * bundle, then a frozen attribute that no longer follows a source it agreed
+ * with at the start (`start`, the model at the start of the sub-command).
+ */
+export function naivePhase(
+  model: ReadonlyModel,
+  start: ReadonlyModel,
+  marks: readonly string[],
+  rolenames: readonly NaiveRolenames[] = [],
+  bound = 100,
+): NaivePhaseResult {
+  let current = model;
+  const reached = new Set<string>();
+  for (const id of marks)
+    if (entitiesWith(model, id).length === 1) reached.add(id);
+  const suffixes = new Map<string, Map<string, number>>();
+  const memoryOf = (id: string) => {
+    let m = suffixes.get(id);
+    if (!m) suffixes.set(id, (m = new Map()));
+    return m;
+  };
+  const put = (id: string, data: Rec) => {
+    const entities = current.entities.map((item) =>
+      item && own(item.data, 'id') === id
+        ? { file: item.file, data: data as never }
+        : item,
+    );
+    current = { ...current, entities };
+  };
+  let changes = 0;
+  sweep: for (;;) {
+    for (const id of [...reached].sort(compareCodeUnits)) {
+      if (entitiesWith(current, id).length !== 1) continue;
+      const result = naiveReconcile(
+        current,
+        start,
+        id,
+        rolenames,
+        memoryOf(id),
+      );
+      if (!result.ok) return result;
+      if (!result.changed) continue;
+      put(id, result.entity);
+      if (result.keysChanged || result.keyAttributesChanged) {
+        for (const link of naiveLinks(current)) {
+          if (link.parent !== id || link.child === undefined) continue;
+          if (entitiesWith(current, link.child).length === 1) {
+            reached.add(link.child);
+          }
+        }
+      }
+      changes += 1;
+      if (changes > bound) return { ok: 'endless' };
+      // The first entity by id that changes goes first: sweep again from the start.
+      continue sweep;
+    }
+    break;
+  }
+  const order = [...reached].sort(compareCodeUnits);
+  const links = naiveLinks(current);
+  const parentOf = (link: string) => links.find((l) => l.id === link)?.parent;
+  const last = new Map<string, Extract<NaiveResult, { ok: true }>>();
+  for (const id of order) {
+    const result = naiveReconcile(current, start, id, rolenames, new Map());
+    if (result.ok) last.set(id, result);
+  }
+  for (const id of order) {
+    const d = last.get(id)?.diverged[0];
+    if (!d) continue;
+    return {
+      ok: false,
+      code: 'validation',
+      message: `${BROKE}attribute "${d.attribute}" of entity "${id}" would get different values from "${d.first.relationship}" (${parentOf(d.first.relationship)}.${d.first.attribute}) and "${d.other.relationship}" (${parentOf(d.other.relationship)}.${d.other.attribute}): give one of them a rolename`,
+    };
+  }
+  for (const id of order) {
+    const frozen = new Set(last.get(id)?.frozen ?? []);
+    if (frozen.size === 0) continue;
+    const E = entitiesWith(current, id)[0]!;
+    const then = entitiesWith(start, id);
+    for (const x of attrsOf(E)) {
+      if (!isRec(x) || !frozen.has(own(x, 'id') as string)) continue;
+      const fields =
+        own(x, 'rolenamed') === true
+          ? TYPE_FIELDS
+          : [...NAME_FIELDS, ...TYPE_FIELDS];
+      for (const o of someOrigins(own(x, 'migratedFrom'))) {
+        const same = links.filter((l) => l.id === o.relationship);
+        if (same.length !== 1 || !naiveSync(current, same[0]!)) continue;
+        const parent = same[0]!.parent!;
+        const source = attrsWith(
+          entitiesWith(current, parent)[0]!,
+          o.attribute,
+        );
+        const now =
+          source.length === 1 &&
+          fields.every((f) => sameF(f, getF(x, f), getF(source[0], f)));
+        if (now) continue;
+        const xs =
+          then.length === 1
+            ? attrsWith(then[0]!, own(x, 'id') as string)[0]
+            : undefined;
+        const ps = entitiesWith(start, parent);
+        const ss =
+          ps.length === 1 ? attrsWith(ps[0]!, o.attribute)[0] : undefined;
+        if (!xs || !ss) continue;
+        if (!fields.every((f) => sameF(f, getF(xs, f), getF(ss, f)))) continue;
+        return {
+          ok: false,
+          code: 'validation',
+          message: `${BROKE}attribute "${String(own(x, 'id'))}" of entity "${id}" cannot follow "${o.relationship}" (${parent}.${o.attribute}) because another relationship it comes from is broken: repair or remove that relationship first`,
+        };
+      }
+    }
+  }
+  return { ok: true, model: current, reached: order };
 }

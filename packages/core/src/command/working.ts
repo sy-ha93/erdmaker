@@ -17,6 +17,7 @@ import {
   pathKey,
 } from './paths.js';
 import { type LinkView, memberLink, relationshipLink } from './sync/links.js';
+import type { LinkRolenames } from './sync/reconcile.js';
 import { noteWork } from './work.js';
 
 /** The lists of a model, in the order of `Model`. */
@@ -267,6 +268,11 @@ class LinkIndex {
     this.subtypes.delete(position);
   }
 
+  /** The number of links indexed. */
+  get size(): number {
+    return this.entries.size;
+  }
+
   /** One cell of keeping the index up to date. */
   private note(): void {
     if (this.updating) noteWork('link-update', 1);
@@ -424,7 +430,7 @@ export interface AttributeStart {
 }
 
 /** The start facts of one attribute, without its primary key membership. */
-type AttributeFields = Omit<AttributeStart, 'inPrimaryKey'>;
+export type AttributeFields = Omit<AttributeStart, 'inPrimaryKey'>;
 
 /** What one sub-command recorded of an entity before first changing it. */
 interface EntityStart {
@@ -570,6 +576,13 @@ export class Working {
   private links: LinkIndex | undefined;
   /** Moves with every change that may change a root answer (`generation`). */
   private version = 0;
+  /** The entities the sub-command marked to reconcile (F04 FR-04), in order, once each. */
+  private readonly marked: string[] = [];
+  private readonly markedSet = new Set<string>();
+  /** The rolenames the sub-command gave: inputs of its phase only (F04 FR-05). */
+  private readonly given: LinkRolenames[] = [];
+  /** Attributes added less attributes removed in the sub-command (the guard of FR-04). */
+  private attributeDelta = 0;
 
   constructor(
     readonly start: ReadonlyModel,
@@ -584,6 +597,167 @@ export class Working {
   beginSubCommand(): void {
     this.startLinks.clear();
     this.startEntities.clear();
+    this.marked.length = 0;
+    this.markedSet.clear();
+    this.given.length = 0;
+    this.attributeDelta = 0;
+  }
+
+  /** Marks the entity `entity` (its id) to be reconciled by the phase of this sub-command. */
+  mark(entity: string): void {
+    if (this.markedSet.has(entity)) return;
+    this.markedSet.add(entity);
+    this.marked.push(entity);
+  }
+
+  /** The entities marked in this sub-command, in the order first marked. */
+  marks(): readonly string[] {
+    return this.marked;
+  }
+
+  /** Gives the phase of this sub-command the rolenames of one link (F04 FR-05). */
+  giveRolenames(rolenames: LinkRolenames): void {
+    this.given.push(rolenames);
+  }
+
+  /** The rolenames given in this sub-command. */
+  rolenames(): readonly LinkRolenames[] {
+    return this.given;
+  }
+
+  /** The number of links (relationships and members) now. */
+  linkCount(): number {
+    return this.linkIndex().size;
+  }
+
+  /**
+   * The number of attributes of the model at the start of the sub-command
+   * (the guard of F04 FR-04): those now, one cell per entity looked at,
+   * less those the sub-command added and plus those it removed.
+   */
+  attributesAtStart(): number {
+    const cells = this.cells('entities');
+    let count = 0;
+    for (let p = 0; p < cells.length; p += 1) {
+      const list = field(cells[p]?.data, 'attributes');
+      if (Array.isArray(list)) count += list.length;
+    }
+    if (cells.length > 0) noteWork('guard-count', cells.length);
+    return count - this.attributeDelta;
+  }
+
+  /** The suffix memory of the attribute ids of the entity at `entity` in this `execute`. */
+  attributeSuffixes(entity: number): SuffixMemory {
+    return this.suffixes(`attributes ${entity}`);
+  }
+
+  /**
+   * The start records of the links of `list` this sub-command changed, by
+   * position: what each was before its first change; `null`, added.
+   */
+  linkStarts(
+    list: 'relationships' | 'subtypes',
+  ): ReadonlyMap<number, RelationshipStart | SubtypeStart | null> {
+    return this.startLinksOf(list);
+  }
+
+  /**
+   * Puts a reconcile's `attributes` and `keys` in the entity at `entity`
+   * (F04 FR-03): records the start facts of every attribute and key it
+   * replaces, adds or removes first, and drops the entity's member indexes.
+   * The root answers move on (`generation`) only when `sourcesChanged`: a
+   * root reads the sources and which attributes there are, not the values.
+   * The new attributes and keys are not handed out to change in place: a
+   * handler that changes one later copies it first.
+   */
+  putReconciled(
+    entity: number,
+    attributes: readonly unknown[],
+    keys: unknown,
+    sourcesChanged: boolean,
+  ): void {
+    const cells = this.writable('entities');
+    const item = cells[entity]!;
+    const record = this.entityStart(entity);
+    const oldAttributes = field(item.data, 'attributes');
+    const old: readonly unknown[] = Array.isArray(oldAttributes)
+      ? oldAttributes
+      : [];
+    const oldKeys = field(item.data, 'keys');
+    if (!record.added) {
+      const kept = new Set<unknown>(attributes);
+      const ids = new Set<unknown>();
+      for (const one of old) {
+        noteWork('reconcile', 1);
+        ids.add(field(one, 'id'));
+        if (!kept.has(one))
+          this.noteMember(
+            entity,
+            'attributes',
+            one as MemberData,
+            one as MemberData,
+          );
+      }
+      const was = new Set<unknown>(old);
+      for (const one of attributes) {
+        noteWork('reconcile', 1);
+        const id = field(one, 'id');
+        if (was.has(one) || typeof id !== 'string') continue;
+        if (!record.attributes.has(id)) {
+          record.attributes.set(
+            id,
+            ids.has(id) ? attributeFields(this.attributeWithId(old, id)) : null,
+          );
+        }
+      }
+      const keptKeys = new Set<unknown>(Array.isArray(keys) ? keys : []);
+      const oldList: readonly unknown[] = Array.isArray(oldKeys) ? oldKeys : [];
+      for (const key of oldList) {
+        noteWork('reconcile', 1);
+        if (!keptKeys.has(key) && !record.keys.has(key))
+          record.keys.set(key, keyStart(key));
+      }
+      const wasKey = new Set<unknown>(oldList);
+      for (const key of keptKeys) {
+        noteWork('reconcile', 1);
+        if (!wasKey.has(key) && !record.keys.has(key))
+          record.keys.set(key, null);
+      }
+    }
+    this.attributeDelta += attributes.length - old.length;
+    let data: Record<string, unknown>;
+    if (this.owned.has(item)) {
+      data = item.data as Record<string, unknown>;
+    } else {
+      data = copyRecord(item.data) as Record<string, unknown>;
+      const physical = field(data, 'physical');
+      if (isRecord(physical)) data.physical = { ...physical };
+      const made: Item = {
+        file: item.file,
+        data: data as DeepReadonly<unknown>,
+      };
+      noteWork('reconcile', 1);
+      cells[entity] = made;
+      this.owned.add(made);
+    }
+    const list: unknown[] = [];
+    for (const one of attributes) list.push(one);
+    data.attributes = list;
+    if (keys === undefined) delete data.keys;
+    else if (Array.isArray(keys)) {
+      const copied: unknown[] = [];
+      for (const key of keys) copied.push(key);
+      data.keys = copied;
+    } else data.keys = keys;
+    this.staleMembers(entity, 'attributes');
+    this.staleMembers(entity, 'keys');
+    if (sourcesChanged) this.version += 1;
+  }
+
+  /** The first attribute of `list` with the id `id`. */
+  private attributeWithId(list: readonly unknown[], id: string): unknown {
+    for (const one of list) if (field(one, 'id') === id) return one;
+    return undefined;
   }
 
   /** The relationship at `position` as at the start of the sub-command; `undefined`, none. */
@@ -613,6 +787,16 @@ export class Working {
    * first in the list.
    */
   attributeAtStart(entity: number, id: string): AttributeStart | undefined {
+    const fields = this.attributeFieldsAtStart(entity, id);
+    if (!fields) return undefined;
+    return { ...fields, inPrimaryKey: this.primaryAtStart(entity).has(id) };
+  }
+
+  /** `attributeAtStart` without the primary key membership, which takes a scan of the keys. */
+  attributeFieldsAtStart(
+    entity: number,
+    id: string,
+  ): AttributeFields | undefined {
     const record = this.startEntities.get(entity);
     if (record?.added) return undefined;
     let fields: AttributeFields | undefined;
@@ -632,8 +816,7 @@ export class Working {
         fields = attributeFields(this.members(entity, 'attributes')[at]);
       }
     }
-    if (!fields) return undefined;
-    return { ...fields, inPrimaryKey: this.primaryAtStart(entity).has(id) };
+    return fields;
   }
 
   /** The ids the primary keys of the entity at `entity` held at the start of the sub-command. */
@@ -879,8 +1062,10 @@ export class Working {
     before?: number,
   ): void {
     const list = this.ownMembers(entity, member);
-    if (member === 'attributes') this.noteAddedAttribute(entity, value.id);
-    else this.noteAddedKey(entity, value);
+    if (member === 'attributes') {
+      this.noteAddedAttribute(entity, value.id);
+      this.attributeDelta += 1;
+    } else this.noteAddedKey(entity, value);
     this.ownedMembers.add(value);
     if (before === undefined) {
       noteWork('copy', 1);
@@ -900,6 +1085,7 @@ export class Working {
   removeMember(entity: number, member: Member, position: number): void {
     const list = this.ownMembers(entity, member);
     this.noteMember(entity, member, list[position]!, list[position]!);
+    if (member === 'attributes') this.attributeDelta -= 1;
     noteWork('copy', list.length - position);
     list.splice(position, 1);
     this.staleMembers(entity, member);
@@ -1090,6 +1276,7 @@ export class Working {
     noteWork('copy', 1);
     cells.push(item);
     this.noteAdded(list, cells.length - 1);
+    if (list === 'entities') this.attributeDelta += this.attributeCount(item);
     this.owned.add(item);
     this.indexes.get(list)?.add(item, cells.length - 1);
     this.countPath(item.file, 1);
@@ -1109,6 +1296,7 @@ export class Working {
     if (list === 'entities') {
       const record = this.entityStart(position);
       if (!record.added) record.removed ??= item;
+      this.attributeDelta -= this.attributeCount(item);
     }
     noteWork('copy', 1);
     cells[position] = undefined;
@@ -1257,6 +1445,12 @@ export class Working {
     if (!this.links) return;
     this.links.removeSubtype(position);
     this.links.addSubtype(position, this.cells('subtypes')[position]!.data);
+  }
+
+  /** The number of attributes of an entity item; none when they are not a list. */
+  private attributeCount(item: Item): number {
+    const list = field(item.data, 'attributes');
+    return Array.isArray(list) ? list.length : 0;
   }
 
   /** The start record of the entity at `entity`, made on first use. */

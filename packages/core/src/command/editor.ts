@@ -16,6 +16,7 @@ import {
   reservedPaths,
 } from './paths.js';
 import { handlerOf } from './registry.js';
+import { type PhaseResult, runPhase } from './sync/phase.js';
 import type {
   CommandResult,
   Editor,
@@ -207,15 +208,19 @@ class ModelEditor implements Editor {
       }
       const handler = handlerOf(sub.type);
       let done;
+      let phase: PhaseResult | undefined;
       try {
         // The start facts of this sub-command, not of the one before (F04 FR-03).
         working.beginSubCommand();
         if (!handler) throw new Error(`no handler for ${sub.type}`);
         done = handler(sub, working);
+        // The entities the handler marked follow (F04 FR-04); none marked, nothing runs.
+        if (done.ok) phase = runPhase(working);
       } catch (error) {
         return unexpected(error, at);
       }
       if (!done.ok) return refuse(done.code, done.message, at);
+      if (phase && !phase.ok) return refuse(phase.code, phase.message, at);
       ids.push(done.id ?? null);
       id = done.id;
     }
