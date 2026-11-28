@@ -8,7 +8,7 @@ import {
   handModel,
   succeeded,
 } from '../testing/editing.js';
-import { attr, entity, from, rel } from '../testing/link-models.js';
+import { attr, entity, from, rel, sub } from '../testing/link-models.js';
 import {
   broken,
   entityOf,
@@ -840,5 +840,164 @@ describe('바뀐 F03 명령: entity.delete의 연쇄', () => {
       name: 'm',
       attributes: [],
     });
+  });
+});
+
+describe('바뀐 F03 명령: 단계 7 리뷰', () => {
+  const deleteOf = (id: string) => ({ type: 'entity.delete', id });
+
+  test('entity.delete checks FR-07 (2) once, after every link is gone: a target of a relationship and a member both from it is removed', () => {
+    // e has two primary keys (R03): l1 and the member m cannot be synced.
+    // c.id comes from both; once both are gone nothing freezes it.
+    const start = handModel({
+      entities: [
+        entity(
+          'e',
+          ['id'],
+          [
+            ['pk', 'primary', ['id']],
+            ['pk2', 'primary', ['id']],
+          ],
+        ),
+        entity(
+          'c',
+          [
+            attr('id', {
+              nullable: false,
+              migratedFrom: [from('l1', 'id'), from('m', 'id')],
+            }),
+          ],
+          [['pk', 'primary', ['id']]],
+        ),
+      ],
+      relationships: [rel('l1', 'identifying', 'e', 'c')],
+      subtypes: [sub('st', 'e', [['m', 'c']])],
+    });
+    const { editor, result } = scenario(start, deleteOf('e'));
+    expect(result.ok).toBe(true);
+    expect(entityOf(editor.model, 'c')).toEqual({
+      id: 'c',
+      name: 'c',
+      attributes: [],
+    });
+    expect(editor.model.relationships).toEqual([]);
+    expect(editor.model.subtypes).toEqual([]);
+  });
+
+  test('entity.delete checks only its identifying links: a frozen target of a non-identifying one is no refusal', () => {
+    // c.x comes from e (l2, non-identifying) and q (no primary key, so
+    // frozen). e.y names an unknown domain: the error goes with e, so the
+    // stale origin (l2, x) left on the frozen c.x does not raise the count.
+    const start = handModel({
+      entities: [
+        entity(
+          'e',
+          ['x', { id: 'y', name: 'y', domain: 'nope' }],
+          [['pk', 'primary', ['x']]],
+        ),
+        entity('q', ['x']),
+        entity('c', [
+          attr('x', {
+            nullable: false,
+            migratedFrom: [from('l2', 'x'), from('q', 'x')],
+          }),
+        ]),
+      ],
+      relationships: [
+        rel('l2', 'non-identifying', 'e', 'c'),
+        rel('q', 'non-identifying', 'q', 'c'),
+      ],
+    });
+    const before = createEditor(start).issues.length;
+    const { editor, result } = scenario(start, deleteOf('e'));
+    expect(result.ok).toBe(true);
+    expect(before).toBe(2);
+    expect(editor.issues).toEqual([
+      error(
+        'R02',
+        'entities/c.yaml',
+        '/attributes/0/migratedFrom/0/relationship',
+        'attribute "x": unknown relationship "l2"',
+      ),
+      error(
+        'R04',
+        'relationships/q.yaml',
+        '',
+        '"q": parent "q" has no primary key to migrate',
+      ),
+    ]);
+    // Frozen: untouched, its origins as they were.
+    expect(entityOf(editor.model, 'c').attributes).toEqual(
+      entityOf(start, 'c').attributes,
+    );
+  });
+
+  test('entity.delete refusing by FR-07 (2) names the first hit in member order', () => {
+    // Members m1 → c1 and m2 → c2 of the supertype e; c1.x is frozen by q1,
+    // c2.x by q2 (neither q has a primary key).
+    const frozenChild = (id: string, member: string, broken: string) =>
+      entity(
+        id,
+        [
+          attr('x', {
+            nullable: false,
+            migratedFrom: [from(member, 'x'), from(broken, 'x')],
+          }),
+        ],
+        [['pk', 'primary', ['x']]],
+      );
+    const start = handModel({
+      entities: [
+        entity('e', ['x'], [['pk', 'primary', ['x']]]),
+        entity('q1', ['x']),
+        entity('q2', ['x']),
+        frozenChild('c1', 'm1', 'q1'),
+        frozenChild('c2', 'm2', 'q2'),
+      ],
+      relationships: [
+        rel('q1', 'non-identifying', 'q1', 'c1'),
+        rel('q2', 'non-identifying', 'q2', 'c2'),
+      ],
+      subtypes: [
+        sub('st', 'e', [
+          ['m1', 'c1'],
+          ['m2', 'c2'],
+        ]),
+      ],
+    });
+    const { editor, result } = scenario(start, deleteOf('e'));
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: broken(
+        'attribute "x" of entity "c1" cannot be changed while relationship "q1" is broken: repair or remove it first',
+      ),
+      issues: [],
+    });
+    expect(editor.model).toBe(start);
+  });
+
+  test('entity.delete of the entity of every member of a subtype deletes the subtype (FR-06, the last member)', () => {
+    const start = made(
+      handModel({
+        entities: [
+          entity('s', ['id'], [['pk', 'primary', ['id']]]),
+          entity('e', []),
+        ],
+      }),
+      {
+        type: 'subtype.create',
+        id: 'st',
+        supertype: 's',
+        members: [
+          { id: 'm1', entity: 'e' },
+          { id: 'm2', entity: 'e' },
+        ],
+      },
+    );
+    expect(start.subtypes[0]!.data.members).toHaveLength(2);
+    const { editor, result } = scenario(start, deleteOf('e'));
+    expect(succeeded(result).issues).toEqual([]);
+    expect(editor.model.subtypes).toEqual([]);
   });
 });

@@ -462,3 +462,119 @@ describe('전파와 실행 취소: 덧붙인 사례', () => {
     ]);
   });
 });
+
+describe('전파와 실행 취소: 단계 7 리뷰', () => {
+  /** PC with the non-identifying `r` made by command: `c.id` from `p.id`. */
+  const withR = (): Model =>
+    made(pc(), {
+      type: 'relationship.create',
+      id: 'r',
+      kind: 'non-identifying',
+      parent: 'p',
+      child: 'c',
+    });
+
+  const cId = (model: ReadonlyModel) =>
+    entityOf(model, 'c').attributes.find((a) => a.id === 'id')!;
+
+  test('a key attribute changed twice in one batch: the second change still reaches the child (name)', () => {
+    // The first sub-command owns p.id; the second must compare against a copy, not the owned record.
+    const { editor, result } = scenario(
+      withR(),
+      batch(
+        edit('p', 'id', { set: { note: 'x' } }),
+        edit('p', 'id', { set: { name: 'pid' } }),
+      ),
+    );
+    expect(succeeded(result).issues).toEqual([]);
+    expect(cId(editor.model).name).toBe('pid');
+  });
+
+  test('a key attribute changed twice in one batch: the second change still reaches the child (type)', () => {
+    const { editor, result } = scenario(
+      withR(),
+      batch(
+        edit('p', 'id', { set: { note: 'x' } }),
+        edit('p', 'id', { set: { type: { base: 'string', length: 10 } } }),
+      ),
+    );
+    expect(succeeded(result).issues).toEqual([]);
+    expect(cId(editor.model).type).toEqual({ base: 'string', length: 10 });
+  });
+
+  test('entity.update that unsets the scope of the child marks it: its migrated attribute takes the scope of the link', () => {
+    const start = made(
+      handModel({
+        entities: [
+          entity('p', ['id'], [['pk', 'primary', ['id']]]),
+          entity('c', ['seq'], [['pk', 'primary', ['seq']]], {
+            scope: 'physical',
+          }),
+        ],
+      }),
+      {
+        type: 'relationship.create',
+        id: 'r',
+        kind: 'non-identifying',
+        parent: 'p',
+        child: 'c',
+        scope: 'physical',
+      },
+    );
+    // The child is physical: its attribute inherits, no scope written.
+    expect('scope' in cId(start)).toBe(false);
+    const { editor, result } = scenario(start, {
+      type: 'entity.update',
+      id: 'c',
+      unset: ['scope'],
+    });
+    expect(succeeded(result).issues).toEqual([]);
+    expect(cId(editor.model).scope).toBe('physical');
+  });
+
+  test('key.update that changes only kinds swaps the primary key: the child follows', () => {
+    const start = made(
+      handModel({
+        entities: [
+          entity(
+            'p',
+            ['id', 'nm'],
+            [
+              ['pk', 'primary', ['id']],
+              ['k', 'alternate', ['nm']],
+            ],
+          ),
+          entity('c', ['seq']),
+        ],
+      }),
+      {
+        type: 'relationship.create',
+        id: 'r',
+        kind: 'non-identifying',
+        parent: 'p',
+        child: 'c',
+      },
+    );
+    expect(entityOf(start, 'c').attributes.map((a) => a.id)).toEqual([
+      'seq',
+      'id',
+    ]);
+    const { editor, result } = scenario(
+      start,
+      batch(
+        {
+          type: 'key.update',
+          entity: 'p',
+          id: 'pk',
+          set: { kind: 'alternate' },
+        },
+        { type: 'key.update', entity: 'p', id: 'k', set: { kind: 'primary' } },
+      ),
+    );
+    expect(succeeded(result).issues).toEqual([]);
+    expect(entityOf(editor.model, 'c').attributes.map((a) => a.id)).toEqual([
+      'seq',
+      'nm',
+    ]);
+  });
+});
