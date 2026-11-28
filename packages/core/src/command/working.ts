@@ -109,8 +109,10 @@ function copyData(list: ListName, data: unknown): unknown {
     }
     case 'layouts': {
       const layout = data as DeepReadonly<LayoutData>;
-      noteWork('copy', Object.keys(layout.nodes).length);
-      return { ...layout, nodes: { ...layout.nodes } };
+      const nodes: unknown = layout.nodes;
+      if (!isRecord(nodes)) return { ...layout };
+      noteWork('copy', Object.keys(nodes).length);
+      return { ...layout, nodes: { ...nodes } };
     }
     case 'relationships': {
       const made = { ...(data as object) } as Record<string, unknown>;
@@ -1401,8 +1403,9 @@ export class Working {
     for (let p = 0; p < cells.length; p += 1) {
       const item = cells[p];
       if (!item) continue;
-      const nodes = (item.data as LayoutData).nodes;
-      if (!Object.hasOwn(nodes, entity)) continue;
+      const nodes: unknown = (item.data as LayoutData).nodes;
+      // A layout whose nodes break the schema is kept as it is (as D-09 keeps an odd attribute).
+      if (!isRecord(nodes) || !Object.hasOwn(nodes, entity)) continue;
       const data = this.own<LayoutData>('layouts', p);
       delete data.nodes[entity];
     }

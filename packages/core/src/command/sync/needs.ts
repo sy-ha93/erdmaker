@@ -137,10 +137,6 @@ function needs(model: unknown, query: unknown): RolenameNeed[] {
     entity: sync.child,
   });
   if (!result.ok) return [];
-  const unmade = new Map<string, Unmade>();
-  for (const one of result.unmade) {
-    if (one.link === made) unmade.set(one.attribute, one);
-  }
   const taken = new Set<unknown>();
   const attributes =
     result.change?.attributes ??
@@ -148,16 +144,24 @@ function needs(model: unknown, query: unknown): RolenameNeed[] {
   if (Array.isArray(attributes)) {
     for (const attribute of attributes) taken.add(field(attribute, 'name'));
   }
+  // Every unmade name-clash pair of a relationship into the child gets a
+  // suggestion in pair order, as the refusal's message gives them, so the
+  // names held by pairs of other links before this one are skipped too.
+  const unmade = new Map<string, Unmade>();
   const clashing: { parent: unknown; source: unknown }[] = [];
-  const parentData = working.item('entities', sync.parent).data;
-  for (const attribute of sync.key.attributes) {
-    if (unmade.get(attribute)?.reason !== 'name-clash') continue;
+  const own: number[] = [];
+  for (const one of result.unmade) {
+    if (one.link === made) unmade.set(one.attribute, one);
+    if (one.reason !== 'name-clash' || isMember(working, one.link)) continue;
+    if (one.link === made) own.push(clashing.length);
     clashing.push({
-      parent: parentData,
-      source: working.onlyAttribute(sync.parent, attribute),
+      parent: working.item('entities', one.parent).data,
+      source: working.onlyAttribute(one.parent, one.attribute),
     });
   }
-  const suggested = suggestions(clashing, taken);
+  const all = suggestions(clashing, taken);
+  const suggested: (RolenameSuggestion | undefined)[] = [];
+  for (const at of own) suggested.push(all[at]);
   const out: RolenameNeed[] = [];
   let next = 0;
   for (const attribute of sync.key.attributes) {

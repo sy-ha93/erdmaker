@@ -715,3 +715,47 @@ describe('오류가 있는 모델: 받는 규칙의 (다)', () => {
     });
   });
 });
+
+describe('오류가 있는 모델: 최종 리뷰', () => {
+  test('resync of a many-to-many link with a parentKey that is not a string: it selects the empty key, so the stale origin goes (FR-02)', () => {
+    const start = handModel({
+      entities: [
+        entity('p', ['a'], [['pk', 'primary', ['a']]]),
+        entity('c', [attr('x', { migratedFrom: [from('r', 'a')] })]),
+      ],
+      relationships: [
+        rel('r', 'many-to-many', 'p', 'c', {
+          parentKey: 7 as unknown as string,
+        }),
+      ],
+    });
+    const { editor, result } = scenario(start, {
+      type: 'relationship.update',
+      id: 'r',
+      resync: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(entityOf(editor.model, 'c').attributes).toEqual([]);
+  });
+
+  test('a many-to-many link with a cardinality that is not a record selects the empty key too', () => {
+    const start = handModel({
+      entities: [
+        entity('p', ['a'], [['pk', 'primary', ['a']]]),
+        entity('c', [attr('x', { migratedFrom: [from('r', 'a')] })]),
+      ],
+      relationships: [
+        rel('r', 'many-to-many', 'p', 'c', {
+          cardinality: 'many' as unknown as undefined,
+        }),
+      ],
+    });
+    const { editor, result } = scenario(start, {
+      type: 'relationship.update',
+      id: 'r',
+      resync: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(entityOf(editor.model, 'c').attributes).toEqual([]);
+  });
+});

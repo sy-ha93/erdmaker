@@ -1090,3 +1090,102 @@ describe('롤네임 안내', () => {
     expect(needs).toBeGreaterThan(0);
   });
 });
+
+describe('롤네임 안내: 최종 리뷰', () => {
+  test('the suggestion holds the names of the other unmade pairs of the child before it, as the refusal does', () => {
+    // aa (before zz in link id order) has an unmade name-clash pair already (one R04).
+    const model = handModel({
+      entities: [
+        entity('p', [attr('a', { name: 'A' })], [['pk', 'primary', ['a']]], {
+          name: 'Parent',
+        }),
+        entity('c', [attr('own', { name: 'A' })]),
+      ],
+      relationships: [rel('aa', 'non-identifying', 'p', 'c')],
+    });
+    expect(validateModel(model)).toHaveLength(1);
+    const query = {
+      id: 'zz',
+      parent: 'p',
+      child: 'c',
+      kind: 'non-identifying' as const,
+    };
+    const needs = rolenameNeeds(model, query);
+    expect(needs).toEqual([
+      {
+        attribute: 'a',
+        needed: true,
+        reason: 'name-clash',
+        suggestion: { name: 'Parent A 2' },
+      },
+    ]);
+    const { result } = scenario(model, {
+      type: 'relationship.create',
+      ...query,
+    });
+    expect(result).toMatchObject({ ok: false, code: 'validation' });
+    expect(!result.ok && result.message).toBe(
+      'The command would break the model: relationship "zz" needs a rolename for "p.a" in entity "c": attribute "own" is already named "A"; for example name "Parent A 2"',
+    );
+  });
+
+  // Known limit (final review a-1), left to the lead: rolenameNeeds answers
+  // from one reconcile of the child (FR-05, plan decision 7). Here the phase
+  // reconciles e again once the new e.b exists; then e_q can be synced, the
+  // root of e.t is p.a, and the pair (p_e, a) merges into e.t. The model has
+  // two R02 (e's key names the missing b). Agreeing would need rolenameNeeds
+  // to run the whole phase. Measured: needs says `a` needed (`p A`); the
+  // command is accepted with 0 issues and e.t ← (p_e, a), (q_e, q).
+  test.skip('a pair that only a later reconcile of the phase merges: the answer agrees with the command', () => {
+    const model = handModel({
+      entities: [
+        entity(
+          'p',
+          [
+            attr('a', { name: 'A' }),
+            attr('b', {
+              name: 'B',
+              rolenamed: true,
+              migratedFrom: [from('p_p', 'a')],
+            }),
+          ],
+          [
+            ['pk', 'primary', ['a', 'b']],
+            ['ak', 'alternate', ['a']],
+          ],
+        ),
+        entity(
+          'e',
+          [attr('t', { name: 'A', migratedFrom: [from('q_e', 'q')] })],
+          [['ake', 'alternate', ['b']]],
+        ),
+        entity(
+          'q',
+          [
+            attr('q', {
+              name: 'A',
+              rolenamed: true,
+              migratedFrom: [from('e_q', 'b')],
+            }),
+          ],
+          [['pk', 'primary', ['q']]],
+        ),
+      ],
+      relationships: [
+        rel('p_p', 'non-identifying', 'p', 'p', { parentKey: 'ak' }),
+        rel('e_q', 'identifying', 'e', 'q', { parentKey: 'ake' }),
+        rel('q_e', 'non-identifying', 'q', 'e'),
+      ],
+    });
+    const query = {
+      id: 'p_e',
+      parent: 'p',
+      child: 'e',
+      kind: 'non-identifying' as const,
+    };
+    expect(rolenameNeeds(model, query)).toEqual([
+      { attribute: 'a', needed: false },
+      { attribute: 'b', needed: false },
+    ]);
+  });
+});

@@ -130,15 +130,77 @@ function linksOf(working: Working, id: string) {
 const sorted = (positions: Iterable<number>): number[] =>
   [...positions].sort((a, b) => a - b); // work-ok: the links of one entity
 
-/** The many-to-many relationships whose `resolvedBy` is `id`, by position. */
-function resolvedBy(working: Working, id: string): number[] {
+/**
+ * One look at every relationship for `entity.delete` of `id` (FR-06): the
+ * many-to-many ones whose `resolvedBy` is `id`, and the ones with no string
+ * id (no link: the index does not hold them) whose `parent` or `child` is
+ * `id`, by position.
+ */
+function relationshipsNaming(working: Working, id: string) {
   const cells = working.cells('relationships');
-  const found: number[] = [];
+  const resolved: number[] = [];
+  const unnamed: number[] = [];
   for (let p = 0; p < cells.length; p += 1) {
     noteWork('reconcile', 1);
-    if (field(cells[p]?.data, 'resolvedBy') === id) found.push(p);
+    const data = cells[p]?.data;
+    if (
+      field(data, 'kind') === 'many-to-many' &&
+      field(data, 'resolvedBy') === id
+    ) {
+      resolved.push(p);
+    }
+    if (
+      data !== undefined &&
+      typeof field(data, 'id') !== 'string' &&
+      (field(data, 'parent') === id || field(data, 'child') === id)
+    ) {
+      unnamed.push(p);
+    }
   }
-  return found;
+  return { resolved, unnamed };
+}
+
+/**
+ * One look at every subtype for `entity.delete` of `id` (FR-06), beyond the
+ * links the index holds: the subtypes whose supertype is `id` that have no
+ * member link (no member, members that are not a list, or none with an id),
+ * by position; and in the others, the members of `id` with no id, by
+ * subtype position → member indexes.
+ */
+function subtypesNaming(
+  working: Working,
+  id: string,
+  taken: ReadonlyMap<number, unknown>,
+) {
+  const cells = working.cells('subtypes');
+  const whole: number[] = [];
+  const unnamed = new Map<number, number[]>();
+  for (let p = 0; p < cells.length; p += 1) {
+    noteWork('reconcile', 1);
+    const data = cells[p]?.data;
+    if (data === undefined || taken.has(p)) continue;
+    if (field(data, 'supertype') === id) {
+      whole.push(p);
+      continue;
+    }
+    const members = field(data, 'members');
+    if (!Array.isArray(members)) continue;
+    for (let i = 0; i < members.length; i += 1) {
+      noteWork('reconcile', 1);
+      const member: unknown = members[i];
+      if (
+        typeof member === 'object' &&
+        member !== null &&
+        typeof field(member, 'id') !== 'string' &&
+        field(member, 'entity') === id
+      ) {
+        const at = unnamed.get(p);
+        if (at) at.push(i);
+        else unnamed.set(p, [i]);
+      }
+    }
+  }
+  return { whole, unnamed };
 }
 
 /**
@@ -174,6 +236,20 @@ export function deleteEntity(
   for (const link of gone) ids.push(link.id);
   const shared = sharedLinkId(working, ids);
   if (shared) return shared;
+  const named = relationshipsNaming(working, command.id);
+  const odd = subtypesNaming(working, command.id, subtypes);
+  /** By subtype position: the indexes of the members to take out. */
+  const out = new Map<number, number[]>();
+  for (const [position, links] of members) {
+    const indexes: number[] = [];
+    for (const link of links) indexes.push(link.member!);
+    out.set(position, indexes);
+  }
+  for (const [position, indexes] of odd.unnamed) {
+    const at = out.get(position);
+    if (at) for (const index of indexes) at.push(index);
+    else out.set(position, indexes);
+  }
   working.remove('entities', found.position);
   working.removeFromAreas(command.id);
   working.removeNodes(command.id);
@@ -181,21 +257,22 @@ export function deleteEntity(
   for (const position of relationships.keys()) {
     working.remove('relationships', position);
   }
+  for (const position of named.unnamed)
+    working.remove('relationships', position);
   // work-ok: the links of one entity
   for (const position of subtypes.keys()) working.remove('subtypes', position);
-  for (const [position, links] of members) {
+  for (const position of odd.whole) working.remove('subtypes', position);
+  for (const [position, indexes] of out) {
     const list = field(working.item('subtypes', position).data, 'members');
-    if (Array.isArray(list) && list.length === links.length) {
+    if (Array.isArray(list) && list.length === indexes.length) {
       working.remove('subtypes', position);
       continue;
     }
     // From the last index, so the ones before it stay where they are.
-    const indexes: number[] = [];
-    for (const link of links) indexes.push(link.member!);
     indexes.sort((a, b) => b - a); // work-ok: the members of one subtype the entity is in
     for (const index of indexes) working.removeSubtypeMember(position, index);
   }
-  for (const position of resolvedBy(working, command.id)) {
+  for (const position of named.resolved) {
     const data = working.own<Fields>('relationships', position);
     delete data.resolvedBy;
   }

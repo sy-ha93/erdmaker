@@ -1001,3 +1001,132 @@ describe('바뀐 F03 명령: 단계 7 리뷰', () => {
     expect(editor.model.subtypes).toEqual([]);
   });
 });
+
+describe('바뀐 F03 명령: 최종 리뷰', () => {
+  /** The example with an entity `extra` without attributes, and `more` done to it. */
+  const withExtra = async (more: (model: Model) => void): Promise<Model> => {
+    const model = await exampleModel();
+    model.entities.push(entity('extra', []));
+    more(model);
+    return model;
+  };
+  const deleteExtra = { type: 'entity.delete', id: 'extra' };
+
+  test('entity.delete takes a relationship with no id that names the entity (FR-06)', async () => {
+    const start = await withExtra((model) =>
+      model.relationships.push({
+        file: 'relationships/noid.yaml',
+        data: {
+          kind: 'non-identifying',
+          parent: 'extra',
+          child: 'order',
+        } as unknown as Model['relationships'][number]['data'],
+      }),
+    );
+    const { editor, result } = scenario(start, deleteExtra);
+    expect(result.ok).toBe(true);
+    expect(editor.model.relationships.map((one) => one.file)).not.toContain(
+      'relationships/noid.yaml',
+    );
+    expect(editor.model.relationships).toHaveLength(11);
+  });
+
+  test('entity.delete takes a subtype whose supertype it is, though it has no member (FR-06)', async () => {
+    const start = await withExtra((model) =>
+      model.subtypes.push(sub('extra_type', 'extra', [])),
+    );
+    const { editor, result } = scenario(start, deleteExtra);
+    expect(result.ok).toBe(true);
+    expect(editor.model.subtypes.map((one) => one.data.id)).toEqual([
+      'customer_type',
+    ]);
+  });
+
+  test('entity.delete takes a member with no id of the entity out of a subtype that stays', async () => {
+    const start = await withExtra((model) => {
+      const at = model.subtypes.findIndex(
+        (one) => one.data.id === 'customer_type',
+      );
+      const data = model.subtypes[at]!.data;
+      model.subtypes[at] = {
+        ...model.subtypes[at]!,
+        data: {
+          ...data,
+          members: [
+            ...data.members,
+            { entity: 'extra' } as unknown as (typeof data.members)[number],
+          ],
+        },
+      };
+    });
+    const { editor, result } = scenario(start, deleteExtra);
+    expect(result.ok).toBe(true);
+    expect(
+      editor.model.subtypes[0]!.data.members.map((one) => one.entity),
+    ).toEqual(['personal_customer', 'corporate_customer']);
+  });
+
+  test('entity.delete leaves the resolvedBy of a relationship that is not many-to-many as it is', async () => {
+    const start = await withExtra((model) => {
+      const at = model.relationships.findIndex(
+        (one) => one.data.id === 'customer_places_order',
+      );
+      model.relationships[at] = {
+        ...model.relationships[at]!,
+        data: { ...model.relationships[at]!.data, resolvedBy: 'extra' },
+      };
+    });
+    const { editor, result } = scenario(start, deleteExtra);
+    expect(result.ok).toBe(true);
+    expect(
+      relationshipOf(editor.model, 'customer_places_order')!.resolvedBy,
+    ).toBe('extra');
+  });
+
+  test('entity.delete passes over a layout whose nodes are not a record (F03 gave internal)', async () => {
+    const start = await exampleModel();
+    const at = start.layouts.findIndex(
+      (one) => one.file === 'layouts/sales.json',
+    );
+    start.layouts[at] = {
+      ...start.layouts[at]!,
+      data: {
+        ...start.layouts[at]!.data,
+        nodes: null as unknown as Model['layouts'][number]['data']['nodes'],
+      },
+    };
+    const { editor, result } = scenario(start, {
+      type: 'entity.delete',
+      id: 'tag',
+    });
+    expect(result.ok).toBe(true);
+    expect(editor.model.layouts[at]).toBe(start.layouts[at]);
+    expect(editor.model.entities.map((one) => one.data.id)).not.toContain(
+      'tag',
+    );
+  });
+});
+
+describe('바뀐 F03 명령: 최종 리뷰 (배치)', () => {
+  test('entity.delete takes the edge out of a layout whose nodes are not a record, and keeps those nodes as they are', async () => {
+    const start = await exampleModel();
+    const at = start.layouts.findIndex(
+      (one) => one.file === 'layouts/sales.json',
+    );
+    start.layouts[at] = {
+      ...start.layouts[at]!,
+      data: {
+        ...start.layouts[at]!.data,
+        nodes: null as unknown as Model['layouts'][number]['data']['nodes'],
+      },
+    };
+    const { editor, result } = scenario(start, {
+      type: 'entity.delete',
+      id: 'address',
+    });
+    expect(result.ok).toBe(true);
+    const sales = editor.model.layouts[at]!.data;
+    expect(sales.nodes).toBeNull();
+    expect('edges' in sales).toBe(false);
+  });
+});

@@ -2,7 +2,7 @@ import { compareCodeUnits } from '../../compare.js';
 import { field } from '../../validate/plain.js';
 import { noteWork } from '../work.js';
 import type { AttributeFields, Working } from '../working.js';
-import { linkSync, type Origin } from './links.js';
+import { linkSync, type Origin, type Sync } from './links.js';
 import {
   type Diverged,
   reconcile,
@@ -295,6 +295,9 @@ function unfollowed(
   const wanted = new Set(frozenIds);
   const list = field(working.item('entities', entity).data, 'attributes');
   if (!Array.isArray(list)) return undefined;
+  // Each link synced once for this entity: n targets of one link of a key
+  // of n attributes would otherwise walk that key n times (FR-10).
+  const syncs = new Map<string, Sync>();
   for (const attribute of list) {
     noteWork('reconcile', 1);
     const own = field(attribute, 'id');
@@ -309,7 +312,11 @@ function unfollowed(
       if (!origin) continue;
       const links = working.linksWithId(origin.relationship);
       if (links.length !== 1) continue;
-      const sync = linkSync(working, links[0]!);
+      let sync = syncs.get(origin.relationship);
+      if (sync === undefined) {
+        sync = linkSync(working, links[0]!);
+        syncs.set(origin.relationship, sync);
+      }
       if (!sync.syncable) continue;
       const source = working.onlyAttribute(sync.parent, origin.attribute);
       let now = source !== undefined;

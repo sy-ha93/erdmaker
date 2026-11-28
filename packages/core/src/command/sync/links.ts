@@ -93,15 +93,18 @@ export function relationshipLink(
       field(cardinality, 'parent') === 'zero-or-one',
     scope: text(data, 'scope') ?? 'both',
     parentKey: text(data, 'parentKey'),
+    // A many-to-many link selects the empty key whatever its parentKey and
+    // cardinality hold (FR-02): they are not read for it.
     wellFormed:
       known &&
       parent !== undefined &&
       child !== undefined &&
-      absentOr(data, 'parentKey') &&
       absentOr(data, 'scope', SCOPES) &&
-      (cardinality === undefined ||
-        (isRecord(cardinality) &&
-          absentOr(cardinality, 'parent', PARENT_CARDINALITIES))),
+      (kind === 'many-to-many' ||
+        (absentOr(data, 'parentKey') &&
+          (cardinality === undefined ||
+            (isRecord(cardinality) &&
+              absentOr(cardinality, 'parent', PARENT_CARDINALITIES))))),
   };
 }
 

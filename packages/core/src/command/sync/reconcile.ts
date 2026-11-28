@@ -15,13 +15,7 @@ import {
   type Origin,
   type Sync,
 } from './links.js';
-import {
-  type Bundles,
-  type Root,
-  type RootWorld,
-  Roots,
-  sameRoot,
-} from './roots.js';
+import { type Bundles, type Root, type RootWorld, Roots } from './roots.js';
 import {
   attributeOrder,
   copyValue,
@@ -169,6 +163,8 @@ interface Slot {
   root?: { readonly value: Root | undefined };
   /** Whether its sources agree on every name and type field, once found. */
   agrees?: boolean;
+  /** Pairs were put before its last one: sorted once, when its order is read. */
+  unsorted?: boolean;
 }
 
 type Rec = Record<string, unknown>;
@@ -417,9 +413,25 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
     }
     decide(slot);
   }
+  /** Ids whose owner's pairs are not in order yet: decided when a walk reads them. */
+  const stale = new Set<string>();
+  const settle = (slot: Slot) => {
+    if (!slot.unsorted) return;
+    // work-ok: the sources of one attribute, sorted once
+    slot.pairs!.sort(byIndex);
+    slot.unsorted = false;
+  };
   const bundlesNow = (): Bundles => ({
     entity,
-    origins: (attribute) => decided.get(attribute),
+    origins: (attribute) => {
+      if (stale.has(attribute)) {
+        stale.delete(attribute);
+        const slot = owner.get(attribute)!;
+        settle(slot);
+        decide(slot);
+      }
+      return decided.get(attribute);
+    },
   });
   let bundles = bundlesNow();
   // The answers found with these bundles hold while no walk has gone
@@ -427,10 +439,23 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
   // bundles, whose answers start afresh, only when one has (Phase 3 review
   // W2: n merges into one target would otherwise walk n² origins).
   let walked = input.roots.throughBundles;
+  /** Moves when the roots of the targets are dropped: the indexes by root start again. */
+  let rootsFound = 0;
+  /** By name: the candidates of that name looked at so far, by root (FR-10). */
+  const byRoot = new Map<unknown, CandidateIndex>();
+  const rootIndexOf = (name: unknown): CandidateIndex => {
+    let index = byRoot.get(name);
+    if (!index || index.found !== rootsFound) {
+      index = { found: rootsFound, seen: 0, slots: new Map() };
+      byRoot.set(name, index);
+    }
+    return index;
+  };
   const changedBundles = () => {
     if (input.roots.throughBundles === walked) return;
     bundles = bundlesNow();
     for (const slot of slots) slot.root = undefined;
+    rootsFound += 1;
     walked = input.roots.throughBundles;
   };
 
@@ -529,24 +554,32 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
       continue;
     }
     const name = field(pair.source, 'name');
-    const merged = mergeInto(pair, candidates.get(name), roots, bundles);
+    const merged = mergeInto(
+      pair,
+      candidates.get(name),
+      () => rootIndexOf(name),
+      roots,
+      bundles,
+    );
     if (merged) {
       const list = merged.pairs!;
       const last = list[list.length - 1];
-      const atEnd = last === undefined || last.index < pair.index;
+      const atEnd =
+        !merged.unsorted && (last === undefined || last.index < pair.index);
       list.push(pair);
-      // work-ok: the sources of one attribute, sorted only when the pair is not the last
-      if (!atEnd) list.sort(byIndex);
+      // Sorted once, when the order is read: a walk, or step 5 (FR-10).
+      if (!atEnd) merged.unsorted = true;
       merged.merged.push(pair);
       filled.set(key, merged);
       if (owner.get(merged.id!) === merged) {
         const made = decided.get(merged.id!);
-        if (atEnd && made) {
+        if (atEnd && made && !stale.has(merged.id!)) {
           (made as Origin[]).push({
             relationship: pair.link.id,
             attribute: pair.attribute,
           });
-        } else decide(merged);
+        } else if (atEnd) decide(merged);
+        else stale.add(merged.id!);
       }
       changedBundles();
       continue;
@@ -559,6 +592,10 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
       unmade.push(unmadeOf(pair, 'name-clash', clash.id));
     }
   }
+
+  for (const slot of slots) settle(slot);
+  for (const id of stale) decide(owner.get(id)!);
+  stale.clear();
 
   // 5. The primary key, with the one check of the merges against R05.
   const oldKeys = field(data, 'keys');
@@ -745,16 +782,20 @@ function agreeing(slot: Slot): { first: Origin; other: Origin } | undefined {
 function mergeInto(
   pair: Pair,
   named: readonly Slot[] | undefined,
+  index: () => CandidateIndex,
   roots: Roots,
   bundles: Bundles,
 ): Slot | undefined {
   if (!named) return undefined;
   const root = roots.of(pair.parent, pair.attribute, bundles);
   if (!root) return undefined;
-  let found: Slot | undefined;
-  let count = 0;
-  for (const slot of named) {
+  // The candidates not looked at yet get their root, in their order, once:
+  // a pair then looks only at the targets of its root, not at every one of
+  // its name (n same-named columns would be n² looks).
+  const at = index();
+  for (; at.seen < named.length; at.seen += 1) {
     noteWork('reconcile', 1);
+    const slot = named[at.seen]!;
     if (slot.rolenamed || slot.deleted) continue;
     if (!slot.root) {
       const origins: Origin[] = [];
@@ -765,10 +806,19 @@ function mergeInto(
     }
     // A merged pair has the target's root: the root stays.
     const other = slot.root.value;
-    if (other && sameRoot(other, root)) {
-      found = slot;
-      count += 1;
-    }
+    if (!other) continue;
+    const key = rootKey(other);
+    const list = at.slots.get(key);
+    if (list) list.push(slot);
+    else at.slots.set(key, [slot]);
+  }
+  let found: Slot | undefined;
+  let count = 0;
+  for (const slot of at.slots.get(rootKey(root)) ?? []) {
+    noteWork('reconcile', 1);
+    if (slot.rolenamed || slot.deleted) continue;
+    found = slot;
+    count += 1;
   }
   if (count !== 1) return undefined;
   const target = found!;
@@ -1150,6 +1200,16 @@ function writeTarget(slot: Slot, entityScope: unknown): Written {
   result.value = made;
   return result;
 }
+
+/** The candidates of one name looked at so far (`seen` of them), by the key of their root. */
+interface CandidateIndex {
+  /** The `rootsFound` the roots were found in. */
+  readonly found: number;
+  seen: number;
+  readonly slots: Map<string, Slot[]>;
+}
+
+const rootKey = (root: Root): string => `${root.entity}\u0000${root.attribute}`;
 
 /** A link's place in the model, the same for every view of it. */
 const linkKey = (link: LinkView): string =>

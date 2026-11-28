@@ -895,3 +895,206 @@ describe('고리와 일의 양', () => {
     });
   });
 });
+
+describe('고리와 일의 양: 최종 리뷰', () => {
+  const keyIds = (n: number) => {
+    const ids: string[] = [];
+    for (let i = 0; i < n; i += 1) ids.push(padded('a', i));
+    return ids;
+  };
+
+  test('a-2: a key of n attributes of one name joins n targets of that name: linear', () => {
+    const run = (n: number) => {
+      const ids = keyIds(n);
+      const model = handModel({
+        entities: [
+          entity(
+            'p',
+            ids.map((id) => attr(id, { name: 'K' })),
+            [['pk', 'primary', ids]],
+          ),
+          entity(
+            'c',
+            ids.map((id) =>
+              attr(id, {
+                name: 'K',
+                nullable: false,
+                migratedFrom: [from('r', id)],
+              }),
+            ),
+          ),
+        ],
+        relationships: [rel('r', 'non-identifying', 'p', 'c')],
+      });
+      const { editor, result, work } = measure(model, {
+        type: 'relationship.create',
+        id: 's',
+        kind: 'non-identifying',
+        parent: 'p',
+        child: 'c',
+      });
+      expect(succeeded(result).issues).toEqual([]);
+      for (const one of entityOf(editor.model, 'c').attributes) {
+        expect(one.migratedFrom).toEqual([
+          from('r', one.id),
+          from('s', one.id),
+        ]);
+      }
+      expect(work.cells.reconcile).toBeGreaterThanOrEqual(2 * n);
+      return work;
+    };
+    grows(run(64).cells.reconcile, run(128).cells.reconcile);
+  });
+
+  test('a-3: the check of frozen targets syncs each link once, not once per target: linear', () => {
+    const run = (n: number) => {
+      const ids = keyIds(n);
+      const model = handModel({
+        entities: [
+          entity('p', ids, [['pk', 'primary', ids]]),
+          entity(
+            'c',
+            ids.map((id) =>
+              attr(id, {
+                nullable: false,
+                migratedFrom: [from('r', id), from('g', id)],
+              }),
+            ),
+          ),
+        ],
+        relationships: [
+          rel('r', 'non-identifying', 'p', 'c'),
+          rel('g', 'non-identifying', 'gone', 'c'),
+        ],
+      });
+      const { editor, result, work } = measure(model, {
+        type: 'relationship.update',
+        id: 'r',
+        resync: true,
+      });
+      expect(result.ok).toBe(true);
+      expect(editor.model).toBe(model);
+      expect(work.outside).toBeGreaterThanOrEqual(n);
+      return work;
+    };
+    const small = run(64);
+    const large = run(128);
+    grows(small.outside, large.outside);
+    grows(small.cells.reconcile, large.cells.reconcile);
+  });
+
+  // Known limit (final review a-4), not built: the answers of the root walk
+  // are kept per bundles, and every child reconciled has its own, so a
+  // chain shared by n children is walked once for each. Sharing answers
+  // across bundles needs knowing which walks went through the entity being
+  // reconciled: a cache with a new rule for dropping it. Only on a model
+  // with errors (each child already has a same-named x from another root,
+  // so every link into it has an R04 found 0). Measured, 'root' cells:
+  // n = 32 → 2110, n = 64 → 8318 (×3.94).
+  test.skip('a-4: a chain shared by n children is walked once in a phase whose sources do not change', () => {
+    const run = (n: number) => {
+      const entities = [
+        entity(padded('b', 0), ['x'], [['pk', 'primary', ['x']]]),
+        entity('w', ['x'], [['pk', 'primary', ['x']]]),
+      ];
+      const relationships = [];
+      for (let i = 1; i < n; i += 1) {
+        relationships.push(
+          rel(
+            padded('k', i),
+            'identifying',
+            padded('b', i - 1),
+            padded('b', i),
+          ),
+        );
+        entities.push(
+          entity(
+            padded('b', i),
+            [
+              attr('x', {
+                nullable: false,
+                migratedFrom: [from(padded('k', i), 'x')],
+              }),
+            ],
+            [['pk', 'primary', ['x']]],
+          ),
+        );
+      }
+      const last = padded('b', n - 1);
+      for (let i = 0; i < n; i += 1) {
+        relationships.push(
+          rel(padded('o', i), 'non-identifying', last, padded('d', i)),
+          rel(padded('v', i), 'non-identifying', 'w', padded('d', i)),
+        );
+        entities.push(
+          entity(padded('d', i), [
+            attr('x', {
+              nullable: false,
+              migratedFrom: [from(padded('v', i), 'x')],
+            }),
+          ]),
+        );
+      }
+      const { result, work } = measure(handModel({ entities, relationships }), {
+        type: 'attribute.update',
+        entity: last,
+        id: 'x',
+        set: { physical: { name: 'X_LAST' } },
+      });
+      expect(result.ok).toBe(true);
+      return work;
+    };
+    grows(run(32).cells.root, run(64).cells.root);
+  });
+
+  test('a-5: n origins put before the last one are sorted once, not once each', () => {
+    const run = (n: number) => {
+      const relationships = [
+        rel('z', 'non-identifying', 'p', 'c', { parentKey: 'ak' }),
+      ];
+      for (let i = 0; i < n; i += 1) {
+        relationships.push(rel(padded('l', i), 'non-identifying', 'p', 'c'));
+      }
+      const model = handModel({
+        entities: [
+          entity('p', ['x'], [['ak', 'alternate', ['x']]]),
+          entity('c', [
+            attr('x', { nullable: false, migratedFrom: [from('z', 'x')] }),
+          ]),
+        ],
+        relationships,
+      });
+      // Every sort call during the execute, counted by a stand-in.
+      const sort = Array.prototype.sort;
+      let calls = 0;
+      Array.prototype.sort = function <T>(
+        this: T[],
+        compare?: (a: T, b: T) => number,
+      ): T[] {
+        calls += 1;
+        return sort.call(this, compare) as T[];
+      };
+      let ran: ReturnType<typeof measure>;
+      try {
+        ran = measure(model, {
+          type: 'key.create',
+          entity: 'p',
+          kind: 'primary',
+          id: 'pk',
+          attributes: ['x'],
+        });
+      } finally {
+        Array.prototype.sort = sort;
+      }
+      expect(succeeded(ran.result).issues).toEqual([]);
+      const origins = entityOf(ran.editor.model, 'c').attributes[0]!
+        .migratedFrom!;
+      expect(origins).toHaveLength(n + 1);
+      expect(origins.at(-1)).toEqual(from('z', 'x'));
+      expect(origins.at(-2)).toEqual(from(padded('l', n - 1), 'x'));
+      console.log('SORTS', n, calls);
+      return calls;
+    };
+    expect(run(64)).toBe(run(32));
+  });
+});
