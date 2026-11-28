@@ -1033,3 +1033,347 @@ describe('관계 명령: 감시', () => {
     }
   });
 });
+
+const edit = (
+  entityId: string,
+  id: string,
+  extra: Record<string, unknown>,
+) => ({ type: 'attribute.update', entity: entityId, id, ...extra });
+
+/** `withR` with `r` identifying and `c.id` in the primary key. */
+const identifyingR = () =>
+  handModel({
+    entities: [
+      entity('p', ['id', 'nm'], [['pk', 'primary', ['id']]]),
+      entity(
+        'c',
+        [
+          'seq',
+          attr('id', { nullable: false, migratedFrom: [from('r', 'id')] }),
+        ],
+        [['pk', 'primary', ['seq', 'id']]],
+      ),
+    ],
+    relationships: [rel('r', 'identifying', 'p', 'c')],
+  });
+
+/** `c.id` from the member `m` of `s` (supertype `p`). */
+const memberModel = () =>
+  handModel({
+    entities: [
+      entity('p', ['id'], [['pk', 'primary', ['id']]]),
+      entity(
+        'c',
+        [attr('id', { nullable: false, migratedFrom: [from('m', 'id')] })],
+        [['pk', 'primary', ['id']]],
+      ),
+    ],
+    subtypes: [sub('s', 'p', [['m', 'c']])],
+  });
+
+/** `c.x` merged from `pc` (p.x) and `p2c` (p2.x, whose x has p.x as root). */
+const sharedModel = () =>
+  handModel({
+    entities: [
+      entity('p', ['x'], [['pk', 'primary', ['x']]]),
+      entity(
+        'p2',
+        [attr('x', { nullable: false, migratedFrom: [from('pp2', 'x')] })],
+        [['pk', 'primary', ['x']]],
+      ),
+      entity('c', [
+        attr('x', {
+          nullable: false,
+          migratedFrom: [from('p2c', 'x'), from('pc', 'x')],
+        }),
+      ]),
+    ],
+    relationships: [
+      rel('p2c', 'non-identifying', 'p2', 'c'),
+      rel('pc', 'non-identifying', 'p', 'c'),
+      rel('pp2', 'identifying', 'p', 'p2'),
+    ],
+  });
+
+/** `c.x` with the stale origin `(gone, x)` only. */
+const staleModel = () =>
+  handModel({
+    entities: [
+      entity('p', ['x'], [['pk', 'primary', ['x']]]),
+      entity('c', [
+        attr('x', { nullable: false, migratedFrom: [from('gone', 'x')] }),
+      ]),
+    ],
+  });
+
+describe('거부 문구: 자식에서 고치는 FK', () => {
+  test('validation: a frozen attribute’s name or nullable (FR-07)', () => {
+    // p has no key: r cannot be synced and c.id, of its one origin, is frozen.
+    const frozenOne = () =>
+      handModel({
+        entities: [
+          entity('p', ['id']),
+          entity('c', [
+            attr('id', { nullable: false, migratedFrom: [from('r', 'id')] }),
+          ]),
+        ],
+        relationships: [rel('r', 'non-identifying', 'p', 'c')],
+      });
+    for (const set of [{ name: 'y' }, { nullable: true }]) {
+      refusedBoth(frozenOne, edit('c', 'id', { set }), {
+        code: 'validation',
+        message: broken(
+          'attribute "id" of entity "c" cannot be changed while relationship "r" is broken: repair or remove it first',
+        ),
+        issues: [],
+      });
+    }
+  });
+
+  test('validation: a stale origin', () => {
+    refusedBoth(staleModel, edit('c', 'x', { set: { name: 'y' } }), {
+      code: 'validation',
+      message: broken(
+        'attribute "x" of entity "c" has a stale origin "gone" (x): resync or remove the relationship first',
+      ),
+      issues: [],
+    });
+  });
+
+  test('validation: a migrated attribute’s type or scope', () => {
+    refusedBoth(withR, edit('c', 'id', { set: { scope: 'logical' } }), {
+      code: 'validation',
+      message: broken(
+        'attribute "id" of entity "c" is migrated: its type follows the parent attribute and its scope follows its relationship',
+      ),
+      issues: [],
+    });
+  });
+
+  test('validation: an attribute two relationships share, for its names and for its nullable', () => {
+    refusedBoth(sharedModel, edit('c', 'x', { set: { name: 'y' } }), {
+      code: 'validation',
+      message: broken(
+        'attribute "x" of entity "c" is shared by relationships "p2c", "pc": set its names with rolenames on the relationship',
+      ),
+      issues: [],
+    });
+    refusedBoth(sharedModel, edit('c', 'x', { set: { nullable: true } }), {
+      code: 'validation',
+      message: broken(
+        'attribute "x" of entity "c" is shared by relationships "p2c", "pc": set the cardinality on the relationship',
+      ),
+      issues: [],
+    });
+  });
+
+  test('validation: the name of a member’s attribute', () => {
+    refusedBoth(memberModel, edit('c', 'id', { set: { name: 'y' } }), {
+      code: 'validation',
+      message: broken(
+        'attribute "id" of entity "c" comes from subtype member "m", which takes no rolename',
+      ),
+      issues: [],
+    });
+  });
+
+  test('validation: the nullable of an identifying link’s target', () => {
+    refusedBoth(identifyingR, edit('c', 'id', { set: { nullable: true } }), {
+      code: 'validation',
+      message: broken(
+        'attribute "id" of entity "c" is always NOT NULL: "r" is identifying',
+      ),
+      issues: [],
+    });
+  });
+
+  test('validation: a frozen attribute cannot follow (FR-04): p.x renamed in physical while qc is broken', () => {
+    refusedBoth(
+      frozenModel,
+      edit('p', 'x', { set: { physical: { name: 'PX' } } }),
+      {
+        code: 'validation',
+        message: broken(
+          'attribute "x" of entity "c" cannot follow "pc" (p.x) because another relationship it comes from is broken: repair or remove that relationship first',
+        ),
+        issues: [],
+      },
+    );
+  });
+
+  test('the order FR-07 looks: the type fields and scope, then the names, then nullable', () => {
+    // sharedModel: a name and a nullable are both refused; the names are told.
+    expect(
+      scenario(
+        sharedModel(),
+        edit('c', 'x', { set: { nullable: true, name: 'y' } }),
+      ).result,
+    ).toMatchObject({
+      message: broken(
+        'attribute "x" of entity "c" is shared by relationships "p2c", "pc": set its names with rolenames on the relationship',
+      ),
+    });
+    // identifyingR: the name is accepted, the nullable refused.
+    expect(
+      scenario(
+        identifyingR(),
+        edit('c', 'id', { set: { name: 'y', nullable: true } }),
+      ).result,
+    ).toMatchObject({
+      message: broken(
+        'attribute "id" of entity "c" is always NOT NULL: "r" is identifying',
+      ),
+    });
+    expect(
+      scenario(
+        identifyingR(),
+        edit('c', 'id', { set: { name: 'y', type: { base: 'decimal' } } }),
+      ).result,
+    ).toMatchObject({
+      message: broken(
+        'attribute "id" of entity "c" is migrated: its type follows the parent attribute and its scope follows its relationship',
+      ),
+    });
+  });
+});
+
+describe('F03 명령: 감시', () => {
+  /** p → c non-identifying with its target, and p's own n outside any key. */
+  const model = () =>
+    handModel({
+      entities: [
+        entity('p', ['id', 'n'], [['pk', 'primary', ['id']]]),
+        entity(
+          'c',
+          [
+            'seq',
+            attr('id', { nullable: false, migratedFrom: [from('r', 'id')] }),
+          ],
+          [['pk', 'primary', ['seq']]],
+        ),
+      ],
+      relationships: [rel('r', 'non-identifying', 'p', 'c')],
+    });
+
+  test('what marks nothing reconciles nothing: a value outside the keys, a move, a definition, a key attribute’s nullable or definition, a key move', () => {
+    for (const command of [
+      edit('p', 'n', { set: { name: 'nn', type: { base: 'string' } } }),
+      edit('p', 'id', { set: { nullable: true, definition: 'd' } }),
+      edit('p', 'id', { set: { note: 'x', ext: { a: 1 }, scope: 'both' } }),
+      { type: 'attribute.move', entity: 'p', id: 'n', before: 'id' },
+      { type: 'entity.update', id: 'p', set: { definition: 'd' } },
+      {
+        type: 'key.create',
+        entity: 'c',
+        id: 'ak',
+        kind: 'alternate',
+        attributes: ['seq'],
+      },
+      { type: 'attribute.create', entity: 'p', name: 'm' },
+    ]) {
+      const editor = createEditor(model());
+      vi.mocked(reconcile).mockClear();
+      expect(editor.execute(command).ok, JSON.stringify(command)).toBe(true);
+      expect(
+        vi.mocked(reconcile),
+        JSON.stringify(command),
+      ).not.toHaveBeenCalled();
+    }
+    const keys = handModel({
+      entities: [
+        entity(
+          'p',
+          ['id', 'n'],
+          [
+            ['pk', 'primary', ['id']],
+            ['ak', 'alternate', ['n']],
+          ],
+        ),
+      ],
+    });
+    const editor = createEditor(keys);
+    vi.mocked(reconcile).mockClear();
+    expect(
+      editor.execute({ type: 'key.move', entity: 'p', id: 'ak', before: 'pk' })
+        .ok,
+    ).toBe(true);
+    expect(vi.mocked(reconcile)).not.toHaveBeenCalled();
+  });
+
+  test('the key of an entity changed marks its children, not itself (FR-04 방향)', () => {
+    const editor = createEditor(model());
+    vi.mocked(reconcile).mockClear();
+    expect(
+      editor.execute({
+        type: 'key.update',
+        entity: 'c',
+        id: 'pk',
+        set: { attributes: ['seq', 'id'] },
+      }).ok,
+    ).toBe(true);
+    expect(vi.mocked(reconcile)).not.toHaveBeenCalled();
+  });
+
+  test('entity.create of the parent a relationship names: the child is reconciled once; the R04 stays', () => {
+    const start = handModel({
+      entities: [entity('c', [])],
+      relationships: [rel('r', 'non-identifying', 'p', 'c')],
+    });
+    const editor = createEditor(start);
+    vi.mocked(reconcile).mockClear();
+    const done = editor.execute({ type: 'entity.create', id: 'p', name: 'p' });
+    expect(done.ok).toBe(true);
+    const ids = vi
+      .mocked(reconcile)
+      .mock.calls.map(([input]) =>
+        String(editor.model.entities[input.entity]!.data.id),
+      );
+    expect(ids.filter((id) => id === 'c')).toHaveLength(1);
+  });
+
+  test('entity.delete with a shared link id is refused before any working-state change', () => {
+    const shared = handModel({
+      entities: [
+        entity('p', ['id'], [['pk', 'primary', ['id']]]),
+        entity('q', ['id'], [['pk', 'primary', ['id']]]),
+        entity('c', [
+          attr('id', { nullable: false, migratedFrom: [from('l', 'id')] }),
+        ]),
+      ],
+      relationships: [
+        rel('l', 'non-identifying', 'q', 'c'),
+        {
+          ...rel('l', 'non-identifying', 'p', 'c'),
+          file: 'relationships/l2.yaml',
+        },
+      ],
+    });
+    const names = [
+      'own',
+      'append',
+      'remove',
+      'replace',
+      'removeEdges',
+      'removeFromAreas',
+      'removeNodes',
+      'removeSubtypeMember',
+      'putReconciled',
+      'mark',
+    ] as const;
+    const spies = names.map((name) => vi.spyOn(Working.prototype, name));
+    try {
+      const editor = createEditor(shared);
+      const model = editor.model;
+      expect(editor.execute({ type: 'entity.delete', id: 'p' })).toEqual({
+        ok: false,
+        code: 'ambiguous-target',
+        message: 'relationship "l" is not unique in the model',
+        issues: [],
+      });
+      expect(editor.model).toBe(model);
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+});

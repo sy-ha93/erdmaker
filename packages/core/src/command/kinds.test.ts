@@ -599,3 +599,130 @@ describe('전환과 롤네임: 단계 5 리뷰', () => {
     });
   });
 });
+
+describe('전환과 롤네임: F03 명령과 함께', () => {
+  test('a self-reference and its key: x put in category’s key is refused (R04 found 0); with the rolename in the batch, sangwix and product.x', async () => {
+    const createX = {
+      type: 'attribute.create',
+      entity: 'category',
+      id: 'x',
+      name: 'x',
+    };
+    const widen = {
+      type: 'key.update',
+      entity: 'category',
+      id: 'pk',
+      set: { attributes: ['ctgr_no', 'x'] },
+    };
+    const withX = made(await exampleModel(), createX);
+    const refused = scenario(withX, widen);
+    expect(refused.result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: broken(
+        'relationship "category_has_subcategory" needs a rolename for "category.x": a self-reference needs one',
+      ),
+      issues: [
+        {
+          rule: 'R04',
+          severity: 'error',
+          file: 'relationships/category_has_subcategory.yaml',
+          path: '',
+          message:
+            '"category_has_subcategory": category.x must migrate to exactly one attribute of "category" (found 0)',
+        },
+      ],
+    });
+    const { editor, result } = scenario(await exampleModel(), {
+      type: 'batch',
+      commands: [
+        createX,
+        widen,
+        update('category_has_subcategory', {
+          rolenames: { x: { name: '상위X' } },
+        }),
+      ],
+    });
+    expect(succeeded(result).issues).toEqual([]);
+    expect(
+      entityOf(editor.model, 'category').attributes.find(
+        (a) => a.id === 'sangwix',
+      ),
+    ).toMatchObject({ name: '상위X', rolenamed: true });
+    expect(
+      entityOf(editor.model, 'product').attributes.map((a) => a.id),
+    ).toContain('x');
+  });
+
+  test('id → t1 → t2 → t3 by the self-reference: a type of id reaches the four', () => {
+    let model = made(
+      handModel({
+        entities: [entity('p', ['id'], [['pk', 'primary', ['id']]])],
+      }),
+      {
+        type: 'relationship.create',
+        id: 's',
+        kind: 'non-identifying',
+        parent: 'p',
+        child: 'p',
+        rolenames: { id: { name: 't1' } },
+      },
+    );
+    for (const [key, next] of [
+      [['id', 't1'], 't2'],
+      [['id', 't1', 't2'], 't3'],
+    ] as const) {
+      model = made(model, {
+        type: 'batch',
+        commands: [
+          {
+            type: 'key.update',
+            entity: 'p',
+            id: 'pk',
+            set: { attributes: key },
+          },
+          update('s', {
+            rolenames: { [key[key.length - 1]!]: { name: next } },
+          }),
+        ],
+      });
+    }
+    const p = entityOf(model, 'p');
+    expect(p.attributes.map((a) => a.id)).toEqual(['id', 't1', 't2', 't3']);
+    expect(p.keys).toEqual([
+      { id: 'pk', kind: 'primary', attributes: ['id', 't1', 't2'] },
+    ]);
+    const { editor, result } = scenario(model, {
+      type: 'attribute.update',
+      entity: 'p',
+      id: 'id',
+      set: { type: { base: 'string', length: 9 } },
+    });
+    expect(succeeded(result).issues).toEqual([]);
+    for (const attribute of entityOf(editor.model, 'p').attributes) {
+      expect(attribute.type).toEqual({ base: 'string', length: 9 });
+    }
+  });
+
+  test('unsyncable r made identifying, then the key of p made again: c.id joins the primary key without resync (FR-07 (3))', () => {
+    const start = made(pc(), createR());
+    const { editor, result } = scenario(start, {
+      type: 'batch',
+      commands: [
+        { type: 'key.delete', entity: 'p', id: 'pk' },
+        update('r', { set: { kind: 'identifying' } }),
+        {
+          type: 'key.create',
+          entity: 'p',
+          id: 'pk',
+          kind: 'primary',
+          attributes: ['id'],
+        },
+      ],
+    });
+    expect(succeeded(result).issues).toEqual([]);
+    expect(keysOf(editor.model, 'c')).toEqual([
+      { id: 'pk', kind: 'primary', attributes: ['seq', 'id'] },
+    ]);
+  });
+});

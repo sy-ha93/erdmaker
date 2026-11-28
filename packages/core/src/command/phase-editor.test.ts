@@ -7,6 +7,7 @@ import {
   emptyFiles,
 } from '../testing/editing.js';
 import { SAMPLE_COMMANDS } from '../testing/commands.js';
+import { strippedExample } from '../testing/stripped-example.js';
 import { attr, entity, from, rel } from '../testing/link-models.js';
 import { LINK_WORK_KINDS } from '../testing/link-work.js';
 import { entityNow, pass, workingOf } from '../testing/phase-harness.js';
@@ -74,8 +75,11 @@ const unsynced = (): Model =>
   });
 
 describe('편집기와 맞추기 단계', () => {
-  test('the F03 sample commands on their start models call no reconcile and report no link work', async () => {
+  test('the F03 sample commands on a model with no link call no reconcile and report no link work', async () => {
     // The relationship and subtype samples mark their children (F04 FR-04).
+    // Since Phase 7 the F03 handlers mark too, so the example's samples run
+    // on the stripped example: a model with no link, where no work of a
+    // link kind may be reported (the F03 work counts sum every kind).
     const f03 = SAMPLE_COMMANDS.filter(
       (sample) => !/^(?:relationship|subtype)\./.test(sample.command.type),
     );
@@ -83,7 +87,7 @@ describe('편집기와 맞추기 단계', () => {
     for (const sample of f03) {
       const start =
         sample.start === 'example'
-          ? await exampleModel()
+          ? await strippedExample()
           : await loadFiles(emptyFiles());
       const editor = createEditor(start);
       for (const before of sample.before ?? []) editor.execute(before);

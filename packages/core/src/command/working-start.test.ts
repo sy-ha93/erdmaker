@@ -197,11 +197,14 @@ describe('작업 상태: 하위 명령의 시작 사실', () => {
       type: 'attribute.update',
       entity: 'e',
       id: 'm',
-      set: { name: 'M2', term: 'm_t' },
+      set: { note: 'n' },
     });
-    // A second write in the same sub-command, of the fields only the
-    // reconcile phase changes.
+    // A second write in the same sub-command: its name fields (m is frozen,
+    // so the handler refuses them since Phase 7, F04 FR-07) and the fields
+    // only the reconcile phase changes.
     const m = state.ownMember<AttributeData>(E, 'attributes', 2);
+    m.name = 'M2';
+    m.term = 'm_t';
     m.migratedFrom = [{ relationship: 'q', attribute: 'x' }];
     m.type = { base: 'integer' };
     expect(state.attributeAtStart(E, 'm')).toEqual(

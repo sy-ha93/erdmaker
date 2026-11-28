@@ -406,3 +406,111 @@ describe('단일화', () => {
     ]);
   });
 });
+
+describe('단일화: F03 명령과 함께', () => {
+  test('e.emp renamed reaches s.emp and k.emp', () => {
+    const start = made(composite(), sK);
+    const { editor, result } = scenario(start, {
+      type: 'attribute.update',
+      entity: 'e',
+      id: 'emp',
+      set: { name: '사번' },
+    });
+    expect(succeeded(result).issues).toEqual([]);
+    for (const id of ['s', 'k']) {
+      expect(
+        entityOf(editor.model, id).attributes.find((a) => a.id === 'emp')!.name,
+      ).toBe('사번');
+    }
+  });
+
+  /** c.x merged from p.x (pc) and q.x (qc), all physical X; q has no key: one R04. */
+  const frozen = () =>
+    handModel({
+      entities: [
+        entity(
+          'p',
+          [attr('x', { physical: { name: 'X' } })],
+          [['pk', 'primary', ['x']]],
+        ),
+        entity('q', [attr('x', { physical: { name: 'X' } })]),
+        entity('c', [
+          attr('x', {
+            nullable: false,
+            physical: { name: 'X' },
+            migratedFrom: [from('pc', 'x'), from('qc', 'x')],
+          }),
+        ]),
+      ],
+      relationships: [
+        rel('pc', 'non-identifying', 'p', 'c'),
+        rel('qc', 'non-identifying', 'q', 'c'),
+      ],
+    });
+
+  test('a frozen attribute cannot follow: p.x’s physical name is refused, its definition accepted', () => {
+    const start = frozen();
+    const { editor, result } = scenario(start, {
+      type: 'attribute.update',
+      entity: 'p',
+      id: 'x',
+      set: { physical: { name: 'PX' } },
+    });
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: broken(
+        'attribute "x" of entity "c" cannot follow "pc" (p.x) because another relationship it comes from is broken: repair or remove that relationship first',
+      ),
+      issues: [],
+    });
+    expect(editor.model).toBe(start);
+    const defined = scenario(
+      frozen(),
+      {
+        type: 'attribute.update',
+        entity: 'p',
+        id: 'x',
+        set: { definition: '엑스.' },
+      },
+      { unreached: ['c'] },
+    );
+    expect(defined.result.ok).toBe(true);
+  });
+
+  test('a rolename’s physical name changed in the child: the sources of c.x diverge (attribute.update on b.x)', () => {
+    const start = made(
+      handModel({
+        entities: [
+          entity(
+            'p',
+            [attr('x', { physical: { name: 'X' } })],
+            [['pk', 'primary', ['x']]],
+          ),
+          entity('b', []),
+          entity('c', []),
+        ],
+      }),
+      link('p_b', 'identifying', 'p', 'b', {
+        rolenames: { x: { name: 'x', physical: { name: 'X' } } },
+      }),
+      link('p_c', 'non-identifying', 'p', 'c'),
+      link('b_c', 'non-identifying', 'b', 'c'),
+    );
+    const { editor, result } = scenario(start, {
+      type: 'attribute.update',
+      entity: 'b',
+      id: 'x',
+      set: { physical: { name: 'BX' } },
+    });
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: broken(
+        'attribute "x" of entity "c" would get different values from "b_c" (b.x) and "p_c" (p.x): give one of them a rolename',
+      ),
+      issues: [],
+    });
+    expect(editor.model).toBe(start);
+  });
+});

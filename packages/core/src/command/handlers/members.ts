@@ -1,7 +1,8 @@
+import { field } from '../../validate/plain.js';
 import { findEntity, findMember, type HandlerResult } from '../find.js';
 import { chooseId, idBase, idProblem } from '../ids.js';
 import type { Member, Working } from '../working.js';
-import { applyUpdate, type Fields } from './update.js';
+import type { Fields } from './update.js';
 
 /** Where a member command acts: its entity, and the member it names. */
 export type Target =
@@ -67,29 +68,6 @@ export function memberId(
     : { ok: false, code: 'id-taken', message: choice.message };
 }
 
-/** `*.update` of an attribute or a key. */
-export function updateMember(
-  working: Working,
-  member: Member,
-  command: {
-    entity: string;
-    id: string;
-    set?: object;
-    unset?: readonly string[];
-  },
-  drops?: ReadonlyMap<string, string>,
-): HandlerResult {
-  const target = memberOf(working, member, command.entity, command.id);
-  if (!target.ok) return target;
-  const data = working.ownMember<Fields>(
-    target.entity,
-    member,
-    target.position,
-  );
-  applyUpdate(data, command.set, command.unset, drops);
-  return { ok: true };
-}
-
 /** `*.move` of an attribute or a key (spec FR-07, "순서"). */
 export function moveMember(
   working: Working,
@@ -122,4 +100,37 @@ export function copyFields(
   for (const field of fields) {
     if (from[field] !== undefined) data[field] = from[field];
   }
+}
+
+/** The member at `position` of the entity at `entity`, as it is now (read only). */
+export function memberNow(
+  working: Working,
+  entity: number,
+  member: Member,
+  position: number,
+): unknown {
+  const list = field(working.item('entities', entity).data, member);
+  return Array.isArray(list) ? list[position] : undefined;
+}
+
+/** The `keys` of the entity at `entity` as they are now: a list, or what is there instead. */
+export const keysNow = (working: Working, entity: number): unknown =>
+  field(working.item('entities', entity).data, 'keys');
+
+/**
+ * What `markKeys` compares of `keys`, kept apart from the list a handler
+ * changes in place next: each key's id, kind and attribute list. A key
+ * list is one entity's.
+ */
+export function keySnapshot(keys: unknown): unknown {
+  if (!Array.isArray(keys)) return keys;
+  const kept: unknown[] = [];
+  for (const key of keys) {
+    kept.push({
+      id: field(key, 'id'),
+      kind: field(key, 'kind'),
+      attributes: field(key, 'attributes'),
+    });
+  }
+  return kept;
 }

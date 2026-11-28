@@ -1,10 +1,9 @@
 import { field } from '../../validate/plain.js';
 import type { Refusal } from '../find.js';
-
-type RefusalCode = 'not-found' | 'ambiguous-target' | 'validation';
 import {
   type LinkView,
   linkSync,
+  originState,
   relationshipLink,
   type Sync,
 } from '../sync/links.js';
@@ -17,6 +16,8 @@ import type { Working } from '../working.js';
  * before and after a change, its targets in the child, and the refusals a
  * handler gives before the phase runs. They read the working state only.
  */
+
+type RefusalCode = 'not-found' | 'ambiguous-target' | 'validation';
 
 const BROKEN = 'The command would break the model: ';
 
@@ -233,4 +234,98 @@ export function rolenameRefusal(
     }
   }
   return undefined;
+}
+
+/**
+ * The link whose cardinality a child-side edit of the attribute at
+ * `position` of the entity at `entity` (id `entityId`) changes, or the
+ * refusal of FR-07 (appendix B), in its order: one origin, not frozen, a
+ * live pair, and for its names a relationship (a member takes no
+ * rolename), for its `nullable` a non-identifying one.
+ */
+export function childEditLink(
+  working: Working,
+  entity: number,
+  entityId: string,
+  position: number,
+  edit: 'names' | 'nullable',
+): { ok: true; link: LinkView } | Refusal {
+  const list = field(working.item('entities', entity).data, 'attributes');
+  const attribute = Array.isArray(list) ? list[position] : undefined;
+  const id = String(field(attribute, 'id'));
+  const origins = field(attribute, 'migratedFrom');
+  const entries: readonly unknown[] = Array.isArray(origins) ? origins : [];
+  if (entries.length !== 1) {
+    const links: string[] = [];
+    for (const origin of entries) {
+      noteWork('reconcile', 1);
+      links.push(`"${String(field(origin, 'relationship'))}"`);
+    }
+    return refusal(
+      'validation',
+      // work-ok: the origins of one attribute
+      `${BROKEN}attribute "${id}" of entity "${entityId}" is shared by relationships ${links.join(', ')}: ${
+        edit === 'names'
+          ? 'set its names with rolenames on the relationship'
+          : 'set the cardinality on the relationship'
+      }`,
+    );
+  }
+  const link = new Holders(working, entity, entityId).freezer(position);
+  if (link !== undefined) return frozenRefusal(attribute, entityId, link);
+  const relationship = field(entries[0], 'relationship');
+  const parentAttribute = field(entries[0], 'attribute');
+  const state =
+    typeof relationship === 'string' && typeof parentAttribute === 'string'
+      ? originState(working, { relationship, attribute: parentAttribute })
+      : undefined;
+  if (!state?.live) {
+    return refusal(
+      'validation',
+      `${BROKEN}attribute "${id}" of entity "${entityId}" has a stale origin "${String(relationship)}" (${String(parentAttribute)}): resync or remove the relationship first`,
+    );
+  }
+  if (edit === 'names' && state.link.from === 'member') {
+    return refusal(
+      'validation',
+      `${BROKEN}attribute "${id}" of entity "${entityId}" comes from subtype member "${state.link.id}", which takes no rolename`,
+    );
+  }
+  if (edit === 'nullable' && state.link.identifying) {
+    return refusal(
+      'validation',
+      `${BROKEN}attribute "${id}" of entity "${entityId}" is always NOT NULL: "${state.link.id}" is identifying`,
+    );
+  }
+  return { ok: true, link: state.link };
+}
+
+/**
+ * Writes on the relationship at `position` whether its parent is optional
+ * (FR-07): `cardinality.parent` `zero-or-one`, or no `parent` (`one` is the
+ * format's default). The other keys of `cardinality` stay; an emptied
+ * `cardinality` goes. Nothing is owned when the value is there already.
+ */
+export function setOptionalParent(
+  working: Working,
+  position: number,
+  optional: boolean,
+): void {
+  const now = field(
+    field(working.item('relationships', position).data, 'cardinality'),
+    'parent',
+  );
+  if (optional ? now === 'zero-or-one' : now === undefined) return;
+  const data = working.own<Record<string, unknown>>('relationships', position);
+  // The item's own copy (FR-06): `own` copied `cardinality` with it. A
+  // syncable link has a record there or none (`wellFormed`).
+  const cardinality = data.cardinality as Record<string, unknown> | undefined;
+  if (optional) {
+    data.cardinality = { ...cardinality, parent: 'zero-or-one' }; // work-ok: the cardinality record of one relationship
+    return;
+  }
+  if (!cardinality) return;
+  delete cardinality.parent;
+  // work-ok: the cardinality record of one relationship
+  if (Object.keys(cardinality).length === 0) delete data.cardinality;
 }

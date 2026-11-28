@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/core-relationships.md](../analysis/core-relationships.md)
 **결정 기록**: [docs/decisions/core-relationships.md](../decisions/core-relationships.md)
 **브랜치**: `feature/core-relationships`
-**상태**: 진행 중 (단계 0~6 완료, 7/10 대기)
+**상태**: 진행 중 (단계 0~7 완료, 8/10 대기)
 
 스펙과 분석이 다르면 스펙을 따른다. 스펙은 분석 뒤에 다섯 번 고쳐졌다(분석 반영, 사용자 결정 D-05, 계획 리뷰 1·2·3회차). 그래서 분석의 다음 내용은 낡았다: 이주된 속성의 값 변경을 모두 거부한다는 것(이제 FR-07), 공개 이름이 늘지 않는다는 것(이제 둘 는다), 5장 S1~S16과 11장 Q1~Q7(답이 스펙 본문에 있다). 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F03 계획"은 [core-commands.md](./core-commands.md)다.
 
@@ -290,26 +290,26 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 ### 단계 7: 바뀌는 F03 명령 (부록 C, 사용자 결정 A·B)
 
 **목표**: F03 처리가 표시를 부르고, 이주된 속성의 이름과 `nullable`을 자식에서 고칠 수 있으며, 부록 C의 행마다 적힌 대로 된다. FR-11의 F03 테스트와 F03 스펙이 고쳐져 있다.
-**위험**: 중간 · **상태**: 대기 · **요구사항**: FR-04(표시, 방향), FR-06(`entity.delete`), FR-07, FR-08, FR-11 · **AC**: AC-03, AC-06, AC-07, AC-08, AC-16을 닫는다(AC-01, AC-09, AC-13을 먼저)
+**위험**: 중간 · **상태**: ✅ 완료 · **요구사항**: FR-04(표시, 방향), FR-06(`entity.delete`), FR-07, FR-08, FR-11 · **AC**: AC-03, AC-06, AC-07, AC-08, AC-16을 닫는다(AC-01, AC-09, AC-13을 먼저)
 
-- [ ] 7.1 **테스트**: `f03-changes.test.ts` "바뀐 F03 명령"(부록 C의 행마다, AC-08의 `written`·`removed`까지). `propagation.test.ts` "전파와 실행 취소"(AC-03 전부. "키 순서만 다른 타입" 포함). `kinds.test.ts`와 `unification.test.ts`의 남은 사례. `broken-links.test.ts` "오류가 있는 모델"((다)를 뺀 사례. "맞추기가 줄인 PK 수"와 "자식의 PK 수" 포함). 덧붙이는 사례:
+- [x] 7.1 **테스트**: `f03-changes.test.ts` "바뀐 F03 명령"(부록 C의 행마다, AC-08의 `written`·`removed`까지). `propagation.test.ts` "전파와 실행 취소"(AC-03 전부. "키 순서만 다른 타입" 포함). `kinds.test.ts`와 `unification.test.ts`의 남은 사례. `broken-links.test.ts` "오류가 있는 모델"((다)를 뺀 사례. "맞추기가 줄인 PK 수"와 "자식의 PK 수" 포함). 덧붙이는 사례:
   - 표시하지 않는 변경(키에 없는 속성의 값, 자리 옮기기, 정의, 키 속성의 `nullable`)은 `reconcile`이 0번이다(감시). **롤네임인 키 속성의 이름 변경**은 아래 자식에 닿는다(4.1의 모델을 명령으로).
   - **부모의 `entity.create`**: 끝이 없던 관계의 부모를 만들면 자식이 한 번 맞춰진다(감시. 결과는 부록 C대로 `R04`가 남는다). **낡은 `scope`**: 엔터티의 `scope`가 `both`일 때 적힌 속성 `scope`가 `entity.update`의 `scope: logical` 뒤에 지워진다.
   - **`entity.delete`의 겹친 ID**: 거부된 명령에서 `working.ts`의 고치는 도우미가 한 번도 불리지 않는다(되돌리기 전의 감시. 결과만 보면 늦은 검사도 같아 보인다).
   - **모양이 틀린 다른 항목**: `members: null`인 서브타입이 든 모델에서 상관없는 엔터티의 `key.update`(색인을 묻는다)가 성공한다.
   - **한 묶음의 낡은 색인**: 자식의 속성을 고치고(색인을 데운다), 부모의 PK를 넓혀 자식에 새 이주 속성이 생기게 하고, 그 새 속성을 `attribute.move`로 옮기고 옛 속성을 고치는 `batch`가 성공하고 결과가 차례로 따로 실행한 것과 같다.
-- [ ] 7.2 **테스트**: `child-fk.test.ts` "자식에서 고치는 FK"(AC-16 전부), 그리고 `link-refusals.test.ts`에 FR-07의 행 모두와 언 속성이 따라가지 못함(결정 6), FR-07의 보는 순서(타입 필드와 `scope` → 이름 필드 → `nullable`). `child-fk.test.ts`에 덧붙이는 사례(FR-07의 줄마다):
+- [x] 7.2 **테스트**: `child-fk.test.ts` "자식에서 고치는 FK"(AC-16 전부), 그리고 `link-refusals.test.ts`에 FR-07의 행 모두와 언 속성이 따라가지 못함(결정 6), FR-07의 보는 순서(타입 필드와 `scope` → 이름 필드 → `nullable`). `child-fk.test.ts`에 덧붙이는 사례(FR-07의 줄마다):
   - **이름은 결과로 정한다**(3회차 결정 4): 두 길(자식의 `set.name`, 같은 이름을 준 `relationship.update`의 `rolenames`)을 결과의 `name`, `term`, `physical.name`, `rolenamed` 넷으로 견준다. 원본에 `term`과 `physical.name`이 있으면 자식의 길은 둘을 남기고 관계의 길은 둘을 지워 결과가 다르고, 원본에 둘이 없으면 넷이 같다. 자식의 다른 속성과 같은 이름도 받는다.
   - **이미 롤네임인 대상**(3회차 결정 3): 이름 변경은 그 속성에 적히고, 원본과 같은 이름으로 고쳐도 `rolenamed`가 남는다(뒤의 부모 이름 변경이 닿지 않는다). **조건은 롤네임 대상에도 차례로 다 본다**: 언 속성이면 고칠 수 없는 속성 문구, 없는 관계를 적은 출처를 가진 롤네임 `c.x`의 `set.name`은 낡은 출처 문구다. 이주된 속성의 `definition`·`note`·`ext` 변경은 조건을 보지 않는 보통의 F03 편집이다(낡은 출처가 있어도 된다). **이름을 고치고 지우기**: 시작할 때 롤네임이 아니고 원본과 맞아 있던 속성에서 이름을 고치고 같은 `batch`에서 `clearRolenames`를 하면 `model`이 전과 `toBe`이고 이력이 늘지 않는다. 이미 롤네임이던 속성에서는 원본의 값으로 돌아가 바뀐 명령이다.
   - **조건의 순서**(이름: 출처 둘 이상 → 얼음 → 낡은 출처 → 멤버. `nullable`: 출처 둘 이상 → 얼음 → 낡은 출처 → 비식별 관계가 아님): 두 조건에 함께 걸리는 사례마다 앞의 문구다. 타입 필드와 `scope`는 출처가 하나라도 있으면(낡은 출처뿐이어도) 거부다.
   - **낡은 출처**: 금지된 `parentKey: ak`가 적힌 다대다 `r`과 낡은 출처 `(r, x)`, `nullable: false`인 `c.x`를 가진 손으로 만든 모델에서 `c.x`의 `set.nullable: true`와 `set.name`이 낡은 출처 문구로 거부되고 모델이 전과 `toBe`다(`c.x`가 지워지지 않는다). 없는 링크의 출처도 같다.
   - **`nullable`의 세부**: `cardinality: { child: exactly, count: 2 }`인 관계에서 `true`는 `parent: zero-or-one`만 더하고, `false`는 `parent`만 지운다. 비게 된 `cardinality`는 키째 없다. 키가 없는 것과 `true`는 같은 값이라 `set.nullable: true`가 바뀐 것 없는 명령이다. 합성 키 `[x, y]`에서 `c.y`만 다른 필수 관계와 나눠 가졌을 때 `c.x`의 편집은 되고 `c.y`는 `false`로 남으며, `c.y`의 편집은 나눠 가진 속성 문구다.
   - **부모 키를 갈아 끼우는 묶음**(3회차 결정 5): `[c.x를 고침, 부모 키의 x를 y로 바꿈]`에서 이름 편집은 대상과 함께 사라지고 `nullable` 편집은 링크에 남아 새 대상에 적용된다. 순서를 뒤집은 것은 둘이다. **새 대상의 ID가 다른 사례**: 둘째 하위 명령이 없어진 `c.x`를 찾아 `not-found`, `index` 1이다. **새 대상이 비워진 ID를 다시 쓰는 사례**(새 원본의 ID가 `x`): 둘째 하위 명령은 그때의 모델에서 찾으므로 새 `c.x`를 고친다(그 결과를 단언한다). 성공한 묶음은 `undo` 한 번에 전 모델과 `toBe`이고, 거부된 묶음은 `canUndo`와 이력이 그대로다.
-- [ ] 7.3 **고칠 F03 테스트**(FR-11에 적힌 것만, 적힌 대로): `policy.test.ts`(두 사례와 행 수 8), `batch.test.ts`(`key.delete` `order.pk`로), `cascade.test.ts`(성공은 그대로. 테스트의 이름과 끝의 속성 데이터 기대만: `nullable`은 관계의 카디널리티, `physical.name`은 롤네임 속성). 고치기 전에 지금 코드에서 통과하는 것을 보고, 구현 뒤에 고친 단언으로 통과하는 것을 본다.
-- [ ] 7.4 **구현**: `handlers/attribute.ts`·`members.ts`(결정 9. 값을 실제로 바꿀 때만. 조건은 아무것도 고치기 전에), `handlers/key.ts`, `handlers/entity.ts`(겹친 링크 ID 검사가 먼저, FR-06의 연쇄, 표시).
-- [ ] 7.5 **F03 스펙**: `docs/specs/core-commands.md`에서 FR-11의 첫 항목이 꼽은 자리를 (다)만 빼고 고친다(10.4의 대조표). 고친 자리는 F04 스펙을 가리킨다. F03 스펙 6.1의 스크립트는 건드리지 않는다.
-- [ ] 7.6 **깨뜨려 확인할 것**: (1) `key.update`가 나가는 자식을 표시하지 않음 (2) 키에 없는 속성의 변경이 표시함 (3) 자기 키를 고친 엔터티를 표시함(방향 규칙) (4) `entity.create`가 그 ID를 `parent`로 적은 링크의 자식을 표시하지 않음 (5) `entity.delete`가 `resolvedBy`를 남김 (6) `entity.delete`의 겹친 ID 검사를 연쇄 도중에 함 (7) `entity.update`의 `scope` 변경이 자신을 표시하지 않음 (8) 원본과 같은 값을 주는 `set.name`이 롤네임 속성을 만듦 (9) 이미 롤네임인 속성을 원본의 이름으로 고치면 `rolenamed`를 지움 (10) 이미 롤네임인 속성의 이름 변경에 조건(얼음, 낡은 출처)을 보지 않음 (11) **합쳐진 속성(출처 둘)의 이름 변경을 받음** (12) **이름 변경이 `rolenamed`를 적지 않음**(뒤의 부모 이름 변경이 덮는다) (13) 이름 변경이 건드리지 않은 `term`이나 `physical.name`을 지움 (14) **`nullable` 변경을 속성에 적고 관계를 그대로 둠**(`written`에 관계 파일이 없다) (15) **식별 출처를 가진 속성의 `nullable` 변경을 받음** (16) **낡은 출처의 확인을 뺌**(다대다 사례에서 `c.x`가 지워진다) (17) 낡은 출처를 얼음보다 먼저 봄 (18) `nullable` 변경이 `cardinality`를 통째로 갈아 `child`·`count`를 잃음 (19) 빈 `cardinality`를 남김 (20) `set.type`과 `set.name`을 함께 준 명령이 이름 문구로 거부 (21) `definition` 변경에 낡은 출처 조건을 봄 (22) 뒤 하위 명령이 묶음 시작의 모델에서 대상을 찾음(다시 쓴 ID의 사례가 잡는다).
-- [ ] 7.7 **검증**: 단계 관문, 증명, F03 시간 테스트 15번, `random.test.ts`를 혼자 돌린 시간(20초 제한 안)을 7장에. 커밋(`Propagate from the F03 commands and edit foreign keys in the child`).
+- [x] 7.3 **고칠 F03 테스트**(FR-11에 적힌 것만, 적힌 대로): `policy.test.ts`(두 사례와 행 수 8), `batch.test.ts`(`key.delete` `order.pk`로), `cascade.test.ts`(성공은 그대로. 테스트의 이름과 끝의 속성 데이터 기대만: `nullable`은 관계의 카디널리티, `physical.name`은 롤네임 속성). 고치기 전에 지금 코드에서 통과하는 것을 보고, 구현 뒤에 고친 단언으로 통과하는 것을 본다.
+- [x] 7.4 **구현**: `handlers/attribute.ts`·`members.ts`(결정 9. 값을 실제로 바꿀 때만. 조건은 아무것도 고치기 전에), `handlers/key.ts`, `handlers/entity.ts`(겹친 링크 ID 검사가 먼저, FR-06의 연쇄, 표시).
+- [x] 7.5 **F03 스펙**: `docs/specs/core-commands.md`에서 FR-11의 첫 항목이 꼽은 자리를 (다)만 빼고 고친다(10.4의 대조표). 고친 자리는 F04 스펙을 가리킨다. F03 스펙 6.1의 스크립트는 건드리지 않는다.
+- [x] 7.6 **깨뜨려 확인할 것**: (1) `key.update`가 나가는 자식을 표시하지 않음 (2) 키에 없는 속성의 변경이 표시함 (3) 자기 키를 고친 엔터티를 표시함(방향 규칙) (4) `entity.create`가 그 ID를 `parent`로 적은 링크의 자식을 표시하지 않음 (5) `entity.delete`가 `resolvedBy`를 남김 (6) `entity.delete`의 겹친 ID 검사를 연쇄 도중에 함 (7) `entity.update`의 `scope` 변경이 자신을 표시하지 않음 (8) 원본과 같은 값을 주는 `set.name`이 롤네임 속성을 만듦 (9) 이미 롤네임인 속성을 원본의 이름으로 고치면 `rolenamed`를 지움 (10) 이미 롤네임인 속성의 이름 변경에 조건(얼음, 낡은 출처)을 보지 않음 (11) **합쳐진 속성(출처 둘)의 이름 변경을 받음** (12) **이름 변경이 `rolenamed`를 적지 않음**(뒤의 부모 이름 변경이 덮는다) (13) 이름 변경이 건드리지 않은 `term`이나 `physical.name`을 지움 (14) **`nullable` 변경을 속성에 적고 관계를 그대로 둠**(`written`에 관계 파일이 없다) (15) **식별 출처를 가진 속성의 `nullable` 변경을 받음** (16) **낡은 출처의 확인을 뺌**(다대다 사례에서 `c.x`가 지워진다) (17) 낡은 출처를 얼음보다 먼저 봄 (18) `nullable` 변경이 `cardinality`를 통째로 갈아 `child`·`count`를 잃음 (19) 빈 `cardinality`를 남김 (20) `set.type`과 `set.name`을 함께 준 명령이 이름 문구로 거부 (21) `definition` 변경에 낡은 출처 조건을 봄 (22) 뒤 하위 명령이 묶음 시작의 모델에서 대상을 찾음(다시 쓴 ID의 사례가 잡는다).
+- [x] 7.7 **검증**: 단계 관문, 증명, F03 시간 테스트 15번, `random.test.ts`를 혼자 돌린 시간(20초 제한 안)을 7장에. 커밋(`Propagate from the F03 commands and edit foreign keys in the child`).
 
 ### 단계 8: 받는 규칙의 (다)
 
@@ -879,7 +879,63 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 - 6.4 검증: 단계 관문 `exit=0`(스펙 해시 줄은 `161cc2e`), 증명 `changed=(packages/core/src/command/source-guard.test.ts packages/cli/src/core-entry.test.ts packages/core/src/command/schemas.test.ts packages/core/src/testing/commands.ts packages/core/src/command/handlers.test.ts packages/core/src/command/undo-roundtrip.test.ts packages/core/src/command/paths.test.ts)`로 `exit=0`(이 단계에 고친 F03 파일은 `paths.test.ts`를 뺀 여섯이고 단계 5의 표와 같다). **94개 파일 1811개 통과**(1729 + 82), `pnpm test` **75.67초**. F03 시간 테스트의 길(성공한 `attribute.update`)은 바뀌지 않았다(`needs.ts`는 끝의 검증이 거부할 때만 불린다).
 - 열어 둔 것: `entity.delete`의 서브타입 연쇄(슈퍼타입인 서브타입 지우기, 멤버로 든 서브타입에서 빼기, FR-06)와 멤버가 이주한 속성을 자식에서 고치는 FR-07의 문구(멤버 문구, 식별의 `nullable`)는 단계 7, 손댄 서브타입 항목의 (다)는 단계 8이다.
 
+### 단계 7 (2026-11-29)
+
+- 7.1: 새 파일 `f03-changes.test.ts` "바뀐 F03 명령"(부록 C의 행마다, 22개. `entity.delete` `tag`·`customer`·`product_tag`의 `written`·`removed`, `customer.cust_no`의 이름·도메인·물리명이 넷에 닿음과 파일 다섯, `order.pk`의 두 전파와 `[nope]`의 그대로 거부·뒤의 `attribute.create`, 합성의 `p.b`, "그대로 거부" 행은 F03 칸의 `issues` 전체, 작은 모델 넷, `order.cust_no`의 도메인·이름·물리명·`nullable`, 부록 D의 나머지 다섯, 주제영역 둘)와 `describe('바뀐 F03 명령: entity.delete의 연쇄')` 4개(`address`의 관계 셋과 엣지, 멤버 엔터티를 지우면 멤버만 빠지고 둘 다면 묶음째, FR-07 (2)로 거부되는 부모 삭제, 자기 참조와 슈퍼타입을 한 번에). `propagation.test.ts` "전파와 실행 취소"(AC-03 전부, 10개: 사슬과 저장 넷·`undo`·`redo`, 이름·타입·물리명·물리 타입, `type`의 `unset`, `b.x`의 타입·`scope` 거부와 `definition`, 키 순서만 다른 타입, PK 되돌리기, 길이가 다른 경로, 두 순서, 마름모와 바이트, 단계 도중에 맞출 수 있게 되는 링크)와 "덧붙인 사례" 4개(롤네임인 키 속성의 이름이 아래에 닿음, 낡은 `scope`가 `entity.update`로 지워짐, `members: null`인 서브타입 옆의 `key.update`, 한 묶음의 낡은 색인). `kinds.test.ts`에 `describe('전환과 롤네임: F03 명령과 함께')` 3개(AC-06의 `category` 자기 참조와 PK, `id` → `t1` → `t2` → `t3`의 타입, FR-07 (3)의 묶음: 맞출 수 없는 `r`을 식별로 바꾸고 `key.create`이면 `resync` 없이 `c`의 PK가 `[seq, id]`). `unification.test.ts`에 `describe('단일화: F03 명령과 함께')` 3개(`e.emp`의 이름이 `s.emp`·`k.emp`에 닿음, 언 속성이 따라가지 못함과 `definition`은 됨, 롤네임의 물리명을 자식에서 고쳐 갈림). `broken-links.test.ts` "오류가 있는 모델"((다)를 뺀 AC-09, 12개. "맞추기가 줄인 PK 수", "자식의 PK 수", 벗긴 예제 포함). `link-refusals.test.ts`에 `describe('F03 명령: 감시')` 4개(표시하지 않는 변경은 `reconcile` 0번, 자기 키를 고친 엔터티는 표시하지 않음, 부모의 `entity.create`는 자식을 한 번 맞춤, 겹친 링크 ID의 `entity.delete`는 `Working`의 고치는 도우미를 한 번도 부르지 않음).
+- 7.2: `child-fk.test.ts` "자식에서 고치는 FK"(AC-16 전부, 다섯 `describe` 28개: 이름, `nullable`, 묶음, 거부, 표시 없이 다른 이름). `term`과 `physical.name`이 있는 원본의 사례는 PC 대신 예제의 `order.cust_no`로 했다(손으로 만든 모델의 `term`은 사전이 없어 `R02`가 된다). `link-refusals.test.ts`에 `describe('거부 문구: 자식에서 고치는 FK')` 8개(FR-07의 행 여섯과 언 속성이 따라가지 못함을 `refusedBoth`로 단독·묶음의 둘째 하위 명령으로, 그리고 보는 순서).
+- 7.3: FR-11의 F03 테스트 셋. 고치기 전에 지금 코드에서 통과하는 것을 봤고(단계 6 커밋에서 셋 모두 통과), 구현 뒤 고치기 전의 단언으로 셋이 실패하는 것을 봤다(`policy` 두 행이 `ok: true`, `batch`의 `tag`가 받아들여짐). `policy.test.ts`: `APPENDIX_D`에서 `entity.delete` `tag`, `APPENDIX_D_MEMBERS`에서 `customer.cust_no`의 이름 행을 빼고, 둘이 성공함을 보는 `test.each` 하나를 더하고, 행 수 10 → 8("appendix D has its eight rows"). `batch.test.ts`: `entity.delete` `tag` → `key.delete` `order.pk`. `cascade.test.ts`: 테스트 이름만(끝의 속성 데이터를 단언하는 곳이 없다).
+- **테스트를 먼저 쓴 것**: 위 새 테스트를 모두 쓴 뒤 구현 없이 돌려 `command/`에서 **7개 파일 71개가 실패**하는 것을 봤다. 구현 위에서 처음부터 통과한 새 테스트(부록 C의 "그대로 거부"와 "그대로 성공" 행, F03이 이미 하던 거부)는 아래 변이로 실패를 봤다. `entity.delete`의 연쇄 넷은 구현 뒤에 더해 변이 27~31로 실패를 봤다.
+- **구현**: `handlers/attribute.ts`(`attribute.create`·`delete`·`update`가 `markKeyAttribute`·`markKeys`를 부른다. 이주된 속성의 `attribute.update`: 옆 사본에 `set`/`unset`을 적용해 보고 타입 필드와 `scope` → 이름 필드 → `nullable` 순으로 조건을 다 본 뒤에만 고친다. 이름이 바뀌면 그 `set`/`unset`을 적용하고 `rolenamed: true`, `nullable`은 속성에 적지 않고 링크의 `cardinality.parent`), `handlers/links.ts`(`childEditLink`: 출처 하나 → 얼음 → 살아 있는 쌍 → 멤버/식별. `setOptionalParent`: `cardinality`의 다른 키를 두고 빈 `cardinality`를 지운다), `handlers/key.ts`(`key.create`·`update`·`delete`가 전후 키로 `markKeys`. `key.move`는 표시하지 않는다), `handlers/members.ts`(`memberNow`, `keysNow`, `keySnapshot`. 쓰이지 않게 된 `updateMember`는 지웠다), `handlers/entity.ts`(`entity.create`가 그 ID를 `parent`로 적은 링크의 자식과 자신을, `entity.update`가 `scope`가 바뀌면 자신을 표시. `entity.delete`의 연쇄: 지울 링크 모두의 겹친 ID 검사가 먼저, 그다음 엔터티·주제영역·노드, 관계, 슈퍼타입인 서브타입, 멤버(마지막이면 묶음째), `resolvedBy`, FR-07 (2), 엣지, 남은 자식의 표시). 새 `work-ok`는 열셋(한 속성·한 명령·한 관계의 기록, 한 엔터티의 링크, 한 서브타입의 멤버). 보는 파일 단언(`source-guard.test.ts`)에는 새 파일이 없어 더하지 않았다(바꾼 처리는 이미 보는 파일이다).
+- 7.5: `docs/specs/core-commands.md`: 4장 "참조된 것의 삭제" 행, FR-04 "넷뿐이다"(넷이다 + F04의 `validation` 거부), FR-05의 이름 공간과 쓸 수 없는 ID의 이유 2(관계·서브타입), FR-06의 새 경로와 `listReservedFiles` 네 폴더, FR-07의 "배치의 `edges`", "관계와 서브타입이 가리키는 것", "이주된 속성", 8장의 첫 한계, 부록 D의 두 행(빼고 머리에 그 사실), AC-01·AC-06의 "17종", AC-07의 "부록 D의 행마다", AC-10의 이주된 속성 문장. 고친 자리는 모두 F04 스펙을 가리킨다. (다)와 6.1의 스크립트는 건드리지 않았다.
+- 7.6 **깨뜨려 확인한 것**(하나씩 넣고 `command/`의 `unit` 테스트 전부를 돌린 뒤 되돌림. 계획의 22개와 내 것 14개):
+
+  | # | 변이 | 실패 |
+  | --- | --- | --- |
+  | 1 | `key.update`가 나가는 자식을 표시하지 않음 | 18. 사슬, 이름·타입 전파 등 |
+  | 2 | 키에 없는 속성의 변경이 표시함 | 3. `phase-editor`의 처리 바꿔치기, `working-start` (g) 등 |
+  | 3 | 자기 키를 고친 엔터티를 표시함 | 4. "the key of an entity changed marks its children, not itself", 링크 없는 모델의 F03 표본 |
+  | 4 | `entity.create`가 그 ID를 `parent`로 적은 링크의 자식을 표시하지 않음 | 1. "entity.create of the parent … reconciled once" |
+  | 5 | `entity.delete`가 `resolvedBy`를 남김 | 1. `product_tag` 행 |
+  | 6 | `entity.delete`의 겹친 ID 검사를 연쇄 도중에 | 1. 감시 "entity.delete with a shared link id …"(결과만 보는 `broken-links`의 사례는 통과한다: 계획이 말한 대로) |
+  | 7 | `entity.update`의 `scope` 변경이 자신을 표시하지 않음 | 1. 낡은 `scope` 사례 |
+  | 8 | 원본과 같은 값의 `set.name`이 롤네임을 만듦 | 1. "a set.name that gives the source’s name changes nothing" |
+  | 9 | 원본의 이름으로 고치면 `rolenamed`를 지움 | 4 |
+  | 10 | 이미 롤네임인 속성의 이름 변경에 조건을 보지 않음 | 2. 언 롤네임 대상, 없는 관계의 롤네임 속성 |
+  | 11 | 출처 둘인 속성의 이름 변경을 받음 | 4. `k.emp`, 조건의 순서 등 |
+  | 12 | 이름 변경이 `rolenamed`를 적지 않음 | 9 |
+  | 13 | 이름 변경이 건드리지 않은 `term`을 지움 | 2. 두 길의 차이, `order.cust_no` X |
+  | 14 | `nullable`을 속성에 적고 관계를 그대로 둠 | 6. `written`에 관계 파일 등 |
+  | 15 | 식별 출처의 `nullable` 변경을 받음 | 3 |
+  | 16 | 낡은 출처의 확인을 뺌 | 4. 다대다·없는 링크의 낡은 출처 등 |
+  | 17 | 낡은 출처를 얼음보다 먼저 봄 | 3 |
+  | 18 | `nullable`이 `cardinality`를 통째로 갈아 `child`·`count`를 잃음 | 1 |
+  | 19 | 빈 `cardinality`를 남김 | 2(동작 1: `written`의 사례) |
+  | 20 | `set.type`과 `set.name`을 함께 주면 이름 문구 | 2 |
+  | 21 | `definition` 변경에 낡은 출처 조건을 봄 | 2. 없는 관계의 롤네임 속성의 `definition`, `working-start` (a) |
+  | 22 | 뒤 하위 명령이 묶음 시작의 모델의 대상을 고침 | 3. "an id used again …" 등. 처음 넣은 변이(비교만 시작 모델로)는 조건이 지금의 속성을 보아 실제 동작을 바꾸지 못해 다시 넣었다 |
+  | 23 | `attribute.create`가 표시하지 않음 | 3. `[nope]` 묶음, 작은 모델 |
+  | 24 | `attribute.delete`가 표시하지 않음 | 1. 합성의 `p.b` |
+  | 25 | `key.create`가 표시하지 않음 | 3. 작은 모델, FR-07 (3)의 묶음 |
+  | 26 | `key.delete`가 표시하지 않음 | 1. "자식의 PK 수" |
+  | 27 | `entity.delete`가 남는 서브타입에서 멤버를 빼지 않음 | 1 |
+  | 28 | 슈퍼타입인 서브타입을 지우지 않음 | 2 |
+  | 29 | `entity.delete`가 FR-07 (2)를 보지 않음 | 1 |
+  | 30 | `entity.delete`가 엣지를 빼지 않음 | 1. `address` |
+  | 31 | `entity.delete`가 자식을 표시하지 않음 | 5 |
+  | 32 | 멤버가 이주한 속성의 이름 변경을 받음 | 2 |
+  | 33 | 받아들인 `nullable` 편집이 링크의 자식을 표시하지 않음 | 5 |
+  | 34 | 타입의 확인이 `physical.types`를 보지 않음 | 1 |
+  | 35 | `entity.create`가 자신을 표시하지 않음(들어오는 링크가 있어도) | 1. 작은 모델의 `entity.create` `c` |
+  | 36 | 식별 링크의 대상에 이름 변경까지 막음 | 3 |
+
+  살아남은 변이는 없다. 19와 22는 실패 가운데 방지선(`source-guard`)의 것을 빼도 동작 테스트가 하나 이상 실패한다.
+- **스펙이 이긴 곳과 계획과 다른 곳**: (1) 계획 7.1 "부모의 `entity.create`"와 스펙 FR-04는 새 엔터티 자신을 언제나 표시한다. 구현은 들어오는 링크가 있을 때만 자신을 표시한다. 새 엔터티는 속성이 없어 들어오는 링크가 없으면 맞추기가 아무것도 바꾸지 않으므로 결과는 같고, 링크가 없는 모델에서 맞추기 단계가 돌지 않아 F03의 일의 수 테스트(`batch.test.ts`의 "the work of a batch of creates", 고칠 수 없다)가 그대로다. 항상 표시하면 그 테스트가 실패했다(d500 4000 > 2000). (2) 계획 7.3은 F03 파일 셋만 고친다고 했다. F04 파일 둘도 고쳤다: `phase-editor.test.ts`의 "F03 표본은 맞추기를 부르지 않는다"는 단계 4의 성질이라 단계 7에서 거짓이 되어, 표본을 **링크가 없는 모델**(예제 표본은 벗긴 예제)에서 돌려 링크 일의 종류가 0번임을 보는 테스트로 바꿨다. `working-start.test.ts` (a)의 둘째 하위 명령은 언 이주 속성의 이름을 처리로 고쳤는데 이제 FR-07로 거부되므로, 처리로는 `note`를 고치고 이름 필드는 같은 하위 명령의 둘째 쓰기(직접 `ownMember`)로 옮겼다(단언은 그대로다). (3) 단계 2 리뷰 A3의 남은 일(`batch.test.ts`·`cascade-work.test.ts`의 링크 종류 걸러 내기): 두 F03 파일을 고치지 않고 (2)의 새 단언 "링크가 없는 모델에서 링크 종류는 0번"으로 지킨다. 두 파일의 일의 수는 그대로 통과한다.
+- **정한 것**(문구와 어느 거부를 먼저 말하느냐, 결과 모델에는 영향이 없다): (1) 타입 필드와 `scope`도 "실제로 바꿀 때"만 거부한다(같은 값을 주는 명령은 바뀐 것 없는 명령). (2) 이주된 속성의 명령에서 `nullable`은 언제나 속성에 적지 않는다(같은 값이면 링크도 그대로). 받아들인 `nullable` 편집은 링크의 값이 이미 그것이어도 자식을 표시한다(맞추기가 속성의 `nullable`을 링크에 맞춘다). (3) 나눠 가진 속성의 문구는 `migratedFrom` 항목을 적힌 순서로 모두 적는다(겹친 항목도). (4) 멤버가 이주한 속성의 `nullable`은 식별 문구에 멤버 ID를 적는다(`"m" is identifying`). (5) `entity.delete`의 FR-07 (2)는 관계를 목록 순서로, 그다음 서브타입(묶음째 지우는 것과 멤버만 빼는 것)을 목록 순서·멤버 순서로 보고 첫 언 대상이 거부한다. (6) `members`가 목록이 아닌 서브타입은 슈퍼타입이 지워져도 남는다(끝의 검증이 판단한다. 명령으로는 닿지 않는다). (7) `resolvedBy` 찾기는 관계 목록을 한 번 훑고 칸마다 `'reconcile'`로 센다(링크 종류라 링크 없는 모델의 F03 수에 들지 않는다). (8) 모양이 틀린 출처(기록이 아님)는 낡은 출처 문구에 `String`으로 적는다.
+- **F03만 쓰는 사람에게 보이는 변화**: 부록 C 그대로다. 그 밖에 F03에서는 받아들여지던 이주된 속성의 `scope`와 `physical.types` 변경(검증기가 보지 않는다)이 이제 타입 필드 문구로 거부된다. 이주된 속성의 `nullable` 편집은 관계 파일을 쓰고, 이름·물리명 편집은 `rolenamed: true`를 쓴다. 엔터티를 지우면 관계·서브타입 파일이 지워지고 배치의 엣지가 빠진다.
+- 열어 둔 것: (다)와 그 문구 행(단계 8), 부록 B의 "모든 행" 단언과 AC-01(단계 8), 통합과 일의 양(단계 9).
+- 7.7 검증: 단계 관문 `exit=0`(스펙 해시 줄은 `b310bd9`), 증명 `changed`에 단계 6의 일곱과 `policy.test.ts`, `batch.test.ts`, `cascade.test.ts`로 `exit=0`. **98개 파일 1913개 통과**(1815 + 98), `pnpm test` **75.90초**. `editor.perf.test.ts` 15번 모두 통과(한 번에 0.76~0.82초). `random.test.ts` 혼자 1.46초(테스트 약 1.3초, 제한 20초).
+
 ---
 
-마지막 수정: 2026-11-29 (단계 5 리뷰 대응)
-상태: 🔄 진행 중 (단계 7/10)
+마지막 수정: 2026-11-29 (단계 7 구현 기록)
+상태: 🔄 진행 중 (단계 8/10)
