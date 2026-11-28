@@ -124,6 +124,7 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 
 ### F04 `core-relationships` (4일)
 
+- **상태**: 완료 (2026-11-29, PR #7). 스펙·분석·계획·결정 기록은 `docs/specs`, `docs/analysis`, `docs/plans`, `docs/decisions`의 `core-relationships.md`.
 - **범위**: 식별·비식별·다대다 관계 생성·수정·삭제. 부모 키의 FK 자동 이주(`migratedFrom`), 부모 키 변경의 전파, 식별 ↔ 비식별 전환, 롤네임, 자기 참조, 단일화(같은 속성이 두 경로로 이주), 카디널리티, 참조 무결성 동작 값 저장. 서브타입 묶음(표기에 필요한 데이터까지). 다대다의 `resolvedBy`.
 - **제외**: 서브타입의 물리 변환, N항 관계, RI 트리거 생성(모두 2단계).
 - **수용 기준**:
@@ -145,6 +146,7 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 
 - **범위**: 물리 모델에서 MySQL·PostgreSQL DDL 생성. 테이블, 컬럼, 타입, NULL 여부, 기본값, PK·AK·인덱스, FK와 참조 동작, 주석. `scope: logical` 객체는 제외. CLI `erdmaker export ddl --dialect`.
 - **제외**: ALTER·마이그레이션 생성, 트리거, 뷰, 다른 DBMS.
+- **F04에서 넘어온 것**: NULL을 허용하는 PK 속성을 알리는 검증 문구. F04는 이것을 일부러 받는다(예: 사용자가 자식의 PK에 넣은 비식별 FK를 F04의 `nullable` 편집으로 NULL 허용으로 바꾼 것. `docs/decisions/core-relationships.md` D-15). FK가 아닌 PK 속성에서도 같은 일이 생기므로 편집 한 곳이 아니라 규칙 하나로 덮는다.
 - **수용 기준**:
   - 같은 모델에서는 항상 같은 DDL이 나온다(바이트 단위).
   - 예제 모델의 DDL이 실제 MySQL과 PostgreSQL에서 오류 없이 실행된다(CI에서 컨테이너 또는 PGlite).
