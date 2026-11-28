@@ -18,6 +18,7 @@ import {
   from,
   rel,
   sameIdModel,
+  sub,
 } from '../testing/link-models.js';
 import { zeroLinkWork } from '../testing/link-work.js';
 import { scenario } from '../testing/link-scenario.js';
@@ -642,6 +643,86 @@ describe('롤네임 안내', () => {
       ],
     });
     expect(succeeded(given.result).issues).toEqual([]);
+  });
+
+  test('a subtype member has the member message, with no suggestion; with a relationship, the first by pair order is named', () => {
+    const model = () =>
+      handModel({
+        entities: [
+          entity('p', ['id'], [['pk', 'primary', ['id']]]),
+          entity('s', ['id'], [['pk', 'primary', ['id']]]),
+          entity('c', [attr('cid', { name: 'id' })]),
+        ],
+      });
+    const members = (id: string) => ({
+      type: 'subtype.create',
+      supertype: 's',
+      members: [{ entity: 'c', id }],
+    });
+    const memberIssue = (id: string) => ({
+      rule: 'R04',
+      severity: 'error',
+      file: 'subtypes/s_type.yaml',
+      path: '/members/0',
+      message: `"${id}": s.id must migrate to exactly one attribute of "c" (found 0)`,
+    });
+    expect(scenario(model(), members('sc')).result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}subtype member "sc" cannot migrate "s.id" into entity "c": attribute "cid" is already named "id"; rename one of them`,
+      issues: [memberIssue('sc')],
+    });
+    const memberFirst = scenario(model(), {
+      type: 'batch',
+      commands: [create('r', 'p', 'c'), members('a')],
+    }).result;
+    expect(memberFirst).toMatchObject({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}subtype member "a" cannot migrate "s.id" into entity "c": attribute "cid" is already named "id"; rename one of them (and 1 more)`,
+    });
+    const relationshipFirst = scenario(model(), {
+      type: 'batch',
+      commands: [members('z'), create('a', 'p', 'c')],
+    }).result;
+    expect(relationshipFirst).toMatchObject({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}relationship "a" needs a rolename for "p.id" in entity "c": attribute "cid" is already named "id"; for example name "p id" (and 1 more)`,
+    });
+  });
+
+  test('a member’s pair holds no suggested name: the relationship after it is offered the first', () => {
+    // The member a lacks its target from the start: its R04 is not given back.
+    const model = handModel({
+      entities: [
+        entity('p', ['id'], [['pk', 'primary', ['id']]], { name: 'X' }),
+        entity('s', ['id'], [['pk', 'primary', ['id']]], { name: 'X' }),
+        entity('c', [attr('cid', { name: 'id' })]),
+      ],
+      subtypes: [sub('st', 's', [['a', 'c']])],
+    });
+    expect(scenario(model, create('r', 'p', 'c')).result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}relationship "r" needs a rolename for "p.id" in entity "c": attribute "cid" is already named "id"; for example name "X id"`,
+      issues: [
+        found0('r', 'p.id must migrate to exactly one attribute of "c"'),
+      ],
+    });
+  });
+
+  test('a member into its own supertype has no rolename row: the F03 message', () => {
+    const { result } = scenario(clashing([]), {
+      type: 'subtype.create',
+      supertype: 'p',
+      members: [{ entity: 'p', id: 'pp' }],
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}subtypes/p_type.yaml: "pp": p.id must migrate to exactly one attribute of "p" (found 0)`,
+    });
   });
 
   test('from the end only: of two that need one, the one still without it is named, with no (and … more)', () => {

@@ -201,6 +201,14 @@ interface Needed {
   readonly parent: string;
   readonly suggestion: RolenameSuggestion | undefined;
   readonly source: unknown;
+  /** A subtype member's pair: it takes no rolename, so its message says to rename. */
+  readonly member: boolean;
+}
+
+/** A link a refusal's R04 may be of: its item's file, and whether it is a member. */
+interface Candidate {
+  readonly file: string;
+  readonly member: boolean;
 }
 
 const R04_TAIL = ' (found 0)';
@@ -211,7 +219,11 @@ const R04_TAIL = ' (found 0)';
  * make for want of a rolename (F04 FR-05 "거부의 문구", plan decision 8):
  * found from the end state alone, each child reconciled once as it is now.
  * Of several such pairs, the first by child id, then pair order; the others
- * are only counted. `undefined` when there is none: the F03 message stays.
+ * are only counted. A subtype member's pair has the member row, and only
+ * for a name clash: a member into its own supertype has no row of appendix
+ * B, and no rename makes it, so it is neither named nor counted; nor is a
+ * member's pair given a suggestion or held among the suggested names.
+ * `undefined` when there is none: the F03 message stays.
  */
 export function rolenameMessage(
   working: Working,
@@ -229,22 +241,24 @@ export function rolenameMessage(
     if (quoted) candidates.set(quoted[1]!, issue.file);
   }
   if (candidates.size === 0) return undefined;
-  /** By child position: the candidate links into it, with their files. */
-  const children = new Map<number, Map<string, string>>();
+  /** By child position: the candidate links into it. */
+  const children = new Map<number, Map<string, Candidate>>();
   for (const [id, file] of candidates) {
     noteWork('reconcile', 1);
     const links = working.linksWithId(id);
-    if (links.length !== 1 || links[0]!.from !== 'relationship') continue;
-    const item = working.cells('relationships')[links[0]!.position];
+    if (links.length !== 1) continue;
+    const link = links[0]!;
+    const list = link.from === 'member' ? 'subtypes' : 'relationships';
+    const item = working.cells(list)[link.position];
     if (item?.file !== file) continue;
-    const sync = linkSync(working, links[0]!);
+    const sync = linkSync(working, link);
     if (!sync.syncable) continue;
     let into = children.get(sync.child);
     if (!into) {
       into = new Map();
       children.set(sync.child, into);
     }
-    into.set(id, file);
+    into.set(id, { file, member: link.from === 'member' });
   }
   let first: Needed | undefined;
   let count = 0;
@@ -267,29 +281,32 @@ export function rolenameMessage(
         taken.add(field(attribute, 'name'));
       }
     }
+    /** Whether a pair is a relationship's that a rolename would make. */
+    const suggested = (one: Unmade): boolean =>
+      one.reason === 'name-clash' && !isMember(working, one.link);
     const clashing: { parent: unknown; source: unknown }[] = [];
     for (const one of result.unmade) {
       noteWork('reconcile', 1);
-      if (one.reason !== 'name-clash') continue;
+      if (!suggested(one)) continue;
       const parent = working.item('entities', one.parent).data;
       clashing.push({
         parent,
         source: working.onlyAttribute(one.parent, one.attribute),
       });
     }
-    const suggested = suggestions(clashing, taken);
+    const names = suggestions(clashing, taken);
     let next = 0;
     for (let index = 0; index < result.unmade.length; index += 1) {
       const one = result.unmade[index]!;
-      const suggestion =
-        one.reason === 'name-clash' ? suggested[next++] : undefined;
-      const file = into.get(one.link);
-      if (file === undefined) continue;
+      const suggestion = suggested(one) ? names[next++] : undefined;
+      const candidate = into.get(one.link);
+      if (candidate === undefined) continue;
+      if (candidate.member && one.reason !== 'name-clash') continue;
       const parent = String(
         field(working.item('entities', one.parent).data, 'id'),
       );
       const message = `"${one.link}": ${parent}.${one.attribute} must migrate to exactly one attribute of "${childId}"${R04_TAIL}`;
-      if (!wanted.has(`${file}\u0000${message}`)) continue;
+      if (!wanted.has(`${candidate.file}\u0000${message}`)) continue;
       count += 1;
       if (
         first &&
@@ -305,17 +322,22 @@ export function rolenameMessage(
         parent,
         suggestion,
         source: working.onlyAttribute(one.parent, one.attribute),
+        member: candidate.member,
       };
     }
   }
   if (!first) return undefined;
   const more = count > 1 ? ` (and ${count - 1} more)` : '';
   const { unmade, parent, child, suggestion } = first;
+  const name = String(field(first.source, 'name'));
+  const clash = `attribute "${String(unmade.clash)}" is already named "${name}"`;
+  if (first.member) {
+    return `${broken}subtype member "${unmade.link}" cannot migrate "${parent}.${unmade.attribute}" into entity "${child}": ${clash}; rename one of them${more}`;
+  }
   const head = `${broken}relationship "${unmade.link}" needs a rolename for "${parent}.${unmade.attribute}"`;
   if (unmade.reason === 'self-reference') {
     return `${head}: a self-reference needs one${more}`;
   }
-  const name = String(field(first.source, 'name'));
   let example = '';
   if (suggestion) {
     example = `; for example name "${suggestion.name}"`;
@@ -323,5 +345,11 @@ export function rolenameMessage(
       example += `, physical name "${suggestion.physical.name}"`;
     }
   }
-  return `${head} in entity "${child}": attribute "${String(unmade.clash)}" is already named "${name}"${example}${more}`;
+  return `${head} in entity "${child}": ${clash}${example}${more}`;
+}
+
+/** Whether `link` is the id of a subtype member: a link of one id, a member. */
+function isMember(working: Working, link: string): boolean {
+  const links = working.linksWithId(link);
+  return links.length === 1 && links[0]!.from === 'member';
 }

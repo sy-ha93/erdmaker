@@ -38,7 +38,7 @@ async function savedStart(sample: SampleCommand) {
 
 describe('실행 취소 왕복', () => {
   test('the samples cover every kind and each changes the model', () => {
-    expect(new Set(SAMPLE_COMMANDS.map((s) => s.command.type)).size).toBe(20);
+    expect(new Set(SAMPLE_COMMANDS.map((s) => s.command.type)).size).toBe(26);
     for (const sample of SAMPLE_COMMANDS) expect(sample.items).toBeDefined();
   });
 

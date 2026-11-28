@@ -2,9 +2,16 @@ import { describe, expect, test, vi } from 'vitest';
 import { createMemoryFileSystem } from '../fs/memory.js';
 import { loadModel } from '../model/load.js';
 import { serializeModel } from '../model/serialize.js';
+import type { Model, SubtypeData } from '../model/types.js';
 import { handModel, succeeded } from '../testing/editing.js';
-import { entity, rel } from '../testing/link-models.js';
-import { relationshipOf, scenario } from '../testing/link-scenario.js';
+import { attr, entity, from, rel, sub } from '../testing/link-models.js';
+import {
+  entityOf,
+  relationshipOf,
+  scenario,
+  step,
+} from '../testing/link-scenario.js';
+import { serializeItem } from '../model/serialize-item.js';
 import { relationshipId } from './ids.js';
 import { rolenameNeeds } from './sync/needs.js';
 import { writeChanges } from './write-changes.js';
@@ -17,6 +24,45 @@ vi.mock('./ids.js', async (original) => {
 });
 
 const ab = () => handModel({ entities: [entity('a', []), entity('b', [])] });
+
+/** AC-10: `s` (`id`, `kind_cd`, PK `[id]`) and `m1`, `m2`, `m3` without attributes. */
+const supertypeModel = (more: Partial<Model> = {}): Model =>
+  handModel({
+    entities: [
+      entity('s', ['id', 'kind_cd'], [['pk', 'primary', ['id']]]),
+      entity('m1', []),
+      entity('m2', []),
+      entity('m3', []),
+    ],
+    ...more,
+  });
+
+const subtypeCreate = (extra: Record<string, unknown> = {}) => ({
+  type: 'subtype.create',
+  supertype: 's',
+  discriminator: 'kind_cd',
+  members: [
+    { entity: 'm1', discriminatorValue: 'A' },
+    { entity: 'm2', discriminatorValue: 'B' },
+  ],
+  ...extra,
+});
+
+/** The subtype `id` of `model`. */
+const subtypeOf = (
+  model: { subtypes: readonly { data: unknown }[] },
+  id: string,
+) =>
+  model.subtypes.find((item) => (item.data as SubtypeData).id === id)?.data as
+    SubtypeData | undefined;
+
+/** The migrated `id` a member `member` gives an entity, and its primary key. */
+const memberTarget = (member: string) => ({
+  attributes: [
+    attr('id', { nullable: false, migratedFrom: [from(member, 'id')] }),
+  ],
+  keys: [{ id: 'pk', kind: 'primary', attributes: ['id'] }],
+});
 
 const create = (extra: Record<string, unknown> = {}) => ({
   type: 'relationship.create',
@@ -81,6 +127,200 @@ describe('다대다와 서브타입', () => {
     });
     expect(succeeded(later.result).issues).toEqual([]);
     expect(relationshipOf(later.editor.model, 'a_b')!.resolvedBy).toBe('nope');
+  });
+  test('subtype.create: the ids s_type, s_m1, s_m2; each member gets id and the primary key [id]; the file holds what was given only', () => {
+    const { editor, result } = scenario(supertypeModel(), subtypeCreate());
+    expect(succeeded(result)).toMatchObject({ id: 's_type', issues: [] });
+    const item = editor.model.subtypes[0]!;
+    expect(item.file).toBe('subtypes/s_type.yaml');
+    expect(item.data).toEqual({
+      id: 's_type',
+      supertype: 's',
+      discriminator: 'kind_cd',
+      members: [
+        { id: 's_m1', entity: 'm1', discriminatorValue: 'A' },
+        { id: 's_m2', entity: 'm2', discriminatorValue: 'B' },
+      ],
+    });
+    expect(Object.keys(item.data)).toEqual([
+      'id',
+      'supertype',
+      'discriminator',
+      'members',
+    ]);
+    const written = serializeItem(item.file, item.data, 'subtype');
+    expect(written).toBe(
+      'id: s_type\nsupertype: s\ndiscriminator: kind_cd\nmembers:\n  - id: s_m1\n    entity: m1\n    discriminatorValue: A\n  - id: s_m2\n    entity: m2\n    discriminatorValue: B\n',
+    );
+    for (const [id, member] of [
+      ['m1', 's_m1'],
+      ['m2', 's_m2'],
+    ] as const) {
+      expect(entityOf(editor.model, id)).toMatchObject(memberTarget(member));
+    }
+    expect(entityOf(editor.model, 'm3').attributes).toEqual([]);
+  });
+
+  test('subtype.addMember with before: s_m1, s_m3, s_m2; it gives the new member id', () => {
+    const editor = scenario(supertypeModel(), subtypeCreate()).editor;
+    const { result } = step(editor, {
+      type: 'subtype.addMember',
+      subtype: 's_type',
+      entity: 'm3',
+      before: 's_m2',
+    });
+    expect(succeeded(result)).toMatchObject({ id: 's_m3', issues: [] });
+    expect(subtypeOf(editor.model, 's_type')!.members.map((m) => m.id)).toEqual(
+      ['s_m1', 's_m3', 's_m2'],
+    );
+    expect(entityOf(editor.model, 'm3')).toMatchObject(memberTarget('s_m3'));
+    const end = step(editor, {
+      type: 'subtype.addMember',
+      subtype: 's_type',
+      entity: 's',
+      id: 'self',
+    });
+    expect(end.result).toMatchObject({ ok: false, code: 'validation' });
+  });
+
+  test('subtype.updateMember puts in and takes out discriminatorValue; subtype.update sets completeness and exclusivity', () => {
+    const editor = scenario(supertypeModel(), subtypeCreate()).editor;
+    const start = editor.model;
+    succeeded(
+      step(editor, {
+        type: 'subtype.updateMember',
+        subtype: 's_type',
+        id: 's_m1',
+        set: { discriminatorValue: 7 },
+      }).result,
+    );
+    expect(subtypeOf(editor.model, 's_type')!.members[0]).toEqual({
+      id: 's_m1',
+      entity: 'm1',
+      discriminatorValue: 7,
+    });
+    expect(editor.model.entities[1]).toBe(start.entities[1]);
+    succeeded(
+      step(editor, {
+        type: 'subtype.updateMember',
+        subtype: 's_type',
+        id: 's_m2',
+        unset: ['discriminatorValue'],
+      }).result,
+    );
+    expect(subtypeOf(editor.model, 's_type')!.members[1]).toEqual({
+      id: 's_m2',
+      entity: 'm2',
+    });
+    succeeded(
+      step(editor, {
+        type: 'subtype.update',
+        id: 's_type',
+        set: { completeness: 'complete', exclusivity: 'inclusive' },
+        unset: ['discriminator'],
+      }).result,
+    );
+    expect(subtypeOf(editor.model, 's_type')).toEqual({
+      id: 's_type',
+      supertype: 's',
+      completeness: 'complete',
+      exclusivity: 'inclusive',
+      members: [
+        { id: 's_m1', entity: 'm1', discriminatorValue: 7 },
+        { id: 's_m2', entity: 'm2' },
+      ],
+    });
+  });
+
+  test('subtype.update: an unknown discriminator is the R02 of the end', () => {
+    const editor = scenario(supertypeModel(), subtypeCreate()).editor;
+    const { result } = step(editor, {
+      type: 'subtype.update',
+      id: 's_type',
+      set: { discriminator: 'nope' },
+    });
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message:
+        'The command would break the model: subtypes/s_type.yaml: supertype "s" has no attribute "nope"',
+      issues: [
+        {
+          rule: 'R02',
+          severity: 'error',
+          file: 'subtypes/s_type.yaml',
+          path: '/discriminator',
+          message: 'supertype "s" has no attribute "nope"',
+        },
+      ],
+    });
+  });
+
+  test('subtype.delete takes id and the keys out of the three member entities', () => {
+    const editor = scenario(supertypeModel(), subtypeCreate()).editor;
+    succeeded(
+      step(editor, {
+        type: 'subtype.addMember',
+        subtype: 's_type',
+        entity: 'm3',
+      }).result,
+    );
+    const { result } = step(editor, { type: 'subtype.delete', id: 's_type' });
+    expect(succeeded(result).issues).toEqual([]);
+    expect(editor.model.subtypes).toEqual([]);
+    for (const id of ['m1', 'm2', 'm3']) {
+      expect(entityOf(editor.model, id)).toEqual({
+        id,
+        name: id,
+        attributes: [],
+      });
+    }
+  });
+
+  test('a member whose entity is the supertype is refused by the end check (R04 found 0)', () => {
+    const { result } = scenario(
+      supertypeModel(),
+      subtypeCreate({ members: [{ entity: 's' }] }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'validation',
+      issues: [
+        {
+          rule: 'R04',
+          file: 'subtypes/s_type.yaml',
+          path: '/members/0',
+          message:
+            '"s_s": s.id must migrate to exactly one attribute of "s" (found 0)',
+        },
+      ],
+    });
+  });
+
+  test('the scope of a subtype is its members’: set, the migrated attributes get it; unset, it goes', () => {
+    const editor = scenario(supertypeModel(), subtypeCreate()).editor;
+    const before = editor.model;
+    succeeded(
+      step(editor, {
+        type: 'subtype.update',
+        id: 's_type',
+        set: { scope: 'physical' },
+      }).result,
+    );
+    for (const id of ['m1', 'm2']) {
+      expect(entityOf(editor.model, id).attributes[0]!.scope).toBe('physical');
+    }
+    expect(editor.model.entities[3]).toBe(before.entities[3]);
+    succeeded(
+      step(editor, {
+        type: 'subtype.update',
+        id: 's_type',
+        unset: ['scope'],
+      }).result,
+    );
+    for (const id of ['m1', 'm2']) {
+      expect('scope' in entityOf(editor.model, id).attributes[0]!).toBe(false);
+    }
   });
 });
 
@@ -188,6 +428,142 @@ describe('ID와 경로', () => {
         { type: 'entity.create', id: 'b', name: 'B' },
         create({ kind: 'identifying', cardinality: { child: 'one-or-more' } }),
         create({ kind: 'many-to-many', id: 'ab_m2m' }),
+      ],
+    });
+    expect(succeeded(result).issues).toEqual([]);
+    await writeChanges(fs, start, editor.model);
+    const loaded = await loadModel(fs, '');
+    expect(loaded.issues).toEqual([]);
+    expect(serializeModel(loaded.model)).toEqual(serializeModel(editor.model));
+  });
+  test('member ids: a relationship s_m1 moves the made one to s_m1_2 and refuses it given; a given id is seen before the made ones', () => {
+    const taken = () =>
+      supertypeModel({
+        relationships: [rel('s_m1', 'many-to-many', 'm2', 'm3')],
+      });
+    const made = scenario(taken(), subtypeCreate());
+    expect(succeeded(made.result).issues).toEqual([]);
+    expect(
+      subtypeOf(made.editor.model, 's_type')!.members.map((m) => m.id),
+    ).toEqual(['s_m1_2', 's_m2']);
+    expect(
+      scenario(
+        taken(),
+        subtypeCreate({ members: [{ entity: 'm1', id: 's_m1' }] }),
+      ).result,
+    ).toEqual({
+      ok: false,
+      code: 'id-taken',
+      message: 'member id "s_m1" is already used',
+      issues: [],
+    });
+    const later = scenario(
+      supertypeModel(),
+      subtypeCreate({
+        members: [{ entity: 'm1' }, { entity: 'm2', id: 's_m1' }],
+      }),
+    );
+    expect(succeeded(later.result).issues).toEqual([]);
+    expect(
+      subtypeOf(later.editor.model, 's_type')!.members.map((m) => m.id),
+    ).toEqual(['s_m1_2', 's_m1']);
+    expect(
+      scenario(
+        supertypeModel(),
+        subtypeCreate({
+          members: [
+            { entity: 'm1', id: 'x' },
+            { entity: 'm2', id: 'x' },
+          ],
+        }),
+      ).result,
+    ).toEqual({
+      ok: false,
+      code: 'id-taken',
+      message: 'member id "x" is already used',
+      issues: [],
+    });
+  });
+
+  test('a subtype id: its own namespace and the file rules; a member id is in the namespace of relationships', () => {
+    const model = () =>
+      supertypeModel({
+        relationships: [rel('s_type', 'many-to-many', 'm2', 'm3')],
+        subtypes: [sub('t', 's', [['t_m3', 'm3']])],
+      });
+    const made = scenario(model(), subtypeCreate());
+    expect(succeeded(made.result).id).toBe('s_type');
+    expect(scenario(model(), subtypeCreate({ id: 't' })).result).toMatchObject({
+      ok: false,
+      code: 'id-taken',
+      message: 'subtype id "t" is already used',
+    });
+    expect(
+      scenario(supertypeModel(), subtypeCreate({ id: 'con' })).result,
+    ).toMatchObject({
+      ok: false,
+      code: 'id-taken',
+      message:
+        'subtype id "con" cannot be used: it is a reserved file name on Windows',
+    });
+    const reserved = scenario(supertypeModel(), subtypeCreate(), {
+      reservedFiles: ['subtypes/s_type.yaml'],
+    });
+    expect(succeeded(reserved.result).id).toBe('s_type_2');
+    expect(reserved.editor.model.subtypes[0]!.file).toBe(
+      'subtypes/s_type_2.yaml',
+    );
+    expect(
+      scenario(model(), {
+        type: 'subtype.addMember',
+        subtype: 't',
+        entity: 'm1',
+        id: 's_type',
+      }).result,
+    ).toMatchObject({
+      ok: false,
+      code: 'id-taken',
+      message: 'member id "s_type" is already used',
+    });
+  });
+
+  test('a model the subtype commands made loads back with no issue and serializes the same', async () => {
+    const fs = createMemoryFileSystem({
+      'model.yaml': 'formatVersion: "0.1"\nid: m\nname: M\n',
+    });
+    const start = (await loadModel(fs, '')).model;
+    const { editor, result } = scenario(start, {
+      type: 'batch',
+      commands: [
+        { type: 'entity.create', id: 's', name: 'S' },
+        {
+          type: 'attribute.create',
+          entity: 's',
+          id: 'id',
+          name: 'ID',
+          dataType: { base: 'integer' },
+        },
+        {
+          type: 'key.create',
+          entity: 's',
+          kind: 'primary',
+          attributes: ['id'],
+        },
+        { type: 'entity.create', id: 'm1', name: 'M1' },
+        { type: 'entity.create', id: 'm2', name: 'M2' },
+        {
+          type: 'subtype.create',
+          supertype: 's',
+          members: [{ entity: 'm1', discriminatorValue: true }],
+          exclusivity: 'inclusive',
+          scope: 'logical',
+        },
+        {
+          type: 'subtype.addMember',
+          subtype: 's_type',
+          entity: 'm2',
+          discriminatorValue: 2,
+        },
       ],
     });
     expect(succeeded(result).issues).toEqual([]);

@@ -79,7 +79,7 @@ describe('편집기와 맞추기 단계', () => {
     const f03 = SAMPLE_COMMANDS.filter(
       (sample) => !/^(?:relationship|subtype)\./.test(sample.command.type),
     );
-    expect(f03).toHaveLength(SAMPLE_COMMANDS.length - 3);
+    expect(f03).toHaveLength(SAMPLE_COMMANDS.length - 9);
     for (const sample of f03) {
       const start =
         sample.start === 'example'

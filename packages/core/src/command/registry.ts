@@ -13,6 +13,14 @@ import {
   updateRelationship,
 } from './handlers/relationship.js';
 import {
+  addMember,
+  createSubtype,
+  deleteSubtype,
+  removeMember,
+  updateMember,
+  updateSubtype,
+} from './handlers/subtype.js';
+import {
   addEntities,
   createSubjectArea,
   deleteSubjectArea,
@@ -40,6 +48,12 @@ import type {
   SubjectAreaDeleteCommand,
   SubjectAreaRemoveEntitiesCommand,
   SubjectAreaUpdateCommand,
+  SubtypeAddMemberCommand,
+  SubtypeCreateCommand,
+  SubtypeDeleteCommand,
+  SubtypeRemoveMemberCommand,
+  SubtypeUpdateCommand,
+  SubtypeUpdateMemberCommand,
 } from './types.js';
 import type { Working } from './working.js';
 
@@ -104,6 +118,18 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   [
     'relationship.delete',
     (c, w) => deleteRelationship(c as RelationshipDeleteCommand, w),
+  ],
+  ['subtype.create', (c, w) => createSubtype(c as SubtypeCreateCommand, w)],
+  ['subtype.update', (c, w) => updateSubtype(c as SubtypeUpdateCommand, w)],
+  ['subtype.delete', (c, w) => deleteSubtype(c as SubtypeDeleteCommand, w)],
+  ['subtype.addMember', (c, w) => addMember(c as SubtypeAddMemberCommand, w)],
+  [
+    'subtype.updateMember',
+    (c, w) => updateMember(c as SubtypeUpdateMemberCommand, w),
+  ],
+  [
+    'subtype.removeMember',
+    (c, w) => removeMember(c as SubtypeRemoveMemberCommand, w),
   ],
 ]);
 

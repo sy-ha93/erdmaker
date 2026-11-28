@@ -64,10 +64,10 @@ describe('명령 동작', () => {
     },
   );
 
-  test('the samples cover the 20 kinds, each with its expected items', () => {
+  test('the samples cover the 26 kinds, each with its expected items', () => {
     const kinds = new Set(SAMPLE_COMMANDS.map((sample) => sample.command.type));
     expect([...kinds].sort()).toEqual([...Object.keys(commandSchemas)].sort());
-    expect(kinds.size).toBe(20);
+    expect(kinds.size).toBe(26);
     for (const sample of SAMPLE_COMMANDS) expect(sample.items).toBeDefined();
   });
 

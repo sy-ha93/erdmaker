@@ -572,6 +572,371 @@ describe('거부 문구: 관계와 서브타입', () => {
   });
 });
 
+/** `s` (`id`, PK `[id]`), its member `sm` into `m` (migrated), and `n`, `c` without attributes. */
+const withSubtype = (more: Partial<Model> = {}) =>
+  handModel({
+    entities: [
+      entity('s', ['id'], [['pk', 'primary', ['id']]]),
+      entity(
+        'm',
+        [attr('id', { nullable: false, migratedFrom: [from('sm', 'id')] })],
+        [['pk', 'primary', ['id']]],
+      ),
+      entity('n', []),
+      entity('c', []),
+    ],
+    subtypes: [sub('st', 's', [['sm', 'm']])],
+    ...more,
+  });
+
+const member = (type: string, extra: Record<string, unknown> = {}) => ({
+  type: `subtype.${type}`,
+  subtype: 'st',
+  ...extra,
+});
+
+/** `withSubtype` where `sm` is also the id of a relationship: a shared link id. */
+const sharedMember = () =>
+  withSubtype({ relationships: [rel('sm', 'many-to-many', 'n', 'c')] });
+
+describe('거부 문구: 서브타입과 멤버', () => {
+  test('not-found: a subtype that does not exist, for each command on one', () => {
+    for (const command of [
+      { type: 'subtype.update', id: 'nope', set: { completeness: 'complete' } },
+      { type: 'subtype.delete', id: 'nope' },
+      member('addMember', { subtype: 'nope', entity: 'n' }),
+      member('updateMember', { subtype: 'nope', id: 'sm', resync: true }),
+      member('removeMember', { subtype: 'nope', id: 'sm' }),
+    ]) {
+      refusedBoth(withSubtype, command, {
+        code: 'not-found',
+        message: 'subtype "nope" does not exist',
+        issues: [],
+      });
+    }
+  });
+
+  test('not-found: a member that is not in the subtype, and a before that is not', () => {
+    for (const command of [
+      member('updateMember', { id: 'nope', resync: true }),
+      member('removeMember', { id: 'nope' }),
+      member('addMember', { entity: 'n', before: 'nope' }),
+    ]) {
+      refusedBoth(withSubtype, command, {
+        code: 'not-found',
+        message: 'member "nope" does not exist in subtype "st"',
+        issues: [],
+      });
+    }
+  });
+
+  test('the lookups of subtype.create: the supertype, then the entities of the members in their order', () => {
+    const create = (supertype: string, entities: string[]) => ({
+      type: 'subtype.create',
+      supertype,
+      members: entities.map((one) => ({ entity: one })),
+    });
+    refusedBoth(withSubtype, create('x', ['y']), {
+      code: 'not-found',
+      message: 'entity "x" does not exist',
+      issues: [],
+    });
+    refusedBoth(withSubtype, create('s', ['n', 'y', 'z']), {
+      code: 'not-found',
+      message: 'entity "y" does not exist',
+      issues: [],
+    });
+  });
+
+  test('the lookups of a member command: subtype, entity, before, then id', () => {
+    refusedBoth(
+      withSubtype,
+      member('addMember', { subtype: 'nope', entity: 'nope', before: 'nope' }),
+      {
+        code: 'not-found',
+        message: 'subtype "nope" does not exist',
+        issues: [],
+      },
+    );
+    refusedBoth(
+      withSubtype,
+      member('addMember', { entity: 'nope', before: 'nope' }),
+      {
+        code: 'not-found',
+        message: 'entity "nope" does not exist',
+        issues: [],
+      },
+    );
+    refusedBoth(
+      withSubtype,
+      member('addMember', { entity: 'n', before: 'nope', id: 'sm' }),
+      {
+        code: 'not-found',
+        message: 'member "nope" does not exist in subtype "st"',
+        issues: [],
+      },
+    );
+  });
+
+  test('ambiguous-target: two subtypes of one id, and two members of one id in a subtype', () => {
+    const twoSubtypes = () =>
+      withSubtype({
+        subtypes: [
+          sub('st', 's', [['sm', 'm']]),
+          { ...sub('st', 's', [['sn', 'n']]), file: 'subtypes/st2.yaml' },
+        ],
+      });
+    for (const command of [
+      { type: 'subtype.delete', id: 'st' },
+      { type: 'subtype.update', id: 'st', set: { completeness: 'complete' } },
+      member('removeMember', { id: 'sm' }),
+    ]) {
+      refusedBoth(twoSubtypes, command, {
+        code: 'ambiguous-target',
+        message: 'subtype "st" is not unique in the model',
+        issues: [],
+      });
+    }
+    const twoMembers = () =>
+      withSubtype({
+        subtypes: [
+          sub('st', 's', [
+            ['sm', 'm'],
+            ['sm', 'n'],
+          ]),
+        ],
+      });
+    for (const command of [
+      member('removeMember', { id: 'sm' }),
+      member('updateMember', { id: 'sm', resync: true }),
+      member('addMember', { entity: 'c', before: 'sm' }),
+    ]) {
+      refusedBoth(twoMembers, command, {
+        code: 'ambiguous-target',
+        message: 'member "sm" is not unique in subtype "st"',
+        issues: [],
+      });
+    }
+  });
+
+  test('ambiguous-target: a member id that is a relationship’s too, before id-taken', () => {
+    for (const command of [
+      member('updateMember', { id: 'sm', resync: true }),
+      member('removeMember', { id: 'sm' }),
+      { type: 'subtype.delete', id: 'st' },
+      member('addMember', { entity: 'n', before: 'sm', id: 'sm' }),
+    ]) {
+      refusedBoth(sharedMember, command, {
+        code: 'ambiguous-target',
+        message: 'relationship "sm" is not unique in the model',
+        issues: [],
+      });
+    }
+  });
+
+  test('not-found first: a missing subtype or member beside a shared member id (AC-01)', () => {
+    refusedBoth(
+      sharedMember,
+      member('updateMember', { subtype: 'nope', id: 'sm', resync: true }),
+      {
+        code: 'not-found',
+        message: 'subtype "nope" does not exist',
+        issues: [],
+      },
+    );
+    refusedBoth(sharedMember, member('removeMember', { id: 'nope' }), {
+      code: 'not-found',
+      message: 'member "nope" does not exist in subtype "st"',
+      issues: [],
+    });
+  });
+
+  test('id-taken: a member id in the namespace of links, a subtype id first', () => {
+    for (const id of ['sm', 'r']) {
+      refusedBoth(
+        () =>
+          withSubtype({ relationships: [rel('r', 'many-to-many', 'n', 'c')] }),
+        member('addMember', { entity: 'n', id }),
+        {
+          code: 'id-taken',
+          message: `member id "${id}" is already used`,
+          issues: [],
+        },
+      );
+    }
+    refusedBoth(
+      withSubtype,
+      {
+        type: 'subtype.create',
+        supertype: 's',
+        id: 'st',
+        members: [{ entity: 'n', id: 'sm' }],
+      },
+      {
+        code: 'id-taken',
+        message: 'subtype id "st" is already used',
+        issues: [],
+      },
+    );
+    refusedBoth(
+      withSubtype,
+      {
+        type: 'subtype.create',
+        supertype: 's',
+        members: [
+          { entity: 'n', id: 'a' },
+          { entity: 'c', id: 'sm' },
+        ],
+      },
+      {
+        code: 'id-taken',
+        message: 'member id "sm" is already used',
+        issues: [],
+      },
+    );
+  });
+
+  test('validation: a member taken out while another origin freezes its target (FR-07 (2))', () => {
+    // m.id comes from sm and from qm; q has no key, so qm cannot be synced.
+    const model = () =>
+      handModel({
+        entities: [
+          entity('s', ['id'], [['pk', 'primary', ['id']]]),
+          entity('q', ['id']),
+          entity(
+            'm',
+            [
+              attr('id', {
+                nullable: false,
+                migratedFrom: [from('qm', 'id'), from('sm', 'id')],
+              }),
+            ],
+            [['pk', 'primary', ['id']]],
+          ),
+          entity('c', []),
+        ],
+        relationships: [rel('qm', 'non-identifying', 'q', 'm')],
+        subtypes: [sub('st', 's', [['sm', 'm']])],
+      });
+    for (const command of [
+      member('removeMember', { id: 'sm' }),
+      { type: 'subtype.delete', id: 'st' },
+    ]) {
+      refusedBoth(model, command, {
+        code: 'validation',
+        message: broken(
+          'attribute "id" of entity "m" cannot be changed while relationship "qm" is broken: repair or remove it first',
+        ),
+        issues: [],
+      });
+    }
+  });
+
+  test('the member row: a member whose attribute has the name, refused by the end check without an index', () => {
+    const clash = () =>
+      handModel({
+        entities: [
+          entity('s', ['id'], [['pk', 'primary', ['id']]]),
+          entity('c', [attr('mid', { name: 'id' })]),
+        ],
+      });
+    refusedBoth(
+      clash,
+      {
+        type: 'subtype.create',
+        supertype: 's',
+        members: [{ entity: 'c', id: 'sc' }],
+      },
+      {
+        code: 'validation',
+        message: broken(
+          'subtype member "sc" cannot migrate "s.id" into entity "c": attribute "mid" is already named "id"; rename one of them',
+        ),
+        issues: [
+          {
+            rule: 'R04',
+            severity: 'error',
+            file: 'subtypes/s_type.yaml',
+            path: '/members/0',
+            message:
+              '"sc": s.id must migrate to exactly one attribute of "c" (found 0)',
+          },
+        ],
+      },
+      true,
+    );
+  });
+});
+
+describe('서브타입 명령: 감시', () => {
+  test('a discriminatorValue alone, and completeness or exclusivity, reconcile nothing', () => {
+    for (const command of [
+      member('updateMember', { id: 'sm', set: { discriminatorValue: 'X' } }),
+      member('updateMember', { id: 'sm', unset: ['discriminatorValue'] }),
+      {
+        type: 'subtype.update',
+        id: 'st',
+        set: { completeness: 'complete', exclusivity: 'inclusive' },
+      },
+      { type: 'subtype.update', id: 'st', set: { discriminator: 'id' } },
+    ]) {
+      const start = withSubtype();
+      const editor = createEditor(start);
+      vi.mocked(reconcile).mockClear();
+      expect(editor.execute(command).ok).toBe(true);
+      expect(vi.mocked(reconcile)).not.toHaveBeenCalled();
+      expect(editor.model.entities).toBe(start.entities);
+    }
+  });
+
+  test('resync on a member, and a scope of the subtype, mark the member entity', () => {
+    for (const command of [
+      member('updateMember', { id: 'sm', resync: true }),
+      { type: 'subtype.update', id: 'st', set: { scope: 'logical' } },
+    ]) {
+      const editor = createEditor(withSubtype());
+      vi.mocked(reconcile).mockClear();
+      expect(editor.execute(command).ok).toBe(true);
+      const reached = vi
+        .mocked(reconcile)
+        .mock.calls.map(([input]) => input.entity);
+      expect(new Set(reached)).toEqual(new Set([1]));
+    }
+  });
+
+  test('a shared member id is refused before any working-state change', () => {
+    const names = [
+      'own',
+      'append',
+      'remove',
+      'replace',
+      'insertSubtypeMember',
+      'removeSubtypeMember',
+      'removeEdges',
+      'putReconciled',
+      'mark',
+    ] as const;
+    const spies = names.map((name) => vi.spyOn(Working.prototype, name));
+    try {
+      const editor = createEditor(sharedMember());
+      for (const command of [
+        member('updateMember', { id: 'sm', set: { discriminatorValue: 1 } }),
+        member('removeMember', { id: 'sm' }),
+        { type: 'subtype.delete', id: 'st' },
+        member('addMember', { entity: 'n', before: 'sm' }),
+      ]) {
+        expect(editor.execute(command)).toMatchObject({
+          ok: false,
+          code: 'ambiguous-target',
+        });
+      }
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+});
+
 describe('관계 명령: 감시', () => {
   test('an update that marks nothing reconciles nothing, and a fixable divergence (R06) stays', () => {
     // c.id is named otherwise than p.id: R06, which a reconcile would repair.

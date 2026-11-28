@@ -49,9 +49,12 @@ const layoutOf = (model: ReadonlyModel, area: string) =>
   model.layouts.find((item) => item.data.subjectArea === area)!
     .data as LayoutData;
 
-/** The example's files with an edge `id` put in the layout of `area`. */
-function withEdge(area: string, id: string): Files {
-  const files = cachedExampleFiles();
+/** The example's files (or `files`) with an edge `id` put in the layout of `area`. */
+function withEdge(
+  area: string,
+  id: string,
+  files: Files = cachedExampleFiles(),
+): Files {
   const file = `layouts/${area}.json`;
   const layout = JSON.parse(files[file]!) as LayoutData & {
     edges?: Record<string, unknown>;
@@ -60,6 +63,22 @@ function withEdge(area: string, id: string): Files {
   files[file] = JSON.stringify(layout, null, 2);
   return files;
 }
+
+const SUBTYPE = 'subtypes/customer_type.yaml';
+const PERSONAL = 'entities/personal_customer.yaml';
+const CORPORATE = 'entities/corporate_customer.yaml';
+
+const removeMember = (id: string) => ({
+  type: 'subtype.removeMember',
+  subtype: 'customer_type',
+  id,
+});
+
+/** The member ids of the example's subtype in `model`, or `undefined` when it is gone. */
+const memberIds = (model: ReadonlyModel) =>
+  model.subtypes
+    .find((item) => item.data.id === 'customer_type')
+    ?.data.members.map((member) => member.id);
 
 describe('관계 삭제', () => {
   test('order_ships_to: the rolenamed order.ship_addr_no goes; its file is removed and order written', async () => {
@@ -181,5 +200,73 @@ describe('관계 삭제', () => {
     });
     expect(relationshipOf(editor.model, 'order_bills_to')).toEqual(old);
     expect('edges' in layoutOf(editor.model, 'sales')).toBe(false);
+  });
+  test('subtype.removeMember customer_is_personal: personal_customer loses cust_no and its keys; corporate is the one member left', async () => {
+    const end = await deleted(removeMember('customer_is_personal'), {
+      written: [PERSONAL, SUBTYPE],
+      removed: [],
+    });
+    const personal = entityOf(end, 'personal_customer');
+    expect(personal.attributes.map((a) => a.id)).toEqual(['birth_dt']);
+    expect('keys' in personal).toBe(false);
+    expect(memberIds(end)).toEqual(['customer_is_corporate']);
+  });
+
+  test('subtype.delete: both member entities lose cust_no and the primary key; the subtype file is removed', async () => {
+    const end = await deleted(
+      { type: 'subtype.delete', id: 'customer_type' },
+      { written: [CORPORATE, PERSONAL], removed: [SUBTYPE] },
+    );
+    expect('keys' in entityOf(end, 'personal_customer')).toBe(false);
+    const corporate = entityOf(end, 'corporate_customer');
+    expect(corporate.attributes.map((a) => a.id)).toEqual(['biz_reg_no']);
+    expect(corporate.keys).toEqual([
+      { id: 'ak_biz_reg_no', kind: 'alternate', attributes: ['biz_reg_no'] },
+    ]);
+    expect(memberIds(end)).toBeUndefined();
+  });
+
+  test('both members taken out one by one remove the same file', async () => {
+    await deleted(
+      {
+        type: 'batch',
+        commands: [
+          removeMember('customer_is_personal'),
+          removeMember('customer_is_corporate'),
+        ],
+      },
+      { written: [CORPORATE, PERSONAL], removed: [SUBTYPE] },
+    );
+  });
+
+  test('the edges of a member id go; those of the subtype id and of other ids stay', async () => {
+    const files = () =>
+      withEdge(
+        'sales',
+        'customer_is_corporate',
+        withEdge(
+          'catalog',
+          'customer_type',
+          withEdge('sales', 'customer_is_personal'),
+        ),
+      );
+    const { model: one } = await saved(files());
+    const removed = scenario(one, removeMember('customer_is_personal'));
+    expect(succeeded(removed.result).issues).toHaveLength(1);
+    expect(Object.keys(layoutOf(removed.editor.model, 'sales').edges!)).toEqual(
+      ['order_bills_to', 'customer_is_corporate'],
+    );
+    expect(
+      Object.keys(layoutOf(removed.editor.model, 'catalog').edges!),
+    ).toEqual(['customer_type']);
+    const { model: all } = await saved(files());
+    const gone = scenario(all, { type: 'subtype.delete', id: 'customer_type' });
+    expect(succeeded(gone.result).issues).toHaveLength(1);
+    expect(Object.keys(layoutOf(gone.editor.model, 'sales').edges!)).toEqual([
+      'order_bills_to',
+    ]);
+    expect(Object.keys(layoutOf(gone.editor.model, 'catalog').edges!)).toEqual([
+      'customer_type',
+    ]);
   });
 });

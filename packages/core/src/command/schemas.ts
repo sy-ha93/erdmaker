@@ -233,6 +233,60 @@ const rolenames = (withId: boolean): CommandSchema => ({
   additionalProperties: rolename(withId),
 });
 
+/** `subtype` `/properties/completeness`. */
+const SUBTYPE_COMPLETENESS: CommandSchema = {
+  enum: ['complete', 'incomplete'],
+  default: 'incomplete',
+};
+
+/** `subtype` `/properties/exclusivity`. */
+const SUBTYPE_EXCLUSIVITY: CommandSchema = {
+  enum: ['exclusive', 'inclusive'],
+  default: 'exclusive',
+};
+
+/** `subtype` `/properties/members/items/properties/discriminatorValue`. */
+const DISCRIMINATOR_VALUE: CommandSchema = {
+  type: ['string', 'number', 'boolean'],
+};
+
+/**
+ * `subtype.create`'s members (F04 appendix A): the format's members, one
+ * or more, each `id` left to be made when not given.
+ */
+const SUBTYPE_MEMBERS: CommandSchema = {
+  type: 'array',
+  minItems: 1,
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['entity'],
+    properties: {
+      entity: ID,
+      id: ID,
+      discriminatorValue: DISCRIMINATOR_VALUE,
+    },
+  },
+};
+
+const SUBTYPE_FIELDS = {
+  discriminator: ID,
+  completeness: SUBTYPE_COMPLETENESS,
+  exclusivity: SUBTYPE_EXCLUSIVITY,
+  definition: TEXT,
+  scope: SCOPE,
+  ext: EXT,
+};
+
+const SUBTYPE_UNSET = [
+  'discriminator',
+  'completeness',
+  'exclusivity',
+  'definition',
+  'scope',
+  'ext',
+];
+
 const RELATIONSHIP_FIELDS = {
   name: TEXT,
   definition: TEXT,
@@ -509,6 +563,36 @@ export const commandSchemas: { readonly [T in CommandType]: CommandSchema } =
       resync: { const: true },
     }),
     'relationship.delete': command('relationship.delete', ['id'], { id: ID }),
+    'subtype.create': command('subtype.create', ['supertype', 'members'], {
+      supertype: ID,
+      members: SUBTYPE_MEMBERS,
+      id: ID,
+      ...SUBTYPE_FIELDS,
+    }),
+    'subtype.update': command('subtype.update', ['id'], {
+      id: ID,
+      set: set(SUBTYPE_FIELDS),
+      unset: unset(SUBTYPE_UNSET),
+    }),
+    'subtype.delete': command('subtype.delete', ['id'], { id: ID }),
+    'subtype.addMember': command('subtype.addMember', ['subtype', 'entity'], {
+      subtype: ID,
+      entity: ID,
+      id: ID,
+      discriminatorValue: DISCRIMINATOR_VALUE,
+      before: ID,
+    }),
+    'subtype.updateMember': command('subtype.updateMember', ['subtype', 'id'], {
+      subtype: ID,
+      id: ID,
+      set: set({ discriminatorValue: DISCRIMINATOR_VALUE }),
+      unset: unset(['discriminatorValue']),
+      resync: { const: true },
+    }),
+    'subtype.removeMember': command('subtype.removeMember', ['subtype', 'id'], {
+      subtype: ID,
+      id: ID,
+    }),
     // The envelope only: each sub-command is checked against its own schema (spec FR-08).
     batch: command('batch', ['commands'], {
       commands: {

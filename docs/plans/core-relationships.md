@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/core-relationships.md](../analysis/core-relationships.md)
 **결정 기록**: [docs/decisions/core-relationships.md](../decisions/core-relationships.md)
 **브랜치**: `feature/core-relationships`
-**상태**: 진행 중 (단계 0~5 완료, 6/10 대기)
+**상태**: 진행 중 (단계 0~6 완료, 7/10 대기)
 
 스펙과 분석이 다르면 스펙을 따른다. 스펙은 분석 뒤에 다섯 번 고쳐졌다(분석 반영, 사용자 결정 D-05, 계획 리뷰 1·2·3회차). 그래서 분석의 다음 내용은 낡았다: 이주된 속성의 값 변경을 모두 거부한다는 것(이제 FR-07), 공개 이름이 늘지 않는다는 것(이제 둘 는다), 5장 S1~S16과 11장 Q1~Q7(답이 스펙 본문에 있다). 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F03 계획"은 [core-commands.md](./core-commands.md)다.
 
@@ -280,12 +280,12 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 ### 단계 6: 서브타입 처리
 
 **목표**: 서브타입 명령 여섯이 있고 `commandSchemas`가 26종이다.
-**위험**: 중간 · **상태**: 대기 · **요구사항**: FR-01, FR-05(멤버 문구), FR-06, FR-07 · **AC**: AC-04, AC-10, AC-15를 닫는다(AC-01은 먼저)
+**위험**: 중간 · **상태**: ✅ 완료 · **요구사항**: FR-01, FR-05(멤버 문구), FR-06, FR-07 · **AC**: AC-04, AC-10, AC-15를 닫는다(AC-01은 먼저)
 
-- [ ] 6.1 **테스트**(스키마, 타입, 등록, 처리는 함께): `schemas.test.ts`(26종, `members`·`resync` 갈래), 표본 여섯, 5.1에서 20으로 고친 곳을 26으로. `command/handlers-links.test.ts`, `describe('명령 동작: 관계와 서브타입')`: 깊이 얼린 예제에서 9종의 표본과 섞인 묶음을 실행하고 되돌려도 시작 모델이 그대로다.
-- [ ] 6.2 **테스트**: `m2m-subtype.test.ts`의 서브타입과 멤버 ID 사례(AC-10 전부. 저장하고 다시 읽기 포함. **이미 이주한 멤버가 있는 묶음의 `scope` 변경**: `subtype.update`의 `scope: physical` 뒤 멤버 엔터티의 이주 속성에 `scope: physical`이 적히고, `unset` 뒤 지워진다), `relationship-delete.test.ts`의 `subtype.removeMember`·`subtype.delete` 행(AC-04 전부. **멤버 ID의 엣지를 손으로 넣은 배치**에서 그 엣지가 빠지고 묶음 ID나 다른 ID의 엣지는 남는다. 예제의 배치에는 멤버 엣지가 없다. **언 대상을 가진 멤버의 `subtype.removeMember`**는 스펙이 정한 결과다: 3회차 결정 1), `link-refusals.test.ts`(서브타입·멤버의 행, `subtype.create`와 멤버 명령의 찾는 순서, **없는 `subtype`과 겹친 멤버 ID를 함께 가진 멤버 명령은 `not-found`**, 겹친 링크 ID가 `id-taken`보다 먼저), `rolename-needs.test.ts`의 멤버 문구(AC-15 전부). `discriminatorValue`만 바꾼 `subtype.updateMember`와 `subtype.update`의 `completeness`는 `reconcile`이 0번이다(감시). **구현**: `schemas.ts`, `types.ts`, `registry.ts`, `handlers/subtype.ts`, `editor.ts`(멤버 문구). 보는 파일 단언에 더한다.
-- [ ] 6.3 **깨뜨려 확인할 것**: (1) 만든 멤버 ID를 직접 준 ID보다 먼저 정함 (2) 마지막 멤버를 빼고 빈 묶음을 남김 (3) `subtype.update`의 `scope` 변경이 멤버 엔터티를 표시하지 않음 (4) 멤버를 비식별로 다룸 (5) `before`를 무시 (6) `subtype.delete`가 엣지를 묶음 ID로 뺌 (7) 멤버 ID를 관계와 다른 이름 공간에 둠 (8) `discriminatorValue`만 바꾼 수정이 표시함 (9) 멤버의 겹친 이름에 관계의 `name-clash` 문구를 씀.
-- [ ] 6.4 **검증**: 단계 관문, 증명. 커밋(`Add the subtype commands`).
+- [x] 6.1 **테스트**(스키마, 타입, 등록, 처리는 함께): `schemas.test.ts`(26종, `members`·`resync` 갈래), 표본 여섯, 5.1에서 20으로 고친 곳을 26으로. `command/handlers-links.test.ts`, `describe('명령 동작: 관계와 서브타입')`: 깊이 얼린 예제에서 9종의 표본과 섞인 묶음을 실행하고 되돌려도 시작 모델이 그대로다.
+- [x] 6.2 **테스트**: `m2m-subtype.test.ts`의 서브타입과 멤버 ID 사례(AC-10 전부. 저장하고 다시 읽기 포함. **이미 이주한 멤버가 있는 묶음의 `scope` 변경**: `subtype.update`의 `scope: physical` 뒤 멤버 엔터티의 이주 속성에 `scope: physical`이 적히고, `unset` 뒤 지워진다), `relationship-delete.test.ts`의 `subtype.removeMember`·`subtype.delete` 행(AC-04 전부. **멤버 ID의 엣지를 손으로 넣은 배치**에서 그 엣지가 빠지고 묶음 ID나 다른 ID의 엣지는 남는다. 예제의 배치에는 멤버 엣지가 없다. **언 대상을 가진 멤버의 `subtype.removeMember`**는 스펙이 정한 결과다: 3회차 결정 1), `link-refusals.test.ts`(서브타입·멤버의 행, `subtype.create`와 멤버 명령의 찾는 순서, **없는 `subtype`과 겹친 멤버 ID를 함께 가진 멤버 명령은 `not-found`**, 겹친 링크 ID가 `id-taken`보다 먼저), `rolename-needs.test.ts`의 멤버 문구(AC-15 전부). `discriminatorValue`만 바꾼 `subtype.updateMember`와 `subtype.update`의 `completeness`는 `reconcile`이 0번이다(감시). **구현**: `schemas.ts`, `types.ts`, `registry.ts`, `handlers/subtype.ts`, `editor.ts`(멤버 문구). 보는 파일 단언에 더한다.
+- [x] 6.3 **깨뜨려 확인할 것**: (1) 만든 멤버 ID를 직접 준 ID보다 먼저 정함 (2) 마지막 멤버를 빼고 빈 묶음을 남김 (3) `subtype.update`의 `scope` 변경이 멤버 엔터티를 표시하지 않음 (4) 멤버를 비식별로 다룸 (5) `before`를 무시 (6) `subtype.delete`가 엣지를 묶음 ID로 뺌 (7) 멤버 ID를 관계와 다른 이름 공간에 둠 (8) `discriminatorValue`만 바꾼 수정이 표시함 (9) 멤버의 겹친 이름에 관계의 `name-clash` 문구를 씀.
+- [x] 6.4 **검증**: 단계 관문, 증명. 커밋(`Add the subtype commands`).
 
 ### 단계 7: 바뀌는 F03 명령 (부록 C, 사용자 결정 A·B)
 
@@ -818,7 +818,54 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 - 5.5 검증: 단계 관문 `exit=0`(스펙 해시 줄은 `161cc2e`), 증명 `changed=(packages/core/src/command/source-guard.test.ts packages/cli/src/core-entry.test.ts packages/core/src/command/schemas.test.ts packages/core/src/testing/commands.ts packages/core/src/command/handlers.test.ts packages/core/src/command/undo-roundtrip.test.ts packages/core/src/command/paths.test.ts)`로 `exit=0`. **93개 파일 1729개 통과**(1607 + 122), `pnpm test` **74.63초**. F03 시간 테스트의 길(성공한 `attribute.update`)은 바뀌지 않았다(`editor.ts`는 끝의 검증이 거부할 때만 문구를 구한다).
 - 열어 둔 것: 멤버 문구와 멤버의 FR-07 (2)(단계 6), F03 처리가 표시를 부르는 사례들(AC-06의 자기 참조와 PK, `id → t1 → t2 → t3`의 타입 변경, AC-07의 이름 전파·언 속성의 확인, 언 속성이 따라가지 못함의 행. 단계 7).
 
+### 단계 6 (2026-11-29)
+
+- 6.1: `schemas.test.ts` "명령 스키마": 26종(`APPENDIX_A`에 여섯), `formatPosition`의 서브타입 자리(멤버 명령의 필드는 `/properties/members/items/properties/…`, `subtype`·`before`와 `resync`는 자리가 없다), `TRANSCRIBED`에 `completeness`·`exclusivity`·`discriminatorValue`, 새 갈래 `members`(형식의 멤버에서 `id`만 선택으로 바꾼 것. `entity`·`id`는 공통 ID, `discriminatorValue`는 형식의 것을 `toEqual`), 고정 목록에 서브타입 자리 다섯. `testing/commands.ts`에 표본 여섯(`subtype.create`·`addMember`는 빈 모델에 명령으로 만든 `s`·`m`에서, 나머지 넷은 예제의 `customer_type`에서)과 서브타입 `invalid-command` 다섯(멤버 없음, `entity` 없는 멤버, `set.supertype`, 멤버의 `set.entity`, `resync: false`). 수 20 → 26: `handlers.test.ts`, `undo-roundtrip.test.ts`, `cli`의 `core-entry.test.ts`. `serializable.test.ts`·`hostile.test.ts`는 수가 없어 고치지 않았다(표본 여섯을 그대로 돈다). F04의 파일 `phase-editor.test.ts`의 "F03 표본만" 수를 `- 3` → `- 9`로(관계·서브타입 표본 아홉을 거른다). `command/handlers-links.test.ts`, `describe('명령 동작: 관계와 서브타입')`, 테스트 11개: 링크 표본 아홉마다 깊이 얼린 시작에서 기대 항목, 고정점, 시작 모델이 스냅숏과 같음, `undo`가 같은 객체. 아홉 종류를 섞은 예제의 묶음(새 관계, 만들고 고치고 지우는 서브타입, 멤버를 빼고 같은 ID로 다시 넣기, 식별로 바꾸기, 관계 지우기)이 받아들여지고 고정점이며 `undo`·`redo`가 같은 객체다.
+- 6.2: `m2m-subtype.test.ts` "다대다와 서브타입"에 7개(AC-10의 서브타입 전부: `s_type`·`s_m1`·`s_m2`, 두 엔터티의 `id`와 PK, 저장한 글의 키가 `id`·`supertype`·`discriminator`·`members`뿐, `before`, `discriminatorValue` 넣기·지우기, `completeness`·`exclusivity`, 없는 `discriminator`의 `R02`, `subtype.delete`의 세 엔터티, 슈퍼타입인 멤버의 `R04` `found 0`, `scope: physical`과 `unset`), "ID와 경로"에 3개(관계 `s_m1`이 있으면 `s_m1_2`이고 직접 준 `s_m1`은 `id-taken`, 첫 멤버 ID 없이·둘째 `s_m1`이면 첫째가 `s_m1_2`, 같은 ID 둘은 `id-taken`, 서브타입 ID의 이름 공간과 이유 2·`reservedFiles`, 멤버 ID가 관계 ID에 걸림, 저장하고 다시 읽기). `relationship-delete.test.ts` "관계 삭제"에 4개(AC-04의 `subtype.removeMember`·`subtype.delete`·하나씩 둘 다, 손으로 넣은 멤버 엣지는 빠지고 묶음 ID와 다른 ID의 엣지는 남음. **AC-04를 닫는다**). `link-refusals.test.ts`에 `describe('거부 문구: 서브타입과 멤버')` 10개(없는 서브타입·멤버·`before`, `subtype.create`와 멤버 명령의 찾는 순서, 서브타입·멤버의 `ambiguous-target`, 겹친 링크 ID가 `id-taken`보다 먼저, **없는 `subtype`이나 없는 `id`와 겹친 멤버 ID를 함께 가진 명령은 `not-found`**, 멤버·서브타입의 `id-taken`과 묶음 ID가 먼저, 언 대상을 가진 멤버의 `removeMember`·`subtype.delete`(FR-07 (2)), 멤버 문구)와 `describe('서브타입 명령: 감시')` 3개(`discriminatorValue`만, `completeness`·`exclusivity`, `discriminator`는 `reconcile` 0번이고 엔터티 목록이 그대로; `resync`와 `scope`는 멤버 엔터티만 맞춤; 겹친 멤버 ID는 `Working`의 고치는 도우미를 한 번도 부르지 않음). `rolename-needs.test.ts`의 둘째 `describe('롤네임 안내')`에 3개(멤버 문구, 관계와 섞이면 쌍 순서로 첫 것과 ` (and 1 more)`, 멤버의 쌍은 제안 이름을 잡아 두지 않음, 슈퍼타입 자신인 멤버는 F03 문구. **AC-10, AC-15를 닫는다**).
+- **구현**: `handlers/subtype.ts`(여섯 처리), `schemas.ts`, `types.ts`, `registry.ts`, `sync/needs.ts`(`rolenameMessage`가 멤버 링크도 본다: 파일은 서브타입 항목의 것, 멤버의 `name-clash`는 부록 B의 멤버 문구, 제안 없음). 보는 파일 단언에 `handlers/subtype.ts`. 새 `work-ok`는 없다. 작업 상태의 도우미(`insertSubtypeMember`, `removeSubtypeMember`, `memberIdSpace`, `subtypeSpace`)와 `subtypes` 폴더는 단계 1·5의 것을 그대로 썼다.
+- **테스트를 먼저 쓴 것**: 위 테스트를 모두 쓴 뒤 구현 없이 돌려 11개 파일 가운데 10개에서 **83개가 실패**하는 것을 봤다(종류가 없어 `invalid-command`이거나 스키마·표본 단언). 구현 뒤 처음 실행에서 모두 통과했다. 그래서 아래 변이가 동작 테스트의 증명이다. 변이 16을 넣기 전에 그것을 볼 사례가 없어 "멤버의 쌍은 제안 이름을 잡아 두지 않음"을 먼저 더했다(구현 위에서 쓴 테스트라 변이로 실패를 봤다).
+- 6.3 **깨뜨려 확인한 것**(하나씩 넣고 위의 테스트 파일 열한 개를 돌린 뒤 되돌림. 계획의 9개와 내 것 14개):
+
+  | # | 변이 | 실패 |
+  | --- | --- | --- |
+  | 1 | 만든 멤버 ID를 직접 준 ID보다 먼저 정함(한 번에 훑음) | 1. "member ids: a relationship s_m1 moves …" |
+  | 2 | 마지막 멤버를 빼고 빈 묶음을 남김 | 1. "both members taken out one by one remove the same file" |
+  | 3 | `subtype.update`의 `scope` 변경이 표시하지 않음 | 3. 섞인 묶음, 감시 "resync … and a scope", "the scope of a subtype is its members’" |
+  | 4 | 멤버를 비식별로 다룸(`memberLink`의 `identifying: false`) | 38 |
+  | 5 | `before`를 무시 | 4. 표본 `addMember` 둘, "s_m1, s_m3, s_m2", 섞인 묶음 |
+  | 6 | `subtype.delete`가 엣지를 묶음 ID로 뺌 | 1. "the edges of a member id go …" |
+  | 7 | 멤버 ID를 관계와 다른 이름 공간에(멤버만 봄) | 3. ID 사례 둘, 멤버의 `id-taken` |
+  | 8 | `discriminatorValue`만 바꾼 수정이 표시함 | 1. 감시 "a discriminatorValue alone …" |
+  | 9 | 멤버의 겹친 이름에 관계의 `name-clash` 문구 | 3. 멤버 행, 멤버 문구, 슈퍼타입 자신인 멤버 |
+  | 10 | `updateMember`의 겹친 ID 검사를 항목을 고친 뒤에 | 1. 감시 "a shared member id is refused before …" |
+  | 11 | `removeMember`가 FR-07 (2)를 보지 않음 | 1. "validation: a member taken out while another origin freezes …" |
+  | 12 | `subtype.delete`가 FR-07 (2)를 보지 않음 | 1. 같은 테스트 |
+  | 13 | `addMember`가 `before`의 겹친 ID를 보지 않음(`id-taken`이 먼저 남) | 2 |
+  | 14 | `subtype.create`가 멤버 ID를 묶음 ID보다 먼저 봄 | 1. "id-taken: … a subtype id first"(처음 넣은 변이는 순서를 바꾸지 못한 잘못된 변이였다. 고쳐 넣어 실패를 봤다) |
+  | 15 | 슈퍼타입 자신인 멤버를 롤네임 문구로 적음 | 1. "a member into its own supertype …" |
+  | 16 | 멤버의 쌍이 제안 이름을 잡아 둠 | 1. "a member’s pair holds no suggested name …"(사례를 먼저 더했다) |
+  | 17 | 직접 준 멤버 ID끼리 견주지 않음 | 1. "member ids …"(같은 ID 둘) |
+  | 18 | `removeMember`가 엣지를 빼지 않음 | 1. 멤버 엣지 사례 |
+  | 19 | `subtype.delete`의 겹친 ID 검사를 지운 뒤에 | 2 |
+  | 20 | `subtype.create`가 멤버 엔터티를 표시하지 않음 | 19 |
+  | 21 | `addMember`가 표시하지 않음 | 9 |
+  | 22 | `removeMember`가 표시하지 않음 | 9 |
+
+  살아남은 변이는 없다(14는 변이 자체를 고쳤다).
+- **스펙이 이긴 곳**(계획의 글과 다른 것): 계획 6.2의 "언 대상을 가진 멤버의 `subtype.removeMember`"는 단계 5의 기록처럼 스펙 FR-07 (2)로 읽었다: 멤버가 없어진 **뒤에도** 다른 출처 때문에 얼어 있을 대상이 있을 때만 거부한다. 그 멤버의 출처만 가진 대상은(멤버 링크를 맞출 수 없었어도) 맞추기가 지운다. 그 밖에 계획과 스펙이 다른 곳은 찾지 못했다.
+- **정한 것**(스펙이 열어 둔 것. 모두 한 명령에서 두 거부가 겹칠 때 무엇을 먼저 말하느냐이거나 문구의 세부이고, 받아들여진 결과 모델은 같다):
+  1. **슈퍼타입 자신인 멤버**(`self-reference`인 멤버의 쌍)는 롤네임 문구를 쓰지 않고 F03의 문구 그대로다. 부록 B의 멤버 행은 `attribute "<x>" is already named …; rename one of them`의 꼴뿐이고, 자기 참조에는 겹친 속성이 없으며 이름을 바꿔도 풀리지 않는다. 관계의 `self-reference` 문구는 "롤네임이 필요하다"고 말하는데 멤버는 롤네임을 받지 않는다. 그래서 그 쌍은 적지도 세지도 않는다(`(and n more)`에 들지 않는다).
+  2. 멤버의 `name-clash` 쌍에는 제안이 없고(FR-05 "제안 이름"은 롤네임을 위한 것), 같은 자식의 관계 쌍이 받을 제안 이름을 잡아 두지도 않는다.
+  3. `subtype.addMember`의 `before`는 찾는 대상(FR-01)이라 겹친 링크 ID 검사를 받는다. 순서는 찾기(`subtype`, `entity`, `before`) → `before`의 겹친 ID → `id-taken`.
+  4. `subtype.update`는 서브타입 ID를 대상으로 하므로 겹친 링크 ID를 보지 않는다(겹친 멤버의 링크는 단계가 얼린다). 표시는 멤버 링크의 보기를 전후로 견준다(`syncChanged`: 실제로는 묶음의 `scope`와 그 모양). `set`·`unset`이 없는 `subtype.update`와 `resync`만 든 `subtype.updateMember`는 항목을 소유하지 않는다(단계 5의 정한 것 5와 같다).
+  5. `subtype.delete`의 FR-07 (2)는 묶음을 지운 뒤 멤버 순서로 보고 첫 언 대상이 거부한다. 엣지는 멤버 ID가 하나라도 있을 때만 뺀다. `subtype.removeMember`는 지운 뒤(마지막 멤버면 묶음째) 보고, 엣지를 빼기 전이다(관계 삭제와 같은 자리).
+  6. "마지막 멤버"는 `members`의 길이가 1인 것이다. 모양이 틀린 다른 항목이 함께 있으면 묶음이 남는다(명령으로는 닿지 않는다).
+  7. 새 서브타입의 키 순서는 형식의 순서(`id`, `supertype`, `discriminator`, `completeness`, `exclusivity`, `members`, `definition`, `scope`, `ext`), 멤버는 `id`, `entity`, `discriminatorValue`다. 기본값은 넣지 않는다(AC-10의 저장한 키).
+  8. 멤버 ID의 재료에서 슈퍼타입이 글이 아니면(모양이 틀린 서브타입) 빈 글로 본다.
+- 6.4 검증: 단계 관문 `exit=0`(스펙 해시 줄은 `161cc2e`), 증명 `changed=(packages/core/src/command/source-guard.test.ts packages/cli/src/core-entry.test.ts packages/core/src/command/schemas.test.ts packages/core/src/testing/commands.ts packages/core/src/command/handlers.test.ts packages/core/src/command/undo-roundtrip.test.ts packages/core/src/command/paths.test.ts)`로 `exit=0`(이 단계에 고친 F03 파일은 `paths.test.ts`를 뺀 여섯이고 단계 5의 표와 같다). **94개 파일 1811개 통과**(1729 + 82), `pnpm test` **75.67초**. F03 시간 테스트의 길(성공한 `attribute.update`)은 바뀌지 않았다(`needs.ts`는 끝의 검증이 거부할 때만 불린다).
+- 열어 둔 것: `entity.delete`의 서브타입 연쇄(슈퍼타입인 서브타입 지우기, 멤버로 든 서브타입에서 빼기, FR-06)와 멤버가 이주한 속성을 자식에서 고치는 FR-07의 문구(멤버 문구, 식별의 `nullable`)는 단계 7, 손댄 서브타입 항목의 (다)는 단계 8이다.
+
 ---
 
-마지막 수정: 2026-11-29 (단계 5 구현 기록)
-상태: 🔄 진행 중 (단계 6/10)
+마지막 수정: 2026-11-29 (단계 6 구현 기록)
+상태: 🔄 진행 중 (단계 7/10)

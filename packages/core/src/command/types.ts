@@ -9,6 +9,7 @@ import type {
   ReadonlyModel,
   RelationshipData,
   Scope,
+  SubtypeData,
   ValidValue,
 } from '../model/types.js';
 
@@ -262,6 +263,72 @@ export interface RelationshipDeleteCommand {
   id: string;
 }
 
+/** Fields every subtype command may set (F04 appendix A). */
+type SubtypeFields = Pick<
+  SubtypeData,
+  | 'discriminator'
+  | 'completeness'
+  | 'exclusivity'
+  | 'definition'
+  | 'scope'
+  | 'ext'
+>;
+
+type DiscriminatorValue = SubtypeData['members'][number]['discriminatorValue'];
+
+/** A member of a new subtype: its `id` is made when not given (F04 FR-01). */
+export interface SubtypeMemberInput {
+  entity: string;
+  id?: string;
+  discriminatorValue?: DiscriminatorValue;
+}
+
+export interface SubtypeCreateCommand extends SubtypeFields {
+  type: 'subtype.create';
+  supertype: string;
+  /** One or more. */
+  members: readonly SubtypeMemberInput[];
+  id?: string;
+}
+
+export interface SubtypeUpdateCommand {
+  type: 'subtype.update';
+  id: string;
+  set?: Partial<SubtypeFields>;
+  unset?: readonly (keyof SubtypeFields)[];
+}
+
+export interface SubtypeDeleteCommand {
+  type: 'subtype.delete';
+  id: string;
+}
+
+export interface SubtypeAddMemberCommand {
+  type: 'subtype.addMember';
+  subtype: string;
+  entity: string;
+  id?: string;
+  discriminatorValue?: DiscriminatorValue;
+  /** The member it goes before; absent: the end. */
+  before?: string;
+}
+
+export interface SubtypeUpdateMemberCommand {
+  type: 'subtype.updateMember';
+  subtype: string;
+  id: string;
+  set?: { discriminatorValue?: DiscriminatorValue };
+  unset?: readonly 'discriminatorValue'[];
+  /** Marks the member's entity to be reconciled (F04 FR-07). */
+  resync?: true;
+}
+
+export interface SubtypeRemoveMemberCommand {
+  type: 'subtype.removeMember';
+  subtype: string;
+  id: string;
+}
+
 /** Every command but `batch`: what a batch holds. */
 export type SubCommand =
   | EntityCreateCommand
@@ -282,7 +349,13 @@ export type SubCommand =
   | SubjectAreaRemoveEntitiesCommand
   | RelationshipCreateCommand
   | RelationshipUpdateCommand
-  | RelationshipDeleteCommand;
+  | RelationshipDeleteCommand
+  | SubtypeCreateCommand
+  | SubtypeUpdateCommand
+  | SubtypeDeleteCommand
+  | SubtypeAddMemberCommand
+  | SubtypeUpdateMemberCommand
+  | SubtypeRemoveMemberCommand;
 
 /** Sub-commands applied in turn, all or none (spec FR-08). */
 export interface BatchCommand {

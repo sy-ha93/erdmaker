@@ -17,7 +17,7 @@ type Schema = Readonly<Record<string, unknown>>;
 
 const COMMON = 'urn:erdmaker:format:0.1:common#/$defs/';
 
-/** The 20 kinds and their fields, as spec appendix A lists them (F03 and F04). */
+/** The 26 kinds and their fields, as spec appendix A lists them (F03 and F04). */
 const APPENDIX_A: Record<
   CommandType,
   { required: string[]; optional: string[]; set?: string[]; unset?: string[] }
@@ -188,6 +188,50 @@ const APPENDIX_A: Record<
     ],
   },
   'relationship.delete': { required: ['id'], optional: [] },
+  'subtype.create': {
+    required: ['supertype', 'members'],
+    optional: [
+      'id',
+      'discriminator',
+      'completeness',
+      'exclusivity',
+      'definition',
+      'scope',
+      'ext',
+    ],
+  },
+  'subtype.update': {
+    required: ['id'],
+    optional: ['set', 'unset'],
+    set: [
+      'discriminator',
+      'completeness',
+      'exclusivity',
+      'definition',
+      'scope',
+      'ext',
+    ],
+    unset: [
+      'discriminator',
+      'completeness',
+      'exclusivity',
+      'definition',
+      'scope',
+      'ext',
+    ],
+  },
+  'subtype.delete': { required: ['id'], optional: [] },
+  'subtype.addMember': {
+    required: ['subtype', 'entity'],
+    optional: ['id', 'discriminatorValue', 'before'],
+  },
+  'subtype.updateMember': {
+    required: ['subtype', 'id'],
+    optional: ['set', 'unset', 'resync'],
+    set: ['discriminatorValue'],
+    unset: ['discriminatorValue'],
+  },
+  'subtype.removeMember': { required: ['subtype', 'id'], optional: [] },
   batch: { required: ['commands'], optional: [] },
 };
 
@@ -215,13 +259,51 @@ function formatPosition(
       return OWN_FIELDS.has(field)
         ? undefined
         : ['relationship', `/properties/${name}`];
+    case 'subtype':
+      if (OWN_FIELDS.has(field) || field === 'subtype' || field === 'before') {
+        return undefined;
+      }
+      // A member command's fields are those of one member (F04 appendix A).
+      return MEMBER_COMMANDS.has(type)
+        ? ['subtype', `/properties/members/items/properties/${name}`]
+        : ['subtype', `/properties/${name}`];
     default:
       return undefined;
   }
 }
 
-/** The fields of the relationship commands with no place in the format (F04 FR-01, analysis 3.2). */
+/** The fields of the link commands with no place in the format (F04 FR-01, analysis 3.2). */
 const OWN_FIELDS = new Set(['rolenames', 'clearRolenames', 'resync']);
+
+/** The commands on one member of a subtype. */
+const MEMBER_COMMANDS: ReadonlySet<CommandType> = new Set([
+  'subtype.addMember',
+  'subtype.updateMember',
+  'subtype.removeMember',
+]);
+
+/**
+ * `members` of `subtype.create` (F04 appendix A): the format's members,
+ * one or more, whose `id` may be left out; `entity` and `id` point at the
+ * common id, `discriminatorValue` is the format's.
+ */
+function membersSchema(): Schema {
+  const member = '/properties/members/items/properties';
+  return {
+    type: 'array',
+    minItems: 1,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['entity'],
+      properties: {
+        entity: { $ref: `${COMMON}id` },
+        id: { $ref: `${COMMON}id` },
+        discriminatorValue: schemaAt('subtype', `${member}/discriminatorValue`),
+      },
+    },
+  };
+}
 
 /** The format's rules copied into the command schemas (spec FR-03): every other field is a `$ref` or an ID list. */
 const TRANSCRIBED = new Set([
@@ -237,6 +319,9 @@ const TRANSCRIBED = new Set([
   'verbPhrase',
   'cardinality',
   'referentialIntegrity',
+  'completeness',
+  'exclusivity',
+  'discriminatorValue',
 ]);
 
 /**
@@ -323,7 +408,7 @@ function refusal(input: unknown): string | undefined {
 }
 
 describe('명령 스키마', () => {
-  test('commandSchemas has the 20 kinds of appendix A', () => {
+  test('commandSchemas has the 26 kinds of appendix A', () => {
     expect(Object.keys(commandSchemas).sort()).toEqual([...TYPES].sort());
   });
 
@@ -418,6 +503,8 @@ describe('명령 스키마', () => {
             const format = schemaAt(...at);
             expect(format.$ref, `${type} ${pointer}`).toBe(schema.$ref);
           }
+        } else if (field === 'members') {
+          expect(schema, `${type} ${pointer}`).toEqual(membersSchema());
         } else if (schema.type === 'array' && field !== 'commands') {
           // A list of IDs, written the way the preparation takes it.
           const { minItems, ...rest } = schema;
@@ -554,6 +641,11 @@ describe('명령 스키마', () => {
         'relationship.rolenames',
         'relationship.resync',
         'relationship.verbPhrase',
+        'subtype.completeness',
+        'subtype.definition',
+        'subtype.discriminatorValue',
+        'subtype.exclusivity',
+        'subtype.resync',
         'subjectArea.definition',
         'subjectArea.name',
         'subjectArea.order',
@@ -620,7 +712,7 @@ describe('명령 스키마', () => {
     ).toBe(true);
   });
 
-  test('the samples cover the 20 kinds and each passes its schema', () => {
+  test('the samples cover the 26 kinds and each passes its schema', () => {
     const kinds = new Set<string>(SAMPLE_COMMANDS.map((s) => s.command.type));
     expect([...kinds].sort()).toEqual([...TYPES].sort());
     const all: Command[] = [];
