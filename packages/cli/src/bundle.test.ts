@@ -143,6 +143,37 @@ describe('브라우저 번들', () => {
       expect(project.models).toHaveLength(1);
       expect(project.models[0].issues).toEqual([]);
       expect(project.models[0].counts.entities).toBe(11);
+
+      // F04: rolenameNeeds, a relationship made, and a parent key attribute
+      // renamed that its child follows, all inside the bundle.
+      const linked = (await vm.runInContext(
+        `(async () => {
+          const fs = erdcore.createMemoryFileSystem(JSON.parse(filesJson));
+          const loaded = (await erdcore.loadModel(fs, '')).model;
+          const link = { parent: 'tag', child: 'category', kind: 'non-identifying' };
+          const needs = erdcore.rolenameNeeds(loaded, link);
+          const editor = erdcore.createEditor(loaded);
+          const made = editor.execute({ type: 'relationship.create', ...link });
+          const renamed = editor.execute({
+            type: 'attribute.update', entity: 'tag', id: 'tag_no', set: { name: '태그 번호' },
+          });
+          const child = editor.model.entities.find((one) => one.data.id === 'category').data;
+          const target = child.attributes.find((one) => one.id === 'tag_no');
+          return JSON.stringify({
+            needs, made: [made.ok, made.id, made.issues], renamed: [renamed.ok, renamed.issues], target,
+          });
+        })()`,
+        context,
+      )) as string;
+      const followed = JSON.parse(linked);
+      expect(followed.needs).toEqual([{ attribute: 'tag_no', needed: false }]);
+      expect(followed.made).toEqual([true, 'tag_category', []]);
+      expect(followed.renamed).toEqual([true, []]);
+      expect(followed.target).toMatchObject({
+        id: 'tag_no',
+        name: '태그 번호',
+        migratedFrom: [{ relationship: 'tag_category', attribute: 'tag_no' }],
+      });
     },
   );
 

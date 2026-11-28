@@ -13,6 +13,7 @@ import {
   type LinkWorld,
   linkSync,
   type Origin,
+  type Sync,
 } from './links.js';
 import {
   type Bundles,
@@ -247,9 +248,12 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
   // the attributes of the key it selects in that key's order.
   const incoming: { link: LinkView; parent: number; key: readonly string[] }[] =
     [];
+  // Each link into E synced once: the frozen check below reads these (FR-10).
+  const syncs = new Map<string, Sync>();
   for (const link of world.linksInto(entityId)) {
     noteWork('reconcile', 1);
     const sync = linkSync(world, link);
+    syncs.set(linkKey(link), sync);
     if (!sync.syncable || sync.child !== entity) continue;
     incoming.push({ link, parent: sync.parent, key: sync.key.attributes });
   }
@@ -297,7 +301,7 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
     const frozen =
       migrated !== undefined &&
       isRecord(old) &&
-      isFrozen(world, entityId, entity, migrated, id, holders);
+      isFrozen(world, entityId, entity, migrated, id, holders, syncs);
     const slot: Slot = {
       old,
       id: typeof id === 'string' ? id : undefined,
@@ -659,8 +663,12 @@ function isFrozen(
   migrated: unknown,
   id: unknown,
   holders: ReadonlyMap<string, number>,
+  syncs: ReadonlyMap<string, Sync>,
 ): boolean {
-  return frozenBy(world, entityId, entity, migrated, id, holders) !== undefined;
+  return (
+    frozenBy(world, entityId, entity, migrated, id, holders, syncs) !==
+    undefined
+  );
 }
 
 /**
@@ -670,7 +678,9 @@ function isFrozen(
  * too (`holders`: the attributes of E holding each wanted pair); `null` when
  * its sources are not a list of origins or it has no string id (no guess is
  * made); `undefined` when it is not frozen. An origin of a link the model
- * does not have does not freeze: it is cut off.
+ * does not have does not freeze: it is cut off. `syncs` holds the syncs of
+ * the links into E already made, by `linkKey`: a key of n attributes is then
+ * not walked again for each of its n targets.
  */
 export function frozenBy(
   world: LinkWorld,
@@ -679,6 +689,7 @@ export function frozenBy(
   migrated: unknown,
   id: unknown,
   holders: ReadonlyMap<string, number>,
+  syncs?: ReadonlyMap<string, Sync>,
 ): string | null | undefined {
   if (typeof id !== 'string') return null;
   const read = originsOf(migrated);
@@ -688,11 +699,10 @@ export function frozenBy(
     if (links.length === 0) continue;
     if (links.length > 1) return origin.relationship;
     const link = links[0]!;
-    const sync = linkSync(world, link);
-    if (!sync.syncable) return origin.relationship;
-    if (link.child !== entityId || sync.child !== entity) {
-      return origin.relationship;
-    }
+    // Every way an origin freezes names its link: the order of the checks does not matter.
+    if (link.child !== entityId) return origin.relationship;
+    const sync = syncs?.get(linkKey(link)) ?? linkSync(world, link);
+    if (!sync.syncable || sync.child !== entity) return origin.relationship;
     if (
       (holders.get(pairKey(origin.relationship, origin.attribute)) ?? 0) > 1
     ) {
@@ -1140,3 +1150,7 @@ function writeTarget(slot: Slot, entityScope: unknown): Written {
   result.value = made;
   return result;
 }
+
+/** A link's place in the model, the same for every view of it. */
+const linkKey = (link: LinkView): string =>
+  `${link.from} ${link.position} ${link.member ?? ''}`;
