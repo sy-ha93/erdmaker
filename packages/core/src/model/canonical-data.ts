@@ -1,5 +1,5 @@
 import type { SchemaName } from '../schema/ajv.js';
-import { rootSchema } from '../schema/resolve.js';
+import { rootSchema, type ValueSchema } from '../schema/resolve.js';
 import { type Canon, canonical, isCanonContainer } from './canonical.js';
 
 /** `value` as plain JSON data: maps as objects, lists as arrays. */
@@ -46,4 +46,14 @@ export function canonicalData(
   schema: SchemaName,
 ): unknown {
   return plain(canonical(file, data, rootSchema(schema)));
+}
+
+/**
+ * One value as it is written at the schema position `at` (F04 FR-03 6):
+ * a record's keys in the order of its schema, a map's in its own order,
+ * defaults left out below it, as new plain data. The same precondition and
+ * the same `TypeError` as `canonicalData`.
+ */
+export function canonicalValue(data: unknown, at: ValueSchema): unknown {
+  return plain(canonical('', data, at));
 }

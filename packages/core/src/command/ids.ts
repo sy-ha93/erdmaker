@@ -34,6 +34,12 @@ export type IdSpace = { readonly suffixes?: SuffixMemory } & (
       readonly files: FileSpace;
     }
   | {
+      /** Relationships and subtype members: one namespace (F04 FR-01). */
+      readonly kind: 'relationship';
+      hasId(id: string): boolean;
+      readonly files: FileSpace;
+    }
+  | {
       readonly kind: 'attribute' | 'key';
       /** The id of the entity the namespace belongs to. */
       readonly entity: string;
@@ -54,7 +60,15 @@ export type IdSource =
       name?: string;
       physicalName?: string;
     }
-  | { kind: 'subject area'; name?: string };
+  | { kind: 'subject area'; name?: string }
+  | {
+      kind: 'relationship';
+      name?: string;
+      physicalName?: string;
+      /** The ids of its parent and child entities. */
+      parent: string;
+      child: string;
+    };
 
 export type IdChoice =
   { ok: true; id: string } | { ok: false; message: string };
@@ -91,6 +105,11 @@ export function idBase(source: IdSource): string {
       );
     case 'subject area':
       return firstSlug([source.name], 'area');
+    case 'relationship':
+      return firstSlug(
+        [source.physicalName, source.name, `${source.parent}_${source.child}`],
+        'relationship',
+      );
   }
 }
 
@@ -242,4 +261,18 @@ export function chooseId(
       return { ok: true, id };
     }
   }
+}
+
+/**
+ * The id a new relationship gets when none is given (F04 FR-01): from its
+ * `physical.name`, else its `name`, else `<parent>_<child>`, then the
+ * candidates of F03 FR-05 in the namespace of relationships and members.
+ * The one id function of relationships: `relationship.create` and
+ * `rolenameNeeds` both call it (F04 plan decision 7).
+ */
+export function relationshipId(
+  space: Extract<IdSpace, { kind: 'relationship' }>,
+  source: Extract<IdSource, { kind: 'relationship' }>,
+): IdChoice {
+  return chooseId(space, idBase(source));
 }

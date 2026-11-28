@@ -4,8 +4,8 @@ import { joinPath, normalizePath } from '../fs/path.js';
 import { dictionaryEntries } from '../model/dictionary-entries.js';
 import { field, ownStrings } from '../validate/plain.js';
 
-/** The folders new entities and subject areas go to (spec FR-06). */
-export type NewItemFolder = 'entities' | 'subject-areas';
+/** The folders new entities, subject areas and relationships go to (spec FR-06, F04 FR-01). */
+export type NewItemFolder = 'entities' | 'subject-areas' | 'relationships';
 
 /**
  * The comparison key of a path (spec FR-06): NFKC, then lower case. Two

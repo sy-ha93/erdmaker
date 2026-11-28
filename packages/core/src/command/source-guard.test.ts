@@ -134,6 +134,9 @@ describe('일의 수: 목록을 훑는 꼴의 글 검사', () => {
         'handlers/entity.ts',
         'sync/links.ts',
         'sync/roots.ts',
+        'sync/reconcile.ts',
+        'sync/values.ts',
+        'sync/needs.ts',
       ]),
     );
     for (const [name, text] of files) {

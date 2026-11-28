@@ -10,6 +10,8 @@ import {
   loadModel,
   type ReadonlyModel,
   type RejectionCode,
+  type RolenameNeed,
+  rolenameNeeds,
   serializeModel,
   validateModel,
   validateProject,
@@ -63,5 +65,30 @@ describe('명령 직렬화: 공개 이름', () => {
       : refused.code;
     expect(code).toBeUndefined();
     expect(editor.undo()).toMatchObject({ ok: false, code: 'nothing-to-undo' });
+  });
+
+  test('the built @erdmaker/core gives rolenameNeeds and RolenameNeed (F04 FR-11)', async () => {
+    expect(typeof rolenameNeeds).toBe('function');
+    const fs = createMemoryFileSystem({
+      'model.yaml': 'formatVersion: "0.1"\nid: m\nname: M\n',
+      'entities/p.yaml':
+        'id: p\nname: P\nattributes:\n  - id: id\n    name: ID\nkeys:\n  - id: pk\n    kind: primary\n    attributes: [id]\n',
+      'entities/c.yaml':
+        'id: c\nname: C\nattributes:\n  - id: cid\n    name: ID\n',
+    });
+    const model: ReadonlyModel = (await loadModel(fs, '')).model;
+    const needs: RolenameNeed[] = rolenameNeeds(model, {
+      parent: 'p',
+      child: 'c',
+      kind: 'non-identifying',
+    });
+    expect(needs).toEqual([
+      {
+        attribute: 'id',
+        needed: true,
+        reason: 'name-clash',
+        suggestion: { name: 'P ID' },
+      },
+    ]);
   });
 });

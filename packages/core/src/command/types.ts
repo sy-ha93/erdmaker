@@ -275,3 +275,35 @@ export interface Editor {
   undo(): CommandResult;
   redo(): CommandResult;
 }
+
+/**
+ * One attribute of the key a relationship would migrate, as
+ * `rolenameNeeds` answers it (F04 FR-05): whether `relationship.create`
+ * would make its target only with a rolename, why, and a name to suggest
+ * when another attribute of the child has the name.
+ */
+export interface RolenameNeed {
+  /** The parent attribute's id. */
+  readonly attribute: string;
+  readonly needed: boolean;
+  /** Only when needed. */
+  readonly reason?: 'self-reference' | 'name-clash';
+  /** Only for `name-clash`. */
+  readonly suggestion?: RolenameSuggestion;
+}
+
+/** The names `rolenameNeeds` suggests for a rolename (F04 FR-05). */
+export interface RolenameSuggestion {
+  readonly name: string;
+  readonly physical?: { readonly name: string };
+}
+
+/** What `rolenameNeeds` is asked about: the relationship it would make. */
+export interface RolenameQuery {
+  readonly parent: string;
+  readonly child: string;
+  readonly kind: 'identifying' | 'non-identifying' | 'many-to-many';
+  readonly parentKey?: string;
+  /** The id `relationship.create` will give it; made from the model when not given. */
+  readonly id?: string;
+}
