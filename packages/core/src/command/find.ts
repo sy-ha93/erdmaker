@@ -1,3 +1,4 @@
+import { compareCodeUnits } from '../compare.js';
 import type { Member, Working } from './working.js';
 
 /**
@@ -63,4 +64,70 @@ export function findMember(
     `${kind} "${id}" does not exist in entity "${entityId}"`,
     `${kind} "${id}" is not unique in entity "${entityId}"`,
   );
+}
+
+/** The relationship with this id (F04 FR-01, appendix B). */
+export function findRelationship(working: Working, id: string): Found {
+  return only(
+    working.positions('relationships', id),
+    `relationship "${id}" does not exist`,
+    `relationship "${id}" is not unique in the model`,
+  );
+}
+
+/** The subtype with this id. */
+export function findSubtype(working: Working, id: string): Found {
+  return only(
+    working.positions('subtypes', id),
+    `subtype "${id}" does not exist`,
+    `subtype "${id}" is not unique in the model`,
+  );
+}
+
+/**
+ * The member with this id in the subtype at `subtype` (id `subtypeId`):
+ * its index in `members`. Found through the link index, so the work is the
+ * links of that id, whatever the subtype's size.
+ */
+export function findSubtypeMember(
+  working: Working,
+  subtype: number,
+  subtypeId: string,
+  id: string,
+): Found {
+  const at: number[] = [];
+  for (const link of working.linksWithId(id)) {
+    if (link.from === 'member' && link.position === subtype) {
+      at.push(link.member!);
+    }
+  }
+  return only(
+    at,
+    `member "${id}" does not exist in subtype "${subtypeId}"`,
+    `member "${id}" is not unique in subtype "${subtypeId}"`,
+  );
+}
+
+/**
+ * The refusal when one of `ids` is the id of more than one link,
+ * relationships and members together (F04 FR-01): an origin or an edge
+ * names a link by id only, so whose it is cannot be told. Of several, the
+ * first in code unit order. `undefined` when every id is one link's or none.
+ */
+export function sharedLinkId(
+  working: Working,
+  ids: Iterable<string>,
+): Refusal | undefined {
+  let first: string | undefined;
+  for (const id of ids) {
+    if (working.linksWithId(id).length < 2) continue;
+    if (first === undefined || compareCodeUnits(id, first) < 0) first = id;
+  }
+  return first === undefined
+    ? undefined
+    : {
+        ok: false,
+        code: 'ambiguous-target',
+        message: `relationship "${first}" is not unique in the model`,
+      };
 }

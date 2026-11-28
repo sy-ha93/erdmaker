@@ -16,6 +16,7 @@ import {
   type NewItemFolder,
   pathKey,
 } from './paths.js';
+import { type LinkView, memberLink, relationshipLink } from './sync/links.js';
 import { noteWork } from './work.js';
 
 /** The lists of a model, in the order of `Model`. */
@@ -172,17 +173,162 @@ class IdIndex {
   }
 }
 
+/**
+ * Where one link is: a relationship's position, or a subtype's position and
+ * the member's index in its `members`; with the names it is indexed under.
+ */
+interface LinkEntry {
+  readonly position: number;
+  readonly member: number | undefined;
+  readonly id: string;
+  readonly parent: string | undefined;
+  readonly child: string | undefined;
+}
+
+type LinkNames = Map<string, Map<string, LinkEntry>>;
+
+/**
+ * The links of the model by id, by parent and by child (F04 FR-10):
+ * relationships and subtype members together, one entry per link. An entry
+ * names where the link is, not what it holds, so a link item changed in
+ * place is read as it is now. A link is under its id, and under its parent
+ * and its child where they are strings; a relationship or a member without
+ * a string id is no link (nothing can name it), and a subtype whose
+ * `members` is not a list has none.
+ */
+class LinkIndex {
+  readonly byId: LinkNames = new Map();
+  readonly byParent: LinkNames = new Map();
+  readonly byChild: LinkNames = new Map();
+  private readonly entries = new Map<string, LinkEntry>();
+  /** By subtype position: the keys of its members' entries. */
+  private readonly subtypes = new Map<number, string[]>();
+  /** Off while the index is built, which reports its cells as `link-index`. */
+  private updating = false;
+
+  /** Builds the index from the cells of the two lists. */
+  constructor(relationships: Cells, subtypes: Cells) {
+    let cells = 0;
+    for (let p = 0; p < relationships.length; p += 1) {
+      cells += 1;
+      const item = relationships[p];
+      if (item) this.addRelationship(p, item.data);
+    }
+    for (let p = 0; p < subtypes.length; p += 1) {
+      const item = subtypes[p];
+      if (item) cells += this.addSubtype(p, item.data);
+    }
+    noteWork('link-index', cells);
+    this.updating = true;
+  }
+
+  addRelationship(position: number, data: unknown): void {
+    this.note();
+    const view = relationshipLink(data, position);
+    if (view) this.put(`r${position}`, view);
+  }
+
+  removeRelationship(position: number): void {
+    this.note();
+    this.drop(`r${position}`);
+  }
+
+  /** Indexes the members of the subtype at `position`; gives the member cells looked at. */
+  addSubtype(position: number, data: unknown): number {
+    this.note();
+    const members = field(data, 'members');
+    if (!Array.isArray(members)) return 0;
+    const keys: string[] = [];
+    for (let i = 0; i < members.length; i += 1) {
+      this.note();
+      const view = memberLink(data, members[i], position, i);
+      if (!view) continue;
+      const key = `m${position}:${i}`;
+      this.put(key, view);
+      keys.push(key);
+    }
+    this.subtypes.set(position, keys);
+    return members.length;
+  }
+
+  removeSubtype(position: number): void {
+    this.note();
+    for (const key of this.subtypes.get(position) ?? []) {
+      this.note();
+      this.drop(key);
+    }
+    this.subtypes.delete(position);
+  }
+
+  /** One cell of keeping the index up to date. */
+  private note(): void {
+    if (this.updating) noteWork('link-update', 1);
+  }
+
+  private put(key: string, view: LinkView): void {
+    const entry: LinkEntry = {
+      position: view.position,
+      member: view.member,
+      id: view.id,
+      parent: view.parent,
+      child: view.child,
+    };
+    this.entries.set(key, entry);
+    putName(this.byId, view.id, key, entry);
+    if (view.parent !== undefined) {
+      putName(this.byParent, view.parent, key, entry);
+    }
+    if (view.child !== undefined) putName(this.byChild, view.child, key, entry);
+  }
+
+  private drop(key: string): void {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    this.entries.delete(key);
+    dropName(this.byId, entry.id, key);
+    if (entry.parent !== undefined) dropName(this.byParent, entry.parent, key);
+    if (entry.child !== undefined) dropName(this.byChild, entry.child, key);
+  }
+}
+
+function putName(
+  names: LinkNames,
+  name: string,
+  key: string,
+  entry: LinkEntry,
+): void {
+  let at = names.get(name);
+  if (!at) {
+    at = new Map();
+    names.set(name, at);
+  }
+  at.set(key, entry);
+}
+
+function dropName(names: LinkNames, name: string, key: string): void {
+  const at = names.get(name);
+  if (!at) return;
+  at.delete(key);
+  if (at.size === 0) names.delete(name);
+}
+
 /** The lists inside an entity that commands change: its attributes and keys. */
 export type Member = 'attributes' | 'keys';
 
 type MemberData = { readonly id: string };
 
-/** Positions by id among the attributes or keys of one entity. */
+/**
+ * Positions by id among the attributes or keys of one entity. An entry that
+ * is not a record with a string id is passed over: the editor takes models
+ * whose items break the schema, and the links of F04 read entities that a
+ * command does not name.
+ */
 function memberIndex(members: readonly MemberData[]): Map<string, number[]> {
   noteWork('index-build', members.length);
   const positions = new Map<string, number[]>();
   for (let i = 0; i < members.length; i += 1) {
-    const id = members[i]!.id;
+    const id = field(members[i], 'id');
+    if (typeof id !== 'string') continue;
     const at = positions.get(id);
     if (at) at.push(i);
     else positions.set(id, [i]);
@@ -391,6 +537,8 @@ export class Working {
     Map<number, RelationshipStart | SubtypeStart | null>
   >();
   private readonly startEntities = new Map<number, EntityStart>();
+  /** The links by id, parent and child; built when first asked (F04 FR-10). */
+  private links: LinkIndex | undefined;
 
   constructor(
     readonly start: ReadonlyModel,
@@ -516,6 +664,90 @@ export class Working {
       this.indexes.set(list, index);
     }
     return index.of(id);
+  }
+
+  /** The links with this id: relationships and subtype members together, in no set order. */
+  linksWithId(id: string): readonly LinkView[] {
+    return this.linkViews(this.linkIndex().byId.get(id));
+  }
+
+  /** The links whose parent is `entity` (the entity's id), in no set order. */
+  linksFrom(entity: string): readonly LinkView[] {
+    return this.linkViews(this.linkIndex().byParent.get(entity));
+  }
+
+  /** The links whose child is `entity` (the entity's id), in no set order. */
+  linksInto(entity: string): readonly LinkView[] {
+    return this.linkViews(this.linkIndex().byChild.get(entity));
+  }
+
+  /**
+   * The one attribute with this id of the entity at `entity`, as it is now;
+   * `undefined` when it has none or more than one, or there is no entity.
+   */
+  onlyAttribute(entity: number, id: string): unknown {
+    if (!this.cells('entities')[entity]) return undefined;
+    const at = this.memberPositions(entity, 'attributes', id);
+    return at.length === 1
+      ? this.members(entity, 'attributes')[at[0]!]
+      : undefined;
+  }
+
+  /**
+   * Puts `item` (a new item this state now owns) in place of the link item
+   * at `position` of `list`, keeping the id index, the path counts and the
+   * link index in step.
+   */
+  replace(
+    list: 'relationships' | 'subtypes',
+    position: number,
+    item: Item,
+  ): void {
+    const cells = this.writable(list);
+    const old = cells[position]!;
+    this.noteItem(list, position);
+    noteWork('copy', 1);
+    cells[position] = item;
+    this.owned.add(item);
+    const ids = this.indexes.get(list);
+    ids?.remove(old, position);
+    ids?.add(item, position);
+    this.countPath(old.file, -1);
+    this.countPath(item.file, 1);
+    if (this.links) {
+      if (list === 'relationships') {
+        this.links.removeRelationship(position);
+        this.links.addRelationship(position, item.data);
+      } else {
+        this.links.removeSubtype(position);
+        this.links.addSubtype(position, item.data);
+      }
+    }
+  }
+
+  /**
+   * Puts `member` (a new record this state now owns) among the members of
+   * the subtype at `position`: before the one at `before`, or at the end.
+   * Makes the list when the subtype has none.
+   */
+  insertSubtypeMember(position: number, member: object, before?: number): void {
+    const members = this.ownSubtypeMembers(position);
+    if (before === undefined) {
+      noteWork('copy', 1);
+      members.push(member);
+    } else {
+      noteWork('copy', members.length - before + 1);
+      members.splice(before, 0, member);
+    }
+    this.reindexSubtype(position);
+  }
+
+  /** Takes the member at `index` out of the subtype at `position`. */
+  removeSubtypeMember(position: number, index: number): void {
+    const members = this.ownSubtypeMembers(position);
+    noteWork('copy', members.length - index);
+    members.splice(index, 1);
+    this.reindexSubtype(position);
   }
 
   /** The id namespace of entities, with the files new entities get. */
@@ -801,10 +1033,11 @@ export class Working {
     this.noteAdded(list, cells.length - 1);
     this.owned.add(item);
     this.indexes.get(list)?.add(item, cells.length - 1);
-    const counts = this.keyCounts;
-    if (counts) {
-      const key = pathKey(item.file);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
+    this.countPath(item.file, 1);
+    if (list === 'relationships') {
+      this.links?.addRelationship(cells.length - 1, item.data);
+    } else if (list === 'subtypes') {
+      this.links?.addSubtype(cells.length - 1, item.data);
     }
   }
 
@@ -820,13 +1053,9 @@ export class Working {
     noteWork('copy', 1);
     cells[position] = undefined;
     this.indexes.get(list)?.remove(item, position);
-    const counts = this.keyCounts;
-    if (counts) {
-      const key = pathKey(item.file);
-      const left = (counts.get(key) ?? 1) - 1;
-      if (left > 0) counts.set(key, left);
-      else counts.delete(key);
-    }
+    this.countPath(item.file, -1);
+    if (list === 'relationships') this.links?.removeRelationship(position);
+    else if (list === 'subtypes') this.links?.removeSubtype(position);
   }
 
   /**
@@ -893,6 +1122,69 @@ export class Working {
       const data = this.own<LayoutData>('layouts', p);
       delete data.nodes[entity];
     }
+  }
+
+  /** The path counts, when made, with one more or one less item at `file`. */
+  private countPath(file: string, by: 1 | -1): void {
+    const counts = this.keyCounts;
+    if (!counts) return;
+    const key = pathKey(file);
+    const left = (counts.get(key) ?? (by < 0 ? 1 : 0)) + by;
+    if (left > 0) counts.set(key, left);
+    else counts.delete(key);
+  }
+
+  /** The link index, built the first time it is asked. */
+  private linkIndex(): LinkIndex {
+    this.links ??= new LinkIndex(
+      this.cells('relationships'),
+      this.cells('subtypes'),
+    );
+    return this.links;
+  }
+
+  /** The views of the links of one name of the index, read from the items now. */
+  private linkViews(
+    entries: ReadonlyMap<string, LinkEntry> | undefined,
+  ): LinkView[] {
+    const out: LinkView[] = [];
+    if (!entries) return out;
+    for (const entry of entries.values()) {
+      const view = this.linkView(entry);
+      if (view) out.push(view);
+    }
+    return out;
+  }
+
+  private linkView(entry: LinkEntry): LinkView | undefined {
+    if (entry.member === undefined) {
+      const item = this.cells('relationships')[entry.position];
+      return item && relationshipLink(item.data, entry.position);
+    }
+    const item = this.cells('subtypes')[entry.position];
+    const members = item && field(item.data, 'members');
+    return Array.isArray(members)
+      ? memberLink(
+          item!.data,
+          members[entry.member],
+          entry.position,
+          entry.member,
+        )
+      : undefined;
+  }
+
+  /** The members of the subtype at `position` as a list this state owns. */
+  private ownSubtypeMembers(position: number): object[] {
+    const data = this.own<{ members?: unknown }>('subtypes', position);
+    if (!Array.isArray(data.members)) data.members = [];
+    return data.members as object[];
+  }
+
+  /** The members of the subtype at `position` indexed again, when the index is made. */
+  private reindexSubtype(position: number): void {
+    if (!this.links) return;
+    this.links.removeSubtype(position);
+    this.links.addSubtype(position, this.cells('subtypes')[position]!.data);
   }
 
   /** The start record of the entity at `entity`, made on first use. */
