@@ -1,9 +1,13 @@
 import type { Member, Working } from './working.js';
 
-/** The failure of a lookup or of a handler (spec FR-07, appendix B). */
+/**
+ * The failure of a lookup or of a handler (spec FR-07, appendix B). A
+ * handler refuses with `validation` what the relationship rules forbid
+ * (F04 FR-07); the editor gives it with no issues.
+ */
 export interface Refusal {
   ok: false;
-  code: 'not-found' | 'ambiguous-target' | 'id-taken';
+  code: 'not-found' | 'ambiguous-target' | 'id-taken' | 'validation';
   message: string;
 }
 

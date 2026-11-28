@@ -208,6 +208,8 @@ class ModelEditor implements Editor {
       const handler = handlerOf(sub.type);
       let done;
       try {
+        // The start facts of this sub-command, not of the one before (F04 FR-03).
+        working.beginSubCommand();
         if (!handler) throw new Error(`no handler for ${sub.type}`);
         done = handler(sub, working);
       } catch (error) {

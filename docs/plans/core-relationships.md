@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/core-relationships.md](../analysis/core-relationships.md)
 **결정 기록**: [docs/decisions/core-relationships.md](../decisions/core-relationships.md)
 **브랜치**: `feature/core-relationships`
-**상태**: 대기 (단계 0/10)
+**상태**: 진행 중 (단계 0·1 완료, 2/10 대기)
 
 스펙과 분석이 다르면 스펙을 따른다. 스펙은 분석 뒤에 다섯 번 고쳐졌다(분석 반영, 사용자 결정 D-05, 계획 리뷰 1·2·3회차). 그래서 분석의 다음 내용은 낡았다: 이주된 속성의 값 변경을 모두 거부한다는 것(이제 FR-07), 공개 이름이 늘지 않는다는 것(이제 둘 는다), 5장 S1~S16과 11장 Q1~Q7(답이 스펙 본문에 있다). 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F03 계획"은 [core-commands.md](./core-commands.md)다.
 
@@ -142,10 +142,10 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 
 ### 단계 0: 기준선
 
-**목표**: 리뷰받은 스펙과 계획이 한 커밋에 있고 기준선 다섯이 있다. 구현 커밋은 없다. · **위험**: 낮음 · **상태**: 대기
+**목표**: 리뷰받은 스펙과 계획이 한 커밋에 있고 기준선 다섯이 있다. 구현 커밋은 없다. · **위험**: 낮음 · **상태**: ✅ 완료
 
-- [ ] 0.1 **(리드, 다른 어떤 일보다 먼저)** 고친 `docs/specs/core-relationships.md`, `docs/decisions/core-relationships.md`, 이 계획을 경로로 스테이징해 **한 커밋**으로 올린다(`Add the F04 plan and the reviewed spec`). 구현자는 이 커밋이 있기 전에 시작하지 않는다(결정 11).
-- [ ] 0.2 저장소 루트에서 실행한다(Bash 4.4 이상). 종료 상태가 0이 아니면 멈추고 알린다(브랜치를 바꾸지 않는다).
+- [x] 0.1 **(리드, 다른 어떤 일보다 먼저)** 고친 `docs/specs/core-relationships.md`, `docs/decisions/core-relationships.md`, 이 계획을 경로로 스테이징해 **한 커밋**으로 올린다(`Add the F04 plan and the reviewed spec`). 구현자는 이 커밋이 있기 전에 시작하지 않는다(결정 11).
+- [x] 0.2 저장소 루트에서 실행한다(Bash 4.4 이상). 종료 상태가 0이 아니면 멈추고 알린다(브랜치를 바꾸지 않는다).
 
   ```bash
   (set -euo pipefail
@@ -190,19 +190,19 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
    rm -rf "$t")
   ```
 
-- [ ] 0.3 5장의 단계 관문을 한 번 돌린다. `docs/handoff/core-relationships-baseline.txt`가 **없을 때만** 테스트 파일 수, 테스트 수, `pnpm test` 시간, 목록 파일의 줄 수, 두 해시를 그 파일에 적는다. 같은 값은 단계 1의 커밋에서 7장에 적는다.
+- [x] 0.3 5장의 단계 관문을 한 번 돌린다. `docs/handoff/core-relationships-baseline.txt`가 **없을 때만** 테스트 파일 수, 테스트 수, `pnpm test` 시간, 목록 파일의 줄 수, 두 해시를 그 파일에 적는다. 같은 값은 단계 1의 커밋에서 7장에 적는다.
 
 ### 단계 1: F03 바탕
 
 **목표**: 작업 상태가 관계·서브타입·엣지를 안전하게 고칠 수 있고, 하위 명령의 시작 사실을 기록하며, 처리가 `validation`으로 거부할 수 있고, 정규형 데이터 함수가 있다. **동작은 그대로다: 기존 테스트 파일을 하나도 고치지 않는다.** 새 기록은 F03의 길(링크가 이미 있는 모델 포함)에서 결과와 센 일을 바꾸지 않는다.
-**위험**: 높음 · **상태**: 대기 · **요구사항**: FR-03(시작 상태), FR-06(사본, 엣지), FR-09(정규형) · **AC**: 없음(AC-09의 정규형 문장을 먼저)
+**위험**: 높음 · **상태**: ✅ 완료 · **요구사항**: FR-03(시작 상태), FR-06(사본, 엣지), FR-09(정규형) · **AC**: 없음(AC-09의 정규형 문장을 먼저)
 
-- [ ] 1.1 **테스트**: `command/working-links.test.ts`, `describe('작업 상태: 관계와 서브타입')`. 관계·서브타입 항목의 더하기·바꾸기·빼기와 `positions('relationships' | 'subtypes', id)`. **링크 항목 안의 기록은 고치기 전에 사본이 된다**(FR-06): 관계의 `physical`과 `cardinality`, 서브타입의 `members`와 멤버 하나하나. `removeEdges(ids)`: 처음 쓸 때만 그 배치의 `edges`를 복사하고, 비게 된 `edges`는 키째 지우며, 한 엣지가 두 배치에 있으면 둘 다 빠지고, 일이 ID 수 × 배치 수다(하한 먼저). 깊이 얼린 예제에서 도우미마다 실행해도 던지지 않고 시작 모델이 스냅숏과 같다. 노드만 고치는 배치 변경(F03의 길)은 `edges`를 복사하지 않고 센 칸이 전과 같다. **구현**: `working.ts`, `work.ts`(결정 3).
-- [ ] 1.2 **테스트**: `command/working-start.test.ts`, `describe('작업 상태: 하위 명령의 시작 사실')`. 기록하는 것은 FR-03 "시작 상태"의 사실이다: 그 하위 명령에서 처음 바뀌거나 지워진 링크(관계, 멤버)의 있었는지·종류·양 끝, 처음 바뀌거나 지워진 속성(이주 속성이든 **보통의 키 속성**이든)의 출처 목록·이름 필드·타입 필드·PK 소속. 사례는 모두 **앞 하위 명령이 그 항목을 이미 소유하게 만든 뒤의 둘째 하위 명령**에서 본다(소유한 객체는 제자리에서 고쳐진다). 둘째 하위 명령 안에서 (가) 같은 속성을 두 번 고침 (나) 같은 관계를 두 번 고침 (다) `physical.name`을 지움 (라) PK에서 속성을 빼고, PK의 `attributes`를 바꾸고, PK를 지움 (마) 이미 소유한 서브타입의 멤버를 고치고 뺌 (바) 배치의 노드만 고침 (사) 링크가 있는 예제에서 F03 명령만 실행. 그 뒤에도 답(값, 출처 목록, PK 소속, 링크의 사실)이 **처음의 것**이다. 기대값은 "첫 하위 명령만 실행한 다른 편집기의 모델"에서 읽는다(독립 참조). 단일 명령에서는 `working.start`에서 읽은 것과 같다. `beginSubCommand()`가 기록을 비운다. (바)와 (사)에서 센 일이 기록이 없을 때와 같다. **구현**: `working.ts`, `editor.ts`가 하위 명령마다 `beginSubCommand()`를 부른다.
-- [ ] 1.3 **테스트**: `command/handler-refusal.test.ts`, `describe('처리의 거부')`. 레지스트리를 바꿔치기해 `validation`을 돌려주는 처리: 결과가 `validation`, `issues`가 `[]`, 모델이 전과 `toBe`이고 묶음에서는 `index`와 `commands[<i>]: ` 접두가 붙는다(부록 B 머리말). **구현**: `find.ts`의 `Refusal.code`.
-- [ ] 1.4 **테스트**: `model/canonical-data.test.ts`, `describe('정규형 데이터')`. 예제의 항목 29개와 생성한 항목(다섯 목록, 기본값과 빈 선택 키가 섞인 것, 값 `yes`·`NO`·`-0`·`1:30`·`=`, `ext`의 `__proto__` 키)마다 `canonicalData`의 결과가 `serializeItem`의 글을 다시 읽은 데이터와 깊이 같고(`-0`은 `Object.is`), 그것을 스키마로 본 답이 그 글을 `loadModel`이 받는지와 같다. `cardinality: { parent: one }`이 적힌 다대다는 메모리 데이터로는 스키마를 어기고 정규형으로는 지킨다. **구현**: `model/canonical-data.ts`(내보내지 않는다).
-- [ ] 1.5 **깨뜨려 확인할 것**: (1) `removeEdges`가 `edges`를 복사하지 않음 (2) 멤버를 시작 모델의 `members`에 넣음 (3) 관계의 `physical`이나 `cardinality`를 복사하지 않음 (4) 빈 `edges`를 `{}`로 남김 (5) `removeEdges`의 `noteWork`를 지움 (6) **사전 이미지를 쓸 때마다 덮어씀**(1.2의 (가)·(나)가 한 하위 명령 안의 두 번 쓰기로 잡는다) (7) `beginSubCommand`가 기록을 비우지 않음 (8) 속성의 사전 이미지에 PK 소속이나 출처 목록을 빼먹음 (9) 이주 속성만 기록하고 보통의 키 속성을 빼먹음 (10) `canonicalData`가 기본값 키를 남김 (11) `canonicalData`가 `out[key] = v`로 키를 만듦.
-- [ ] 1.6 **검증**: 단계 관문, 증명(`changed`는 빈 목록). 커밋(`Prepare the working state for relationships and subtypes`).
+- [x] 1.1 **테스트**: `command/working-links.test.ts`, `describe('작업 상태: 관계와 서브타입')`. 관계·서브타입 항목의 더하기·바꾸기·빼기와 `positions('relationships' | 'subtypes', id)`. **링크 항목 안의 기록은 고치기 전에 사본이 된다**(FR-06): 관계의 `physical`과 `cardinality`, 서브타입의 `members`와 멤버 하나하나. `removeEdges(ids)`: 처음 쓸 때만 그 배치의 `edges`를 복사하고, 비게 된 `edges`는 키째 지우며, 한 엣지가 두 배치에 있으면 둘 다 빠지고, 일이 ID 수 × 배치 수다(하한 먼저). 깊이 얼린 예제에서 도우미마다 실행해도 던지지 않고 시작 모델이 스냅숏과 같다. 노드만 고치는 배치 변경(F03의 길)은 `edges`를 복사하지 않고 센 칸이 전과 같다. **구현**: `working.ts`, `work.ts`(결정 3).
+- [x] 1.2 **테스트**: `command/working-start.test.ts`, `describe('작업 상태: 하위 명령의 시작 사실')`. 기록하는 것은 FR-03 "시작 상태"의 사실이다: 그 하위 명령에서 처음 바뀌거나 지워진 링크(관계, 멤버)의 있었는지·종류·양 끝, 처음 바뀌거나 지워진 속성(이주 속성이든 **보통의 키 속성**이든)의 출처 목록·이름 필드·타입 필드·PK 소속. 사례는 모두 **앞 하위 명령이 그 항목을 이미 소유하게 만든 뒤의 둘째 하위 명령**에서 본다(소유한 객체는 제자리에서 고쳐진다). 둘째 하위 명령 안에서 (가) 같은 속성을 두 번 고침 (나) 같은 관계를 두 번 고침 (다) `physical.name`을 지움 (라) PK에서 속성을 빼고, PK의 `attributes`를 바꾸고, PK를 지움 (마) 이미 소유한 서브타입의 멤버를 고치고 뺌 (바) 배치의 노드만 고침 (사) 링크가 있는 예제에서 F03 명령만 실행. 그 뒤에도 답(값, 출처 목록, PK 소속, 링크의 사실)이 **처음의 것**이다. 기대값은 "첫 하위 명령만 실행한 다른 편집기의 모델"에서 읽는다(독립 참조). 단일 명령에서는 `working.start`에서 읽은 것과 같다. `beginSubCommand()`가 기록을 비운다. (바)와 (사)에서 센 일이 기록이 없을 때와 같다. **구현**: `working.ts`, `editor.ts`가 하위 명령마다 `beginSubCommand()`를 부른다.
+- [x] 1.3 **테스트**: `command/handler-refusal.test.ts`, `describe('처리의 거부')`. 레지스트리를 바꿔치기해 `validation`을 돌려주는 처리: 결과가 `validation`, `issues`가 `[]`, 모델이 전과 `toBe`이고 묶음에서는 `index`와 `commands[<i>]: ` 접두가 붙는다(부록 B 머리말). **구현**: `find.ts`의 `Refusal.code`.
+- [x] 1.4 **테스트**: `model/canonical-data.test.ts`, `describe('정규형 데이터')`. 예제의 항목 29개와 생성한 항목(다섯 목록, 기본값과 빈 선택 키가 섞인 것, 값 `yes`·`NO`·`-0`·`1:30`·`=`, `ext`의 `__proto__` 키)마다 `canonicalData`의 결과가 `serializeItem`의 글을 다시 읽은 데이터와 깊이 같고(`-0`은 `Object.is`), 그것을 스키마로 본 답이 그 글을 `loadModel`이 받는지와 같다. `cardinality: { parent: one }`이 적힌 다대다는 메모리 데이터로는 스키마를 어기고 정규형으로는 지킨다. **구현**: `model/canonical-data.ts`(내보내지 않는다).
+- [x] 1.5 **깨뜨려 확인할 것**: (1) `removeEdges`가 `edges`를 복사하지 않음 (2) 멤버를 시작 모델의 `members`에 넣음 (3) 관계의 `physical`이나 `cardinality`를 복사하지 않음 (4) 빈 `edges`를 `{}`로 남김 (5) `removeEdges`의 `noteWork`를 지움 (6) **사전 이미지를 쓸 때마다 덮어씀**(1.2의 (가)·(나)가 한 하위 명령 안의 두 번 쓰기로 잡는다) (7) `beginSubCommand`가 기록을 비우지 않음 (8) 속성의 사전 이미지에 PK 소속이나 출처 목록을 빼먹음 (9) 이주 속성만 기록하고 보통의 키 속성을 빼먹음 (10) `canonicalData`가 기본값 키를 남김 (11) `canonicalData`가 `out[key] = v`로 키를 만듦.
+- [x] 1.6 **검증**: 단계 관문, 증명(`changed`는 빈 목록). 커밋(`Prepare the working state for relationships and subtypes`).
 
 ### 단계 2: 찾기와 뿌리
 
@@ -508,7 +508,58 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 
 (구현하면서 적는다: 단계 0의 시작 값과 두 해시, 단계마다 테스트 수와 `pnpm test` 시간, 깨뜨려 확인한 것마다 본 실패, 일의 수 테스트의 하한과 잰 수, 시간 테스트 15번의 결과와 잰 값, 고친 기대값과 그 이유, 멈추고 물은 것과 답, 결정 11의 스펙 수정 기록, 계획과 달라진 점, 리뷰 대응. 이 절의 변경은 각 단계의 커밋에 넣는다)
 
+### 단계 0 (2026-11-28)
+
+- 0.1: 리드가 `fc0d59f`(`Add the F04 plan and the spec as reviewed`)로 스펙, 결정 기록, 이 계획을 한 커밋에 올렸다. 구현자는 그 뒤에 시작했다. **리뷰받은 스펙의 커밋은 `fc0d59ffed22a50b5023fc2963d006d5d8db9677`**이다.
+- 0.2: 스크립트를 적힌 그대로 돌려 `exit=0`. 기준선 넷이 모두 없어서 새로 만들었다: `-spec.txt`(`fc0d59f…`), `-base.txt`(`9d0eeb4f2bd7ab8e97753a7bac8f866d83df49be`, F03 병합 커밋 `F03: command API in core … (#6)`), `-spikes-before.sha256`(866줄), `-f03-tests.list`(80줄). 넷 모두 `git check-ignore` 통과. 브랜치는 `feature/core-relationships`.
+- 0.3: 단계 관문 `exit=0`. 71개 파일 1277개 통과, `pnpm test` 81.13초. `-baseline.txt`가 없어서 이 값과 목록 줄 수(80), 두 해시를 적었다. 구현 커밋은 없다.
+
+### 단계 1 (2026-11-28)
+
+- 1.1: `command/working-links.test.ts`, `describe('작업 상태: 관계와 서브타입')`, 테스트 10개. 구현 전에 8개가 실행에서 실패했고 나머지 둘(`positions('relationships' | 'subtypes')`)은 실행은 통과하고 타입 검사(`pnpm lint`의 `typecheck`)에서 실패했다. `working.ts`:
+  - `copyData`: 관계는 `physical`과 `cardinality`를, 서브타입은 `members` 배열과 멤버 하나하나를 사본으로 한다(`members`의 복사는 `'copy'`로 센다). 객체가 아닌 기록(`physical: 'FK'`, `cardinality: null`, `members: null`, 객체가 아닌 멤버)은 그대로 두고 던지지 않는다. 배치는 지금처럼 `nodes`만 복사한다.
+  - `positions`를 `'relationships' | 'subtypes'`까지 넓혔다(색인은 F03의 `IdIndex` 그대로).
+  - `removeEdges(ids)`: 배치 목록 1칸 + `edges`가 객체인 배치마다 ID 수만큼 `'scan'`. ID를 가진 배치만 소유하고, 그 배치의 `edges`는 이 상태가 처음 쓸 때 한 번 복사해 `'copy'`로 센다(`ownedEdges`). 비게 된 `edges`는 키째 지운다. 노드만 고치는 F03의 길(`removeAreaNodes`)은 `edges`를 그 객체 그대로 두고 센 일이 기준 코드와 같다(`{ calls: 5, scan: 3, copy: 8 }`. 아래 "기준 코드에서 잰 수").
+  - `work.ts`: 일의 종류 여섯(`'link-index'`, `'link-update'`, `'reconcile'`, `'queue'`, `'root'`, `'guard-count'`)을 `LinkWorkKind`로 더했다(계획과 달라진 점 1).
+- 1.2: `command/working-start.test.ts`, `describe('작업 상태: 하위 명령의 시작 사실')`, 테스트 18개(구현 전 18개 모두 실패). 사례의 (a)~(g)가 계획의 (가)~(사)다. 기대값은 "첫 하위 명령만 실행한 다른 편집기(관계·서브타입은 명령이 아직 없어 다른 `Working`)의 모델"에서 테스트가 직접 읽는다. 구현(`working.ts`):
+  - **기록은 처음 바꾸기 직전에만** 한다. 기록이 없는 것은 지금이 곧 시작이다. 그래서 하위 명령마다 모델을 복사하지 않는다.
+  - 관계·서브타입: 자리(목록의 구멍이 남으므로 자리가 변하지 않는다)별로, `own`·`remove` 직전에 그때의 `id`·`kind`·`parent`·`child`, 서브타입은 `id`·`supertype`·멤버마다 `id`·`entity`(사본. `'copy'`로 센다). `append`는 "없었다"(`null`).
+  - 속성: 엔터티 자리 + 속성 ID별로, `ownMember`·`removeMember` 직전에 출처 목록·`name`·`term`·`physical.name`·`domain`·`type`·`physical.types`. 값은 사본을 뜨지 않고 그대로 든다(처리는 값을 갈아 끼우고 제자리에서 고치지 않는다. 제자리에서 고쳐지는 `physical`은 안의 두 값을 꺼내 든다). 그래서 기록 하나가 상수 칸이다. `insertMember`는 "없었다". 엔터티 삭제는 그 항목을 들어 두고, 기록되지 않은 속성은 그 항목에서 읽는다. 하위 명령이 만든 엔터티는 속성도 PK도 없다.
+  - PK 소속: 키 객체별로 처음 바꾸기 직전의 `kind`와 `attributes` 목록(참조). 답은 "지금 키(기록이 있으면 기록) + 기록됐지만 목록에서 빠진 키" 가운데 `primary`의 ID이고, 하위 명령마다 처음 물을 때 한 번 구해 둔다. 키 목록을 참조로 들 수 있도록 `removeFromKeys`가 키의 `attributes`를 제자리에서 줄이지 않고 새 배열로 바꾼다(계획과 달라진 점 2).
+  - 묻는 함수: `relationshipAtStart(자리)`, `subtypeAtStart(자리)`, `attributeAtStart(엔터티 자리, ID)`(`inPrimaryKey` 포함), `primaryAtStart(엔터티 자리)`. 기록은 `beginSubCommand()`가 비운다. 묻는 쪽의 일(속성 찾기는 F03 멤버 색인, 키 훑기는 `'scan'`)은 F04의 길에서만 생긴다. ID로 링크를 찾는 창구는 단계 4의 `sync/start.ts`가 링크 색인(단계 2) 위에 만든다.
+  - `editor.ts`: 하위 명령마다 처리 직전에 `working.beginSubCommand()`(단일 명령은 한 번).
+  - (바)·(사)의 "기록이 없을 때와 같은 일"은 **기준 코드에서 잰 수**와 견준다: 구현 전의 코드에서 같은 묶음을 돌려 잰 값을 테스트에 적었다. (바) `subjectArea.removeEntities` 둘의 묶음 `{ calls: 18, index-build: 13, copy: 17, scan: 20 }`, (사) 예제의 F03 명령 다섯(`entity.update` note, `ord_dtm`의 `definition`·`note`, `attribute.create` `Memo`, `attribute.move`) `{ calls: 11, index-build: 27, copy: 30, scan: 10 }`. 고른 명령은 표시를 부르지 않는 것들이라 단계 7 뒤에도 수가 같아야 한다.
+- 1.3: `command/handler-refusal.test.ts`, `describe('처리의 거부')`, 테스트 2개. `handlers/entity.js`의 `updateEntity`를 바꿔치기해 `validation`을 돌려준다: 단일 명령은 `{ ok: false, code: 'validation', message, issues: [] }`이고 모델·`issues`가 `toBe`, `canUndo`가 거짓. 묶음의 둘째에서는 `index: 1`과 `commands[1]: ` 접두. 편집기는 처리의 코드를 이미 그대로 넘기므로 구현 전에도 실행은 통과했고, 실패는 타입 검사(`TS2322: Type '"validation"' is not assignable …`)에서 봤다. 구현: `find.ts`의 `Refusal.code`에 `'validation'`.
+- 1.4: `model/canonical-data.test.ts`, `describe('정규형 데이터')`, 테스트 15개(구현 전 모듈이 없어 실패). 예제 29개 항목과 손으로 만든 항목 11개(다섯 목록. 기본값, 이미 빈 `physical: {}`, 빈 `keys`, 값 `yes`·`NO`·`-0`·`1:30`·`=`, `JSON.parse`로 만든 `ext`의 `__proto__` 키, 스키마를 어기는 것 셋)마다 `canonicalData`가 `serializeItem`의 글을 `parseYaml`/`parseJson`으로 다시 읽은 데이터와 `toEqual`(`-0`은 `Object.is`로 본다)이고, 스키마로 본 답이 그 글을 예제 옆에 둔 `loadModel`이 그 항목을 받는지와 같다. `cardinality: { parent: one }`인 다대다는 메모리에서 어기고 정규형에서 지킨다. 구현: `model/canonical-data.ts`(`canonical()`의 `Canon`을 평범한 데이터로. 키는 `Object.defineProperty`. 재귀 깊이는 `canonical`이 `MAX_NESTING`으로 막는다. `src/index.ts`로 내보내지 않는다).
+  - **고친 기대값**: 손으로 쓴 기대에서 속성의 `scope: both`가 빠진다고 적었는데, F02의 쓰기는 속성의 `scope`를 기본값이어도 쓴다(기본값이 `$ref` 뒤에 있다. 다시 읽은 글에도 있다). 함수가 아니라 기대가 틀렸으므로 기대를 고쳤다. `nullable: true`와 `rolenamed: false`가 빠지는 단언은 그대로다.
+- 1.5 **깨뜨려 확인한 것**(하나씩 넣고 네 테스트 파일을 돌린 뒤 되돌림. 실패한 테스트):
+
+  | # | 변이 | 실패한 테스트 |
+  | --- | --- | --- |
+  | 1 | `removeEdges`가 `edges`를 복사하지 않음 | working-links 3개(얼린 예제, `removeEdges` 복사, 모양이 틀린 `edges`) |
+  | 2 | 멤버를 시작 모델의 `members`에 넣음 | working-links 3개(서브타입 사본, 얼린 예제, 객체 아닌 기록), working-start 2개((e), 단일 명령) |
+  | 3 | 관계의 `physical`을 복사하지 않음 / `cardinality`를 복사하지 않음 | 각각 working-links 2개(관계 사본, 얼린 예제) |
+  | 4 | 빈 `edges`를 `{}`로 남김 | working-links 2개(`removeEdges` 복사, 모양이 틀린 `edges`) |
+  | 5 | `removeEdges`의 ID별 `noteWork`를 지움 | working-links 2개(`removeEdges` 복사의 일, "ID 수 × 배치 수") |
+  | 6 | 사전 이미지를 쓸 때마다 덮어씀: 속성 / 링크 / 키 | 속성: (a)·(g). 링크: (b)·(e). 키: (d)의 "PK의 `attributes`를 바꾸고 `alternate`로" |
+  | 7 | `beginSubCommand`가 기록을 비우지 않음 | working-start 6개("비운다", (b), (e), 더한 링크, 더한 속성, 지운 엔터티) |
+  | 8 | 속성의 사전 이미지에 PK 소속을 빼먹음(키 기록 없음) / 출처 목록을 빼먹음 | PK: working-start 6개((d) 넷, "비운다", 단일 명령). 출처: working-start 9개((a), (d) 다섯, (g), 단일 명령, 지운 엔터티) |
+  | 9 | 이주 속성만 기록 | working-start 5개((c), (d)의 보통 키 속성 삭제, (g), "비운다", 지운 엔터티) |
+  | 10 | `canonicalData`가 기본값 키를 남김 | canonical-data 6개(생성 항목 넷, 다대다, `-0`·`__proto__`) |
+  | 11 | `canonicalData`가 `out[key] = v`로 키를 만듦 | canonical-data 4개(`__proto__`를 가진 생성 항목 셋, `-0`·`__proto__`) |
+  | 12 (더함) | `removeFromKeys`가 키의 목록을 다시 제자리에서 줄임 | working-start (d)의 "보통의 키 속성 삭제" |
+  | 13 (더함) | 편집기가 `beginSubCommand`를 부르지 않음 | working-start "편집기가 하위 명령마다 부른다" |
+
+  살아남은 변이는 없다. 12와 13은 이 단계의 설계(키 목록을 참조로 드는 것, 편집기의 호출)를 지키려고 더했다.
+- 1.6: 단계 관문 `exit=0`(적힌 그대로). "그대로인 것" 증명 `changed=()`로 `exit=0`. **75개 파일 1322개 통과**(1277 + 10 + 18 + 2 + 15), `pnpm test` **79.89초**(단계 0의 81.13초와 같은 범위). 편집기의 `run`과 `Working`의 도우미(`own`, `remove`, `append`, `ownMember`, `insertMember`, `removeMember`, `removeFromKeys`) 본문을 고쳤으므로 5장의 규칙대로 `editor.perf.test.ts`를 15번 돌렸다: 15번 모두 통과(한 번에 0.79~0.83초).
+- 계획과 달라진 점:
+  1. **일의 종류의 타입**: 계획은 `work.ts`에 종류 여섯을 "더한다"고만 적었다. `WorkKind`에 그대로 더하면 고칠 수 없는 F03 테스트 둘이 타입 검사에서 깨진다(`batch.test.ts` 50행과 `cascade-work.test.ts` 16행의 `work[kind] += entries`가 `TS7053`, `cascade-work.test.ts` 21행의 반환 타입이 `TS2322`. 직접 넣어 보고 확인했다). 그래서 `WorkKind`는 F03의 셋으로 두고 `LinkWorkKind`(여섯)를 따로 내보내며, `noteWork`는 두 겹쳐 쓰기를 가진다. F03의 것을 마지막에 두어 `vi.mocked(noteWork).mock.calls`의 종류가 `WorkKind`로 읽힌다(`Parameters`는 마지막 겹쳐 쓰기를 쓴다). 함수는 하나라서 `vi.mock('./work.js', () => ({ noteWork: vi.fn() }))`로 바꿔치기하는 F03 테스트도 그대로 돈다. 새 테스트는 종류를 글로 센다.
+  2. **`removeFromKeys`**: 키의 `attributes`를 제자리에서 줄이던 것을 새 배열로 바꾼다. 결과와 센 일(`noteWork` 호출)은 같다. 이유: 시작 사실이 키의 목록을 사본 없이 참조로 들려면 목록이 제자리에서 바뀌지 않아야 한다(사본을 뜨면 이미 소유한 키를 묶음에서 거듭 고칠 때 키 크기의 일이 세어지지 않고 쌓인다).
+  3. **시작 사실의 모양**: 타입 필드에 `domain`을 넣었다(스펙 FR-03의 6: "타입의 선택(`domain`이나 `type`)과 `physical.types`"). 링크는 자리로 묻는다(ID로 묻는 창구는 단계 4).
+  4. **기록의 일**: 서브타입 사본만 `'copy'`로 센다(F03은 서브타입을 고치지 않는다). 관계·속성·키의 기록은 상수 칸이라 세지 않는다. 그래야 (바)·(사)의 F03 수가 같다.
+- 스펙과 계획 사이의 어긋남: 찾지 못했다. FR-03 "시작 상태"(손대거나 단계가 닿은 링크마다, 맞춘 엔터티의 이주 속성마다, 바꾼 키 속성마다 그때의 사실)와 1.2(처음 바뀌거나 지워진 것을 기록)는 "기록이 없는 것은 지금이 곧 시작"이라 같은 답을 준다. 5장의 명령(0.2, 관문, 증명, 시간 테스트)은 모두 적힌 그대로 돌았다. 고친 명령은 없다.
+
 ---
 
-마지막 수정: 2026-11-28 (계획 리뷰 3회차 반영)
-상태: 대기 (단계 0/10)
+마지막 수정: 2026-11-28 (단계 0·1 구현 기록)
+상태: 🔄 진행 중 (단계 2/10)
