@@ -7,6 +7,7 @@ import type {
   NameSource,
   PhysicalTypes,
   ReadonlyModel,
+  RelationshipData,
   Scope,
   ValidValue,
 } from '../model/types.js';
@@ -201,6 +202,66 @@ export interface SubjectAreaRemoveEntitiesCommand {
   entities: readonly string[];
 }
 
+/** Fields every relationship command may set (F04 appendix A). */
+type RelationshipFields = Pick<
+  RelationshipData,
+  | 'name'
+  | 'definition'
+  | 'verbPhrase'
+  | 'cardinality'
+  | 'parentKey'
+  | 'referentialIntegrity'
+  | 'resolvedBy'
+  | 'scope'
+  | 'physical'
+  | 'ext'
+>;
+
+/** A rolename for one pair, by the parent attribute's id (F04 FR-05). */
+export interface RolenameInput {
+  name: string;
+  physical?: { name?: string };
+}
+
+export interface RelationshipCreateCommand extends RelationshipFields {
+  type: 'relationship.create';
+  kind: RelationshipData['kind'];
+  parent: string;
+  child: string;
+  id?: string;
+  /** By parent attribute id; `id` is the new target's (F04 FR-05). */
+  rolenames?: Readonly<Record<string, RolenameInput & { id?: string }>>;
+}
+
+export interface RelationshipUpdateCommand {
+  type: 'relationship.update';
+  id: string;
+  set?: Partial<RelationshipFields & { kind: RelationshipData['kind'] }>;
+  unset?: readonly (
+    | 'name'
+    | 'definition'
+    | 'verbPhrase'
+    | 'cardinality'
+    | 'parentKey'
+    | 'referentialIntegrity'
+    | 'resolvedBy'
+    | 'scope'
+    | 'physical'
+    | 'physical.name'
+    | 'ext'
+  )[];
+  /** Parent attribute ids whose targets lose their rolename. */
+  clearRolenames?: readonly string[];
+  rolenames?: Readonly<Record<string, RolenameInput>>;
+  /** Marks the child to be reconciled (F04 FR-07). */
+  resync?: true;
+}
+
+export interface RelationshipDeleteCommand {
+  type: 'relationship.delete';
+  id: string;
+}
+
 /** Every command but `batch`: what a batch holds. */
 export type SubCommand =
   | EntityCreateCommand
@@ -218,7 +279,10 @@ export type SubCommand =
   | SubjectAreaUpdateCommand
   | SubjectAreaDeleteCommand
   | SubjectAreaAddEntitiesCommand
-  | SubjectAreaRemoveEntitiesCommand;
+  | SubjectAreaRemoveEntitiesCommand
+  | RelationshipCreateCommand
+  | RelationshipUpdateCommand
+  | RelationshipDeleteCommand;
 
 /** Sub-commands applied in turn, all or none (spec FR-08). */
 export interface BatchCommand {

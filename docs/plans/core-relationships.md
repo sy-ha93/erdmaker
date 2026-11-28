@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/core-relationships.md](../analysis/core-relationships.md)
 **결정 기록**: [docs/decisions/core-relationships.md](../decisions/core-relationships.md)
 **브랜치**: `feature/core-relationships`
-**상태**: 진행 중 (단계 0~4 완료, 5/10 대기)
+**상태**: 진행 중 (단계 0~5 완료, 6/10 대기)
 
 스펙과 분석이 다르면 스펙을 따른다. 스펙은 분석 뒤에 다섯 번 고쳐졌다(분석 반영, 사용자 결정 D-05, 계획 리뷰 1·2·3회차). 그래서 분석의 다음 내용은 낡았다: 이주된 속성의 값 변경을 모두 거부한다는 것(이제 FR-07), 공개 이름이 늘지 않는다는 것(이제 둘 는다), 5장 S1~S16과 11장 Q1~Q7(답이 스펙 본문에 있다). 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F03 계획"은 [core-commands.md](./core-commands.md)다.
 
@@ -262,11 +262,11 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 ### 단계 5: 관계 처리
 
 **목표**: `relationship.create`·`update`·`delete`가 있고 종류가 20이다. 롤네임이 빠진 거부가 F04의 문구로 나온다.
-**위험**: 중간 · **상태**: 대기 · **요구사항**: FR-01, FR-05(조건, 문구), FR-06, FR-07 · **AC**: AC-02를 닫는다(AC-01, AC-04, AC-06, AC-07, AC-10, AC-15를 먼저)
+**위험**: 중간 · **상태**: ✅ 완료 · **요구사항**: FR-01, FR-05(조건, 문구), FR-06, FR-07 · **AC**: AC-02를 닫는다(AC-01, AC-04, AC-06, AC-07, AC-10, AC-15를 먼저)
 
-- [ ] 5.1 **테스트**(스키마, 타입, 등록, 처리는 이 단계에 함께. 결정 2): `schemas.test.ts` "명령 스키마"(20종, 분석 3.2의 동기화 갈래), `testing/commands.ts`의 표본 셋과 AC-01의 `invalid-command` 사례(관계의 것), 종류 수를 적어 둔 곳을 17 → 20으로(`handlers.test.ts`, `undo-roundtrip.test.ts`, `core-entry.test.ts`, 그리고 `serializable.test.ts`·`hostile.test.ts`에 수가 적혀 있으면 그곳).
-- [ ] 5.2 **테스트**: `paths.test.ts`의 `listReservedFiles` 셋(네 폴더. FR-11), `m2m-subtype.test.ts` "ID와 경로"의 관계 사례(`reservedFiles`와 `a_b_2`). **같은 ID 함수**: `ids.js`의 3.5의 함수를 감시해(`vi.mock`으로 원래 구현을 감싼다) `id` 없는 `relationship.create`가 **그 함수 객체**를 한 번 부르고 그 반환값이 결과의 `id`임을 단언한다(결과가 같은 것만으로는 구현이 둘인지 알 수 없다). **구현**: `ids.ts`(종류 `subtype`, `member`), `paths.ts`, `working.ts`(이름 공간과 파일 공간이 3.5의 인터페이스를 채운다).
-- [ ] 5.3 **테스트**: `migration.test.ts` "이주 규칙"(AC-02 전부. `self-reference` 문구 포함), `relationship-delete.test.ts` "관계 삭제"(관계의 행과 교체. 한 엣지가 두 배치에 있는 사례), `kinds.test.ts`·`unification.test.ts`(관계 명령만으로 되는 사례), `m2m-subtype.test.ts`(다대다), `link-refusals.test.ts`(결정 6: 관계와 롤네임의 행, 갈림, 바꿔치기로 일으킨 끝나지 않는 이주, 관계 명령의 찾는 순서, FR-05의 조건 순서: `clearRolenames` 먼저, `Object.keys` 순서, `not-found` → `ambiguous-target` → 고칠 수 없는 속성).
+- [x] 5.1 **테스트**(스키마, 타입, 등록, 처리는 이 단계에 함께. 결정 2): `schemas.test.ts` "명령 스키마"(20종, 분석 3.2의 동기화 갈래), `testing/commands.ts`의 표본 셋과 AC-01의 `invalid-command` 사례(관계의 것), 종류 수를 적어 둔 곳을 17 → 20으로(`handlers.test.ts`, `undo-roundtrip.test.ts`, `core-entry.test.ts`, 그리고 `serializable.test.ts`·`hostile.test.ts`에 수가 적혀 있으면 그곳).
+- [x] 5.2 **테스트**: `paths.test.ts`의 `listReservedFiles` 셋(네 폴더. FR-11), `m2m-subtype.test.ts` "ID와 경로"의 관계 사례(`reservedFiles`와 `a_b_2`). **같은 ID 함수**: `ids.js`의 3.5의 함수를 감시해(`vi.mock`으로 원래 구현을 감싼다) `id` 없는 `relationship.create`가 **그 함수 객체**를 한 번 부르고 그 반환값이 결과의 `id`임을 단언한다(결과가 같은 것만으로는 구현이 둘인지 알 수 없다). **구현**: `ids.ts`(종류 `subtype`, `member`), `paths.ts`, `working.ts`(이름 공간과 파일 공간이 3.5의 인터페이스를 채운다).
+- [x] 5.3 **테스트**: `migration.test.ts` "이주 규칙"(AC-02 전부. `self-reference` 문구 포함), `relationship-delete.test.ts` "관계 삭제"(관계의 행과 교체. 한 엣지가 두 배치에 있는 사례), `kinds.test.ts`·`unification.test.ts`(관계 명령만으로 되는 사례), `m2m-subtype.test.ts`(다대다), `link-refusals.test.ts`(결정 6: 관계와 롤네임의 행, 갈림, 바꿔치기로 일으킨 끝나지 않는 이주, 관계 명령의 찾는 순서, FR-05의 조건 순서: `clearRolenames` 먼저, `Object.keys` 순서, `not-found` → `ambiguous-target` → 고칠 수 없는 속성).
   - **식별 링크와 고리**(AC-06, 3회차 결정 6): 식별인 자기 참조는 PK를 고르면 거부, 대체 키를 고르면 성공이다. 한쪽이 PK, 다른 쪽이 대체 키를 고른 두 엔터티의 식별 고리는 성공하고, 둘 다 PK를 고르면 거부다.
   - **맞출 수 없는 식별 링크의 전환**(FR-07, 3회차 결정 1): 링크를 맞출 수 없거나 그 대상 가운데 언 것이 있을 때 `kind`를 식별에서 다른 것으로 바꾸는 `relationship.update`는 `validation`(고칠 수 없는 속성 문구)이고 모델이 전과 `toBe`다. `[부모의 PK를 지움, 비식별로 바꿈, PK를 다시 만듦]`의 `batch`는 둘째 하위 명령에서 거부되고(`index` 1), 전환을 PK가 온전할 때 하는 순서의 `batch`는 성공한다. 거울 사례(맞출 수 없는 채 식별로 바꿈, 언 대상을 가진 식별 링크의 삭제)는 스펙이 정한 결과를 사례 하나씩으로 고정한다.
   - **롤네임 문구**(`rolename-needs.test.ts`, 결정 8. AC-15의 문구 사례 가운데 멤버를 뺀 것): `name-clash`와 제안, ` (and <n> more)`, `self-reference`. **끝의 `issues`로만 정한다**: (가) 겹치는 `r`을 만들고, 지우고, PK 없는 부모로 다른 관계를 만드는 `batch`는 F03의 문구다. (나) 필요한 쌍 둘 가운데 하나만 뒤 명령이 채운 채 거부되는 `batch`는 남은 하나만 적고 ` (and …)`가 없다. (다) 걸리는 관계를 지우고 같은 `id`로 걸리지 않는 관계를 만든 뒤 다른 이유로 거부되는 `batch`는 F03의 문구다. (라) **순서 셋이 모두 다른 사례**: 자식 `z`로 가는 관계를 `id: a_rel`로 먼저, 자식 `a`로 가는 관계를 `id: z_rel`로 나중에 만든 `batch`(둘 다 겹침)는 `a`의 쌍(`z_rel`)을 적는다(만든 순서와 `issues`의 파일 순서는 `a_rel`이 먼저이고 자식 ID 순서만 `a`가 먼저다). (마) 오류가 있던 모델에서 돌려주지 않는 옛 `R04`의 쌍은 문구에 들지 않는다. 문구의 거부에는 `index`가 없고 `issues`는 F03 그대로다.
@@ -274,8 +274,8 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
   - **감시로 보는 것 셋**. 표시하지 않는 수정: `set.verbPhrase`, RI 값, 선택 여부를 바꾸지 않는 `set.cardinality`에서 `reconcile`이 0번이고, 고칠 수 있는 어긋난 대상(`R06` 1개)이 있는 모델에서 그 수정 뒤에도 어긋남이 남는다. 롤네임 입력이 새지 않음: 한 `batch`에서 롤네임을 주며 만든 관계를 지우고 같은 ID로 롤네임 없이 다시 만들면 뒤의 것은 롤네임 대상이 아니다. 겹친 링크 ID는 먼저: 거부된 명령에서 `working.ts`의 고치는 도우미가 한 번도 불리지 않는다.
 
   **구현**: `schemas.ts`, `types.ts`, `registry.ts`, `handlers/links.ts`, `handlers/relationship.ts`, `editor.ts`(결정 8). 보는 파일 단언에 더한다.
-- [ ] 5.4 **깨뜨려 확인할 것**: (1) 생성이 자식을 표시하지 않음 (2) 삭제가 엣지를 빼지 않거나 첫 배치에서만 뺌 (3) `set.verbPhrase`가 자식을 표시 (4) 선택 여부를 바꾸는 `set.cardinality`가 표시하지 않음 (5) 롤네임 입력이 다음 하위 명령까지 남음 (6) 한 쌍에 둘 다 있을 때 `clearRolenames`가 이김 (7) `rolenames`를 `clearRolenames`보다 먼저 검사 (8) 겹친 링크 ID 검사를 항목을 고친 뒤에 함 (9) 다대다가 이주함 (10) 언 속성이 하나뿐인 대상인 쌍에 롤네임을 받음 (11) `set.kind`의 조건부 규칙을 `set`에 적용하지 않음 (12) 맞출 수 없는 식별 링크의 전환을 받음(자식의 PK에 주인 없는 컬럼이 남는다) (13) 롤네임 문구가 첫 쌍을 만든 순서나 `issues`의 순서로 고름((라)가 둘 다 잡는다) (14) 문구를 단계가 건너뛴 기록으로 만듦((가)·(나)·(다)가 잡는다) (15) 돌려주지 않는 `R04`의 쌍을 셈 (16) 롤네임 문구의 거부에 `index`를 붙이거나 `issues`를 비움 (17) 처리가 3.5의 함수 대신 같은 규칙의 ID 코드를 따로 가짐(5.2의 감시가 잡는다).
-- [ ] 5.5 **검증**: 단계 관문, 증명. 커밋(`Add the relationship commands`).
+- [x] 5.4 **깨뜨려 확인할 것**: (1) 생성이 자식을 표시하지 않음 (2) 삭제가 엣지를 빼지 않거나 첫 배치에서만 뺌 (3) `set.verbPhrase`가 자식을 표시 (4) 선택 여부를 바꾸는 `set.cardinality`가 표시하지 않음 (5) 롤네임 입력이 다음 하위 명령까지 남음 (6) 한 쌍에 둘 다 있을 때 `clearRolenames`가 이김 (7) `rolenames`를 `clearRolenames`보다 먼저 검사 (8) 겹친 링크 ID 검사를 항목을 고친 뒤에 함 (9) 다대다가 이주함 (10) 언 속성이 하나뿐인 대상인 쌍에 롤네임을 받음 (11) `set.kind`의 조건부 규칙을 `set`에 적용하지 않음 (12) 맞출 수 없는 식별 링크의 전환을 받음(자식의 PK에 주인 없는 컬럼이 남는다) (13) 롤네임 문구가 첫 쌍을 만든 순서나 `issues`의 순서로 고름((라)가 둘 다 잡는다) (14) 문구를 단계가 건너뛴 기록으로 만듦((가)·(나)·(다)가 잡는다) (15) 돌려주지 않는 `R04`의 쌍을 셈 (16) 롤네임 문구의 거부에 `index`를 붙이거나 `issues`를 비움 (17) 처리가 3.5의 함수 대신 같은 규칙의 ID 코드를 따로 가짐(5.2의 감시가 잡는다).
+- [x] 5.5 **검증**: 단계 관문, 증명. 커밋(`Add the relationship commands`).
 
 ### 단계 6: 서브타입 처리
 
@@ -774,7 +774,51 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 - **깨뜨려 확인한 것**: 닫기를 뺌 → 2(C1, 씨앗 29192). A를 모델 전체로 → 4(W1 등). 끝의 확인이 마지막 ID를 고름 → 1(W2 (a)). 키 안 속성을 집합으로 견줌 → 1(W2 (b)).
 - 검증: 단계 관문 `exit=0`(스펙 해시 줄은 `161cc2e`), 증명 `changed=(packages/core/src/command/source-guard.test.ts packages/cli/src/core-entry.test.ts)`로 `exit=0`. 87개 파일 1607개 통과, `pnpm test` 74.88초. F03 시간 테스트의 길은 바뀌지 않았다(표시가 없으면 단계는 첫 줄에서 돌아간다).
 
+
+### 단계 5 (2026-11-29)
+
+- **멈춘 곳 한 번**: 일하는 중에 작업 폴더의 스펙이 고정된 해시(`31f1f78`)와 달라졌다(리드의 단계 4 리뷰 수정. 아직 커밋되지 않았다). 관문의 스펙 줄이 실패하고 결정 11이 그런 트리에서의 단계를 막으므로 커밋 전에 멈추고 알렸다. 리드가 `161cc2e`로 커밋하고 `-spec.txt`를 옮긴 뒤, 단계 4 리뷰 대응을 따로 커밋하고(위) 그 위에 이 단계를 다시 얹었다. 리뷰 대응이 바꾼 단계 5의 기대는 없다(모든 테스트와 변이가 그대로 통과·실패했다).
+- 5.1: `schemas.test.ts` "명령 스키마": 20종(`APPENDIX_A`에 셋), `formatPosition`의 관계 자리(형식에 자리가 없는 `rolenames`·`clearRolenames`·`resync`는 따로), `TRANSCRIBED`에 `verbPhrase`·`cardinality`·`referentialIntegrity`, 배열 갈래의 `clearRolenames`(`minItems: 1`), 새 갈래 `rolenames`(엔터티 스키마의 속성 `name`과 `physical.name`을 옮긴 것, `id`는 생성에만)와 `resync`(`const: true`), 고정 목록에 관계 자리 아홉. 조건부 규칙: `relationship.create`의 `allOf`가 형식의 두 조건이고 다대다 쪽 `then`에 `rolenames: false`가 더해진 것, `relationship.update`의 `set.allOf`가 `{ if: { required: [kind] }, then: { allOf: <형식의 allOf> } }`인 것을 `toEqual`로. `testing/commands.ts`에 표본 셋(예제에서 `tag` → `category` 생성, `customer_places_order`의 `cardinality`, `order_ships_to` 삭제)과 AC-01의 관계 `invalid-command` 열한 가지(`LINK_REJECTED_INPUTS`, 문구는 F03의 첫 오류 규칙 그대로. 루트의 `if` 실패가 먼저라 다대다 조건은 `/ must match "then" schema`다). 수 17 → 20: `handlers.test.ts`, `undo-roundtrip.test.ts`, `cli`의 `core-entry.test.ts`. `serializable.test.ts`·`hostile.test.ts`는 수가 없어 고치지 않았다(표본 셋을 그대로 돈다). `phase-editor.test.ts`(단계 4의 파일)의 "F03 표본은 맞추기를 부르지 않는다"는 관계·서브타입 표본을 뺀 것으로 돈다.
+- 5.2: `paths.test.ts`의 `listReservedFiles` 셋을 네 폴더로. `link-ids.test.ts`에 `describe('ID 만들기: 서브타입과 멤버')`(재료 `<supertype>_type`, `<supertype>_<entity>`, 서브타입은 이유 다섯, 멤버는 이유 1뿐). `m2m-subtype.test.ts` "ID와 경로": `con`, `a_b_2`, 관계·멤버 ID에 걸리는 직접 준 ID, `reservedFiles`의 `relationships/a_b.yaml`, 저장하고 다시 읽기. **같은 ID 함수**: `vi.mock('./ids.js')`로 `relationshipId`를 감싸 `id` 없는 생성이 그 함수 객체를 한 번 부르고 결과의 `id`가 그 반환값이며, `rolenameNeeds`도 같은 함수를 부른다. 구현: `ids.ts`(이름 공간 `member`·`subtype`, 재료 `subtype`·`member`), `paths.ts`(`NewItemFolder`에 `subtypes`, 네 폴더), `working.ts`(`relationshipSpace`, `memberIdSpace`, `subtypeSpace`). `needs.ts`가 손으로 만들던 공간 대신 `working.relationshipSpace()`를 쓴다(같은 파일·이름 공간을 한 곳에서).
+- 5.3: 새 테스트 파일과 `describe`: `migration.test.ts` "이주 규칙"(AC-02 전부, 12개. **AC-02를 닫는다**), `relationship-delete.test.ts` "관계 삭제"(관계 행, 교체, 두 배치의 엣지, 7개), `kinds.test.ts` "전환과 롤네임"(16개), `unification.test.ts` "단일화"(14개), `m2m-subtype.test.ts` "다대다와 서브타입", "ID와 경로"(7개), `link-refusals.test.ts` "거부 문구: 관계와 서브타입"과 "관계 명령: 감시"(20개), `rolename-needs.test.ts`에 둘째 `describe('롤네임 안내')`(13개). 모든 사례는 `testing/link-scenario.ts`의 `scenario`/`step`을 지난다: 시작 모델을 깊이 얼리고, 받아들여진 명령마다 끝 모델의 **모든 엔터티**를 한 번 더 맞춰도 바뀌지 않음(일부러 어긋난 시작에서 닿지 않는 엔터티만 이름으로 뺀다), 오류 없던 시작이면 R04~R08이 없음(일부러 만들지 않은 쌍의 R04 `found 0`만 허용), `undo`가 시작 모델과 `toBe`, `redo`가 결과와 `toBe`, 거부면 모델과 `canUndo`가 그대로. 부록 B의 행마다 `link-refusals.test.ts`의 `refusedBoth`가 `code`, `message` 전체, `issues`와 묶음의 둘째 하위 명령으로서의 `index` 1·접두를 본다(끝의 검증 거부는 `index`가 없음을 본다). 롤네임 문구(결정 8)는 끝의 `issues`에서만 구한다: `needs.ts`의 `rolenameMessage`가 돌려줄 `R04` `found 0`의 링크(문구 앞의 따옴표 ID로 찾고, 파일과 문구 전체로 다시 확인한다)의 자식을 끝 상태에서 순수 `reconcile`로 한 번씩 보고, 지금도 만들어지지 않는 쌍을 자식 ID, 쌍 순서로 고른다. `rolenameNeeds`와 맞음: 오류 없는 예제 변형과 `id` 셋의 모델(18)에서 `id`를 준 것과 주지 않은 것 둘 다, 제안을 그대로 주면 만들어짐. 오류가 있는 예제(자기 참조 파일만 뺀 것, `R02` 하나)에서는 거부를 단언하지 않고, `category`로 들어오는 비식별 링크 열 개마다 `issues`의 `R04` `found 0`이 답의 `needed`와 쌍마다 같다. 감시 셋(표시하지 않는 수정은 `reconcile` 0번이고 고칠 수 있는 `R06`이 남음, 롤네임 입력이 다음 하위 명령에 새지 않음, 겹친 링크 ID는 `Working`의 고치는 도우미를 한 번도 부르지 않음). 구현: `handlers/relationship.ts`(생성·수정·삭제), `handlers/links.ts`(링크 보기의 전후, 대상 찾기, FR-05의 조건, FR-07 (1)(2)의 언 대상), `registry.ts`, `types.ts`, `schemas.ts`, `editor.ts`(끝의 검증 (나)의 문구), `sync/reconcile.ts`(`pairKey`와 `frozenBy`를 내보낸다. `isFrozen`은 `frozenBy`를 부른다. 언 속성의 규칙이 한 곳이다). 보는 파일 단언에 `handlers/links.ts`, `handlers/relationship.ts`. 새 `work-ok`는 하나(`rolenames` 기록 하나의 키).
+- **테스트를 먼저 쓴 것**: 스키마·경로·ID·표본·수의 테스트는 구현 전에 돌려 35개가 실패하는 것을 봤다. **계획과 달라진 점**: 처리와 문구는 동작 테스트보다 먼저 썼다. 동작 테스트가 구현 없이 실패하는 것은 `registry.ts`와 `editor.ts`만 앞 커밋으로 되돌려 돌려 봤다(새 파일 일곱과 표본을 쓰는 넷에서 99개 실패). 그래서 아래 변이가 동작 테스트의 증명이다.
+- 5.4 **깨뜨려 확인한 것**(하나씩 넣고 새 파일 일곱과 `schemas.test.ts`·`handlers.test.ts`를 돌린 뒤 되돌림. 단계 4 리뷰 대응 뒤에 다시 돌려 같은 결과):
+
+  | # | 변이 | 실패 |
+  | --- | --- | --- |
+  | 1 | 생성이 자식을 표시하지 않음 | 44. 이주 규칙 전부 등 |
+  | 2 | 삭제가 엣지를 빼지 않음 / 첫 배치에서만 뺌 | 3 / 1. "order_bills_to: its edge goes …", "an edge of the id in two layouts goes from both" |
+  | 3 | `set.verbPhrase`가 자식을 표시 | 2. "an update that marks nothing reconciles nothing …", "sources that differ: set.verbPhrase leaves c alone …" |
+  | 4 | 선택 여부를 바꾸는 카디널리티가 표시하지 않음 | 2. "the cardinality: zero-or-one takes nullable away …", 표본 `relationship.update` |
+  | 5 | 롤네임 입력이 다음 하위 명령까지 남음 | 1. "a rolename does not leak to the next sub-command …" |
+  | 6 | 한 쌍에 둘 다 있을 때 `clearRolenames`가 이김 | 처음에 명령 수준의 사례가 없어 사례 "a rolename and its clearing for one pair in one command …"를 먼저 더했다. 1 |
+  | 7 | `rolenames`를 `clearRolenames`보다 먼저 검사 | 1. "clearRolenames before rolenames" |
+  | 8 | 겹친 링크 ID 검사를 항목을 고친 뒤에 | 2. 겹친 ID 사례, "a shared link id is refused before any working-state change" |
+  | 9 | 다대다가 이주함(고른 키를 비우지 않음) | 11. 사례 "many-to-many migrates nothing, though its parent has a primary key"를 먼저 더했다(속성 없는 엔터티의 다대다로는 보이지 않는다) |
+  | 10 | 언 속성이 하나뿐인 대상인 쌍에 롤네임을 받음 | 3 |
+  | 11 | `set.kind`의 조건부 규칙을 `set`에 적용하지 않음 | 47(컴파일된 스키마가 다르다), "set.kind many-to-many and set.cardinality" 포함 |
+  | 12 | 언 대상이 있는 식별 링크의 전환을 받음 | 2 |
+  | 13 | 문구가 처음 찾은 쌍(만든 순서 = `issues`의 순서)을 고름 | 1. "the first by child id, then pair order …"((라)) |
+  | 14 | 문구를 단계들이 건너뛴 쌍의 기록으로 만듦 | 17. (가)(다) "a pair made and gone in the batch …", (마) 등 |
+  | 15 | 돌려주지 않는 `R04`의 쌍을 셈 | **처음에 살아남았다.** 사례 "of one link, a pair whose R04 the start had already is not named or counted"(같은 링크의 옛 쌍과 새 쌍)를 더해 1 |
+  | 16 | 롤네임 문구의 거부에 `index`를 붙임 / `issues`를 비움 | 16 / 13 |
+  | 17 | 처리가 `relationshipId` 대신 같은 규칙의 코드를 따로 가짐 | 1. 감시 사례 |
+
+  살아남은 변이: 15 하나였고 사례를 더해 잡았다. 6과 9는 넣기 전에 명령 수준의 사례가 없음을 보고 먼저 더했다.
+- **스펙이 이긴 곳**(계획의 글과 다른 것):
+  1. 맞출 수 없는 식별 링크의 전환(계획 5.3 "링크를 맞출 수 없거나 그 대상 가운데 언 것이 있을 때 … 거부"): 스펙 FR-07 (1)은 "그 링크의 대상 가운데 언 속성이 있으면 거부"다. 대상이 없는 맞출 수 없는 식별 링크의 전환은 받는다(AC-07 "끝이 없는 부모를 가진 식별 관계를 비식별로 바꿔도 자식의 PK가 그대로다"의 사례가 그것이다).
+  2. 끝남 한도(계획 결정 4, 9.3의 "`'guard-count'`가 0"): 단계 4 리뷰 뒤의 스펙(A + L + 1, 닿은 부분만)이 이긴다. 허용치가 처음 1이라 둘째 맞추기에서 한 번 센다. 단계 9의 "상관없는 1000개에서 `'guard-count'`가 0"은 "같다"로 읽어야 한다(리드가 정할 일).
+- **정한 것**(스펙이 열어 둔 것):
+  1. FR-05의 조건은 그 명령의 `unset`·`set`을 적용한 **뒤**의 상태("지금 고른 키")에서 본다. 같은 명령의 `set.parentKey`와 그 새 키의 속성에 주는 롤네임이 받아들여진다. 테스트는 이 조합을 쓰지 않는다.
+  2. FR-07 (1)은 `set`을 적용하기 전, 롤네임 조건보다 먼저 본다. (2)는 관계 항목을 지운 뒤(지운 링크의 출처는 얼리지 않는다), 엣지를 빼기 전에 본다. 두 거부가 한 명령에 함께 걸리는 사례는 쓰지 않았다.
+  3. 언 속성 문구의 `<link>`는 `frozenBy`가 낸 첫 얼린 출처의 링크다. 출처 목록이 기록의 목록이 아니어서 얼었으면 첫 잘 된 출처의 링크다(명령으로는 닿지 않는다).
+  4. 롤네임 문구의 "이미 그 이름인" 이름은 원본의 `name`이다(겹친 속성이 갖게 될 이름과 같다). 제안을 만들 수 없으면(이름이 글이 아님) `; for example …`를 뺀다. 제안은 그 자식의 `name-clash`인 만들지 않은 쌍 모두를 쌍 순서로 돌며 구한다(그 링크의 쌍만 도는 `rolenameNeeds`와는 다른 링크의 쌍이 함께 걸릴 때만 다르다).
+  5. 수정에 `set`·`unset`이 없으면(롤네임, `resync`만) 관계 항목을 소유하지 않는다. 표시는 링크 보기의 `kind`·`parentKey`·`scope`·선택 여부·`wellFormed`를 전후로 견준다.
+  6. AC-15의 오류가 있는 모델: 어떤 링크를 물을지 스펙이 적지 않는다. `category`로 들어오는 비식별 링크 열 개로 했다(식별 링크는 `category`의 키를 넓혀 `product`로 가는 있던 링크에 롤네임이 필요해지고, 그것은 스펙대로 답이 아니라 명령의 거부가 알린다).
+- 5.5 검증: 단계 관문 `exit=0`(스펙 해시 줄은 `161cc2e`), 증명 `changed=(packages/core/src/command/source-guard.test.ts packages/cli/src/core-entry.test.ts packages/core/src/command/schemas.test.ts packages/core/src/testing/commands.ts packages/core/src/command/handlers.test.ts packages/core/src/command/undo-roundtrip.test.ts packages/core/src/command/paths.test.ts)`로 `exit=0`. **93개 파일 1729개 통과**(1607 + 122), `pnpm test` **74.63초**. F03 시간 테스트의 길(성공한 `attribute.update`)은 바뀌지 않았다(`editor.ts`는 끝의 검증이 거부할 때만 문구를 구한다).
+- 열어 둔 것: 멤버 문구와 멤버의 FR-07 (2)(단계 6), F03 처리가 표시를 부르는 사례들(AC-06의 자기 참조와 PK, `id → t1 → t2 → t3`의 타입 변경, AC-07의 이름 전파·언 속성의 확인, 언 속성이 따라가지 못함의 행. 단계 7).
+
 ---
 
-마지막 수정: 2026-11-29 (단계 4 리뷰 대응)
-상태: 🔄 진행 중 (단계 5/10)
+마지막 수정: 2026-11-29 (단계 5 구현 기록)
+상태: 🔄 진행 중 (단계 6/10)

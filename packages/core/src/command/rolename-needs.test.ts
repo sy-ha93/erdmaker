@@ -6,7 +6,12 @@ import type {
   ReadonlyModel,
   RelationshipData,
 } from '../model/types.js';
-import { deepFreeze, exampleModel, handModel } from '../testing/editing.js';
+import {
+  deepFreeze,
+  exampleModel,
+  handModel,
+  succeeded,
+} from '../testing/editing.js';
 import {
   attr,
   entity,
@@ -15,6 +20,8 @@ import {
   sameIdModel,
 } from '../testing/link-models.js';
 import { zeroLinkWork } from '../testing/link-work.js';
+import { scenario } from '../testing/link-scenario.js';
+import { validateModel } from '../validate/index.js';
 import { runReconcile } from '../testing/reconcile-harness.js';
 import { rolenameNeeds } from './sync/needs.js';
 import { noteWork } from './work.js';
@@ -501,5 +508,504 @@ describe('롤네임 안내', () => {
         madeByReconcile(model, link),
       );
     }
+  });
+});
+
+/** The R04 of a pair left without a target. */
+const found0 = (link: string, text: string, file = link) => ({
+  rule: 'R04',
+  severity: 'error',
+  file: `relationships/${file}.yaml`,
+  path: '',
+  message: `"${link}": ${text} (found 0)`,
+});
+
+const BROKEN = 'The command would break the model: ';
+
+const create = (
+  id: string,
+  parent: string,
+  child: string,
+  extra: Record<string, unknown> = {},
+) => ({
+  type: 'relationship.create',
+  id,
+  kind: 'non-identifying',
+  parent,
+  child,
+  ...extra,
+});
+
+/** `p` (named `p`) with `id` (and `nm`) as its key, and `c` with `own`. */
+const clashing = (
+  own: AttributeData[],
+  key: AttributeData[] = [attr('id')],
+  p: Partial<EntityData> = {},
+): Model =>
+  handModel({
+    entities: [
+      entity('p', key, [['pk', 'primary', key.map((a) => a.id)]], p),
+      entity('c', own),
+    ],
+  });
+
+describe('롤네임 안내', () => {
+  test('the message names the relationship, the pair, the attribute that has the name and a name to give', () => {
+    const { result } = scenario(
+      clashing([attr('cid', { name: 'id' })]),
+      create('r', 'p', 'c'),
+    );
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}relationship "r" needs a rolename for "p.id" in entity "c": attribute "cid" is already named "id"; for example name "p id"`,
+      issues: [
+        found0('r', 'p.id must migrate to exactly one attribute of "c"'),
+      ],
+    });
+  });
+
+  test('a physical name is suggested for a source with one; a taken suggestion moves on; the first of two attributes of the name is named', () => {
+    const physical = scenario(
+      clashing(
+        [attr('cid', { name: 'id' })],
+        [attr('id', { physical: { name: 'ID' } })],
+      ),
+      create('r', 'p', 'c'),
+    ).result;
+    expect(!physical.ok && physical.message).toBe(
+      `${BROKEN}relationship "r" needs a rolename for "p.id" in entity "c": attribute "cid" is already named "id"; for example name "p id", physical name "P_ID"`,
+    );
+    const taken = scenario(
+      clashing([attr('cid', { name: 'id' }), attr('pid', { name: 'p id' })]),
+      create('r', 'p', 'c'),
+    ).result;
+    expect(!taken.ok && taken.message).toBe(
+      `${BROKEN}relationship "r" needs a rolename for "p.id" in entity "c": attribute "cid" is already named "id"; for example name "p id 2"`,
+    );
+    const twice = scenario(
+      clashing([attr('z', { name: 'id' }), attr('a', { name: 'id' })]),
+      create('r', 'p', 'c'),
+    ).result;
+    expect(!twice.ok && twice.message).toBe(
+      `${BROKEN}relationship "r" needs a rolename for "p.id" in entity "c": attribute "z" is already named "id"; for example name "p id"`,
+    );
+  });
+
+  test('the names the child will have are held: with keys named ID and P ID the first pair is offered P ID 2', () => {
+    const { result } = scenario(
+      clashing(
+        [attr('cid', { name: 'ID' })],
+        [attr('a', { name: 'ID' }), attr('b', { name: 'P ID' })],
+        { name: 'P' },
+      ),
+      create('r', 'p', 'c'),
+    );
+    expect(!result.ok && result.message).toBe(
+      `${BROKEN}relationship "r" needs a rolename for "p.a" in entity "c": attribute "cid" is already named "ID"; for example name "P ID 2"`,
+    );
+  });
+
+  test('both attributes of a composite key clash: the key’s first, and (and 1 more)', () => {
+    const { result } = scenario(
+      clashing(
+        [attr('c1', { name: 'nm' }), attr('c2', { name: 'id' })],
+        [attr('id'), attr('nm')],
+      ),
+      create('r', 'p', 'c'),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}relationship "r" needs a rolename for "p.id" in entity "c": attribute "c2" is already named "id"; for example name "p id" (and 1 more)`,
+      issues: [
+        found0('r', 'p.id must migrate to exactly one attribute of "c"'),
+        found0('r', 'p.nm must migrate to exactly one attribute of "c"'),
+      ],
+    });
+  });
+
+  test('a self-reference has no suggestion; a later sub-command that gives the rolename makes the batch pass', () => {
+    const self = scenario(clashing([]), create('s', 'p', 'p')).result;
+    expect(!self.ok && self.message).toBe(
+      `${BROKEN}relationship "s" needs a rolename for "p.id": a self-reference needs one`,
+    );
+    const given = scenario(clashing([attr('cid', { name: 'id' })]), {
+      type: 'batch',
+      commands: [
+        create('r', 'p', 'c'),
+        {
+          type: 'relationship.update',
+          id: 'r',
+          rolenames: { id: { name: 'p id' } },
+        },
+      ],
+    });
+    expect(succeeded(given.result).issues).toEqual([]);
+  });
+
+  test('from the end only: of two that need one, the one still without it is named, with no (and … more)', () => {
+    const model = handModel({
+      entities: [
+        entity('p', ['id'], [['pk', 'primary', ['id']]]),
+        entity('q', ['id'], [['pk', 'primary', ['id']]]),
+        entity('c', [attr('cid', { name: 'id' })]),
+      ],
+    });
+    const { result } = scenario(model, {
+      type: 'batch',
+      commands: [
+        create('r1', 'p', 'c'),
+        create('r2', 'q', 'c'),
+        {
+          type: 'relationship.update',
+          id: 'r1',
+          rolenames: { id: { name: 'pid' } },
+        },
+      ],
+    });
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}relationship "r2" needs a rolename for "q.id" in entity "c": attribute "cid" is already named "id"; for example name "q id"`,
+      issues: [
+        found0('r2', 'q.id must migrate to exactly one attribute of "c"'),
+      ],
+    });
+  });
+
+  /** `p` and `q` keyed by `id`, `n` keyed by nothing, and `c` holding a name `id`. */
+  const three = () =>
+    handModel({
+      entities: [
+        entity('p', ['id'], [['pk', 'primary', ['id']]]),
+        entity('q', [attr('qid')], [['pk', 'primary', ['qid']]]),
+        entity('n', ['id']),
+        entity('c', [attr('cid', { name: 'id' })]),
+      ],
+    });
+
+  test('a pair made and gone in the batch is not named: a later end refusal keeps the F03 message', () => {
+    const gone = scenario(three(), {
+      type: 'batch',
+      commands: [
+        create('r', 'p', 'c'),
+        { type: 'relationship.delete', id: 'r' },
+        create('s', 'n', 'c'),
+      ],
+    }).result;
+    expect(gone).toMatchObject({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}relationships/s.yaml: "s": parent "n" has no primary key to migrate`,
+    });
+    // The id made again by a relationship that needs none.
+    const again = scenario(three(), {
+      type: 'batch',
+      commands: [
+        create('r', 'p', 'c'),
+        { type: 'relationship.delete', id: 'r' },
+        create('r', 'q', 'c'),
+        create('s', 'n', 'c'),
+      ],
+    }).result;
+    expect(again).toMatchObject({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}relationships/s.yaml: "s": parent "n" has no primary key to migrate`,
+    });
+  });
+
+  test('the first by child id, then pair order: not the order made, nor the order of the issues', () => {
+    const model = handModel({
+      entities: [
+        entity('p', ['id'], [['pk', 'primary', ['id']]]),
+        entity('z', [attr('zid', { name: 'id' })]),
+        entity('a', [attr('aid', { name: 'id' })]),
+      ],
+    });
+    const { result } = scenario(model, {
+      type: 'batch',
+      commands: [create('a_rel', 'p', 'z'), create('z_rel', 'p', 'a')],
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}relationship "z_rel" needs a rolename for "p.id" in entity "a": attribute "aid" is already named "id"; for example name "p id" (and 1 more)`,
+      issues: [
+        found0('a_rel', 'p.id must migrate to exactly one attribute of "z"'),
+        found0('z_rel', 'p.id must migrate to exactly one attribute of "a"'),
+      ],
+    });
+  });
+
+  test('an R04 the refusal does not give back is not counted', () => {
+    // r0 lacks its target already: its R04 is the start's.
+    const model = handModel({
+      entities: [
+        entity('p', ['id'], [['pk', 'primary', ['id']]]),
+        entity('q', ['id'], [['pk', 'primary', ['id']]]),
+        entity('c', [attr('cid', { name: 'id' })]),
+      ],
+      relationships: [rel('r0', 'non-identifying', 'p', 'c')],
+    });
+    const { result } = scenario(model, create('r1', 'q', 'c'));
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}relationship "r1" needs a rolename for "q.id" in entity "c": attribute "cid" is already named "id"; for example name "q id"`,
+      issues: [
+        found0('r1', 'q.id must migrate to exactly one attribute of "c"'),
+      ],
+    });
+  });
+
+  test('of one link, a pair whose R04 the start had already is not named or counted', () => {
+    // r lacks its target of p.a from the start; the batch adds p.b to the key.
+    const model = handModel({
+      entities: [
+        entity('p', ['a'], [['pk', 'primary', ['a']]]),
+        entity('c', [attr('ca', { name: 'a' }), attr('cb', { name: 'b' })]),
+      ],
+      relationships: [rel('r', 'non-identifying', 'p', 'c')],
+    });
+    const { result } = scenario(model, {
+      type: 'batch',
+      commands: [
+        {
+          type: 'attribute.create',
+          entity: 'p',
+          id: 'b',
+          name: 'b',
+          dataType: { base: 'integer' },
+        },
+        {
+          type: 'key.update',
+          entity: 'p',
+          id: 'pk',
+          set: { attributes: ['a', 'b'] },
+        },
+      ],
+    });
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}relationship "r" needs a rolename for "p.b" in entity "c": attribute "cb" is already named "b"; for example name "p b"`,
+      issues: [found0('r', 'p.b must migrate to exactly one attribute of "c"')],
+    });
+  });
+
+  test('a need the new link makes for an existing link is told by the refusal, not by the answer', () => {
+    const model = handModel({
+      entities: [
+        entity(
+          'a',
+          [
+            'aid',
+            attr('bid', {
+              migratedFrom: [from('b_a', 'bid')],
+              nullable: false,
+            }),
+          ],
+          [['pk', 'primary', ['aid']]],
+        ),
+        entity('b', ['bid'], [['pk', 'primary', ['bid']]]),
+      ],
+      relationships: [rel('b_a', 'non-identifying', 'b', 'a')],
+    });
+    expect(
+      rolenameNeeds(model, { parent: 'a', child: 'b', kind: 'identifying' }),
+    ).toEqual([{ attribute: 'aid', needed: false }]);
+    const { result } = scenario(model, {
+      type: 'relationship.create',
+      kind: 'identifying',
+      parent: 'a',
+      child: 'b',
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}relationship "b_a" needs a rolename for "b.aid" in entity "a": attribute "aid" is already named "aid"; for example name "b aid"`,
+    });
+  });
+
+  /**
+   * The answer against the command (3회차 결정 2): no `needed`, the command
+   * passes and every pair has a target; else it is refused and its message
+   * names the first needed pair and its suggestion. Then the suggestions
+   * given back as rolenames make those pairs.
+   */
+  function agrees(
+    model: Model,
+    query: Query & { id: string },
+    extra: Readonly<Record<string, unknown>> = {},
+  ): void {
+    // Without an id, no name or physical name either: they would give
+    // another id than the one rolenameNeeds makes (spec: the caller passes it).
+    const { name: _name, physical: _physical, ...unnamed } = extra;
+    void _name;
+    void _physical;
+    for (const ask of [query, { ...query, id: undefined }]) {
+      const answer = rolenameNeeds(model, ask);
+      const { id: _id, ...fields } = ask;
+      void _id;
+      const command = {
+        type: 'relationship.create',
+        ...fields,
+        ...(ask.id === undefined ? unnamed : { ...extra, id: ask.id }),
+      };
+      const run = scenario(model, command);
+      const first = answer.find((one) => one.needed);
+      if (!first) {
+        const done = succeeded(run.result);
+        const id = done.id!;
+        const child = done.model.entities.find(
+          (e) => e.data.id === query.child,
+        )!;
+        for (const { attribute } of answer) {
+          expect(
+            child.data.attributes.some((a) =>
+              (a.migratedFrom ?? []).some(
+                (o) => o.relationship === id && o.attribute === attribute,
+              ),
+            ),
+            `${id} ${attribute}`,
+          ).toBe(true);
+        }
+        continue;
+      }
+      expect(run.result.ok, query.id).toBe(false);
+      if (run.result.ok) continue;
+      expect(run.result.code).toBe('validation');
+      // Without an id the id is the one relationshipId makes.
+      const link = ask.id === undefined ? '' : `"${ask.id}" `;
+      expect(run.result.message.startsWith(`${BROKEN}relationship `)).toBe(
+        true,
+      );
+      expect(run.result.message).toContain(
+        `${link}needs a rolename for "${query.parent}.${first.attribute}"`,
+      );
+      if (first.suggestion) {
+        expect(run.result.message).toContain(
+          `; for example name "${first.suggestion.name}"`,
+        );
+      } else {
+        expect(run.result.message).toContain('a self-reference needs one');
+      }
+      const rolenames: Record<string, unknown> = {};
+      for (const one of answer) {
+        if (one.suggestion) rolenames[one.attribute] = one.suggestion;
+      }
+      if (answer.every((one) => !one.needed || one.suggestion)) {
+        expect(
+          scenario(model, { ...command, rolenames }).result.ok,
+          query.id,
+        ).toBe(true);
+      }
+    }
+  }
+
+  test('rolenameNeeds agrees with relationship.create on the clean example without one relationship, and on three id keys', async () => {
+    const example = await exampleModel();
+    let checked = 0;
+    for (const link of example.relationships) {
+      if (link.data.kind === 'many-to-many') continue;
+      const entities = example.entities.map((item) => {
+        const gone = new Set(
+          item.data.attributes
+            .filter((a) =>
+              (a.migratedFrom ?? []).some(
+                (o) => o.relationship === link.data.id,
+              ),
+            )
+            .map((a) => a.id),
+        );
+        if (gone.size === 0) return item;
+        const keys = (item.data.keys ?? [])
+          .map((k) => ({
+            ...k,
+            attributes: k.attributes.filter((a) => !gone.has(a)),
+          }))
+          .filter((k) => k.attributes.length > 0);
+        const data: EntityData = {
+          ...item.data,
+          attributes: item.data.attributes.filter((a) => !gone.has(a.id)),
+        };
+        if (keys.length > 0) data.keys = keys;
+        else delete data.keys;
+        return { file: item.file, data };
+      });
+      const without = handModel({
+        ...example,
+        entities,
+        relationships: example.relationships.filter((r) => r !== link),
+      });
+      if (validateModel(without).length > 0) continue;
+      const { id, kind, parent, child, parentKey, ...extra } = link.data;
+      agrees(
+        without,
+        {
+          id,
+          kind: kind as Query['kind'],
+          parent,
+          child,
+          ...(parentKey ? { parentKey } : {}),
+        },
+        extra,
+      );
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThan(0);
+    for (const parent of ['e1', 'e2', 'e3']) {
+      for (const child of ['e1', 'e2', 'e3']) {
+        for (const kind of ['identifying', 'non-identifying'] as const) {
+          agrees(sameIdModel(), {
+            id: `${parent}_${child}`,
+            kind,
+            parent,
+            child,
+          });
+        }
+      }
+    }
+  });
+
+  test('on the example without the self-reference’s file (one R02 left) the answer is the R04 found 0 of the issues, pair by pair', async () => {
+    const example = await exampleModel();
+    const dirty = handModel({
+      ...example,
+      relationships: example.relationships.filter(
+        (r) => r.data.id !== 'category_has_subcategory',
+      ),
+    });
+    expect(validateModel(dirty).map((issue) => issue.rule)).toEqual(['R02']);
+    let needs = 0;
+    for (const parent of dirty.entities.map((e) => e.data.id)) {
+      // Non-identifying: an identifying link into category widens its key
+      // for product too, which is a need of another link (and a refusal).
+      for (const kind of ['non-identifying'] as const) {
+        const id = `n_${parent}`;
+        const query = { id, kind, parent, child: 'category' };
+        const answer = rolenameNeeds(dirty, query);
+        const { result } = scenario(
+          dirty,
+          { type: 'relationship.create', ...query },
+          { unreached: ['category'] },
+        );
+        const done = succeeded(result);
+        expect(done.issues.length).toBeLessThanOrEqual(1);
+        for (const { attribute, needed: is } of answer) {
+          const message = `"${id}": ${parent}.${attribute} must migrate to exactly one attribute of "category" (found 0)`;
+          expect(
+            done.issues.some(
+              (issue) => issue.rule === 'R04' && issue.message === message,
+            ),
+            message,
+          ).toBe(is);
+          if (is) needs += 1;
+        }
+      }
+    }
+    expect(needs).toBeGreaterThan(0);
   });
 });

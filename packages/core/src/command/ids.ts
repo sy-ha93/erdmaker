@@ -40,6 +40,17 @@ export type IdSpace = { readonly suffixes?: SuffixMemory } & (
       readonly files: FileSpace;
     }
   | {
+      /** The namespace of relationships and members, for a member: no file, so reason 1 only. */
+      readonly kind: 'member';
+      hasId(id: string): boolean;
+    }
+  | {
+      /** Subtypes: a namespace of their own (F04 FR-01). */
+      readonly kind: 'subtype';
+      hasId(id: string): boolean;
+      readonly files: FileSpace;
+    }
+  | {
       readonly kind: 'attribute' | 'key';
       /** The id of the entity the namespace belongs to. */
       readonly entity: string;
@@ -68,7 +79,9 @@ export type IdSource =
       /** The ids of its parent and child entities. */
       parent: string;
       child: string;
-    };
+    }
+  | { kind: 'subtype'; supertype: string }
+  | { kind: 'member'; supertype: string; entity: string };
 
 export type IdChoice =
   { ok: true; id: string } | { ok: false; message: string };
@@ -110,6 +123,10 @@ export function idBase(source: IdSource): string {
         [source.physicalName, source.name, `${source.parent}_${source.child}`],
         'relationship',
       );
+    case 'subtype':
+      return firstSlug([`${source.supertype}_type`], 'subtype');
+    case 'member':
+      return firstSlug([`${source.supertype}_${source.entity}`], 'member');
   }
 }
 

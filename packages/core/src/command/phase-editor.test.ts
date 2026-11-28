@@ -75,7 +75,12 @@ const unsynced = (): Model =>
 
 describe('편집기와 맞추기 단계', () => {
   test('the F03 sample commands on their start models call no reconcile and report no link work', async () => {
-    for (const sample of SAMPLE_COMMANDS) {
+    // The relationship and subtype samples mark their children (F04 FR-04).
+    const f03 = SAMPLE_COMMANDS.filter(
+      (sample) => !/^(?:relationship|subtype)\./.test(sample.command.type),
+    );
+    expect(f03).toHaveLength(SAMPLE_COMMANDS.length - 3);
+    for (const sample of f03) {
       const start =
         sample.start === 'example'
           ? await exampleModel()

@@ -132,6 +132,8 @@ describe('일의 수: 목록을 훑는 꼴의 글 검사', () => {
         'editor.ts',
         'changes.ts',
         'handlers/entity.ts',
+        'handlers/links.ts',
+        'handlers/relationship.ts',
         'sync/links.ts',
         'sync/roots.ts',
         'sync/reconcile.ts',

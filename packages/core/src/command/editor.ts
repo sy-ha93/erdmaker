@@ -16,6 +16,7 @@ import {
   reservedPaths,
 } from './paths.js';
 import { handlerOf } from './registry.js';
+import { rolenameMessage } from './sync/needs.js';
 import { type PhaseResult, runPhase } from './sync/phase.js';
 import type {
   CommandResult,
@@ -246,12 +247,11 @@ class ModelEditor implements Editor {
     if (errorCount(found) > errorCount(before.issues)) {
       const issues = rejectionIssues(before.issues, found);
       const first = issues[0]!;
-      return refuse(
-        'validation',
-        `${BROKEN}${first.file}: ${first.message}`,
-        undefined,
-        issues,
-      );
+      // A pair left without a rolename is named as such (F04 FR-05).
+      const message =
+        rolenameMessage(working, issues, BROKEN) ??
+        `${BROKEN}${first.file}: ${first.message}`;
+      return refuse('validation', message, undefined, issues);
     }
     const next: Snapshot = { model, issues: reuseIssues(before.issues, found) };
 

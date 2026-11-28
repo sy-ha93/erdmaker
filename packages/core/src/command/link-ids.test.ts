@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { idProblem, type IdSpace, relationshipId } from './ids.js';
+import {
+  chooseId,
+  idBase,
+  idProblem,
+  type IdSpace,
+  relationshipId,
+} from './ids.js';
 import type { FileSpace } from './paths.js';
 
 /** The namespace of relationships and members, faked over sets (F03 plan decision 7). */
@@ -88,5 +94,63 @@ describe('ID 만들기: 관계', () => {
       ok: true,
       id: `${'p'.repeat(40)}_${'c'.repeat(22)}`,
     });
+  });
+});
+
+describe('ID 만들기: 서브타입과 멤버', () => {
+  const subtypes = (
+    ids: string[] = [],
+    usedFiles: string[] = [],
+  ): Extract<IdSpace, { kind: 'subtype' }> => {
+    const used = new Set(usedFiles);
+    const taken = new Set(ids);
+    return {
+      kind: 'subtype',
+      hasId: (id) => taken.has(id),
+      files: {
+        fileOf: (id) => `subtypes/${id}.yaml`,
+        dictionaryFolderOf: () => undefined,
+        isUsed: (path) => used.has(path),
+        otherCase: () => undefined,
+      },
+    };
+  };
+  const members = (
+    ids: string[] = [],
+  ): Extract<IdSpace, { kind: 'member' }> => {
+    const taken = new Set(ids);
+    return { kind: 'member', hasId: (id) => taken.has(id) };
+  };
+
+  test('a subtype is made from <supertype>_type, a member from <supertype>_<entity> (F04 FR-01)', () => {
+    expect(idBase({ kind: 'subtype', supertype: 's' })).toBe('s_type');
+    expect(idBase({ kind: 'member', supertype: 's', entity: 'm1' })).toBe(
+      's_m1',
+    );
+    expect(chooseId(subtypes(['s_type']), 's_type')).toEqual({
+      ok: true,
+      id: 's_type_2',
+    });
+    expect(chooseId(members(['s_m1']), 's_m1')).toEqual({
+      ok: true,
+      id: 's_m1_2',
+    });
+  });
+
+  test('a subtype id has the five reasons, a member id reason 1 only', () => {
+    expect(idProblem(subtypes(['t']), 't')).toBe(
+      'subtype id "t" is already used',
+    );
+    expect(idProblem(subtypes(), 'con')).toBe(
+      'subtype id "con" cannot be used: it is a reserved file name on Windows',
+    );
+    expect(idProblem(subtypes([], ['subtypes/t.yaml']), 't')).toBe(
+      'subtype id "t" cannot be used: subtypes/t.yaml is already in use',
+    );
+    expect(idProblem(members(['m']), 'm')).toBe(
+      'member id "m" is already used',
+    );
+    expect(idProblem(members(), 'con')).toBeUndefined();
+    expect(chooseId(members(), 'con')).toEqual({ ok: true, id: 'con' });
   });
 });

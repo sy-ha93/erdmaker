@@ -1,8 +1,14 @@
 import { describe, expect, test, vi } from 'vitest';
 import { prepareSchema, schemaAjv, type SchemaName } from '../schema/ajv.js';
 import { schemaAt } from '../schema/resolve.js';
-import { REJECTED_INPUTS, SAMPLE_COMMANDS } from '../testing/commands.js';
+import {
+  LINK_REJECTED_INPUTS,
+  REJECTED_INPUTS,
+  SAMPLE_COMMANDS,
+} from '../testing/commands.js';
+import { handModel } from '../testing/editing.js';
 import { checkCommand, commandValidator, readCommand } from './check.js';
+import { createEditor } from './editor.js';
 import { oneLineMessage } from './message.js';
 import { commandSchemas } from './schemas.js';
 import type { Command, CommandType } from './types.js';
@@ -11,7 +17,7 @@ type Schema = Readonly<Record<string, unknown>>;
 
 const COMMON = 'urn:erdmaker:format:0.1:common#/$defs/';
 
-/** The 17 kinds and their fields, as spec appendix A lists them. */
+/** The 20 kinds and their fields, as spec appendix A lists them (F03 and F04). */
 const APPENDIX_A: Record<
   CommandType,
   { required: string[]; optional: string[]; set?: string[]; unset?: string[] }
@@ -134,6 +140,54 @@ const APPENDIX_A: Record<
   'subjectArea.delete': { required: ['id'], optional: [] },
   'subjectArea.addEntities': { required: ['id', 'entities'], optional: [] },
   'subjectArea.removeEntities': { required: ['id', 'entities'], optional: [] },
+  'relationship.create': {
+    required: ['kind', 'parent', 'child'],
+    optional: [
+      'id',
+      'name',
+      'definition',
+      'verbPhrase',
+      'cardinality',
+      'parentKey',
+      'referentialIntegrity',
+      'resolvedBy',
+      'scope',
+      'physical',
+      'ext',
+      'rolenames',
+    ],
+  },
+  'relationship.update': {
+    required: ['id'],
+    optional: ['set', 'unset', 'clearRolenames', 'rolenames', 'resync'],
+    set: [
+      'kind',
+      'name',
+      'definition',
+      'verbPhrase',
+      'cardinality',
+      'parentKey',
+      'referentialIntegrity',
+      'resolvedBy',
+      'scope',
+      'physical',
+      'ext',
+    ],
+    unset: [
+      'name',
+      'definition',
+      'verbPhrase',
+      'cardinality',
+      'parentKey',
+      'referentialIntegrity',
+      'resolvedBy',
+      'scope',
+      'physical',
+      'physical.name',
+      'ext',
+    ],
+  },
+  'relationship.delete': { required: ['id'], optional: [] },
   batch: { required: ['commands'], optional: [] },
 };
 
@@ -156,10 +210,18 @@ function formatPosition(
       return ['entity', `/$defs/key/properties/${name}`];
     case 'subjectArea':
       return ['subject-area', `/properties/${name}`];
+    case 'relationship':
+      // The rolename fields have no place in the format (F04 FR-01).
+      return OWN_FIELDS.has(field)
+        ? undefined
+        : ['relationship', `/properties/${name}`];
     default:
       return undefined;
   }
 }
+
+/** The fields of the relationship commands with no place in the format (F04 FR-01, analysis 3.2). */
+const OWN_FIELDS = new Set(['rolenames', 'clearRolenames', 'resync']);
 
 /** The format's rules copied into the command schemas (spec FR-03): every other field is a `$ref` or an ID list. */
 const TRANSCRIBED = new Set([
@@ -172,7 +234,40 @@ const TRANSCRIBED = new Set([
   'nullable',
   'kind',
   'order',
+  'verbPhrase',
+  'cardinality',
+  'referentialIntegrity',
 ]);
+
+/**
+ * `rolenames` as F04 appendix A has it: a map from parent attribute ids to
+ * a rolename, whose `name` and `physical.name` are the entity schema's for
+ * an attribute; `id` only in `relationship.create`.
+ */
+function rolenamesSchema(withId: boolean): Schema {
+  const attribute = '/$defs/attribute/properties';
+  return {
+    type: 'object',
+    propertyNames: { $ref: `${COMMON}id` },
+    additionalProperties: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name'],
+      properties: {
+        name: schemaAt('entity', `${attribute}/name`),
+        ...(withId ? { id: { $ref: `${COMMON}id` } } : {}),
+        physical: {
+          type: 'object',
+          additionalProperties: false,
+          required: [],
+          properties: {
+            name: schemaAt('entity', `${attribute}/physical/properties/name`),
+          },
+        },
+      },
+    },
+  };
+}
 
 /** The common definitions a command schema may point at (spec FR-03). */
 const COMMON_SEVEN = new Set([
@@ -228,7 +323,7 @@ function refusal(input: unknown): string | undefined {
 }
 
 describe('명령 스키마', () => {
-  test('commandSchemas has the 17 kinds of appendix A', () => {
+  test('commandSchemas has the 20 kinds of appendix A', () => {
     expect(Object.keys(commandSchemas).sort()).toEqual([...TYPES].sort());
   });
 
@@ -333,9 +428,16 @@ describe('명령 스키마', () => {
           });
           const required =
             field === 'attributes' ||
+            field === 'clearRolenames' ||
             type === 'subjectArea.addEntities' ||
             type === 'subjectArea.removeEntities';
           expect(minItems, `${type} ${pointer}`).toBe(required ? 1 : undefined);
+        } else if (field === 'rolenames') {
+          expect(schema, `${type} ${pointer}`).toEqual(
+            rolenamesSchema(type === 'relationship.create'),
+          );
+        } else if (field === 'resync') {
+          expect(schema, `${type} ${pointer}`).toEqual({ const: true });
         } else if (field !== 'commands') {
           expect(TRANSCRIBED.has(field), `${type} ${pointer}`).toBe(true);
           expect(at, pointer).toBeDefined();
@@ -443,6 +545,15 @@ describe('명령 스키마', () => {
         'key.kind',
         'key.name',
         'key.physical',
+        'relationship.cardinality',
+        'relationship.definition',
+        'relationship.kind',
+        'relationship.name',
+        'relationship.physical',
+        'relationship.referentialIntegrity',
+        'relationship.rolenames',
+        'relationship.resync',
+        'relationship.verbPhrase',
         'subjectArea.definition',
         'subjectArea.name',
         'subjectArea.order',
@@ -458,6 +569,44 @@ describe('명령 스키마', () => {
     expect(set.not).toEqual({ required: ['domain', 'type'] });
   });
 
+  test('relationship.create holds the conditions of the format, rolenames going with many-to-many', () => {
+    const format = schemaAt('relationship', '').allOf as Schema[];
+    expect(format).toHaveLength(2);
+    const [identifying, manyToMany] = format as [Schema, Schema];
+    const then = manyToMany.then as Schema;
+    expect(schemaOf('relationship.create').allOf).toEqual([
+      identifying,
+      {
+        ...manyToMany,
+        then: {
+          properties: { ...propertiesOf(then), rolenames: false },
+        },
+      },
+    ]);
+  });
+
+  test('relationship.update puts the conditions of the format on its set when set.kind is given', () => {
+    const format = schemaAt('relationship', '').allOf;
+    const set = propertiesOf(schemaOf('relationship.update')).set as Schema;
+    expect(set.allOf).toEqual([
+      { if: { required: ['kind'] }, then: { allOf: format } },
+    ]);
+  });
+
+  test.each(LINK_REJECTED_INPUTS.map((row) => [row.name, row] as const))(
+    'refuses the relationship command with %s (F04 AC-01)',
+    (_name, row) => {
+      expect(refusal(row.input())).toBe(row.message);
+      const editor = createEditor(handModel());
+      expect(editor.execute(row.input())).toEqual({
+        ok: false,
+        code: 'invalid-command',
+        message: row.message,
+        issues: [],
+      });
+    },
+  );
+
   test('a batch checks its envelope only', () => {
     expect(propertiesOf(schemaOf('batch')).commands).toEqual({
       type: 'array',
@@ -471,7 +620,7 @@ describe('명령 스키마', () => {
     ).toBe(true);
   });
 
-  test('the samples cover the 17 kinds and each passes its schema', () => {
+  test('the samples cover the 20 kinds and each passes its schema', () => {
     const kinds = new Set<string>(SAMPLE_COMMANDS.map((s) => s.command.type));
     expect([...kinds].sort()).toEqual([...TYPES].sort());
     const all: Command[] = [];

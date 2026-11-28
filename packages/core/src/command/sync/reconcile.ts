@@ -175,7 +175,8 @@ type Rec = Record<string, unknown>;
 const isRecord = (value: unknown): value is Rec =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const pairKey = (link: string, attribute: string) =>
+/** The key of the pair (`link`, `attribute`) in maps. */
+export const pairKey = (link: string, attribute: string) =>
   `${link}\u0000${attribute}`;
 
 /** A key defined, not assigned: a key from user data (`__proto__`) stays an own key. */
@@ -650,13 +651,7 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
   };
 }
 
-/**
- * Whether a migrated attribute of E is frozen (FR-02): its sources are not
- * a list of origins (no guess is made), or one of them is of a link that
- * cannot be synced or does not come into E, or names a pair another
- * attribute holds too. An origin of a link the model does not have does not
- * freeze: it is cut off.
- */
+/** Whether a migrated attribute of E is frozen (FR-02); see `frozenBy`. */
 function isFrozen(
   world: ReconcileWorld,
   entityId: string,
@@ -665,24 +660,46 @@ function isFrozen(
   id: unknown,
   holders: ReadonlyMap<string, number>,
 ): boolean {
-  if (typeof id !== 'string') return true;
+  return frozenBy(world, entityId, entity, migrated, id, holders) !== undefined;
+}
+
+/**
+ * What freezes a migrated attribute of E (FR-02), its `migratedFrom` being
+ * `migrated`: the link of the first origin that is of a link that cannot be
+ * synced or does not come into E, or names a pair another attribute holds
+ * too (`holders`: the attributes of E holding each wanted pair); `null` when
+ * its sources are not a list of origins or it has no string id (no guess is
+ * made); `undefined` when it is not frozen. An origin of a link the model
+ * does not have does not freeze: it is cut off.
+ */
+export function frozenBy(
+  world: LinkWorld,
+  entityId: string,
+  entity: number,
+  migrated: unknown,
+  id: unknown,
+  holders: ReadonlyMap<string, number>,
+): string | null | undefined {
+  if (typeof id !== 'string') return null;
   const read = originsOf(migrated);
-  if (!read) return true;
+  if (!read) return null;
   for (const origin of read) {
     const links = world.linksWithId(origin.relationship);
     if (links.length === 0) continue;
-    if (links.length > 1) return true;
+    if (links.length > 1) return origin.relationship;
     const link = links[0]!;
     const sync = linkSync(world, link);
-    if (!sync.syncable) return true;
-    if (link.child !== entityId || sync.child !== entity) return true;
+    if (!sync.syncable) return origin.relationship;
+    if (link.child !== entityId || sync.child !== entity) {
+      return origin.relationship;
+    }
     if (
       (holders.get(pairKey(origin.relationship, origin.attribute)) ?? 0) > 1
     ) {
-      return true;
+      return origin.relationship;
     }
   }
-  return false;
+  return undefined;
 }
 
 /**

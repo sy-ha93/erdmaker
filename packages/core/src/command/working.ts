@@ -1007,6 +1007,38 @@ export class Working {
     };
   }
 
+  /**
+   * The id namespace of relationships and subtype members (F04 FR-01), with
+   * the files new relationships get: what `relationshipId` asks about.
+   */
+  relationshipSpace(): Extract<IdSpace, { kind: 'relationship' }> {
+    return {
+      kind: 'relationship',
+      hasId: (id) => this.linksWithId(id).length > 0,
+      files: this.files('relationships'),
+      suffixes: this.suffixes('links'),
+    };
+  }
+
+  /** The same namespace for a member id: no file, so reason 1 only (F04 FR-01). */
+  memberIdSpace(): Extract<IdSpace, { kind: 'member' }> {
+    return {
+      kind: 'member',
+      hasId: (id) => this.linksWithId(id).length > 0,
+      suffixes: this.suffixes('links'),
+    };
+  }
+
+  /** The id namespace of subtypes, with the files new ones get (F04 FR-01). */
+  subtypeSpace(): Extract<IdSpace, { kind: 'subtype' }> {
+    return {
+      kind: 'subtype',
+      hasId: (id) => this.positions('subtypes', id).length > 0,
+      files: this.files('subtypes'),
+      suffixes: this.suffixes('subtypes'),
+    };
+  }
+
   /** The id namespace of the attributes or keys of the entity at `entity`. */
   memberSpace(
     entity: number,
@@ -1602,7 +1634,7 @@ export class Working {
     return cells;
   }
 
-  /** The file questions of new entities or subject areas (spec FR-06). */
+  /** The file questions of new entities, subject areas, relationships or subtypes (spec FR-06, F04 FR-01). */
   private files(folder: NewItemFolder) {
     return fileSpace({
       dir: this.start.dir,

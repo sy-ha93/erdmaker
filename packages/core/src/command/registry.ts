@@ -8,6 +8,11 @@ import {
 import { createEntity, deleteEntity, updateEntity } from './handlers/entity.js';
 import { createKey, deleteKey, moveKey, updateKey } from './handlers/key.js';
 import {
+  createRelationship,
+  deleteRelationship,
+  updateRelationship,
+} from './handlers/relationship.js';
+import {
   addEntities,
   createSubjectArea,
   deleteSubjectArea,
@@ -26,6 +31,9 @@ import type {
   KeyDeleteCommand,
   KeyMoveCommand,
   KeyUpdateCommand,
+  RelationshipCreateCommand,
+  RelationshipDeleteCommand,
+  RelationshipUpdateCommand,
   SubCommand,
   SubjectAreaAddEntitiesCommand,
   SubjectAreaCreateCommand,
@@ -84,6 +92,18 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   [
     'subjectArea.removeEntities',
     (c, w) => removeEntities(c as SubjectAreaRemoveEntitiesCommand, w),
+  ],
+  [
+    'relationship.create',
+    (c, w) => createRelationship(c as RelationshipCreateCommand, w),
+  ],
+  [
+    'relationship.update',
+    (c, w) => updateRelationship(c as RelationshipUpdateCommand, w),
+  ],
+  [
+    'relationship.delete',
+    (c, w) => deleteRelationship(c as RelationshipDeleteCommand, w),
   ],
 ]);
 

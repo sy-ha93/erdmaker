@@ -38,7 +38,7 @@ describe('명령 직렬화: 공개 이름', () => {
       expect(typeof value).toBe('function');
     }
     expect(deeplyFrozen(commandSchemas)).toBe(true);
-    expect(Object.keys(commandSchemas)).toHaveLength(17);
+    expect(Object.keys(commandSchemas)).toHaveLength(20);
     for (const value of [
       createMemoryFileSystem,
       findModels,

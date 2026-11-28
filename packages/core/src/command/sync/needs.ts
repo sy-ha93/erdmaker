@@ -1,19 +1,15 @@
-import type { ReadonlyModel } from '../../model/types.js';
+import { compareCodeUnits } from '../../compare.js';
+import type { Issue, ReadonlyModel } from '../../model/types.js';
 import { field } from '../../validate/plain.js';
 import { relationshipId } from '../ids.js';
 import { readModelShape } from '../model-shape.js';
-import {
-  dictionaryFolders,
-  fileSpace,
-  InitialPaths,
-  newItemFile,
-  pathKey,
-} from '../paths.js';
+import { dictionaryFolders, InitialPaths, newItemFile } from '../paths.js';
 import type {
   RolenameNeed,
   RolenameQuery,
   RolenameSuggestion,
 } from '../types.js';
+import { noteWork } from '../work.js';
 import type { Item } from '../working.js';
 import { Working } from '../working.js';
 import { linkSync } from './links.js';
@@ -113,22 +109,12 @@ function needs(model: unknown, query: unknown): RolenameNeed[] {
   });
   let id = given;
   if (id === undefined) {
-    const used = new Set<string>();
-    for (const file of files) used.add(pathKey(file));
-    const chosen = relationshipId(
-      {
-        kind: 'relationship',
-        hasId: (one) => working.linksWithId(one).length > 0,
-        files: fileSpace({
-          dir: shape.dir,
-          folder: 'relationships',
-          used,
-          initial,
-          dictionaryFolders: folders,
-        }),
-      },
-      { kind: 'relationship', parent, child },
-    );
+    // The namespace and files the handler asks about too (plan decision 7).
+    const chosen = relationshipId(working.relationshipSpace(), {
+      kind: 'relationship',
+      parent,
+      child,
+    });
     if (!chosen.ok) return [];
     id = chosen.id;
   }
@@ -144,18 +130,9 @@ function needs(model: unknown, query: unknown): RolenameNeed[] {
   const sync = linkSync(working, links[0]!);
   if (!sync.syncable) return [];
   const made = id;
-  const start: ReconcileStart = {
-    originsAtStart: (entity, attribute) =>
-      field(working.onlyAttribute(entity, attribute), 'migratedFrom'),
-    identifyingAtStart: (link) => {
-      if (link === made) return false;
-      const found = working.linksWithId(link);
-      return found.length === 1 && found[0]!.identifying;
-    },
-  };
   const result = reconcile({
     world: working,
-    start,
+    start: startNow(working, made),
     roots: new Roots(working),
     entity: sync.child,
   });
@@ -201,4 +178,150 @@ function needs(model: unknown, query: unknown): RolenameNeed[] {
     );
   }
   return out;
+}
+
+/** The start facts of a reconcile of the model as it is now: nothing recorded. */
+function startNow(working: Working, without?: string): ReconcileStart {
+  return {
+    originsAtStart: (entity, attribute) =>
+      field(working.onlyAttribute(entity, attribute), 'migratedFrom'),
+    identifyingAtStart: (link) => {
+      if (link === without) return false;
+      const found = working.linksWithId(link);
+      return found.length === 1 && found[0]!.identifying;
+    },
+  };
+}
+
+/** One pair the rolename message may name: its child, its place, and why it was not made. */
+interface Needed {
+  readonly child: string;
+  readonly index: number;
+  readonly unmade: Unmade;
+  readonly parent: string;
+  readonly suggestion: RolenameSuggestion | undefined;
+  readonly source: unknown;
+}
+
+const R04_TAIL = ' (found 0)';
+
+/**
+ * The message of a refusal of the end check (F03 FR-04 (b)) when its
+ * issues hold the R04 `found 0` of a live pair the reconcile still does not
+ * make for want of a rolename (F04 FR-05 "거부의 문구", plan decision 8):
+ * found from the end state alone, each child reconciled once as it is now.
+ * Of several such pairs, the first by child id, then pair order; the others
+ * are only counted. `undefined` when there is none: the F03 message stays.
+ */
+export function rolenameMessage(
+  working: Working,
+  issues: readonly Readonly<Issue>[],
+  broken: string,
+): string | undefined {
+  /** The R04 `found 0` errors, by file and message. */
+  const wanted = new Set<string>();
+  /** The links they may be of: the id the validator writes first. */
+  const candidates = new Map<string, string>();
+  for (const issue of issues) {
+    if (issue.rule !== 'R04' || !issue.message.endsWith(R04_TAIL)) continue;
+    wanted.add(`${issue.file}\u0000${issue.message}`);
+    const quoted = /^"([^"]*)": /u.exec(issue.message);
+    if (quoted) candidates.set(quoted[1]!, issue.file);
+  }
+  if (candidates.size === 0) return undefined;
+  /** By child position: the candidate links into it, with their files. */
+  const children = new Map<number, Map<string, string>>();
+  for (const [id, file] of candidates) {
+    noteWork('reconcile', 1);
+    const links = working.linksWithId(id);
+    if (links.length !== 1 || links[0]!.from !== 'relationship') continue;
+    const item = working.cells('relationships')[links[0]!.position];
+    if (item?.file !== file) continue;
+    const sync = linkSync(working, links[0]!);
+    if (!sync.syncable) continue;
+    let into = children.get(sync.child);
+    if (!into) {
+      into = new Map();
+      children.set(sync.child, into);
+    }
+    into.set(id, file);
+  }
+  let first: Needed | undefined;
+  let count = 0;
+  for (const [child, into] of children) {
+    const childId = String(field(working.item('entities', child).data, 'id'));
+    const result = reconcile({
+      world: working,
+      start: startNow(working),
+      roots: new Roots(working),
+      entity: child,
+    });
+    if (!result.ok) continue;
+    const taken = new Set<unknown>();
+    const attributes =
+      result.change?.attributes ??
+      field(working.item('entities', child).data, 'attributes');
+    if (Array.isArray(attributes)) {
+      for (const attribute of attributes) {
+        noteWork('reconcile', 1);
+        taken.add(field(attribute, 'name'));
+      }
+    }
+    const clashing: { parent: unknown; source: unknown }[] = [];
+    for (const one of result.unmade) {
+      noteWork('reconcile', 1);
+      if (one.reason !== 'name-clash') continue;
+      const parent = working.item('entities', one.parent).data;
+      clashing.push({
+        parent,
+        source: working.onlyAttribute(one.parent, one.attribute),
+      });
+    }
+    const suggested = suggestions(clashing, taken);
+    let next = 0;
+    for (let index = 0; index < result.unmade.length; index += 1) {
+      const one = result.unmade[index]!;
+      const suggestion =
+        one.reason === 'name-clash' ? suggested[next++] : undefined;
+      const file = into.get(one.link);
+      if (file === undefined) continue;
+      const parent = String(
+        field(working.item('entities', one.parent).data, 'id'),
+      );
+      const message = `"${one.link}": ${parent}.${one.attribute} must migrate to exactly one attribute of "${childId}"${R04_TAIL}`;
+      if (!wanted.has(`${file}\u0000${message}`)) continue;
+      count += 1;
+      if (
+        first &&
+        (compareCodeUnits(childId, first.child) > 0 ||
+          (childId === first.child && index > first.index))
+      ) {
+        continue;
+      }
+      first = {
+        child: childId,
+        index,
+        unmade: one,
+        parent,
+        suggestion,
+        source: working.onlyAttribute(one.parent, one.attribute),
+      };
+    }
+  }
+  if (!first) return undefined;
+  const more = count > 1 ? ` (and ${count - 1} more)` : '';
+  const { unmade, parent, child, suggestion } = first;
+  const head = `${broken}relationship "${unmade.link}" needs a rolename for "${parent}.${unmade.attribute}"`;
+  if (unmade.reason === 'self-reference') {
+    return `${head}: a self-reference needs one${more}`;
+  }
+  const name = String(field(first.source, 'name'));
+  let example = '';
+  if (suggestion) {
+    example = `; for example name "${suggestion.name}"`;
+    if (suggestion.physical) {
+      example += `, physical name "${suggestion.physical.name}"`;
+    }
+  }
+  return `${head} in entity "${child}": attribute "${String(unmade.clash)}" is already named "${name}"${example}${more}`;
 }
