@@ -605,7 +605,7 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
   4. **세는 칸**: `'link-index'`는 관계 칸 + 멤버 칸(한 번의 호출, 칸은 본 자리에서 하나씩 더한 것), `'link-update'`는 색인을 고친 호출마다 1과 멤버 항목마다 1, `'root'`는 새로 걷는 속성마다 1과 읽은 출처마다 1, `sync/links.ts`는 키 칸과 키의 속성 칸마다 `'reconcile'` 1. 묻기(`linksWithId` 등)는 세지 않는다(F03의 `positions`와 같다. 쓰는 쪽이 본 링크를 센다).
   5. **찾기와 겹친 링크 ID를 나눴다**: 부록 A의 순서가 "찾기 → 겹친 링크 ID"이고 `before`의 멤버는 대상이 아니므로 `sharedLinkId`를 따로 둔다.
 - 계획과 달라진 점:
-  1. **`memberIndex`를 단단하게 했다**(F03 코드): 기록이 아니거나 글 `id`가 없는 속성·키 항목은 색인에 넣지 않는다(전에는 `null` 항목에서 던졌다). 뿌리 걷기와 고른 키가 명령이 이름하지 않은 엔터티의 속성을 찾기 때문이다. 센 일은 같고(`'index-build'`는 목록 길이), 글 ID로 찾는 답도 같다.
+  1. **`memberIndex`를 단단하게 했다**(F03 코드): 기록이 아니거나 글 `id`가 없는 속성·키 항목은 색인에 넣지 않는다(전에는 `null` 항목에서 던졌다). 뿌리 걷기와 고른 키가 명령이 이름하지 않은 엔터티의 속성을 찾기 때문이다. 센 일은 같고(`'index-build'`는 목록 길이), 잘 된 항목만 든 엔터티에서는 글 ID로 찾는 답도 같다. **(단계 2 리뷰 W2로 바로잡음)** 레코드가 아닌 항목(`null` 등)이 든 엔터티에서는 F03의 동작이 바뀌었다: 전에는 `internal`이던 속성·키 명령이 이제 잘 된 부분에 대해 성공한다. 이 단계에서는 `removeFromKeys`가 아직 `null` 키에서 던졌다(리뷰 대응에서 마저 고쳤다).
   2. **`Working`의 새 도우미**: `replace`(관계·서브타입), `insertSubtypeMember`, `removeSubtypeMember`, `onlyAttribute`, 그리고 경로 계수를 고치는 `countPath`(`append`·`remove`의 같은 코드를 모았다). 2.2의 정해진 순서(갈아 끼우기, 멤버 넣기·빼기)에 필요하다.
   3. **변이 9를 잡는 걸음**(위 2.5).
 - 다음 단계가 알아야 할 것(열어 둔 것): 뿌리 걷기와 고른 키는 원본 속성을 F03 멤버 색인(`memberPositions`)으로 찾으므로, 한 `execute`에서 처음 보는 엔터티마다 F03의 `'index-build'`가 그 속성 수만큼 한 번 세어진다(결정 3은 맞추기의 일을 F03 종류로 세지 않는다고 적었다). 링크가 없는 모델에서는 부르지 않으므로 이 단계의 F03 수는 그대로다. 단계 4에서 `batch.test.ts`·`cascade-work.test.ts`의 수가 바뀌면 이 자리를 링크 전용 종류로 옮길지 정한다.
@@ -619,6 +619,20 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 - **A2(참고)** `canonicalData`의 문서에 전제(JSON 데이터)와 JSON이 아닌 값이 확인 없이 지나가는 모양을 적었다.
 - **A3(참고)** 링크 일의 종류가 0칸으로 알려지는 일이 실제로 있었다: 링크가 없는 모델에서 링크 색인을 만들면 `'link-index'` 0(뿌리 테스트의 "링크가 없다" 사례). `LinkIndex`가 0칸이면 부르지 않게 고쳤다. 확인: `testing/link-work.ts`의 `zeroLinkWork`(링크 종류의 0칸 호출을 모은다)를 `working-link-index`, `working-links`, `working-start`, `sync/roots`의 `noteWork` 흉내에 걸고 `afterEach`에서 빈 목록을 단언한다. 고치기 전에는 뿌리 테스트 하나와 새 테스트 "a model with no links builds its index without reporting a cell"이 실패했다. 이 뒤 단계의 새 테스트도 같은 도우미를 건다.
 - **A3의 남은 것(단계 7의 할 일)**: F03의 일의 수 테스트 `batch.test.ts`의 `workByKind`와 `cascade-work.test.ts`의 `takeWork`는 받은 모든 호출을 더하고 세므로(`cascade-work`는 `calls`도 센다), 링크 종류가 오면 수가 바뀐다. 지금은 링크가 없는 모델에서 링크 종류가 불리지 않아 맞는다. 그 도우미에 "링크 종류는 따로 걸러 낸다"를 적어 걸러 내는 것은 그 파일들을 고치는 일인데, 5장의 표에서 `batch.test.ts`는 단계 7에 FR-11의 사례만, `cascade-work.test.ts`는 어느 단계에도 없다. 그래서 지금 고치지 않는다. **단계 7에서 리드가 정한다**: 표에 두 도우미의 걸러 내기를 더할지, 아니면 "링크가 없는 모델에서 링크 종류는 0번"을 단계 7의 새 테스트로 지킬지.
+
+### 단계 2 리뷰 대응 (2026-11-28)
+
+리뷰: 막는 것 0, 경고 3, 참고 6(링크 보기, 맞출 수 있음, 색인, 뿌리 걷기가 독립 참조와 검증기와 수천 개 모델에서 같았다). 커밋 `Close the Phase 2 review`. 변경마다 실패하는 테스트를 먼저 봤다.
+
+- **W1** `'link-index'` 0칸 호출: 단계 1 리뷰 대응(`e182f9a`)에서 이미 고쳤다(`if (cells > 0)`). 0칸 확인(`testing/link-work.ts`의 `zeroLinkWork`)을 `sync/links.test.ts`에도 걸었다(그 파일은 `work.js`를 흉내 내지 않았으므로 흉내를 더했다). 변이 "`selectedKey`에 `noteWork('reconcile', 0)`": `links.test.ts` 30개 실패.
+- **W2** 레코드가 아닌 멤버: 단단하게 하기를 마저 했다. `removeFromKeys`가 `attributes` 목록이 없는 키 항목을 건너뛰고 그 자리에 둔다(`keyIds`). 나머지 `members()` 읽기(`attributeAtStart`, `onlyAttribute`, `noteAddedAttribute`, `ownMember`, `memberSpace`)는 자리를 멤버 색인에서 얻으므로 이미 레코드만 본다. 새 테스트 `command/odd-members.test.ts`, `describe('명령 동작: 레코드가 아닌 멤버')`, 6개(`attributes: [null, a, b]`, `keys: [null, pk, ak]`에서 `attribute.create/update/move/delete`, `key.create/update/move/delete`, PK를 지운 뒤 그 마지막 속성을 지우는 묶음). 고치기 전에 `attribute.delete`의 둘이 `internal`(`Cannot read properties of null`)로 실패했다. 잘 된 데이터의 센 일은 같다(F03 일의 수 테스트가 그대로 통과). F03 스펙 8장에는 이 동작을 말하는 문장이 없어(처리 중 예외는 `internal`이라는 일반 규칙뿐) 거짓이 된 문장은 없다. **리드에게**: F03의 동작 변경(전에 `internal`이던 명령이 이제 성공)이라 F03 스펙의 알려진 한계나 FR-11에 적을지 정해 달라.
+- **W3** 뿌리: (가) `newGeneration()`이 묶음 기억도 버린다는 테스트(같은 묶음 객체가 출처를 바꾼 뒤 `newGeneration` 앞에서는 옛 답, 뒤에서는 새 답). 변이 "보통 기억만 버림": 1개 실패. (나) 뿌리는 `migratedFrom`만으로 정한다: 사슬 가운데의 `rolenamed: true` 속성은 뿌리가 아니다. 변이 "`rolenamed`이면 자기가 뿌리": 1개 실패.
+- **N2** 뿌리 기억의 세대: `Working.generation()`이 엔터티·관계·서브타입의 `own`, `append`, `remove`, `replace`마다 올라가고(속성, 키, 출처는 엔터티의 `own`을 거쳐 바뀐다), `Roots`가 물을 때마다 그 수를 견줘 바뀌었으면 기억을 모두 버린다(`RootWorld.generation?`. 없는 세계는 바뀌지 않는다). 테스트: 관계 빼기, 다른 부모로 갈아 끼우기, 같은 ID로 더하기, 엔터티 빼기, 같은 ID의 속성 넣기, 출처 바꾸기, 속성 빼기의 일곱 걸음마다 `newGeneration` 없이 새 답. 변이 "세대를 보지 않음": 7개 실패. `newGeneration()`은 그대로 있다(같은 객체를 제자리에서 다시 고치는 경우, 그리고 단계 4가 쓴다).
+- **N3** F04 길의 멤버 찾기: `memberIndex`가 일의 종류를 받는다(`MemberLookup`). F03의 `memberPositions`는 `'index-build'` 그대로, `onlyAttribute`는 `'reconcile'`(고른 키) 또는 `'root'`(뿌리 걷기, `Roots`가 넘긴다), `attributeAtStart`는 `'reconcile'`이다. 링크 종류는 0칸이면 알리지 않는다. 테스트: 엔터티 ID 색인을 데운 뒤 고른 키는 `'index-build'` 없이 `'reconcile'`만, 뿌리 걷기는 `'root'`만. 변이 "`'index-build'`로 셈": 1개 실패. F03의 고정된 일의 수 테스트(`batch`, `cascade-work`, `working-start`의 (바)·(사))는 그대로 통과한다. 엔터티 ID 색인(`positions`)은 모든 F03 명령이 만드는 것이라 F03 종류로 둔다.
+- **N4** 길 잃은 `parentKey`를 가진 멤버도 슈퍼타입의 PK를 고른다(`links.test.ts`에 사례 하나).
+- **N5** `LinkIndex`의 문서에 제자리에서 고치면 안 되는 필드(관계의 `id`·`parent`·`child`, 서브타입의 `supertype`, 멤버의 `id`·`entity`)를 적었다. `working-link-index.test.ts`에 글 검사 하나: `command/` 아래의 코드에 `.parent =`, `.child =`, `.supertype =`, `members[…].id =`, `members[…].entity =`가 없다(넣어 보면 실패한다).
+- 검증: 단계 관문 `exit=0`(적힌 그대로), 증명 `changed=(packages/core/src/command/source-guard.test.ts)`로 `exit=0`. **80개 파일 1432개 통과**, `pnpm test` 80.23초. `own`·`append`·`remove`·`replace`와 `memberIndex`의 본문을 고쳤으므로 `editor.perf.test.ts`를 15번: 모두 통과(0.80~0.83초). 단계 3의 작업 중인 파일(`sync/reconcile.ts`, `sync/values.ts`, `testing/naive-sync.ts`, `canonicalValue`)은 이 관문 동안 작업 폴더에서 뺐다.
+- **N1(리드에게, 스펙의 알려진 한계 후보)**: 여기서는 검증기가 자기 파일이나 끝 엔터티의 파일을 `schema` 오류로 뺀 링크도 맞출 수 있다고 본다(메모리 데이터를 읽는다). 그런 링크에는 끝의 검증이 `R02`를 낸다. 스펙은 고치지 않았다.
 
 ---
 

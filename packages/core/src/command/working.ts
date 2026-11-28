@@ -190,8 +190,14 @@ type LinkNames = Map<string, Map<string, LinkEntry>>;
 /**
  * The links of the model by id, by parent and by child (F04 FR-10):
  * relationships and subtype members together, one entry per link. An entry
- * names where the link is, not what it holds, so a link item changed in
- * place is read as it is now. A link is under its id, and under its parent
+ * names where the link is, and the names it is indexed under. The fields
+ * it reads otherwise (`kind`, `parentKey`, `scope`, `cardinality`) are read
+ * as they are now, so those may be changed in place. The indexed fields
+ * must never be changed in place: a relationship's `id`, `parent` and
+ * `child`, a subtype's `supertype`, a member's `id` and `entity`. No command
+ * changes them (F04 appendix A); a subtype or a member that gets other ones
+ * goes through `replace`, `insertSubtypeMember` or `removeSubtypeMember`,
+ * which index it again. A link is under its id, and under its parent
  * and its child where they are strings; a relationship or a member without
  * a string id is no link (nothing can name it), and a subtype whose
  * `members` is not a list has none.
@@ -316,6 +322,12 @@ function dropName(names: LinkNames, name: string, key: string): void {
 /** The lists inside an entity that commands change: its attributes and keys. */
 export type Member = 'attributes' | 'keys';
 
+/**
+ * Whose lookup builds a member index: an F03 command (`index-build`), or
+ * the F04 work of reconciling (`reconcile`) or of walking roots (`root`).
+ */
+export type MemberLookup = 'index-build' | 'reconcile' | 'root';
+
 type MemberData = { readonly id: string };
 
 /**
@@ -324,8 +336,14 @@ type MemberData = { readonly id: string };
  * whose items break the schema, and the links of F04 read entities that a
  * command does not name.
  */
-function memberIndex(members: readonly MemberData[]): Map<string, number[]> {
-  noteWork('index-build', members.length);
+function memberIndex(
+  members: readonly MemberData[],
+  kind: MemberLookup,
+): Map<string, number[]> {
+  // F04 lookups report under their own kind (plan decision 3), and a link
+  // kind never with no cell; the F03 kind keeps reporting as it did.
+  if (kind === 'index-build') noteWork('index-build', members.length);
+  else if (members.length > 0) noteWork(kind, members.length);
   const positions = new Map<string, number[]>();
   for (let i = 0; i < members.length; i += 1) {
     const id = field(members[i], 'id');
@@ -335,6 +353,16 @@ function memberIndex(members: readonly MemberData[]): Map<string, number[]> {
     else positions.set(id, [i]);
   }
   return positions;
+}
+
+/**
+ * The attribute ids of a key entry; `undefined` when it is not a record
+ * with an `attributes` list (the editor takes models whose keys break the
+ * schema; such an entry is passed over and left in place).
+ */
+function keyIds(key: unknown): readonly string[] | undefined {
+  const held = field(key, 'attributes');
+  return Array.isArray(held) ? (held as readonly string[]) : undefined;
 }
 
 /** A new attribute or key object a handler may change in place. */
@@ -540,6 +568,8 @@ export class Working {
   private readonly startEntities = new Map<number, EntityStart>();
   /** The links by id, parent and child; built when first asked (F04 FR-10). */
   private links: LinkIndex | undefined;
+  /** Moves with every change that may change a root answer (`generation`). */
+  private version = 0;
 
   constructor(
     readonly start: ReadonlyModel,
@@ -597,7 +627,7 @@ export class Working {
         }
       }
     } else if (this.cells('entities')[entity]) {
-      const at = this.memberPositions(entity, 'attributes', id)[0];
+      const at = this.lookup(entity, 'attributes', id, 'reconcile')[0];
       if (at !== undefined) {
         fields = attributeFields(this.members(entity, 'attributes')[at]);
       }
@@ -633,6 +663,16 @@ export class Working {
     }
     this.entityStart(entity).primary = ids;
     return ids;
+  }
+
+  /**
+   * A number that moves whenever an entity, a relationship or a subtype is
+   * added, removed, replaced or handed out to change in place (attributes,
+   * keys and sources are changed through their entity): what the root walk
+   * reads (Phase 2 review N2). `Roots` drops its answers when it moved.
+   */
+  generation(): number {
+    return this.version;
   }
 
   /** The items of `list` now; holes where items were removed. */
@@ -686,9 +726,13 @@ export class Working {
    * The one attribute with this id of the entity at `entity`, as it is now;
    * `undefined` when it has none or more than one, or there is no entity.
    */
-  onlyAttribute(entity: number, id: string): unknown {
+  onlyAttribute(
+    entity: number,
+    id: string,
+    kind: 'reconcile' | 'root' = 'reconcile',
+  ): unknown {
     if (!this.cells('entities')[entity]) return undefined;
-    const at = this.memberPositions(entity, 'attributes', id);
+    const at = this.lookup(entity, 'attributes', id, kind);
     return at.length === 1
       ? this.members(entity, 'attributes')[at[0]!]
       : undefined;
@@ -704,6 +748,7 @@ export class Working {
     position: number,
     item: Item,
   ): void {
+    this.changes(list);
     const cells = this.writable(list);
     const old = cells[position]!;
     this.noteItem(list, position);
@@ -799,6 +844,16 @@ export class Working {
     member: Member,
     id: string,
   ): readonly number[] {
+    return this.lookup(entity, member, id, 'index-build');
+  }
+
+  /** `memberPositions`, the index built (when it must be) reported as `kind`. */
+  private lookup(
+    entity: number,
+    member: Member,
+    id: string,
+    kind: MemberLookup,
+  ): readonly number[] {
     let byMember = this.memberIndexes.get(entity);
     if (!byMember) {
       byMember = new Map();
@@ -806,7 +861,7 @@ export class Working {
     }
     let index = byMember.get(member);
     if (!index) {
-      index = memberIndex(this.members(entity, member));
+      index = memberIndex(this.members(entity, member), kind);
       byMember.set(member, index);
     }
     return index.get(id) ?? [];
@@ -899,7 +954,8 @@ export class Working {
     // The first key that holds it; with none, nothing is owned or changed.
     let first = -1;
     for (let p = 0; p < keys.length && first < 0; p += 1) {
-      const held = keys[p]!.attributes;
+      const held = keyIds(keys[p]);
+      if (!held) continue;
       noteWork('scan', held.length);
       if (held.includes(attribute)) first = p;
     }
@@ -910,9 +966,10 @@ export class Working {
     const list = this.ownMembers(entity, 'keys') as KeyData[];
     let kept = first;
     for (let p = first; p < list.length; p += 1) {
-      const held = list[p]!.attributes;
-      if (p > first) noteWork('scan', held.length);
-      if (!held.includes(attribute)) {
+      const held = keyIds(list[p]);
+      if (held && p > first) noteWork('scan', held.length);
+      // A key entry that is not a record with a list stays where it is.
+      if (!held || !held.includes(attribute)) {
         list[kept++] = list[p]!;
         continue;
       }
@@ -1028,6 +1085,7 @@ export class Working {
 
   /** Adds `item` at the end of `list`. */
   append(list: ListName, item: Item): void {
+    this.changes(list);
     const cells = this.writable(list);
     noteWork('copy', 1);
     cells.push(item);
@@ -1044,6 +1102,7 @@ export class Working {
 
   /** Removes the item at `position` of `list`. */
   remove(list: ListName, position: number): void {
+    this.changes(list);
     const cells = this.writable(list);
     const item = cells[position]!;
     this.noteItem(list, position);
@@ -1066,6 +1125,7 @@ export class Working {
    * so it holds new objects for everything any handler changes in place.
    */
   own<T>(list: ListName, position: number): T {
+    this.changes(list);
     const cells = this.writable(list);
     const item = cells[position]!;
     this.noteItem(list, position);
@@ -1122,6 +1182,17 @@ export class Working {
       if (!Object.hasOwn(nodes, entity)) continue;
       const data = this.own<LayoutData>('layouts', p);
       delete data.nodes[entity];
+    }
+  }
+
+  /** Moves the generation when `list` is one the root walk reads. */
+  private changes(list: ListName): void {
+    if (
+      list === 'entities' ||
+      list === 'relationships' ||
+      list === 'subtypes'
+    ) {
+      this.version += 1;
     }
   }
 

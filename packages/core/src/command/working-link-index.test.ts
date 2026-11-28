@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type {
   Model,
@@ -215,6 +217,31 @@ describe('작업 상태: 링크 색인', () => {
     expect(state.linksWithId('nope')).toEqual([]);
     expect(state.linksFrom('nope')).toEqual([]);
     expect(takeWork()).toEqual({});
+  });
+
+  test('no code under command/ assigns an indexed field of a link in place (a text check)', () => {
+    const dir = fileURLToPath(new URL('./', import.meta.url));
+    const files: string[] = [];
+    const pending = [''];
+    for (let at = pending.pop(); at !== undefined; at = pending.pop()) {
+      for (const entry of readdirSync(`${dir}${at}`, { withFileTypes: true })) {
+        const name = `${at}${entry.name}`;
+        if (entry.isDirectory()) pending.push(`${name}/`);
+        else if (name.endsWith('.ts') && !name.endsWith('.test.ts')) {
+          files.push(name);
+        }
+      }
+    }
+    const assigned =
+      /\.(?:parent|child|supertype)\s*=(?!=)|members\[[^\]]*\]\.(?:id|entity)\s*=(?!=)/;
+    const found: string[] = [];
+    for (const name of files) {
+      for (const line of readFileSync(`${dir}${name}`, 'utf8').split('\n')) {
+        if (assigned.test(line)) found.push(`${name}: ${line.trim()}`);
+      }
+    }
+    expect(files.length).toBeGreaterThan(10);
+    expect(found).toEqual([]);
   });
 
   test('a model with no links builds its index without reporting a cell', () => {

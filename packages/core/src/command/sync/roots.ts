@@ -40,7 +40,18 @@ export interface Bundles {
 export interface RootWorld {
   linksWithId(id: string): readonly LinkView[];
   positions(list: 'entities', id: string): readonly number[];
-  onlyAttribute(entity: number, id: string): unknown;
+  /** A lookup it builds is reported as `kind`. */
+  onlyAttribute(
+    entity: number,
+    id: string,
+    kind?: 'reconcile' | 'root',
+  ): unknown;
+  /**
+   * A number that moves whenever links, entities, attributes or sources
+   * may have changed (Phase 2 review N2): the answers kept are dropped when
+   * it has moved since they were found. A world without it never changes.
+   */
+  generation?(): number;
 }
 
 /** An answer kept: the root, or `null` for none. */
@@ -70,19 +81,30 @@ const agree = (so: Answer | undefined, found: Answer): Answer =>
 
 export class Roots {
   private memo = new Map<string, Answer>();
+  /** The world's generation the answers kept were found in. */
+  private seen: number | undefined;
   /** Answers given with bundles, kept apart by the bundles they were given with. */
   private bundleMemo = new WeakMap<Bundles, Map<string, Answer>>();
 
   constructor(private readonly world: RootWorld) {}
 
-  /** Forgets every answer kept: a sources list has changed. */
+  /** Forgets every answer kept, those given with bundles included: a sources list has changed. */
   newGeneration(): void {
     this.memo = new Map();
     this.bundleMemo = new WeakMap();
   }
 
+  /** Forgets the answers kept when the world has changed since they were found. */
+  private current(): void {
+    const now = this.world.generation?.();
+    if (now === this.seen) return;
+    this.seen = now;
+    this.newGeneration();
+  }
+
   /** The root of the attribute `attribute` of the entity at `entity`; `undefined`, none. */
   of(entity: number, attribute: string, bundles?: Bundles): Root | undefined {
+    this.current();
     const memo = this.memoOf(bundles);
     const key = keyOf(entity, attribute);
     const known = memo.get(key);
@@ -100,6 +122,7 @@ export class Roots {
    */
   ofOrigins(origins: readonly Origin[], bundles?: Bundles): Root | undefined {
     if (origins.length === 0) return undefined;
+    this.current();
     const frame: Frame = {
       key: undefined,
       origins,
@@ -134,7 +157,7 @@ export class Roots {
     let origins: unknown =
       bundles?.entity === entity ? bundles.origins(attribute) : undefined;
     if (origins === undefined) {
-      const found = this.world.onlyAttribute(entity, attribute);
+      const found = this.world.onlyAttribute(entity, attribute, 'root');
       if (found === undefined) return null;
       origins = field(found, 'migratedFrom');
       if (origins === undefined) return { entity, attribute };
@@ -163,7 +186,7 @@ export class Roots {
     const entities = this.world.positions('entities', parent);
     if (entities.length !== 1) return undefined;
     const entity = entities[0]!;
-    return this.world.onlyAttribute(entity, attribute) === undefined
+    return this.world.onlyAttribute(entity, attribute, 'root') === undefined
       ? undefined
       : { entity, attribute };
   }

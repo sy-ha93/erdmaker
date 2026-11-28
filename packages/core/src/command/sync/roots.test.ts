@@ -429,6 +429,131 @@ describe('뿌리', () => {
     expect(rootOf(state, roots, 'e3', 'id')).toBe('none');
   });
 
+  test('a new generation forgets the answers given with bundles too: the same bundles then give the new answer', () => {
+    const state = working(
+      handModel({
+        entities: [
+          entity('p', [attribute('x')]),
+          entity('q', [attribute('x')]),
+          entity('e', [attribute('x', [['p_e', 'x']])]),
+        ],
+        relationships: [
+          relationship('p_e', 'p', 'e'),
+          relationship('q_e', 'q', 'e'),
+        ],
+      }),
+    );
+    const roots = new Roots(state);
+    let link = 'p_e';
+    const bundles: Bundles = {
+      entity: 2,
+      origins: (id) =>
+        id === 'x' ? [{ relationship: link, attribute: 'x' }] : undefined,
+    };
+    expect(rootOf(state, roots, 'e', 'x', bundles)).toBe('p.x');
+    link = 'q_e';
+    // Kept: nothing told the walk the sources changed.
+    expect(rootOf(state, roots, 'e', 'x', bundles)).toBe('p.x');
+    roots.newGeneration();
+    expect(rootOf(state, roots, 'e', 'x', bundles)).toBe('q.x');
+  });
+
+  test('the root is read from the sources alone: a rolenamed attribute on the way is not a root', () => {
+    const model = chain(2);
+    const e1 = model.entities[1]!.data;
+    const renamed = handModel({
+      ...model,
+      entities: [
+        model.entities[0]!,
+        {
+          ...model.entities[1]!,
+          data: {
+            ...e1,
+            attributes: [
+              { ...e1.attributes[0]!, name: 'other', rolenamed: true },
+            ],
+          },
+        },
+        model.entities[2]!,
+      ],
+    });
+    const state = working(renamed);
+    const roots = new Roots(state);
+    expect(rootOf(state, roots, 'e1', 'id')).toBe('e0.id');
+    expect(rootOf(state, roots, 'e2', 'id')).toBe('e0.id');
+  });
+
+  /** `x.id` beside the chain `e0` → `e1` → `e2`, for the changes below. */
+  const withX = () => {
+    const model = chain(2);
+    return working(
+      handModel({
+        ...model,
+        entities: [...model.entities, entity('x', [attribute('id')])],
+      }),
+    );
+  };
+  const changes: [string, (state: Working) => void, string][] = [
+    [
+      'a relationship removed',
+      (state) => state.remove('relationships', 0),
+      'none',
+    ],
+    [
+      'a relationship replaced by one with another parent',
+      (state) =>
+        state.replace('relationships', 0, relationship('l1', 'x', 'e1')),
+      'x.id',
+    ],
+    [
+      'a relationship added under a taken id',
+      (state) => state.append('relationships', relationship('l1', 'x', 'e1')),
+      'none',
+    ],
+    ['an entity removed', (state) => state.remove('entities', 0), 'none'],
+    [
+      'an attribute added under a taken id',
+      (state) => state.insertMember(0, 'attributes', attribute('id')),
+      'none',
+    ],
+    [
+      'a sources list changed',
+      (state) => {
+        const owned = state.ownMember<AttributeData>(1, 'attributes', 0);
+        owned.migratedFrom = [{ relationship: 'gone', attribute: 'id' }];
+      },
+      'none',
+    ],
+    [
+      'an attribute removed',
+      (state) => state.removeMember(1, 'attributes', 0),
+      'none',
+    ],
+  ];
+  test.each(changes)(
+    'the answers kept are dropped by themselves after a change of the working state: %s',
+    (_name, change, after) => {
+      const state = withX();
+      const roots = new Roots(state);
+      expect(rootOf(state, roots, 'e2', 'id')).toBe('e0.id');
+      change(state);
+      expect(rootOf(state, roots, 'e2', 'id')).toBe(after);
+    },
+  );
+
+  test('the walk reports its attribute lookups as root work, never as F03 work (plan decision 3)', () => {
+    const state = working(chain(3));
+    for (const id of ['e0', 'e1', 'e2', 'e3']) state.positions('entities', id);
+    state.linksWithId('l1');
+    vi.mocked(noteWork).mockClear();
+    const roots = new Roots(state);
+    expect(rootOf(state, roots, 'e3', 'id')).toBe('e0.id');
+    const kinds = new Set<string>(
+      vi.mocked(noteWork).mock.calls.map(([kind]) => kind),
+    );
+    expect([...kinds]).toEqual(['root']);
+  });
+
   test('the first walk is linear in the chain length', () => {
     const work = (n: number) => {
       const state = working(chain(n));

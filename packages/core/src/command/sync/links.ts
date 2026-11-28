@@ -147,8 +147,16 @@ export interface LinkWorld {
   /** The positions of the entities with this id. */
   positions(list: 'entities', id: string): readonly number[];
   item(list: 'entities', position: number): { readonly data: unknown };
-  /** The one attribute of the entity at `entity` with this id; none when there are none or more. */
-  onlyAttribute(entity: number, id: string): unknown;
+  /**
+   * The one attribute of the entity at `entity` with this id; none when
+   * there are none or more. A lookup it builds is reported as `kind`
+   * (`reconcile` when not given), never as F03 work (plan decision 3).
+   */
+  onlyAttribute(
+    entity: number,
+    id: string,
+    kind?: 'reconcile' | 'root',
+  ): unknown;
 }
 
 /** The key a link selects: the attribute ids it lists, in its order. */

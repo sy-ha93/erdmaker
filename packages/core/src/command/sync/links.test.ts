@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type {
   AttributeData,
   EntityData,
@@ -10,8 +10,25 @@ import type {
 } from '../../model/types.js';
 import { entityItem, handModel } from '../../testing/editing.js';
 import { InitialPaths } from '../paths.js';
+import { noteWork } from '../work.js';
 import { Working } from '../working.js';
+import { zeroLinkWork } from '../../testing/link-work.js';
 import { type LinkView, linkSync, originState } from './links.js';
+
+vi.mock('../work.js', () => ({ noteWork: vi.fn() }));
+
+let zero = zeroLinkWork();
+
+beforeEach(() => {
+  vi.mocked(noteWork).mockClear();
+  zero = zeroLinkWork();
+  vi.mocked(noteWork).mockImplementation(zero.note);
+});
+
+// Plan decision 3: a link work kind is never reported with no cell.
+afterEach(() => {
+  expect(zero.seen).toEqual([]);
+});
 
 const working = (model: Model) =>
   new Working(model, {
@@ -637,6 +654,35 @@ describe('링크와 맞출 수 있음', () => {
       }),
     );
     expect(linkSync(state, only(state, 'm'))).toEqual(SYNCABLE_PK);
+  });
+
+  test('a member carrying a stray parentKey still selects the supertype primary key', () => {
+    const state = working(
+      model({
+        relationships: [],
+        subtypes: [
+          subtype('st', 'p', [
+            { id: 'm', entity: 'c', parentKey: 'ak' } as never,
+          ]),
+        ],
+      }),
+    );
+    expect(only(state, 'm').parentKey).toBeUndefined();
+    expect(linkSync(state, only(state, 'm'))).toEqual(SYNCABLE_PK);
+  });
+
+  test('selecting a key reports its attribute lookups as link work, never as F03 work (plan decision 3)', () => {
+    const state = working(model());
+    // The entity id index is the one every F03 command builds; warm it.
+    state.positions('entities', 'p');
+    state.linksWithId('r');
+    vi.mocked(noteWork).mockClear();
+    expect(linkSync(state, only(state, 'r'))).toEqual(SYNCABLE_PK);
+    const kinds = new Set<string>(
+      vi.mocked(noteWork).mock.calls.map(([kind]) => kind),
+    );
+    expect(kinds.has('index-build')).toBe(false);
+    expect(kinds.has('reconcile')).toBe(true);
   });
 
   // FR-07: a live pair, and the stale origins.
