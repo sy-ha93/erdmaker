@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type {
   LayoutData,
   ModelItem,
@@ -16,6 +16,7 @@ import {
 import { InitialPaths } from './paths.js';
 import { noteWork } from './work.js';
 import { type Item, Working } from './working.js';
+import { zeroLinkWork } from '../testing/link-work.js';
 
 vi.mock('./work.js', () => ({ noteWork: vi.fn() }));
 
@@ -91,8 +92,17 @@ const linkModel = () =>
     }),
   );
 
+let zero = zeroLinkWork();
+
 beforeEach(() => {
   vi.mocked(noteWork).mockClear();
+  zero = zeroLinkWork();
+  vi.mocked(noteWork).mockImplementation(zero.note);
+});
+
+// Plan decision 3: a link work kind is never reported with no cell.
+afterEach(() => {
+  expect(zero.seen).toEqual([]);
 });
 
 describe('작업 상태: 관계와 서브타입', () => {

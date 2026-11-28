@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type {
   Model,
   ModelItem,
@@ -15,6 +15,7 @@ import { InitialPaths } from './paths.js';
 import type { LinkView } from './sync/links.js';
 import { noteWork } from './work.js';
 import { type Item, Working } from './working.js';
+import { zeroLinkWork } from '../testing/link-work.js';
 
 vi.mock('./work.js', () => ({ noteWork: vi.fn() }));
 
@@ -178,8 +179,17 @@ const STEPS: Step[] = [
   ],
 ];
 
+let zero = zeroLinkWork();
+
 beforeEach(() => {
   vi.mocked(noteWork).mockClear();
+  zero = zeroLinkWork();
+  vi.mocked(noteWork).mockImplementation(zero.note);
+});
+
+// Plan decision 3: a link work kind is never reported with no cell.
+afterEach(() => {
+  expect(zero.seen).toEqual([]);
 });
 
 describe('작업 상태: 링크 색인', () => {
@@ -205,6 +215,15 @@ describe('작업 상태: 링크 색인', () => {
     expect(state.linksWithId('nope')).toEqual([]);
     expect(state.linksFrom('nope')).toEqual([]);
     expect(takeWork()).toEqual({});
+  });
+
+  test('a model with no links builds its index without reporting a cell', () => {
+    const state = new Working(
+      deepFreeze(handModel({ entities: [entityItem('p')] })),
+      PLACES,
+    );
+    expect(state.linksFrom('p')).toEqual([]);
+    expect(vi.mocked(noteWork).mock.calls).toEqual([]);
   });
 
   test('a state that is never asked builds no index, whatever it changes', () => {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type {
   AttributeData,
   EntityData,
@@ -11,6 +11,7 @@ import { InitialPaths } from '../paths.js';
 import { noteWork } from '../work.js';
 import { Working } from '../working.js';
 import { type Bundles, Roots } from './roots.js';
+import { zeroLinkWork } from '../../testing/link-work.js';
 
 vi.mock('../work.js', () => ({ noteWork: vi.fn() }));
 
@@ -95,8 +96,17 @@ function rootOf(
   return rootName(state, roots.of(position, attribute, bundles));
 }
 
+let zero = zeroLinkWork();
+
 beforeEach(() => {
   vi.mocked(noteWork).mockClear();
+  zero = zeroLinkWork();
+  vi.mocked(noteWork).mockImplementation(zero.note);
+});
+
+// Plan decision 3: a link work kind is never reported with no cell.
+afterEach(() => {
+  expect(zero.seen).toEqual([]);
 });
 
 describe('뿌리', () => {

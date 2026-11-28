@@ -7,6 +7,9 @@ export type WorkKind = 'copy' | 'scan' | 'index-build';
  * numbers: building the link index, keeping it up to date, the cells one
  * reconcile looks at, the candidates the queue compares, a step of a source
  * chain walked for its root, and counting the attributes for the end guard.
+ * A link kind is never reported with no cell: the F03 work-count tests sum
+ * the calls of every kind they get, so a zero-cell call on a model without
+ * links would change their numbers (`testing/link-work.ts` checks this).
  */
 export type LinkWorkKind =
   'link-index' | 'link-update' | 'reconcile' | 'queue' | 'root' | 'guard-count';

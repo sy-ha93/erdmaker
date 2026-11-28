@@ -31,6 +31,14 @@ function plain(value: Canon): unknown {
  * checking it against the schema answers whether `loadModel` would take the
  * file, without writing the text. Throws as `canonical` does (a `TypeError`
  * for data nested past `MAX_NESTING`).
+ *
+ * Precondition: `data` is JSON data (records, arrays, strings, finite
+ * numbers, booleans, `null`), as `canonical` requires. Other values are not
+ * checked: a value that is not an object (`undefined`, a function, a
+ * bigint, a non-finite number) is passed through as it is, and an object
+ * that is not a plain record (a `Date`, a `Map`) is read as a record of its
+ * own enumerable keys. For such data the answer says nothing about whether
+ * the item would load back.
  */
 export function canonicalData(
   file: string,

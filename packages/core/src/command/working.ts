@@ -218,7 +218,8 @@ class LinkIndex {
       const item = subtypes[p];
       if (item) cells += this.addSubtype(p, item.data);
     }
-    noteWork('link-index', cells);
+    // Not with no cell: the F03 work-count tests count every call they get.
+    if (cells > 0) noteWork('link-index', cells);
     this.updating = true;
   }
 
@@ -1261,13 +1262,14 @@ export class Working {
 
   /**
    * An attribute `id` about to be added to the entity at `entity`: not there
-   * at the start, unless an attribute of that id was (the member index, when
-   * it is built, tells).
+   * at the start, unless an attribute of that id was. Asked through the
+   * member index, built when needed, so the answer does not depend on what
+   * was asked before.
    */
   private noteAddedAttribute(entity: number, id: string): void {
     const record = this.entityStart(entity);
     if (record.added || record.attributes.has(id)) return;
-    const at = this.memberIndexes.get(entity)?.get('attributes')?.get(id)?.[0];
+    const at = this.memberPositions(entity, 'attributes', id)[0];
     record.attributes.set(
       id,
       at === undefined

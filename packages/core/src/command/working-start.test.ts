@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type {
   AttributeData,
   DeepReadonly,
@@ -22,6 +22,7 @@ import { handlerOf } from './registry.js';
 import type { SubCommand } from './types.js';
 import { noteWork } from './work.js';
 import { Working } from './working.js';
+import { zeroLinkWork } from '../testing/link-work.js';
 
 vi.mock('./work.js', () => ({ noteWork: vi.fn() }));
 
@@ -165,8 +166,17 @@ const keyModel = () =>
 
 const E = 1;
 
+let zero = zeroLinkWork();
+
 beforeEach(() => {
   vi.mocked(noteWork).mockClear();
+  zero = zeroLinkWork();
+  vi.mocked(noteWork).mockImplementation(zero.note);
+});
+
+// Plan decision 3: a link work kind is never reported with no cell.
+afterEach(() => {
+  expect(zero.seen).toEqual([]);
 });
 
 describe('작업 상태: 하위 명령의 시작 사실', () => {
@@ -366,6 +376,41 @@ describe('작업 상태: 하위 명령의 시작 사실', () => {
       expect.objectContaining({ name: 'N', inPrimaryKey: false }),
     );
   });
+
+  test.each([
+    ['not built', false],
+    ['built', true],
+  ])(
+    'an attribute put in under an id the entity had at the start answers with that attribute, member index %s',
+    (_label, built) => {
+      const state = working(
+        deepFreeze(
+          handModel({
+            entities: [
+              entityItem('e', {
+                attributes: [{ id: 'a', name: 'A' }],
+                keys: [{ id: 'pk', kind: 'primary', attributes: ['a'] }],
+              }),
+            ],
+          }),
+        ),
+      );
+      state.beginSubCommand();
+      if (built)
+        expect(state.memberPositions(0, 'attributes', 'a')).toEqual([0]);
+      state.insertMember(0, 'attributes', { id: 'a' });
+      expect(state.attributeAtStart(0, 'a')).toEqual({
+        migratedFrom: undefined,
+        name: 'A',
+        term: undefined,
+        physicalName: undefined,
+        domain: undefined,
+        type: undefined,
+        physicalTypes: undefined,
+        inPrimaryKey: true,
+      });
+    },
+  );
 
   test('the attributes of an entity removed in the sub-command answer as at its start; an entity made in it has none', () => {
     const start = keyModel();

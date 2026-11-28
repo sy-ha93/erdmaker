@@ -611,6 +611,15 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 - 다음 단계가 알아야 할 것(열어 둔 것): 뿌리 걷기와 고른 키는 원본 속성을 F03 멤버 색인(`memberPositions`)으로 찾으므로, 한 `execute`에서 처음 보는 엔터티마다 F03의 `'index-build'`가 그 속성 수만큼 한 번 세어진다(결정 3은 맞추기의 일을 F03 종류로 세지 않는다고 적었다). 링크가 없는 모델에서는 부르지 않으므로 이 단계의 F03 수는 그대로다. 단계 4에서 `batch.test.ts`·`cascade-work.test.ts`의 수가 바뀌면 이 자리를 링크 전용 종류로 옮길지 정한다.
 - 스펙과 계획 사이의 어긋남: 멈춰야 할 것은 찾지 못했다(위 정한 것 1은 계획의 글을 스펙과 맞게 읽은 것이고 리드가 준 범위 안이다). 5장의 명령(관문, 증명, 시간 테스트)은 모두 적힌 그대로 돌았다.
 
+### 단계 1 리뷰 대응 (2026-11-28)
+
+리뷰: F03 동작은 그대로(무작위 123,750걸음이 기준과 바이트까지 같다), 경고 1개와 참고 4개. 커밋 `Close the Phase 1 review`.
+
+- **A1(경고)** `noteAddedAttribute`가 멤버 색인이 이미 만들어졌을 때만 읽어, 하위 명령 시작에 있던 ID로 `insertMember`하면 색인 상태에 따라 "없었다"(`null`)나 실제 사실을 기록했다. 실패하는 테스트 먼저: `working-start.test.ts`의 "an attribute put in under an id the entity had at the start answers with that attribute, member index not built / built"(얼린 `e`, 속성 `a`, PK `[a]`). 구현 전 "not built"가 실패했다. 고침: `memberPositions`로 묻는다(필요하면 색인을 만든다). F03의 `attribute.create`는 ID 확인에서 이미 색인을 만들므로 F03의 일의 수는 그대로다. 변이 "언제나 `null`"은 두 사례 모두 실패한다.
+- **A2(참고)** `canonicalData`의 문서에 전제(JSON 데이터)와 JSON이 아닌 값이 확인 없이 지나가는 모양을 적었다.
+- **A3(참고)** 링크 일의 종류가 0칸으로 알려지는 일이 실제로 있었다: 링크가 없는 모델에서 링크 색인을 만들면 `'link-index'` 0(뿌리 테스트의 "링크가 없다" 사례). `LinkIndex`가 0칸이면 부르지 않게 고쳤다. 확인: `testing/link-work.ts`의 `zeroLinkWork`(링크 종류의 0칸 호출을 모은다)를 `working-link-index`, `working-links`, `working-start`, `sync/roots`의 `noteWork` 흉내에 걸고 `afterEach`에서 빈 목록을 단언한다. 고치기 전에는 뿌리 테스트 하나와 새 테스트 "a model with no links builds its index without reporting a cell"이 실패했다. 이 뒤 단계의 새 테스트도 같은 도우미를 건다.
+- **A3의 남은 것(단계 7의 할 일)**: F03의 일의 수 테스트 `batch.test.ts`의 `workByKind`와 `cascade-work.test.ts`의 `takeWork`는 받은 모든 호출을 더하고 세므로(`cascade-work`는 `calls`도 센다), 링크 종류가 오면 수가 바뀐다. 지금은 링크가 없는 모델에서 링크 종류가 불리지 않아 맞는다. 그 도우미에 "링크 종류는 따로 걸러 낸다"를 적어 걸러 내는 것은 그 파일들을 고치는 일인데, 5장의 표에서 `batch.test.ts`는 단계 7에 FR-11의 사례만, `cascade-work.test.ts`는 어느 단계에도 없다. 그래서 지금 고치지 않는다. **단계 7에서 리드가 정한다**: 표에 두 도우미의 걸러 내기를 더할지, 아니면 "링크가 없는 모델에서 링크 종류는 0번"을 단계 7의 새 테스트로 지킬지.
+
 ---
 
 마지막 수정: 2026-11-28 (단계 2 구현 기록)
