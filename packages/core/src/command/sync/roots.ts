@@ -86,6 +86,13 @@ export class Roots {
   /** Answers given with bundles, kept apart by the bundles they were given with. */
   private bundleMemo = new WeakMap<Bundles, Map<string, Answer>>();
 
+  /**
+   * How many times a walk has read an attribute of the entity of the bundles
+   * it was given: an answer found since may hang on what that reconcile has
+   * decided so far, which a caller that changes its bundles must not reuse.
+   */
+  throughBundles = 0;
+
   constructor(private readonly world: RootWorld) {}
 
   /** Forgets every answer kept, those given with bundles included: a sources list has changed. */
@@ -154,8 +161,11 @@ export class Roots {
     bundles: Bundles | undefined,
   ): Frame | Answer {
     noteWork('root', 1);
-    let origins: unknown =
-      bundles?.entity === entity ? bundles.origins(attribute) : undefined;
+    let origins: unknown;
+    if (bundles?.entity === entity) {
+      this.throughBundles += 1;
+      origins = bundles.origins(attribute);
+    }
     if (origins === undefined) {
       const found = this.world.onlyAttribute(entity, attribute, 'root');
       if (found === undefined) return null;
@@ -172,8 +182,15 @@ export class Roots {
     };
   }
 
-  /** The source of one origin: the parent attribute it names, found as exactly one. */
-  private sourceOf(origin: unknown): Root | undefined {
+  /**
+   * The source of one origin: the parent attribute it names, found as
+   * exactly one. In the entity being reconciled, an attribute the reconcile
+   * has decided is there, a target it makes included (FR-05).
+   */
+  private sourceOf(
+    origin: unknown,
+    bundles: Bundles | undefined,
+  ): Root | undefined {
     const link = field(origin, 'relationship');
     const attribute = field(origin, 'attribute');
     if (typeof link !== 'string' || typeof attribute !== 'string') {
@@ -186,6 +203,11 @@ export class Roots {
     const entities = this.world.positions('entities', parent);
     if (entities.length !== 1) return undefined;
     const entity = entities[0]!;
+    if (bundles?.entity === entity) {
+      this.throughBundles += 1;
+      if (bundles.origins(attribute) !== undefined)
+        return { entity, attribute };
+    }
     return this.world.onlyAttribute(entity, attribute, 'root') === undefined
       ? undefined
       : { entity, attribute };
@@ -207,7 +229,7 @@ export class Roots {
         const origin = field(top.origins, String(top.next));
         top.next += 1;
         noteWork('root', 1);
-        const source = this.sourceOf(origin);
+        const source = this.sourceOf(origin, bundles);
         if (!source) {
           top.root = null;
           continue;

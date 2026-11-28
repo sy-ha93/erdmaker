@@ -1716,6 +1716,157 @@ describe('맞추기(E)', () => {
       // id), one new target, the child's key and its attribute.
       expect(cells).toBeGreaterThanOrEqual(1 + 1 + 2 + 1 + 2);
     });
+
+    const rootWork = (model: Model, id: string) => {
+      vi.mocked(noteWork).mockClear();
+      const run = runReconcile(model, id);
+      let cells = 0;
+      for (const [kind, entries] of vi.mocked(noteWork).mock.calls) {
+        if ((kind as string) === 'root') cells += entries;
+      }
+      return { cells, run };
+    };
+
+    /** n links `p` → `c`, every pair merging into one new `c.x` (Phase 3 review W2). */
+    const fanIn = (n: number): Model => {
+      const relationships = [];
+      for (let i = 0; i < n; i += 1) {
+        relationships.push(
+          rel(`l${String(i).padStart(4, '0')}`, 'non-identifying', 'p', 'c'),
+        );
+      }
+      return handModel({
+        entities: [
+          entity('c', []),
+          entity('p', ['x'], [['pk', 'primary', ['x']]]),
+        ],
+        relationships,
+      });
+    };
+
+    /** n parents `p<i>`, each with `r.x` migrated, each linked to `c`: n pairs of one root. */
+    const fanThrough = (n: number): Model => {
+      const entities = [
+        entity('c', []),
+        entity('r', ['x'], [['pk', 'primary', ['x']]]),
+      ];
+      const relationships = [];
+      for (let i = 0; i < n; i += 1) {
+        const id = `p${String(i).padStart(4, '0')}`;
+        entities.push(
+          entity(
+            id,
+            [
+              attr('x', {
+                nullable: false,
+                migratedFrom: [from(`r_${id}`, 'x')],
+              }),
+            ],
+            [['pk', 'primary', ['x']]],
+          ),
+        );
+        relationships.push(rel(`r_${id}`, 'identifying', 'r', id));
+        relationships.push(rel(`${id}_c`, 'non-identifying', id, 'c'));
+      }
+      return handModel({ entities, relationships });
+    };
+
+    test('n pairs merging into one target in one reconcile: the root work is linear (Phase 3 review W2)', () => {
+      const one = rootWork(fanIn(250), 'c');
+      const two = rootWork(fanIn(500), 'c');
+      const c = dataOf(two.run.model, 'c');
+      expect(c.attributes).toHaveLength(1);
+      expect(c.attributes[0]!.migratedFrom).toHaveLength(500);
+      // The pair's source is one attribute: its root is walked once.
+      expect(one.cells).toBeGreaterThan(0);
+      expect(two.cells).toBeLessThanOrEqual(2.2 * one.cells);
+      expect(two.cells).toBeLessThanOrEqual(500);
+    });
+
+    test('n pairs through n parents of one root: the root work is linear', () => {
+      const one = rootWork(fanThrough(250), 'c');
+      const two = rootWork(fanThrough(500), 'c');
+      expect(dataOf(two.run.model, 'c').attributes).toHaveLength(1);
+      expect(one.cells).toBeGreaterThanOrEqual(250);
+      expect(two.cells / one.cells).toBeLessThanOrEqual(2.2);
+    });
+  });
+});
+
+describe('맞추기(E): 단계 3 리뷰', () => {
+  // q.x claims to come from c.x through l3, a link that cannot be synced
+  // (its parentKey is missing); c.x is made by this reconcile from l1.
+  const throughE = (c: AttributeData[]) =>
+    handModel({
+      entities: [
+        entity('c', c),
+        entity('p', ['x'], [['pk', 'primary', ['x']]]),
+        entity(
+          'q',
+          [attr('x', { migratedFrom: [from('l3', 'x')] })],
+          [['pk', 'primary', ['x']]],
+        ),
+      ],
+      relationships: [
+        rel('l1', 'non-identifying', 'p', 'c'),
+        rel('l2', 'non-identifying', 'q', 'c'),
+        rel('l3', 'non-identifying', 'c', 'q', { parentKey: 'nope' }),
+      ],
+    });
+  const merged = migrated(
+    'x',
+    [
+      ['l1', 'x'],
+      ['l2', 'x'],
+    ],
+    { nullable: false },
+  );
+
+  test('W1: a walk through E reads a target this reconcile makes with its bundle, so (l2, x) merges', () => {
+    const { entity: c, ok } = both(throughE([]), 'c');
+    expect(ok?.unmade).toEqual([]);
+    expect(c.attributes).toEqual([merged]);
+  });
+
+  test('W1: the same with a dead c.x of that id: the same outcome', () => {
+    const { entity: c, ok } = both(
+      throughE([attr('x', { migratedFrom: [from('gone', 'x')] })]),
+      'c',
+    );
+    expect(ok?.unmade).toEqual([]);
+    expect(c.attributes).toEqual([merged]);
+  });
+
+  test('W3: a rolenamed target compares its sources on the type fields only: other names, one type, no divergence', () => {
+    const string9 = { base: 'string', length: 9 } as AttributeData['type'];
+    const model = handModel({
+      entities: [
+        entity('c', [
+          attr('r', {
+            rolenamed: true,
+            migratedFrom: [from('a', 'x'), from('b', 'y')],
+          }),
+        ]),
+        entity(
+          'p',
+          [attr('x', { name: 'X', type: string9 })],
+          [['pk', 'primary', ['x']]],
+        ),
+        entity(
+          'q',
+          [attr('y', { name: 'Y', type: string9 })],
+          [['pk', 'primary', ['y']]],
+        ),
+      ],
+      relationships: [
+        rel('a', 'non-identifying', 'p', 'c'),
+        rel('b', 'non-identifying', 'q', 'c'),
+      ],
+    });
+    const { entity: c, ok } = both(model, 'c');
+    expect(ok?.diverged).toEqual([]);
+    expect(c.attributes[0]!.type).toEqual(string9);
+    expect(c.attributes[0]!.name).toBe('r');
   });
 });
 
@@ -1924,7 +2075,7 @@ describe('맞추기(E): 고정점과 표시 (D-10)', () => {
     });
   });
 
-  test('(3) a cycle back to E with its keys unchanged: a target made in E gives a root on the next pass, so a merge follows (3 passes)', () => {
+  test('(3) a cycle back to E (seed 29192): a target made in E gives a root to a walk through E in the same pass, so the merge follows at once (2 passes, W1)', () => {
     // `e1.m0` names `l4` (`e0` → `e2`), so its root walk goes through `e0.y0`,
     // which only the first pass makes. (AC-11 (3) describes a cycle of
     // alternate keys; this is the model the random comparison found.)
@@ -1952,11 +2103,13 @@ describe('맞추기(E): 고정점과 표시 (D-10)', () => {
       ],
     });
     const run = both(model, 'e0');
+    // Since the Phase 3 review (W1) the walk reads the target the first pass
+    // makes through its bundle, so the merge comes in that pass.
     expect(run.ok?.change).toMatchObject({
-      keysChanged: false,
-      keyAttributesChanged: false,
+      keysChanged: true,
+      keyAttributesChanged: true,
     });
-    expect(run.passes).toBe(3);
+    expect(run.passes).toBe(2);
     const e0 = dataOf(run.fixpoint, 'e0');
     expect(e0.attributes.slice(2)).toEqual([
       migrated(

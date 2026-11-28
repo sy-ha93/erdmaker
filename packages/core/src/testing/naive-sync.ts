@@ -576,7 +576,13 @@ export function naiveReconcile(
         break;
       }
       const ps = entitiesWith(model, ls[0]!.parent);
-      if (ps.length !== 1 || attrsWith(ps[0]!, att).length !== 1) {
+      // FR-05: through E, an attribute this reconcile has decided is there,
+      // a target it makes included, with its bundle's sources.
+      const decidedHere = ls[0]!.parent === entityId && bundles.has(att);
+      if (
+        ps.length !== 1 ||
+        (!decidedHere && attrsWith(ps[0]!, att).length !== 1)
+      ) {
         root = null;
         break;
       }

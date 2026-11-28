@@ -164,6 +164,10 @@ interface Slot {
   names?: { name: unknown; term: unknown; physicalName: unknown };
   /** The pairs merged into it by this reconcile. */
   merged: Pair[];
+  /** The root of its pairs, once found with the bundles of now (FR-05). */
+  root?: { readonly value: Root | undefined };
+  /** Whether its sources agree on every name and type field, once found. */
+  agrees?: boolean;
 }
 
 type Rec = Record<string, unknown>;
@@ -413,6 +417,17 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
     origins: (attribute) => decided.get(attribute),
   });
   let bundles = bundlesNow();
+  // The answers found with these bundles hold while no walk has gone
+  // through E: a change of E's bundles (a merge, a new target) makes new
+  // bundles, whose answers start afresh, only when one has (Phase 3 review
+  // W2: n merges into one target would otherwise walk n² origins).
+  let walked = input.roots.throughBundles;
+  const changedBundles = () => {
+    if (input.roots.throughBundles === walked) return;
+    bundles = bundlesNow();
+    for (const slot of slots) slot.root = undefined;
+    walked = input.roots.throughBundles;
+  };
 
   // The names E will have: a target whose sources agree takes their name.
   const names = new Map<unknown, Slot>();
@@ -476,7 +491,7 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
     hold(slot);
     offer(slot);
     decide(slot);
-    bundles = bundlesNow();
+    changedBundles();
     return slot;
   };
   for (const pair of pairs) {
@@ -511,13 +526,24 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
     const name = field(pair.source, 'name');
     const merged = mergeInto(pair, candidates.get(name), roots, bundles);
     if (merged) {
-      merged.pairs!.push(pair);
-      // work-ok: the sources of one attribute
-      merged.pairs!.sort(byIndex);
+      const list = merged.pairs!;
+      const last = list[list.length - 1];
+      const atEnd = last === undefined || last.index < pair.index;
+      list.push(pair);
+      // work-ok: the sources of one attribute, sorted only when the pair is not the last
+      if (!atEnd) list.sort(byIndex);
       merged.merged.push(pair);
       filled.set(key, merged);
-      if (owner.get(merged.id!) === merged) decide(merged);
-      bundles = bundlesNow();
+      if (owner.get(merged.id!) === merged) {
+        const made = decided.get(merged.id!);
+        if (atEnd && made) {
+          (made as Origin[]).push({
+            relationship: pair.link.id,
+            attribute: pair.attribute,
+          });
+        } else decide(merged);
+      }
+      changedBundles();
       continue;
     }
     const clash = names.get(name);
@@ -703,18 +729,27 @@ function mergeInto(
   for (const slot of named) {
     noteWork('reconcile', 1);
     if (slot.rolenamed || slot.deleted) continue;
-    const origins: Origin[] = [];
-    for (const one of slot.pairs!) {
-      origins.push({ relationship: one.link.id, attribute: one.attribute });
+    if (!slot.root) {
+      const origins: Origin[] = [];
+      for (const one of slot.pairs!) {
+        origins.push({ relationship: one.link.id, attribute: one.attribute });
+      }
+      slot.root = { value: roots.ofOrigins(origins, bundles) };
     }
-    const other: Root | undefined = roots.ofOrigins(origins, bundles);
+    // A merged pair has the target's root: the root stays.
+    const other = slot.root.value;
     if (other && sameRoot(other, root)) {
       found = slot;
       count += 1;
     }
   }
   if (count !== 1) return undefined;
-  for (const one of found!.pairs!) {
+  const target = found!;
+  // Sources that agree with each other agree with the pair when the first does.
+  target.agrees ??= agreeOn(target.pairs!, VALUE_FIELDS);
+  const upto = target.agrees ? 1 : target.pairs!.length;
+  for (let p = 0; p < upto; p += 1) {
+    const one = target.pairs![p]!;
     for (const name of VALUE_FIELDS) {
       if (
         !sameValue(name, valueOf(one.source, name), valueOf(pair.source, name))
@@ -723,7 +758,23 @@ function mergeInto(
       }
     }
   }
-  return found;
+  return target;
+}
+
+/** Whether the sources of `pairs` agree on `fields`. */
+function agreeOn(
+  pairs: readonly Pair[],
+  fields: readonly ValueField[],
+): boolean {
+  const first = pairs[0]!;
+  for (let p = 1; p < pairs.length; p += 1) {
+    noteWork('reconcile', 1);
+    for (const name of fields) {
+      const a = valueOf(pairs[p]!.source, name);
+      if (!sameValue(name, a, valueOf(first.source, name))) return false;
+    }
+  }
+  return true;
 }
 
 function unmadeOf(pair: Pair, reason: UnmadeReason, clash?: string): Unmade {
