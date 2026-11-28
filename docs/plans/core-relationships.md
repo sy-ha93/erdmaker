@@ -935,6 +935,23 @@ F03에서 이어 오는 작업 규칙이다(F03 계획 2장 "제약"과 7장). �
 - 열어 둔 것: (다)와 그 문구 행(단계 8), 부록 B의 "모든 행" 단언과 AC-01(단계 8), 통합과 일의 양(단계 9).
 - 7.7 검증: 단계 관문 `exit=0`(스펙 해시 줄은 `b310bd9`), 증명 `changed`에 단계 6의 일곱과 `policy.test.ts`, `batch.test.ts`, `cascade.test.ts`로 `exit=0`. **98개 파일 1913개 통과**(1815 + 98), `pnpm test` **75.90초**. `editor.perf.test.ts` 15번 모두 통과(한 번에 0.76~0.82초). `random.test.ts` 혼자 1.46초(테스트 약 1.3초, 제한 20초).
 
+### 단계 6 리뷰 대응 (2026-11-29)
+
+리뷰: 틀린 결과 0, 테스트가 없는 곳 여섯. 리드가 스펙에 두 문장을 더했다(`c49ba62`: `subtype.delete`는 멤버를 모두 없앤 뒤의 상태로 FR-07 (2)를 한 번 본다, `entity.create`는 들어오는 링크가 있을 때만 자신을 표시한다. `-spec.txt`가 그 커밋이다). 커밋 `Close the Phase 6 review`. 코드는 바꾸지 않았다: `deleteSubtype`는 이미 묶음째 지운 뒤 멤버 순서로 보고, `entity.create`는 이미 `linksInto(id)`가 있을 때만 자신을 표시한다(단계 7의 "스펙이 이긴 곳" (1)이 이제 스펙과 같다. 변이 7.6 (35)와 `batch.test.ts`의 일의 수가 지킨다). 테스트는 `m2m-subtype.test.ts`의 `describe('다대다와 서브타입: 단계 6 리뷰')` 8개이고, 지금 코드에서 쓰자마자 통과하므로 변이로 실패를 봤다(하나씩 넣고 `m2m-subtype`, `link-refusals`, `rolename-needs`, `relationship-delete`, `handlers-links`를 돌린 뒤 되돌림).
+
+| # | 지적 | 사례 | 변이 | 실패 |
+| --- | --- | --- | --- | --- |
+| 1 | FR-07 (2)의 받는 쪽(멤버) | PK 없는 `s`, `m`(`id` ← `(s_m, id)`, PK `[id]`), 멤버 `s_m` → `m`. `removeMember`와 `subtype.delete`가 받아들여지고 `m`이 속성·키 없이 `issues` 0개 | (a) `removeMember`가 멤버를 빼기 전에 봄 (b) `deleteSubtype`가 묶음을 지우기 전에 봄 | (a) 2 (b) 2. 이 사례와 5의 사례 |
+| 2 | 첫 멤버가 아닌 멤버의 FR-07 (2) | 멤버 `sa` → `a`(괜찮음), `sm` → `m`(`qm`이 얼림)의 `subtype.delete` → 고칠 수 없는 속성 문구(`"id"`, `"m"`, `"qm"`) | `frozenAfter(working, links.slice(0, 1))` | 1(이 사례. 전에는 방지선의 글만 잡았다) |
+| 3 | 한 `subtype.create`에서 만든 멤버 ID가 다름 | `members: [{ entity: m1 }, { entity: m1 }]` → `s_m1`, `s_m1_2` | 만든 뒤의 `claimed.add(memberId)`를 지움 | 1 |
+| 4 | `subtype.create`가 `exclusivity`, `definition`, `scope`, `ext`를 저장 | 넷을 준 생성의 항목 전체와 멤버 엔터티의 이주 속성에 `scope: physical` | 넷을 하나씩 처리에서 뺌 | 넷 모두 1 |
+| 5 | 새 스펙 문장: `subtype.delete`는 끝 상태에서 한 번 | 리뷰어의 모델(`t.t` ← `m1`·`m2`, `t.u` ← `m2`, PK `[t, u]`, 시작에 `R04` `found 2` 하나): `subtype.delete`는 받아들여지고, `[removeMember m1, removeMember m2]`는 `index` 0에서 거부(`"t"`, `"t"`, `"m2"`), `[m2, m1]`은 받아들여져 `subtype.delete`와 같은 모델 | 내 것: `subtype.delete`가 멤버를 하나씩 빼며 볼 때마다 봄 | 1(이 사례) |
+| 5 | 슈퍼타입 자신인 멤버의 문구 | `s`(`id`, PK), `m`(`x`, 이름 `id`)에 멤버 `a`(`s`), `b`(`m`) → 멤버 문구가 `b`만 적고 ` (and 1 more)`가 없으며 `issues`는 `R04` 둘 | 내 것: 그 쌍을 적지는 않고 셈 | 1(이 사례. 전에는 그 쌍만 있는 사례뿐이었다) |
+| 6 | 손으로 만든 `rolenamed: true` 멤버 대상 | `m.id`(이름 `m id`, `rolenamed: true`, 출처 `(sm, id)`): 검증은 오류 0개이고 `updateMember`의 `resync: true`가 받아들여져 속성이 그대로 | 고정만 한다 | — |
+
+- 6의 결과는 스펙과 맞는다: FR-03 6의 표에서 롤네임 대상의 이름 필드는 "자기 것이다. 맞추기가 건드리지 않는다"이고, "멤버에는 `rolenames`가 없다"(FR-07)와 "멤버는 롤네임을 받지 않는다"(FR-05)는 명령이 줄 수 없다는 뜻이지 그런 데이터를 고친다는 뜻이 아니다. 형식의 검증 6도 `rolenamed`면 이름을 보지 않는다. 그래서 멈추지 않았다.
+- 검증: 단계 관문 `exit=0`(스펙 해시 줄은 `c49ba62`), 증명 `changed`는 단계 7과 같은 열로 `exit=0`. **98개 파일 1921개 통과**(1913 + 8), `pnpm test` **76.68초**. F03 시간 테스트의 길은 바뀌지 않았다(테스트만 더했다).
+
 ---
 
 마지막 수정: 2026-11-29 (단계 7 구현 기록)

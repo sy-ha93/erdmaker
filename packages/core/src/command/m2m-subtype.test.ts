@@ -15,6 +15,7 @@ import { serializeItem } from '../model/serialize-item.js';
 import { relationshipId } from './ids.js';
 import { rolenameNeeds } from './sync/needs.js';
 import { writeChanges } from './write-changes.js';
+import { createEditor } from './editor.js';
 
 // The one id function of relationships, watched: the handler and
 // rolenameNeeds must call this very function (plan 5.2, decision 7).
@@ -571,5 +572,277 @@ describe('ID와 경로', () => {
     const loaded = await loadModel(fs, '');
     expect(loaded.issues).toEqual([]);
     expect(serializeModel(loaded.model)).toEqual(serializeModel(editor.model));
+  });
+});
+
+describe('다대다와 서브타입: 단계 6 리뷰', () => {
+  const member = (kind: string, extra: Record<string, unknown>) => ({
+    type: `subtype.${kind}`,
+    subtype: 'st',
+    ...extra,
+  });
+
+  /** `s` with no primary key, `m.id` from the member `s_m` alone, in m's primary key. */
+  const keylessSupertype = () =>
+    handModel({
+      entities: [
+        entity('s', ['id']),
+        entity(
+          'm',
+          [attr('id', { nullable: false, migratedFrom: [from('s_m', 'id')] })],
+          [['pk', 'primary', ['id']]],
+        ),
+      ],
+      subtypes: [sub('st', 's', [['s_m', 'm']])],
+    });
+
+  test.each([
+    ['subtype.removeMember', member('removeMember', { id: 's_m' })],
+    ['subtype.delete', { type: 'subtype.delete', id: 'st' }],
+  ])(
+    'FR-07 (2) accepts %s whose only frozen target is frozen by that member: m ends with no attributes and no keys',
+    (_name, command) => {
+      const start = keylessSupertype();
+      expect(createEditor(start).issues.length).toBeGreaterThan(0);
+      const { editor, result } = scenario(start, command);
+      expect(succeeded(result).issues).toEqual([]);
+      expect(editor.model.subtypes).toEqual([]);
+      expect(entityOf(editor.model, 'm')).toEqual({
+        id: 'm',
+        name: 'm',
+        attributes: [],
+      });
+    },
+  );
+
+  test('subtype.delete sees FR-07 (2) on every member, not the first only', () => {
+    // m.id comes from qm and from the second member sm; q has no key.
+    const model = handModel({
+      entities: [
+        entity('s', ['id'], [['pk', 'primary', ['id']]]),
+        entity(
+          'a',
+          [attr('id', { nullable: false, migratedFrom: [from('sa', 'id')] })],
+          [['pk', 'primary', ['id']]],
+        ),
+        entity('q', ['id']),
+        entity(
+          'm',
+          [
+            attr('id', {
+              nullable: false,
+              migratedFrom: [from('qm', 'id'), from('sm', 'id')],
+            }),
+          ],
+          [['pk', 'primary', ['id']]],
+        ),
+      ],
+      relationships: [rel('qm', 'non-identifying', 'q', 'm')],
+      subtypes: [
+        sub('st', 's', [
+          ['sa', 'a'],
+          ['sm', 'm'],
+        ]),
+      ],
+    });
+    const { result } = scenario(model, { type: 'subtype.delete', id: 'st' });
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message:
+        'The command would break the model: attribute "id" of entity "m" cannot be changed while relationship "qm" is broken: repair or remove it first',
+      issues: [],
+    });
+  });
+
+  test('member ids made in one subtype.create are distinct: s_m1, then s_m1_2', () => {
+    const { editor, result } = scenario(supertypeModel(), {
+      type: 'subtype.create',
+      supertype: 's',
+      members: [{ entity: 'm1' }, { entity: 'm1' }],
+    });
+    expect(result.ok).toBe(true);
+    const members = subtypeOf(editor.model, 's_type')!.members;
+    expect(members).toEqual([
+      { id: 's_m1', entity: 'm1' },
+      { id: 's_m1_2', entity: 'm1' },
+    ]);
+  });
+
+  test('subtype.create stores exclusivity, definition, scope and ext, and the scope reaches the migrated attributes', () => {
+    const { editor, result } = scenario(supertypeModel(), {
+      type: 'subtype.create',
+      supertype: 's',
+      members: [{ entity: 'm1' }],
+      exclusivity: 'inclusive',
+      definition: 'kinds of s',
+      scope: 'physical',
+      ext: { tool: { note: 'x' } },
+    });
+    expect(succeeded(result).issues).toEqual([]);
+    expect(subtypeOf(editor.model, 's_type')).toEqual({
+      id: 's_type',
+      supertype: 's',
+      exclusivity: 'inclusive',
+      members: [{ id: 's_m1', entity: 'm1' }],
+      definition: 'kinds of s',
+      scope: 'physical',
+      ext: { tool: { note: 'x' } },
+    });
+    expect(entityOf(editor.model, 'm1').attributes).toEqual([
+      attr('id', {
+        nullable: false,
+        scope: 'physical',
+        migratedFrom: [from('s_m1', 'id')],
+      }),
+    ]);
+  });
+
+  /**
+   * The reviewer's model: `t.t` from both members, `t.u` from `m2` alone,
+   * PK `[t, u]`. The pair (m2, id) has two targets (one R04 found 2), so
+   * both are frozen at the start.
+   */
+  const twoTargets = () =>
+    handModel({
+      entities: [
+        entity('s', ['id'], [['pk', 'primary', ['id']]]),
+        entity(
+          't',
+          [
+            attr('t', {
+              name: 'id',
+              nullable: false,
+              migratedFrom: [from('m1', 'id'), from('m2', 'id')],
+            }),
+            attr('u', {
+              name: 'id',
+              nullable: false,
+              migratedFrom: [from('m2', 'id')],
+            }),
+          ],
+          [['pk', 'primary', ['t', 'u']]],
+        ),
+      ],
+      subtypes: [
+        sub('st', 's', [
+          ['m1', 't'],
+          ['m2', 't'],
+        ]),
+      ],
+    });
+
+  test('subtype.delete sees FR-07 (2) once, on the state with every member gone; one by one, the order decides', () => {
+    const start = twoTargets();
+    const issues = createEditor(start).issues;
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ rule: 'R04' });
+    expect(issues[0]!.message).toContain('(found 2)');
+
+    const whole = scenario(twoTargets(), { type: 'subtype.delete', id: 'st' });
+    expect(succeeded(whole.result).issues).toEqual([]);
+    expect(entityOf(whole.editor.model, 't')).toEqual({
+      id: 't',
+      name: 't',
+      attributes: [],
+    });
+
+    const remove = (id: string) => member('removeMember', { id });
+    expect(
+      scenario(twoTargets(), {
+        type: 'batch',
+        commands: [remove('m1'), remove('m2')],
+      }).result,
+    ).toEqual({
+      ok: false,
+      code: 'validation',
+      message:
+        'commands[0]: The command would break the model: attribute "t" of entity "t" cannot be changed while relationship "m2" is broken: repair or remove it first',
+      index: 0,
+      issues: [],
+    });
+    const reversed = scenario(twoTargets(), {
+      type: 'batch',
+      commands: [remove('m2'), remove('m1')],
+    });
+    expect(succeeded(reversed.result).issues).toEqual([]);
+    expect(reversed.editor.model).toEqual(whole.editor.model);
+  });
+
+  test('a member into its own supertype is neither named nor counted: the other member alone, with no (and 1 more)', () => {
+    const model = handModel({
+      entities: [
+        entity('s', ['id'], [['pk', 'primary', ['id']]]),
+        entity('m', [attr('x', { name: 'id' })]),
+      ],
+    });
+    const { result } = scenario(model, {
+      type: 'subtype.create',
+      supertype: 's',
+      members: [
+        { entity: 's', id: 'a' },
+        { entity: 'm', id: 'b' },
+      ],
+    });
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation',
+      message:
+        'The command would break the model: subtype member "b" cannot migrate "s.id" into entity "m": attribute "x" is already named "id"; rename one of them',
+      issues: [
+        {
+          rule: 'R04',
+          severity: 'error',
+          file: 'subtypes/s_type.yaml',
+          path: '/members/0',
+          message:
+            '"a": s.id must migrate to exactly one attribute of "s" (found 0)',
+        },
+        {
+          rule: 'R04',
+          severity: 'error',
+          file: 'subtypes/s_type.yaml',
+          path: '/members/1',
+          message:
+            '"b": s.id must migrate to exactly one attribute of "m" (found 0)',
+        },
+      ],
+    });
+  });
+
+  test('a hand-made member target with rolenamed: true passes validation, and resync keeps its name (FR-03 6)', () => {
+    const model = () =>
+      handModel({
+        entities: [
+          entity('s', ['id'], [['pk', 'primary', ['id']]]),
+          entity(
+            'm',
+            [
+              attr('id', {
+                name: 'm id',
+                rolenamed: true,
+                nullable: false,
+                migratedFrom: [from('sm', 'id')],
+              }),
+            ],
+            [['pk', 'primary', ['id']]],
+          ),
+        ],
+        subtypes: [sub('st', 's', [['sm', 'm']])],
+      });
+    expect(createEditor(model()).issues).toEqual([]);
+    const { editor, result } = scenario(
+      model(),
+      member('updateMember', { id: 'sm', resync: true }),
+    );
+    expect(succeeded(result).issues).toEqual([]);
+    expect(entityOf(editor.model, 'm').attributes).toEqual([
+      attr('id', {
+        name: 'm id',
+        rolenamed: true,
+        nullable: false,
+        migratedFrom: [from('sm', 'id')],
+      }),
+    ]);
   });
 });
