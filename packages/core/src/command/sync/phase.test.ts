@@ -570,8 +570,10 @@ describe('맞추기 단계', () => {
         reconcile: logged(log),
       });
       fixed(p);
-      // Two reconciles since the Phase 3 review (W1): the merge comes in the first.
-      expect(log.filter((id) => id === 'e0')).toHaveLength(2);
+      // Two reconciles since the Phase 3 review (W1): the merge comes in the
+      // first; the closing of FR-04 (Phase 4 review C1) adds a third, as the
+      // merge changed a source list after e0's second.
+      expect(log.filter((id) => id === 'e0')).toHaveLength(3);
       const e0 = entityNow(p.working, 'e0');
       expect(e0.attributes.slice(2).map((a) => a.migratedFrom)).toEqual([
         [from('l1', 'y0'), from('l3', 'y0')],
@@ -700,14 +702,16 @@ describe('맞추기 단계', () => {
             keysChanged: !quiet.has(data.id),
             keyAttributesChanged: !quiet.has(data.id),
             primaryDropped: false,
-            originsChanged: true,
+            // A quiet one changes no source list, so the closing does not bring e back.
+            originsChanged: !quiet.has(data.id),
           },
           unmade: [],
           diverged: [],
           frozen: [],
         };
       };
-    // Attributes 3, links 1: the guard is 3 + 1 + 1 = 5 reconciles of one entity.
+    // Reached e alone: attributes 2, links 1 (s); the guard is 2 + 1 + 1 = 4.
+    // f is not reached, so its attribute is not counted (FR-04 끝남).
     const looped = () =>
       handModel({
         entities: [
@@ -717,7 +721,7 @@ describe('맞추기 단계', () => {
         relationships: [rel('s', 'non-identifying', 'e', 'e')],
       });
 
-    test('a key that keeps growing is refused after exactly attributes + links + 1 reconciles of that entity', () => {
+    test('a key that keeps growing is refused after exactly A + L + 1 reconciles of that entity', () => {
       const calls = new Map<string, number>();
       vi.mocked(noteWork).mockClear();
       const p = pass(workingOf(looped()), (w) => markEntity(w, 'e'), {
@@ -728,46 +732,48 @@ describe('맞추기 단계', () => {
         code: 'validation',
         message: `${BROKEN}the key of entity "e" would migrate into itself`,
       });
-      expect(calls.get('e')).toBe(5);
-      expect(work('guard-count').calls).toBe(1);
+      expect(calls.get('e')).toBe(4);
+      // Counted at the second reconcile (allowance 1) and again past 4.
+      expect(work('guard-count').calls).toBe(2);
       expect(work('guard-count').cells).toBeGreaterThan(0);
     });
 
-    test('the attributes counted are those at the start of the sub-command', () => {
-      // The first sub-command adds two attributes; the guard of the second still counts 3.
+    test('the attributes counted are those the reached entities had at the start of the sub-command', () => {
+      // The first sub-command gives e two attributes more; the second takes
+      // one out: its start has 4, so the guard is 4 + 1 + 1 = 6.
       const w = workingOf(looped());
       pass(w, () => {
-        w.insertMember(entityAt(w, 'f'), 'attributes', attr('d'));
-        w.insertMember(entityAt(w, 'f'), 'attributes', attr('e'));
+        w.insertMember(entityAt(w, 'e'), 'attributes', attr('d'));
+        w.insertMember(entityAt(w, 'e'), 'attributes', attr('e'));
       });
       const calls = new Map<string, number>();
       const p = pass(
         w,
         () => {
-          w.removeMember(entityAt(w, 'f'), 'attributes', 0);
+          w.removeMember(entityAt(w, 'e'), 'attributes', 1);
           markEntity(w, 'e');
         },
         { reconcile: growing(new Set(['e']), calls) },
       );
       expect(p.result).toMatchObject({ ok: false });
-      expect(calls.get('e')).toBe(7);
+      expect(calls.get('e')).toBe(6);
     });
 
-    test('one that stops at the guard is no refusal, and the guard is counted only when a count passes links + 1', () => {
+    test('one that stops at the guard is no refusal, and the guard is counted only when a count passes the allowance', () => {
       const calls = new Map<string, number>();
       vi.mocked(noteWork).mockClear();
       const p = pass(workingOf(looped()), (w) => markEntity(w, 'e'), {
-        reconcile: growing(new Set(['e']), calls, 5),
+        reconcile: growing(new Set(['e']), calls, 4),
       });
       expect(p.result).toMatchObject({ ok: true });
-      expect(calls.get('e')).toBe(5);
+      expect(calls.get('e')).toBe(4);
       expect(work('guard-count').calls).toBe(1);
       vi.mocked(noteWork).mockClear();
-      const short = new Map<string, number>();
+      const once = new Map<string, number>();
       pass(workingOf(looped()), (w) => markEntity(w, 'e'), {
-        reconcile: growing(new Set(['e']), short, 2),
+        reconcile: growing(new Set(['e']), once, 1),
       });
-      expect(short.get('e')).toBe(2);
+      expect(once.get('e')).toBe(1);
       expect(work('guard-count').calls).toBe(0);
     });
 
@@ -782,20 +788,27 @@ describe('맞추기 단계', () => {
           rel('fe', 'non-identifying', 'f', 'e'),
         ],
       });
-      // Attributes 3, links 2: the guard is 6.
+      // While only e is reached the guard is 2 + 2 + 1 = 5; once f is, 3 + 2 + 1 = 6.
       const calls = new Map<string, number>();
+      const growE = growing(new Set(['e']), calls, 5);
+      const growF = growing(new Set(['f']), calls, 6, new Set(['f']));
       vi.mocked(noteWork).mockClear();
       const p = pass(workingOf(model), (w) => markEntity(w, 'e'), {
-        reconcile: growing(new Set(['e', 'f']), calls, 6, new Set(['f'])),
+        reconcile: (input) =>
+          (input.world.item('entities', input.entity).data as EntityData).id ===
+          'e'
+            ? growE(input)
+            : growF(input),
       });
       expect(p.result).toMatchObject({ ok: true });
       expect(calls).toEqual(
         new Map([
-          ['e', 6],
+          ['e', 5],
           ['f', 6],
         ]),
       );
-      expect(work('guard-count').calls).toBe(1);
+      // At e's second reconcile (5), and at f's sixth, past 5 (6).
+      expect(work('guard-count').calls).toBe(2);
     });
   });
 
@@ -1249,5 +1262,204 @@ describe('맞추기 단계', () => {
       expect(queue).toBeGreaterThanOrEqual(2 * 1024);
       expect(queue).toBeLessThanOrEqual(3 * 1024 * (10 + 1));
     });
+  });
+});
+
+describe('맞추기 단계: 단계 4 리뷰', () => {
+  test('C1: a root through a non-key attribute changed later in the phase: every reached entity is closed (FR-04 닫기)', () => {
+    const k = (id: string, extra: Partial<AttributeData> = {}) =>
+      attr(id, { name: 'k', ...extra });
+    const model = handModel({
+      entities: [
+        entity(
+          'e',
+          [
+            'e0',
+            k('t', { nullable: false, migratedFrom: [from('lqe', 'qk')] }),
+          ],
+          [['pk', 'primary', ['e0']]],
+        ),
+        entity(
+          'g',
+          [
+            'g0',
+            k('y', {
+              nullable: false,
+              migratedFrom: [from('lhg', 'z'), from('gone', 'q')],
+            }),
+          ],
+          [['pk', 'primary', ['g0']]],
+        ),
+        entity('h', [k('z')], [['pk', 'primary', ['z']]]),
+        entity(
+          'p',
+          [k('pk1', { nullable: false, migratedFrom: [from('lgp', 'y')] })],
+          [['pk', 'primary', ['pk1']]],
+        ),
+        entity(
+          'q',
+          [k('qk', { nullable: false, migratedFrom: [from('lhq', 'z')] })],
+          [['pk', 'primary', ['qk']]],
+        ),
+      ],
+      relationships: [
+        rel('lgp', 'non-identifying', 'g', 'p'),
+        rel('lhg', 'non-identifying', 'h', 'g'),
+        rel('lhq', 'non-identifying', 'h', 'q'),
+        rel('lpe', 'non-identifying', 'p', 'e'),
+        rel('lqe', 'non-identifying', 'q', 'e'),
+      ],
+    });
+    const w = workingOf(model);
+    const p = pass(w, () => {
+      markEntity(w, 'e');
+      markEntity(w, 'g');
+    });
+    fixed(p);
+    const e = entityNow(w, 'e');
+    expect(e.attributes.map((a) => [a.id, a.migratedFrom])).toEqual([
+      ['e0', undefined],
+      ['t', [from('lpe', 'pk1'), from('lqe', 'qk')]],
+    ]);
+    likeNaive(p, ['e', 'g']);
+  });
+
+  test('W1: the guard counts the reached part only: a key that keeps growing is refused after as many reconciles with 2000 unrelated entities', () => {
+    // e and f, e with a self-reference; the reconcile is made to grow e's key.
+    const grown = (unrelated: number) =>
+      handModel({
+        entities: [
+          entity('e', ['a', 'b'], [['pk', 'primary', ['a']]]),
+          entity('f', ['c'], [['pk', 'primary', ['c']]]),
+          ...Array.from({ length: unrelated }, (_, i) =>
+            entity(`u${i}`, ['v'], [['pk', 'primary', ['v']]]),
+          ),
+        ],
+        relationships: [
+          rel('s', 'non-identifying', 'e', 'e'),
+          ...Array.from({ length: unrelated }, (_, i) =>
+            rel(`r${i}`, 'non-identifying', `u${i}`, 'f'),
+          ),
+        ],
+      });
+    const run = (unrelated: number) => {
+      let calls = 0;
+      vi.mocked(noteWork).mockClear();
+      const p = pass(workingOf(grown(unrelated)), (w) => markEntity(w, 'e'), {
+        reconcile: (input) => {
+          calls += 1;
+          const data = input.world.item('entities', input.entity)
+            .data as EntityData;
+          const added = attr(`g${calls}`);
+          return {
+            ok: true,
+            change: {
+              attributes: [...data.attributes, added],
+              keys: [
+                {
+                  id: 'pk',
+                  kind: 'primary',
+                  attributes: [...data.keys![0]!.attributes, added.id],
+                },
+              ],
+              keysChanged: true,
+              keyAttributesChanged: true,
+              primaryDropped: false,
+              originsChanged: true,
+            },
+            unmade: [],
+            diverged: [],
+            frozen: [],
+          };
+        },
+      });
+      return { p, calls, guard: work('guard-count') };
+    };
+    const small = run(0);
+    const large = run(2000);
+    expect(small.p.result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}the key of entity "e" would migrate into itself`,
+    });
+    expect(large.p.result).toEqual(small.p.result);
+    expect(small.calls).toBe(4);
+    expect(large.calls).toBe(small.calls);
+    expect(large.guard).toEqual(small.guard);
+    expect(small.guard.cells).toBeGreaterThan(0);
+  });
+
+  /** p (x, y), with c and d each holding x from p (pc, pd) and from k (kc, kd). */
+  const twoChildren = (kKey: boolean) =>
+    handModel({
+      entities: [
+        ...['c', 'd'].map((id) =>
+          entity(id, [
+            attr('x', {
+              physical: { name: 'X' },
+              migratedFrom: [from(`k${id}`, 'x'), from(`p${id}`, 'x')],
+            }),
+          ]),
+        ),
+        entity(
+          'k',
+          [attr('x', { physical: { name: 'X' } })],
+          kKey ? [['pk', 'primary', ['x']]] : [],
+        ),
+        entity(
+          'p',
+          [attr('x', { physical: { name: 'X' } })],
+          [['pk', 'primary', ['x']]],
+        ),
+      ],
+      relationships: ['pc', 'kc', 'pd', 'kd'].map((id) =>
+        rel(id, 'non-identifying', id[0]!, id[1]!, {
+          cardinality: { parent: 'zero-or-one' },
+        }),
+      ),
+    });
+  const renameP = (w: Working) =>
+    changeAttribute(w, 'p', 'x', (a) => {
+      a.physical = { name: 'PX' };
+    });
+
+  test('W2: two entities trip one end check: the first by id is named (diverged, then frozen)', () => {
+    const w = workingOf(twoChildren(true));
+    const p = pass(w, () => renameP(w));
+    expect(p.result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}attribute "x" of entity "c" would get different values from "kc" (k.x) and "pc" (p.x): give one of them a rolename`,
+    });
+    const v = workingOf(twoChildren(false));
+    const q = pass(v, () => renameP(v));
+    expect(q.result).toEqual({
+      ok: false,
+      code: 'validation',
+      message: `${BROKEN}attribute "x" of entity "c" cannot follow "pc" (p.x) because another relationship it comes from is broken: repair or remove that relationship first`,
+    });
+  });
+
+  test('W2: attributes put in another order inside a composite key mark the children', () => {
+    const model = handModel({
+      entities: [
+        entity('p', ['x', 'y'], [['pk', 'primary', ['x', 'y']]]),
+        entity(
+          'c',
+          [
+            attr('x', { nullable: false, migratedFrom: [from('pc', 'x')] }),
+            attr('y', { nullable: false, migratedFrom: [from('pc', 'y')] }),
+          ],
+          [['pk', 'primary', ['x', 'y']]],
+        ),
+      ],
+      relationships: [rel('pc', 'identifying', 'p', 'c')],
+    });
+    const w = workingOf(model);
+    const p = pass(w, () => setKey(w, 'p', 'pk', ['y', 'x']));
+    expect(p.marks).toEqual(['c']);
+    const result = fixed(p);
+    expect(result.reached).toEqual(['c']);
+    likeNaive(p, ['c']);
   });
 });

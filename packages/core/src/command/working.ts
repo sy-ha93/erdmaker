@@ -581,8 +581,8 @@ export class Working {
   private readonly markedSet = new Set<string>();
   /** The rolenames the sub-command gave: inputs of its phase only (F04 FR-05). */
   private readonly given: LinkRolenames[] = [];
-  /** Attributes added less attributes removed in the sub-command (the guard of FR-04). */
-  private attributeDelta = 0;
+  /** By entity position: attributes added less those removed in the sub-command (the guard of FR-04). */
+  private readonly attributeDeltas = new Map<number, number>();
 
   constructor(
     readonly start: ReadonlyModel,
@@ -600,7 +600,7 @@ export class Working {
     this.marked.length = 0;
     this.markedSet.clear();
     this.given.length = 0;
-    this.attributeDelta = 0;
+    this.attributeDeltas.clear();
   }
 
   /** Marks the entity `entity` (its id) to be reconciled by the phase of this sub-command. */
@@ -625,25 +625,26 @@ export class Working {
     return this.given;
   }
 
-  /** The number of links (relationships and members) now. */
-  linkCount(): number {
-    return this.linkIndex().size;
+  /**
+   * The number of attributes the entity at `entity` had at the start of the
+   * sub-command (the guard of F04 FR-04): those now less those the
+   * sub-command added and plus those it removed; none for one it added.
+   */
+  attributesAtStartOf(entity: number): number {
+    if (this.startEntities.get(entity)?.added) return 0;
+    const list = field(this.cells('entities')[entity]?.data, 'attributes');
+    const now = Array.isArray(list) ? list.length : 0;
+    return now - (this.attributeDeltas.get(entity) ?? 0);
   }
 
-  /**
-   * The number of attributes of the model at the start of the sub-command
-   * (the guard of F04 FR-04): those now, one cell per entity looked at,
-   * less those the sub-command added and plus those it removed.
-   */
-  attributesAtStart(): number {
-    const cells = this.cells('entities');
-    let count = 0;
-    for (let p = 0; p < cells.length; p += 1) {
-      const list = field(cells[p]?.data, 'attributes');
-      if (Array.isArray(list)) count += list.length;
+  /** Counts `by` more attributes added than removed in the entity at `entity`. */
+  private shiftAttributes(entity: number, by: number): void {
+    if (by !== 0) {
+      this.attributeDeltas.set(
+        entity,
+        (this.attributeDeltas.get(entity) ?? 0) + by,
+      );
     }
-    if (cells.length > 0) noteWork('guard-count', cells.length);
-    return count - this.attributeDelta;
   }
 
   /** The suffix memory of the attribute ids of the entity at `entity` in this `execute`. */
@@ -724,7 +725,7 @@ export class Working {
           record.keys.set(key, null);
       }
     }
-    this.attributeDelta += attributes.length - old.length;
+    this.shiftAttributes(entity, attributes.length - old.length);
     let data: Record<string, unknown>;
     if (this.owned.has(item)) {
       data = item.data as Record<string, unknown>;
@@ -1064,7 +1065,7 @@ export class Working {
     const list = this.ownMembers(entity, member);
     if (member === 'attributes') {
       this.noteAddedAttribute(entity, value.id);
-      this.attributeDelta += 1;
+      this.shiftAttributes(entity, 1);
     } else this.noteAddedKey(entity, value);
     this.ownedMembers.add(value);
     if (before === undefined) {
@@ -1085,7 +1086,7 @@ export class Working {
   removeMember(entity: number, member: Member, position: number): void {
     const list = this.ownMembers(entity, member);
     this.noteMember(entity, member, list[position]!, list[position]!);
-    if (member === 'attributes') this.attributeDelta -= 1;
+    if (member === 'attributes') this.shiftAttributes(entity, -1);
     noteWork('copy', list.length - position);
     list.splice(position, 1);
     this.staleMembers(entity, member);
@@ -1276,7 +1277,9 @@ export class Working {
     noteWork('copy', 1);
     cells.push(item);
     this.noteAdded(list, cells.length - 1);
-    if (list === 'entities') this.attributeDelta += this.attributeCount(item);
+    if (list === 'entities') {
+      this.shiftAttributes(cells.length - 1, this.attributeCount(item));
+    }
     this.owned.add(item);
     this.indexes.get(list)?.add(item, cells.length - 1);
     this.countPath(item.file, 1);
@@ -1296,7 +1299,7 @@ export class Working {
     if (list === 'entities') {
       const record = this.entityStart(position);
       if (!record.added) record.removed ??= item;
-      this.attributeDelta -= this.attributeCount(item);
+      this.shiftAttributes(position, -this.attributeCount(item));
     }
     noteWork('copy', 1);
     cells[position] = undefined;

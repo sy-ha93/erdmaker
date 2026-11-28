@@ -128,24 +128,39 @@ export function runPhase(
   const rolenames = working.rolenames();
   const queue = new IdQueue();
   for (const id of marks) queue.push(id);
-  const links = working.linkCount();
-  /** The attributes at the start, counted once, when a count first passes links + 1. */
-  let attributes: number | undefined;
+  /** The allowance of the guard: A + L + 1 as last counted; 1 before any count. */
+  let allowance = 1;
   const counts = new Map<number, number>();
   const reached: { id: string; entity: number }[] = [];
   const diverged = new Map<number, readonly Diverged[]>();
   const frozen = new Map<number, readonly string[]>();
+  /** The source lists changed so far, and the count when each entity was last reconciled (닫기). */
+  let sourceChanges = 0;
+  const reconciledAt = new Map<number, number>();
   for (;;) {
     const id = queue.pop();
-    if (id === undefined) break;
+    if (id === undefined) {
+      // A root may read the sources of an attribute no key names: an entity
+      // reconciled before the last change of any source list goes again.
+      let again = false;
+      if (reached.length > 0) noteWork('queue', reached.length);
+      for (const one of reached) {
+        if ((reconciledAt.get(one.entity) ?? -1) < sourceChanges) {
+          queue.push(one.id);
+          again = true;
+        }
+      }
+      if (!again) break;
+      continue;
+    }
     const at = working.positions('entities', id);
     // A mark of an id no entity or several have is passed over (R01).
     if (at.length !== 1) continue;
     const entity = at[0]!;
     const count = (counts.get(entity) ?? 0) + 1;
-    if (count > links + 1) {
-      attributes ??= working.attributesAtStart();
-      if (count > attributes + links + 1) {
+    if (count > allowance) {
+      allowance = guardAllowance(working, reached);
+      if (count > allowance) {
         return {
           ok: false,
           code: 'validation',
@@ -167,13 +182,18 @@ export function runPhase(
     diverged.set(entity, result.diverged);
     frozen.set(entity, result.frozen);
     const change = result.change;
-    if (!change) continue;
+    if (!change) {
+      reconciledAt.set(entity, sourceChanges);
+      continue;
+    }
     working.putReconciled(
       entity,
       change.attributes,
       change.keys,
       change.originsChanged,
     );
+    if (change.originsChanged) sourceChanges += 1;
+    reconciledAt.set(entity, sourceChanges);
     queue.push(id);
     if (change.keysChanged || change.keyAttributesChanged) {
       for (const link of working.linksFrom(id)) {
@@ -183,6 +203,32 @@ export function runPhase(
     }
   }
   return endChecks(working, reached, diverged, frozen);
+}
+
+/**
+ * The guard's A + L + 1 (FR-04 끝남): A the attributes the reached entities
+ * had at the start of the sub-command, L the links that start or end at one
+ * of them, as they are now. Linear in the reached part, not the model.
+ */
+function guardAllowance(
+  working: Working,
+  reached: readonly { id: string; entity: number }[],
+): number {
+  let attributes = 0;
+  const links = new Set<string>();
+  let cells = 0;
+  for (const one of reached) {
+    cells += 1;
+    attributes += working.attributesAtStartOf(one.entity);
+    for (const side of [working.linksFrom(one.id), working.linksInto(one.id)]) {
+      for (const link of side) {
+        cells += 1;
+        links.add(`${link.from} ${link.position} ${link.member ?? ''}`);
+      }
+    }
+  }
+  if (cells > 0) noteWork('guard-count', cells);
+  return attributes + links.size + 1;
 }
 
 /** The first of the entities that has one, by id in code unit order. */

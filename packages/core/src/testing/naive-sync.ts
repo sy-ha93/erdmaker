@@ -978,13 +978,14 @@ export type NaivePhaseResult =
 const BROKE = 'The command would break the model: ';
 
 /**
- * The reconcile phase of one sub-command (F04 FR-04), naively: the marked
- * entities whose id is one entity's, then sweeps over every entity reached so
- * far in id order, each reconciled from the model as it is then; the first
- * that changes is put in and the sweep starts again (the spec's order: the
- * first id goes first), until a whole sweep changes nothing. An entity
- * whose keys or key attributes a reconcile changed brings the children of
- * its outgoing links in. After `bound` changes the phase is `endless`. Then the two end checks: a diverged
+ * The reconcile phase of one sub-command (F04 FR-04), naively and to the
+ * letter: a plain set of queued ids, the first in code unit order taken
+ * each time (sorting the set), reconciled from the model as it is then. One
+ * that changes goes back in; one whose keys or key attributes changed brings
+ * the children of its outgoing links in. When the set is empty, every
+ * entity reached whose last reconcile came before the last change of any
+ * source list goes back in (the closing of FR-04, Phase 4 review C1); the
+ * phase ends when none does. After `bound` changes the phase is `endless`. Then the two end checks: a diverged
  * bundle, then a frozen attribute that no longer follows a source it agreed
  * with at the start (`start`, the model at the start of the sub-command).
  */
@@ -996,9 +997,9 @@ export function naivePhase(
   bound = 100,
 ): NaivePhaseResult {
   let current = model;
+  /** The entities queued, as a plain set: the first id is found by sorting it. */
+  const pending = new Set<string>(marks);
   const reached = new Set<string>();
-  for (const id of marks)
-    if (entitiesWith(model, id).length === 1) reached.add(id);
   const suffixes = new Map<string, Map<string, number>>();
   const memoryOf = (id: string) => {
     let m = suffixes.get(id);
@@ -1013,34 +1014,40 @@ export function naivePhase(
     );
     current = { ...current, entities };
   };
+  /** Source lists changed so far, and the count at each entity's last reconcile (FR-04 닫기). */
+  let origins = 0;
+  const lastAt = new Map<string, number>();
   let changes = 0;
-  sweep: for (;;) {
-    for (const id of [...reached].sort(compareCodeUnits)) {
-      if (entitiesWith(current, id).length !== 1) continue;
-      const result = naiveReconcile(
-        current,
-        start,
-        id,
-        rolenames,
-        memoryOf(id),
-      );
-      if (!result.ok) return result;
-      if (!result.changed) continue;
-      put(id, result.entity);
-      if (result.keysChanged || result.keyAttributesChanged) {
-        for (const link of naiveLinks(current)) {
-          if (link.parent !== id || link.child === undefined) continue;
-          if (entitiesWith(current, link.child).length === 1) {
-            reached.add(link.child);
-          }
-        }
+  for (;;) {
+    if (pending.size === 0) {
+      // Closing: an entity reconciled before the last change of a source list goes again.
+      for (const id of reached) {
+        if ((lastAt.get(id) ?? -1) < origins) pending.add(id);
       }
-      changes += 1;
-      if (changes > bound) return { ok: 'endless' };
-      // The first entity by id that changes goes first: sweep again from the start.
-      continue sweep;
+      if (pending.size === 0) break;
     }
-    break;
+    const id = [...pending].sort(compareCodeUnits)[0]!;
+    pending.delete(id);
+    if (entitiesWith(current, id).length !== 1) continue;
+    reached.add(id);
+    const result = naiveReconcile(current, start, id, rolenames, memoryOf(id));
+    if (!result.ok) return result;
+    if (!result.changed) {
+      lastAt.set(id, origins);
+      continue;
+    }
+    put(id, result.entity);
+    if (result.originsChanged) origins += 1;
+    lastAt.set(id, origins);
+    pending.add(id);
+    if (result.keysChanged || result.keyAttributesChanged) {
+      for (const link of naiveLinks(current)) {
+        if (link.parent !== id || link.child === undefined) continue;
+        pending.add(link.child);
+      }
+    }
+    changes += 1;
+    if (changes > bound) return { ok: 'endless' };
   }
   const order = [...reached].sort(compareCodeUnits);
   const links = naiveLinks(current);
