@@ -1,6 +1,7 @@
+import { canonicalData } from '../model/canonical-data.js';
 import { serializeItem } from '../model/serialize-item.js';
 import type { Issue, ReadonlyModel } from '../model/types.js';
-import type { SchemaName } from '../schema/ajv.js';
+import { type SchemaName, schemaValidator } from '../schema/ajv.js';
 import type { Issues } from './types.js';
 import { noteWork } from './work.js';
 import {
@@ -41,6 +42,27 @@ export interface Unwritable {
 }
 
 /**
+ * A touched item whose canonical form breaks its schema although the item
+ * of its list and file before the command could be written and kept it,
+ * or that is new (F04 FR-09 (다)): its text would not load back.
+ */
+export interface Unloadable {
+  readonly file: string;
+  readonly schema: SchemaName;
+  /** The canonical form, the data the written text reads back as. */
+  readonly data: unknown;
+}
+
+/** The canonical form of `item` and whether it keeps its schema; `item` was written. */
+function canonicalCheck(
+  item: Item,
+  schema: SchemaName,
+): { data: unknown; valid: boolean } {
+  const data = canonicalData(item.file, item.data, schema);
+  return { data, valid: schemaValidator(schema)(data) as boolean };
+}
+
+/**
  * One changed list at the end (spec FR-08, "끝의 비교"): holes dropped, and
  * each item this state made that writes the same text as the start item of
  * its file replaced by that start item. `same` when the result is the start
@@ -49,14 +71,23 @@ export interface Unwritable {
  * whether it could be written); no other item is. One that cannot be
  * written is changed: its data is a new object and no text says it is the
  * same (spec FR-02). The first of those whose start item could be written,
- * or that is new, is `unwritable`.
+ * or that is new, is `unwritable`. Each changed or new item that was
+ * written is checked in its canonical form against its schema, once, when
+ * it is new or its start item was written and kept the schema canonically;
+ * those that break it are `unloadable` (F04 FR-09). No item is written for
+ * that.
  */
 function endList(
   working: Working,
   start: readonly Item[],
   cells: Cells,
   schema: SchemaName,
-): { items: Item[]; same: boolean; unwritable: Unwritable | undefined } {
+): {
+  items: Item[];
+  same: boolean;
+  unwritable: Unwritable | undefined;
+  unloadable: Unloadable[];
+} {
   noteWork('index-build', start.length);
   const byFile = new Map<string, Item>();
   for (const item of start) byFile.set(item.file, item);
@@ -64,6 +95,7 @@ function endList(
   const items: Item[] = [];
   let original = true;
   let unwritable: Unwritable | undefined;
+  const unloadable: Unloadable[] = [];
   for (let p = 0; p < cells.length; p += 1) {
     const cell = cells[p];
     if (!cell) continue;
@@ -74,7 +106,19 @@ function endList(
       const old = before && written(before, schema);
       if ('text' in after) {
         if (old && 'text' in old && old.text === after.text) item = before!;
-        else original = false;
+        else {
+          original = false;
+          // (다) only where the start item was writable and loaded back, or for a new item.
+          if (
+            !old ||
+            ('text' in old && canonicalCheck(before!, schema).valid)
+          ) {
+            const end = canonicalCheck(cell, schema);
+            if (!end.valid) {
+              unloadable.push({ file: cell.file, schema, data: end.data });
+            }
+          }
+        }
       } else {
         original = false;
         // Unwritable before too: the command did not cause it.
@@ -90,6 +134,7 @@ function endList(
     items,
     same: original && items.length === start.length,
     unwritable,
+    unloadable,
   };
 }
 
@@ -99,17 +144,20 @@ function endList(
  * for the lists that differ and the start's arrays for the others. With it,
  * the first touched item in list order (the six lists in FR-01's order,
  * then by position) that cannot be written although it could before or is
- * new (spec FR-04 (a)).
+ * new (spec FR-04 (a)), and every touched item whose text would not load
+ * back (F04 FR-09 (다)), in list order.
  */
 export function endModel(working: Working): {
   model: ReadonlyModel;
   unwritable: Unwritable | undefined;
+  unloadable: Unloadable[];
 } {
   const start = working.start;
   const changed = working.changedLists();
   const lists = new Map<ListName, readonly Item[]>();
   let same = true;
   let unwritable: Unwritable | undefined;
+  const unloadable: Unloadable[] = [];
   for (const list of LIST_NAMES) {
     const startItems = start[list] as readonly Item[];
     const cells = changed.get(list);
@@ -121,8 +169,9 @@ export function endModel(working: Working): {
     lists.set(list, end.same ? startItems : end.items);
     if (!end.same) same = false;
     unwritable ??= end.unwritable;
+    for (const one of end.unloadable) unloadable.push(one);
   }
-  if (same) return { model: start, unwritable: undefined };
+  if (same) return { model: start, unwritable: undefined, unloadable: [] };
   const model = {
     dir: start.dir,
     ...(start.manifest === undefined ? {} : { manifest: start.manifest }), // work-ok: the manifest field of the model record, not a list
@@ -133,7 +182,7 @@ export function endModel(working: Working): {
     layouts: lists.get('layouts')!,
     dictionaries: lists.get('dictionaries')!,
   };
-  return { model: model as ReadonlyModel, unwritable };
+  return { model: model as ReadonlyModel, unwritable, unloadable };
 }
 
 /** The number of errors in `issues`. */

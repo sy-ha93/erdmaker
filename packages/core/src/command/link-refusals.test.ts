@@ -3,7 +3,11 @@ import type { AttributeData, Model } from '../model/types.js';
 import { exampleModel, handModel, succeeded } from '../testing/editing.js';
 import { attr, entity, from, pc, rel, sub } from '../testing/link-models.js';
 import { zeroLinkWork } from '../testing/link-work.js';
-import { broken, entityOf, scenario } from '../testing/link-scenario.js';
+import {
+  broken,
+  entityOf,
+  scenario as play,
+} from '../testing/link-scenario.js';
 import type { CommandResult } from './types.js';
 import { createEditor } from './editor.js';
 import { reconcile } from './sync/reconcile.js';
@@ -42,6 +46,16 @@ afterEach(() => {
 const NOTE = { type: 'entity.update', id: 'c', set: { note: 'n' } };
 
 type Refused = Extract<CommandResult, { ok: false }>;
+
+/** Every refusal a scenario of this file met, for the rows of appendix B. */
+const met: Refused[] = [];
+
+/** `scenario` of the F04 helpers, its refusal kept in `met`. */
+const scenario: typeof play = (...args) => {
+  const ran = play(...args);
+  if (!ran.result.ok) met.push(ran.result);
+  return ran;
+};
 
 /**
  * The refusal of `command` on `model`, alone and as the second sub-command
@@ -418,6 +432,50 @@ describe('거부 문구: 관계와 서브타입', () => {
       message: broken('the key of entity "c" would migrate into itself'),
       issues: [],
     });
+  });
+
+  test('validation: an item that would not load back (FR-09 (다)), refused by the end check without an index', () => {
+    // (나) alone would name the R02 of c, whose origin's relationship the
+    // schema error takes out of the cross-file rules.
+    const optional = () =>
+      pc(
+        [
+          rel('r', 'non-identifying', 'p', 'c', {
+            cardinality: { parent: 'zero-or-one' },
+          }),
+        ],
+        {
+          entities: [
+            entity('p', ['id', 'nm'], [['pk', 'primary', ['id']]]),
+            entity(
+              'c',
+              ['seq', attr('id', { migratedFrom: [from('r', 'id')] })],
+              [['pk', 'primary', ['seq']]],
+            ),
+          ],
+        },
+      );
+    const file = 'relationships/r.yaml';
+    const then = '/ must match "then" schema';
+    refusedBoth(
+      optional,
+      update('r', { set: { kind: 'identifying' } }),
+      {
+        code: 'validation',
+        message: broken(`${file}: ${then}`),
+        issues: [
+          { rule: 'schema', severity: 'error', file, path: '', message: then },
+          {
+            rule: 'schema',
+            severity: 'error',
+            file,
+            path: '/cardinality/parent',
+            message: '/cardinality/parent must be equal to constant',
+          },
+        ],
+      },
+      true,
+    );
   });
 
   test('the rolename rows: name-clash and self-reference, refused by the end check without an index', () => {
@@ -1375,5 +1433,171 @@ describe('F03 명령: 감시', () => {
     } finally {
       for (const spy of spies) spy.mockRestore();
     }
+  });
+});
+
+/**
+ * The rows of appendix B (one per message where a row has several), each
+ * as the code and the message without the batch prefix and the F04 prefix.
+ * Decision 6: every row is met by a real command in this file.
+ */
+const APPENDIX_B: readonly [row: string, code: string, text: RegExp][] = [
+  [
+    'not-found: relationship',
+    'not-found',
+    /^relationship "[^"]*" does not exist$/u,
+  ],
+  ['not-found: subtype', 'not-found', /^subtype "[^"]*" does not exist$/u],
+  [
+    'not-found: member',
+    'not-found',
+    /^member "[^"]*" does not exist in subtype "[^"]*"$/u,
+  ],
+  [
+    'not-found: a rolename outside the key',
+    'not-found',
+    /^attribute "[^"]*" is not in the key that "[^"]*" migrates$/u,
+  ],
+  [
+    'ambiguous-target: subtype',
+    'ambiguous-target',
+    /^subtype "[^"]*" is not unique in the model$/u,
+  ],
+  [
+    'ambiguous-target: member',
+    'ambiguous-target',
+    /^member "[^"]*" is not unique in subtype "[^"]*"$/u,
+  ],
+  [
+    'ambiguous-target: a shared link id',
+    'ambiguous-target',
+    /^relationship "[^"]*" is not unique in the model$/u,
+  ],
+  [
+    'ambiguous-target: a rolename for two targets',
+    'ambiguous-target',
+    /^attribute "[^"]*" migrates through "[^"]*" to more than one attribute of entity "[^"]*"$/u,
+  ],
+  ['id-taken: member id', 'id-taken', /^member id "[^"]*" is already used$/u],
+  [
+    'id-taken: relationship id',
+    'id-taken',
+    /^relationship id "[^"]*" is already used$/u,
+  ],
+  [
+    'id-taken: the id of a rolename attribute',
+    'id-taken',
+    /^attribute id "[^"]*" is already used in entity "[^"]*"$/u,
+  ],
+  [
+    'id-taken: another id for a target there',
+    'id-taken',
+    /^attribute "[^"]*" of entity "[^"]*" keeps its id: a rolename id is only for a new attribute$/u,
+  ],
+  [
+    'validation: divergence',
+    'validation',
+    /^attribute "[^"]*" of entity "[^"]*" would get different values from "[^"]*" \([^)]*\) and "[^"]*" \([^)]*\): give one of them a rolename$/u,
+  ],
+  [
+    'validation: a frozen attribute cannot follow',
+    'validation',
+    /^attribute "[^"]*" of entity "[^"]*" cannot follow "[^"]*" \([^)]*\) because another relationship it comes from is broken: repair or remove that relationship first$/u,
+  ],
+  [
+    'validation: a migration into itself',
+    'validation',
+    /^the key of entity "[^"]*" would migrate into itself$/u,
+  ],
+  [
+    'validation: a frozen attribute cannot be changed',
+    'validation',
+    /^attribute "[^"]*" of entity "[^"]*" cannot be changed while relationship "[^"]*" is broken: repair or remove it first$/u,
+  ],
+  [
+    'validation: a stale origin',
+    'validation',
+    /^attribute "[^"]*" of entity "[^"]*" has a stale origin "[^"]*" \([^)]*\): resync or remove the relationship first$/u,
+  ],
+  [
+    'validation: the type fields or scope of a migrated attribute',
+    'validation',
+    /^attribute "[^"]*" of entity "[^"]*" is migrated: its type follows the parent attribute and its scope follows its relationship$/u,
+  ],
+  [
+    'validation: shared, the names',
+    'validation',
+    /^attribute "[^"]*" of entity "[^"]*" is shared by relationships "[^"]*"(, "[^"]*")+: set its names with rolenames on the relationship$/u,
+  ],
+  [
+    'validation: shared, nullable',
+    'validation',
+    /^attribute "[^"]*" of entity "[^"]*" is shared by relationships "[^"]*"(, "[^"]*")+: set the cardinality on the relationship$/u,
+  ],
+  [
+    'validation: the names of a member’s attribute',
+    'validation',
+    /^attribute "[^"]*" of entity "[^"]*" comes from subtype member "[^"]*", which takes no rolename$/u,
+  ],
+  [
+    'validation: the nullable of an identifying link’s target',
+    'validation',
+    /^attribute "[^"]*" of entity "[^"]*" is always NOT NULL: "[^"]*" is identifying$/u,
+  ],
+  [
+    'validation: an item that would not load back',
+    'validation',
+    /^(?!Cannot write )[^:]+\.(yaml|json): .+$/u,
+  ],
+  [
+    'validation: rolename, name-clash',
+    'validation',
+    /^relationship "[^"]*" needs a rolename for "[^"]*" in entity "[^"]*": attribute "[^"]*" is already named "[^"]*"; for example name "[^"]*"(, physical name "[^"]*")?( \(and \d+ more\))?$/u,
+  ],
+  [
+    'validation: rolename, self-reference',
+    'validation',
+    /^relationship "[^"]*" needs a rolename for "[^"]*": a self-reference needs one( \(and \d+ more\))?$/u,
+  ],
+  [
+    'validation: rolename, member',
+    'validation',
+    /^subtype member "[^"]*" cannot migrate "[^"]*" into entity "[^"]*": attribute "[^"]*" is already named "[^"]*"; rename one of them( \(and \d+ more\))?$/u,
+  ],
+];
+
+/** The refusal's message without the batch prefix and the F04 prefix. */
+const bare = (message: string): string =>
+  message
+    .replace(/^commands\[\d+\]: /u, '')
+    .replace(/^The command would break the model: /u, '');
+
+/** Whether `refusal` is of `row`; the (다) row also needs schema issues of its file alone. */
+function isOf(
+  refusal: Refused,
+  [, code, text]: (typeof APPENDIX_B)[number],
+): boolean {
+  if (refusal.code !== code) return false;
+  const message = bare(refusal.message);
+  if (!text.test(message)) return false;
+  if (text !== APPENDIX_B[22]![2]) return true;
+  const file = message.slice(0, message.indexOf(': '));
+  return (
+    refusal.issues.length > 0 &&
+    refusal.issues.every((issue) => issue.rule === 'schema') &&
+    refusal.issues[0]!.file === file &&
+    message === `${file}: ${refusal.issues[0]!.message}`
+  );
+}
+
+// Runs last, after the tests above it in this file (the file's tests run in
+// order): a filter that leaves the "거부 문구" tests out fails it.
+describe('거부 문구: 부록 B의 모든 행', () => {
+  test('every row of appendix B is met by a command of this file (decision 6, AC-01)', () => {
+    expect(APPENDIX_B).toHaveLength(26);
+    const missing = APPENDIX_B.filter(
+      (row) => !met.some((refusal) => isOf(refusal, row)),
+    ).map(([row]) => row);
+    expect(missing).toEqual([]);
   });
 });
