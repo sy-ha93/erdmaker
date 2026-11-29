@@ -437,7 +437,7 @@ interface DdlForeignKey {
 | 한 스키마에 `physical.name`이 글자까지 같은 두 엔터티 | `R11` | `invalid-model`(`duplicate-name`이 아니다) | 종료 1 |
 | `schemas`가 없는 모델에서 `physical.schema`가 `""`인 엔터티, `physical.schema`가 적힌 엔터티(`schemas`가 있으면 `""`와 거기 없는 이름은 `R10`이라 `invalid-model`이다) | 통과 | 앞은 스키마 없음, 뒤는 그 이름으로 한정하고 `linked`가 아니다 | 종료 0 |
 | 어느 FK도 참조하지 않는 `linked` 엔터티에 타입 없는 속성, 겹친 컬럼명 | 통과 | 문제 없음(읽지 않는다) | 종료 0 |
-| 지원하지 않는 입력(Proxy, getter) | 던지지 않는다 | 던지지 않는다. `invalid-model`이나 `internal` | — |
+| 지원하지 않는 입력(Proxy, getter) | 던지지 않는다 | 던지지 않는다. 답은 보장하지 않는다(F05 FR-03과 같다. 던지는 `dictionaries` getter는 사전이 없는 것으로 읽혀 DDL이 나올 수 있다) | — |
 
 ### FR-13 실제 DB 테스트
 
@@ -553,6 +553,7 @@ interface DdlForeignKey {
 - **오류 하나가 전체를 막는다.** 일부만 내는 길은 없다. **모델 하나만 내보낸다.**
 - **FK를 뒤에 더할 수 없는 DBMS는 이 인터페이스로 만들 수 없다**(SQLite).
 - **`exportDdl`은 `validateModel`을 매번 돈다.** 편집기가 이미 가진 검증 결과를 넘겨받는 길이 없다.
+- **날것 타입의 MySQL 컬럼에 글 기본값을 괄호 없이 적는다.** 괄호로 감싸는 것은 아는 타입의 글자가 `longtext`, `longblob`, `json`인 컬럼뿐이라(FR-09), 날것 타입 `json`에 글 기본값을 주면 `DEFAULT 'x'`가 나가고 MySQL이 거부한다. 날것 타입의 뜻을 보지 않는다는 1장의 약속 안이다. 그런 컬럼에는 식 기본값(`{ expression: "'x'" }`, MySQL에서 `DEFAULT ('x')`)을 적는다.
 - **이주된 컬럼의 기본값은 부모를 따르지 않는다.** 자식 속성에 적힌 것과 자식 속성의 도메인으로 정한다.
 
 ## 9. 열린 질문
