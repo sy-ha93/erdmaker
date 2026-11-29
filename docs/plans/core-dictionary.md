@@ -1,0 +1,424 @@
+# F05 `core-dictionary` 구현 계획
+
+**작성일**: 2026-11-29
+**스펙**: [docs/specs/core-dictionary.md](../specs/core-dictionary.md) (FR-01~FR-13, AC-01~AC-15, 부록 A~C. 커밋 `ed87f13`으로 고정, `docs/handoff/core-dictionary-spec.txt`)
+**분석 보고서**: [docs/analysis/core-dictionary.md](../analysis/core-dictionary.md) · **결정 기록**: [docs/decisions/core-dictionary.md](../decisions/core-dictionary.md) (D-00~D-03)
+**브랜치**: `feature/core-dictionary` · **기준 커밋**: `515ebf7` (`docs/handoff/core-dictionary-base.txt`)
+**상태**: 대기
+
+스펙과 분석이 다르면 스펙을 따른다. 분석 뒤에 스펙이 고쳐져(D-03) 분석의 다음은 낡았다: 0장 5와 S5(시간 관문은 이제 단어 2,000·용어 6,000, 3,000 ms), S1(FR-12의 표에 들어갔다), S3(읽히지 않는 항목은 없는 것), S6과 4.3의 `[.]`(이제 거부), 머리말의 스펙 커밋. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F04 계획"은 [core-relationships.md](./core-relationships.md)다.
+
+**구현자 규칙(D-00). 다음을 만나면 한쪽을 골라 구현하지 않고 멈추고 리드에게 알린다**: (1) 스펙의 두 글이, 또는 글과 AC가 서로 맞지 않는다 (2) 결과(모델, 준수·위반·판정 불가, 위반의 `kind`, 거부 `code`, 써지는 파일)가 달라지는 경우를 스펙이 정하지 않았다 (3) 규칙대로 했더니 오류 없는 모델에서 틀려 보이는 결과가 나온다 (4) FR-12의 표에 없는 앞 기능의 테스트를 고쳐야 통과한다. 스펙이 열어 둔 **문구의 세부와 거부 순서의 세부**(결과의 종류를 바꾸지 않는 것)는 구현자가 한 가지로 정해 모든 자리에서 같게 쓰고 7장 "정한 세부"에 적는다. 이 계획이 미리 정한 것은 2장 결정 12다.
+
+## 1. 요구사항 요약
+
+| 요구사항 | 내용 | 단계 |
+| --- | --- | --- |
+| FR-01 | 명령 9종의 스키마·찾기·ID·들어갈 항목·새 사전 파일·수정·삭제·거부 순서 | 1(생성 셋), 2(수정·삭제 여섯) |
+| FR-02 | 사전 명령은 사전 항목 하나만 바꾼다. 참조와 `R02` | 1, 2, 3(`resolveType`과 함께 보는 사례) |
+| FR-03 | 읽는 규칙, 정규화, 색인, 이름 묶음, 떼어 낸 결과 | 1(항목 거름), 3, 4 |
+| FR-04 · FR-05 · FR-06 | `decomposeTerm` · `namingFor` · `resolveType` | 3 |
+| FR-07 | `checkNaming`: 대상, 세 결과, 따라가기, 기준의 수, 용어 검사, 순서 | 4 |
+| FR-08 | `checkNamingProject`, CLI `check-naming` | 6 |
+| FR-09 | 오류가 있는 사전과 모델 | 1, 2(명령), 3, 4(조회) |
+| FR-10 | `writeChanges`의 사전 저장 | 1 |
+| FR-11 | 일의 한도, 세는 자리, 시간 관문 | 1~4(세는 자리와 하한 하나씩), 5 |
+| FR-12 | 바뀌는 앞 스펙과 테스트, 공개 이름 | 1, 2, 3, 4, 6, 7 |
+| FR-13 | 형식 변경 없음, 문서 | 모든 단계의 관문, 7 |
+
+DB, API, 화면 요구사항은 없다.
+
+### 수용 기준과 단계
+
+AC 하나는 단계 하나에서만 닫는다. "먼저"는 그 단계에 있는 것만으로 되는 사례를 미리 쓰는 단계다. 경로는 `packages/core/src/` 아래이고 `describe` 이름은 스펙 6장의 이름으로 시작한다(`-t '<이름>'`이 찾는다). `describe`는 한국어, `test`는 영어다.
+
+| AC | 테스트 파일 · `describe` | 먼저 | 닫는 단계 |
+| --- | --- | --- | --- |
+| AC-01 | `command/schemas.test.ts` "명령 스키마", `command/serializable.test.ts` "명령 직렬화", `command/dictionary-refusals.test.ts` "거부 문구: 사전"(부록 B의 명령 행마다) | 1 | 2 |
+| AC-02 | `command/dictionary-ids.test.ts` "사전의 ID와 파일" | | 1 |
+| AC-03 | `command/dictionary-edit.test.ts` "사전 수정과 삭제" | | 2 |
+| AC-04 | `command/dictionary-recreate.test.ts` "예제 사전 다시 만들기" | | 1 |
+| AC-05 | `command/dictionary-references.test.ts` "사전과 참조" | 2 | 3 (`resolveType` 문장) |
+| AC-06 | `command/dictionary/decompose.test.ts` "분해", `decompose-random.test.ts` "분해: 참조와 견주기" | 3 | 4 ("떼어 낸 결과"의 `checkNaming`) |
+| AC-07 | `command/dictionary/naming-for.test.ts` "이름의 기준" | | 3 |
+| AC-08 | `command/dictionary/resolve-type.test.ts` "타입 풀기" | | 3 |
+| AC-09 | `command/dictionary/check-naming.test.ts` "준수 검사", `check-naming-random.test.ts` "준수 검사: 따로 만든 판정과 견주기" | | 4 |
+| AC-10 | `command/dictionary-broken.test.ts` "오류가 있는 사전", `command/dictionary/read-validator.test.ts` "오류가 있는 사전: 검증기와 같은 읽기" | 2(명령 행), 3 | 4 |
+| AC-11 | `command/dictionary-save.test.ts` "사전 저장" | 1 | 2 (`word.update`) |
+| AC-12 | `command/dictionary/naming-work.test.ts` "사전 일의 양", `command/dictionary/naming.perf.test.ts`, `command/dictionary-command.perf.test.ts` | 1~4 | 5 |
+| AC-13 | `packages/cli/src/check-naming.test.ts` "check-naming", `project/naming.test.ts` "check-naming: checkNamingProject" | | 6 |
+| AC-14 | 5장의 "그대로인 것" 증명, 문서 스크립트, 7.4의 대조표, `packages/cli/src/core-entry.test.ts` | 3, 4, 6 | 7 |
+| AC-15 | 5장의 단계 관문과 `dependencies` 확인 | | 7 |
+
+## 2. 분석 보고서 반영과 설계
+
+분석 9장의 권고: 1(FR-12 보완) → 스펙에 들어갔다. 2 → 결정 2. 3 → 결정 6, 7. 4 → 5.3과 5장 "시간 테스트". 5 → 1.0과 5장. 6 → 5장의 표. 7 → 결정 9. 재사용할 것은 분석 1.3, 읽을 자리는 8장, 피할 것은 7장 끝 문단이다.
+
+### 계획에서 정한 것
+
+| # | 항목 | 선택지 | 고른 것 | 이유 |
+| --- | --- | --- | --- | --- |
+| 1 | 단계 | (가) 분석 10장의 8단계 그대로 (나) 저장을 생성 명령과, 색인·분해를 기준·타입과 합치고 일의 양·시간을 따로 뗀 7단계 | **(나)** 단계 1~7 | (가)는 단계 1(저장)과 2(분해)가 닫는 AC가 없다: AC-11은 `word.update`, AC-06은 네 함수 모두("떼어 낸 결과"), AC-09는 `word.create`·`word.update`가 있어야 닫힌다. 명령을 앞에 두면 단계마다 AC가 닫힌다. 독립 리뷰 대상(분해, 준수 검사)은 단계 3, 4로 남는다 |
+| 2 | 새 코드의 자리 | (가) `packages/core/src/dictionary/`에 두고 `source-guard.test.ts`가 그 폴더도 보게 고친다 (나) `command/dictionary/`와 `command/handlers/dictionary.ts` | **(나)**: `command/dictionary/{types,read,text,dictionary-index,decompose,basis,resolve,follow,check,messages,naming}.ts`. `checkNamingProject`만 `project/naming.ts` | (가)는 FR-12의 표에 없는 테스트를 고친다. (나)는 방지선이 자동으로 본다(`UNGUARDED`에 더하지 않는다). 글 다루기(`.slice(`, `.join(`)는 `text.ts` 한 파일에 모으고 `// work-ok: a string: one name (at most 100 code points)` 꼴의 이유를 단다. `project/naming.ts`는 모델 목록을 훑지 않고 `checkNaming`만 부른다 |
+| 3 | 색인의 자리와 기억 | (가) 모듈 변수에 마지막 하나(사전 항목을 강하게 잡는다) (나) `model.dictionaries` 배열이 키인 `WeakMap`(같은 항목의 다른 배열은 다시 만든다) (다) **첫 사전 항목 객체**가 키인 `WeakMap`, 값은 만들 때의 항목 객체 목록과 색인 | **(다)**, `dictionary-index.ts`의 `indexOf(model)`. 맞았는지는 길이와 항목마다 `===`로 본다. 사전 항목이 0개면 얼린 빈 색인 하나 | FR-03의 조건("사전 항목 객체의 목록이 순서까지 같은 동안")과 글자 그대로 같다. 모듈이 모델을 붙잡지 않아 6 MB 사전이 편집기보다 오래 남지 않고, 항목마다 견주므로 한 모델의 색인이 다른 모델에 쓰이지 않는다. 색인을 만드는 함수 `buildIndex`와 기준 함수 `basisOf`(`basis.ts`)는 모듈을 거쳐 부른다(AC-10의 바꿔치기, 스펙 7장) |
+| 4 | `writeChanges`의 사전 | (가) `SAVED_LISTS`에 `dictionaries`를 넣는다 (나) `write-changes.ts`만 `shape.items`와 `shape.dictionaries`를 함께 돈다 | **(나)**. `model-shape.ts`는 고치지 않는다(관문이 본다) | (가)는 FR-01 조건 4가 `../dictionary/…`를 막고 `model-shape.test.ts`가 바뀐다(분석 S2). `owned`·`kept`·`writes`·대소문자 쌍은 여섯 목록, `held`에 따로 더하는 것은 매니페스트뿐, 새 경로는 "`before`의 어느 항목도 갖지 않은 경로"다 |
+| 5 | 공개 이름 | (가) 타입을 `command/types.ts`에 (나) 조회의 타입은 `command/dictionary/types.ts`, 명령 9종의 인터페이스는 `command/types.ts` | **(나)**. `src/index.ts`에 값 `decomposeTerm`·`namingFor`·`resolveType`(단계 3), `checkNaming`(4), `checkNamingProject`(6)와 타입 여섯. 그 밖은 내보내지 않는다 | 조회는 명령 타입과 묶이지 않는다. `NamingProjectResult`는 `project/naming.ts`에 둔다(`ModelResult` 옆) |
+| 6 | 일의 종류 | (가) F03·F04의 종류를 다시 쓴다 (나) 사전용 다섯 | **(나)** `work.ts`의 `DictionaryWorkKind`: `'dictionary-target'`(명령이 대상 색인에 넣은 항목), `'dictionary-index'`(조회 색인에 넣은 항목과 용어의 `words` 칸), `'dictionary-lookup'`(맵 찾기), `'dictionary-walk'`(후보를 걸은 자리), `'dictionary-follow'`(FR-07 따라가기의 찾기와 옮기기). 오버로드를 더하고 F03 서명은 마지막에 둔다. 0칸은 알리지 않는다(`testing/dictionary-work.ts`가 본다) | F03·F04 일의 수 테스트의 수가 그대로다(FR-11). "색인을 뺀 칸"(AC-12)을 종류로 가른다. 세는 호출은 그 칸을 보는 자리에 둔다(입력 크기로 한 번에 셈하지 않는다) |
+| 7 | 작업 상태의 사전 | (가) 처리가 목록을 직접 훑는다 (나) `working.ts`의 도우미 | **(나)**: 종류별 대상 색인(ID → (항목 자리, 목록 자리)들. 처음 물을 때 한 번, 더하기·빼기 때 이어 고친다), 손댄 목록만 사본으로 하는 소유(`copyData`의 사전 갈래), 새 사전 파일의 경로 질문. **고칠 수 없는 항목은 소유하기 전에 거부한다** | 분석 3장: 기본 사본은 `{ ...data }`라 `data: 3`이 `{}`로 바뀐다. **항목을 읽을 수 있는지는 `dictionary/read.ts`의 함수 하나가 정하고 대상 색인과 조회 색인이 함께 쓴다**(FR-03 "명령의 대상 찾기와 `id-taken`도 같은 거름", D-00의 교훈 3) |
+| 8 | 종류 수 | (가) 9종을 한 커밋에 (나) 단계 1에서 26 → 29, 단계 2에서 29 → 35 | **(나)** | 스키마·타입·등록·처리는 같은 커밋이다(F04 결정 2). FR-12 표의 수 단언은 두 번 고친다. 표본은 종류마다 정확히 하나다(`phase-editor.test.ts`의 `SAMPLE_COMMANDS.length - 9`가 그대로 맞고, 그 테스트가 사전 표본에 "맞추기 0번"을 덤으로 본다) |
+| 9 | 독립 참조 구현 | (가) 테스트 파일 안에 (나) `src/testing/`에 따로 | **(나)** `testing/naive-decompose.ts`(모든 덮기를 재귀로 늘어놓는다), `testing/naming-oracle.ts`(세 결과의 판정). 둘 다 **제품 코드보다 먼저, 스펙의 글만 보고** 쓰고 `packages/core/src/`의 어떤 값도 가져오지 않는다(`import type`만). 그 파일의 `import` 줄을 읽는 테스트가 이것을 단언한다 | AC-09가 요구한다. 같은 오해를 나누지 않게 한다(F04 위험 10) |
+| 10 | 고치지 않는 테스트 | — | `command/source-guard.test.ts`(보는 파일 단언에 새 경로를 더하지 않는다), `packages/cli/src/bundle.test.ts` | FR-12의 표에 없다. 새 파일은 자동으로 방지선 안이고 AC-15는 번들 테스트가 "그대로 통과"다 |
+| 11 | 기준선 | — | `docs/handoff/`(무시 대상)의 다섯: 이미 있는 `core-dictionary-base.txt`·`-spec.txt`, 1.0이 만드는 `-spikes-before.sha256`·`-prior-tests.list`·`-baseline.txt`. 없을 때만 만들고 고치지 않는다 | 비교의 기준은 `main`이 아니라 적어 둔 해시다. 스펙을 고쳐야 하면 리드가 고쳐 커밋하고 `-spec.txt`를 바꾸며 7장에 적는다 |
+| 12 | 미리 정한 세부 | — | (가) `unknown-word` 문구의 조각은 겹쳐도 왼쪽부터 3개를 `"<조각>"`으로 `, `로 잇고 `<n>`은 (조각 수 − 3)이다. 조각도 50 코드 포인트에서 자른다 (나) 생성의 "들어갈 항목" 안에서는 폴더 없음(`not-found`) → 새 경로의 두 폴더 판정 → 고칠 수 없는 항목 순이다(두 폴더 판정은 함께 걸리지 않는다) (다) 날것 길이 검사는 색인을 얻기 전에 한다(AC-12의 10칸) (라) 조회의 `try`/`catch`는 `naming.ts`의 공개 함수 넷에만 둔다 | 결과의 종류를 바꾸지 않는 세부다. 스펙과 맞지 않는 것을 보면 구현자 규칙으로 간다 |
+
+### 제약
+
+F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 데이터를 재귀로 걷지 않는다, 제곱 코드 없음, 사용자 글은 `Map`·`Set`의 키로만, ES2022와 Node 없는 코어, 문구는 `toBe`·`toEqual`로 전체를 견준다, 시간 단언은 `*.perf.test.ts`에만, 스테이징은 경로 지정·`git add -A`와 `git clean` 금지, 단계마다 커밋 하나·영어 명령형·push와 PR 없음, 범위를 늘리지 않는다). 이 기능에서 더하거나 강조하는 것:
+
+- **테스트를 먼저 쓴다.** 걸음마다 테스트를 쓰고 구현 전에 실패를 본다. 쓰자마자 통과하는 테스트(단계 5)는 적힌 변이로 실패를 본다.
+- **시나리오 테스트는 공개 API로 하고 `testing/dictionary-scenario.ts`가 늘 단언한다**: 시작 모델은 깊이 얼린다. 거부된 명령 뒤 `editor.model`이 전과 `toBe`이고 `canUndo`·`canRedo`가 그대로다. 오류 0개인 시작에서 받아들여진 명령 뒤 `issues`가 0개다. `undo`는 전 모델과, `redo`는 가운데 모델과 `toBe`다. `writeChanges`의 `written`·`removed`가 "항목 객체가 달라진 파일" 목록과 같고 나머지 파일의 바이트가 그대로이며, `loadModel`로 다시 읽은 모델의 `serializeModel`이 같다.
+- **변이**: 단계의 테스트가 통과한 뒤 "깨뜨려 확인할 것"을 하나씩 넣어 그 동작을 가리키는 단언이 실패하는지 본다. **단계 리뷰어는 자기가 고른 변이를 따로 넣는다**(D-00의 교훈 1). 그래서 테스트는 `ok: true`만이 아니라 결과(모델의 값, 후보의 순서, 세 수, 문구 전체, 써진 바이트)를 단언한다.
+- **일의 수 테스트는 그 모양에서 구한 0이 아닌 하한을 상한·증가 단언 앞에 둔다.** 세는 호출을 지우면 실패해야 한다.
+- 고치지 않는 것: `format/`, `packages/core/src/generated/`, `packages/core/src/validate/rules/`, `packages/core/src/model/serialize-item.ts`, `packages/core/src/command/model-shape.ts`, `spikes/`(추적되지 않는 폴더다. 읽지도 쓰지도 스테이징하지도 않는다), 두 `package.json`, `pnpm-lock.yaml`, `.github/workflows/ci.yml`, `docs/specs/core-dictionary.md`. 의존성을 더하지 않는다.
+- **`pnpm test`에 더하는 시간은 15초까지다**(5장 "시간 테스트"의 어림 약 11초). 단계마다 잰 값을 7장에 적는다. 넘으면 겹치는 사례와 크기를 줄이고(조건은 낮추지 않는다) 그래도 넘으면 멈추고 알린다.
+- **리뷰**: 단계마다 리드가 그 커밋을 `git worktree add`로 떼어 리뷰에 넘긴다. 단계 3(분해)과 단계 4(준수 검사)는 스펙만 본 독립 리뷰를 하나 더 받는다. 지적은 "단계 N 리뷰 대응" 커밋으로 넣는다(실패하는 테스트 먼저).
+
+## 3. 영향 분석 (Dry-Run)
+
+### 전체 위험도: 높음
+
+새 코드가 대부분이지만 `working.ts`와 `write-changes.ts`를 고치고, `writeChanges`가 처음으로 사전 파일(모델 폴더 밖 포함)을 쓰고 지운다. 파괴적 작업: F03의 공개 동작 변경(FR-10. 스펙이 정했다), CLI 사용법 문구 변경, 공개 이름 11개 추가. DB, API, 인증 변경은 없다. 저장소에서 지우는 파일은 없다.
+
+| 새 파일 (`packages/core/src/` 아래, `cli`는 `packages/cli/src/`) | 위험 | 단계 |
+| --- | --- | --- |
+| `command/dictionary/read.ts`(항목 거름), `command/handlers/dictionary.ts`, `command/{working-dictionary,dictionary-ids,dictionary-recreate,dictionary-save,dictionary-refusals}.test.ts`, `testing/{dictionary-models,dictionary-scenario,dictionary-work}.ts` | 중간 | 1 |
+| `command/{dictionary-edit,dictionary-references,dictionary-broken}.test.ts` | 낮음 | 2 |
+| `command/dictionary/{types,text,dictionary-index,decompose,basis,resolve,naming}.ts`, `command/dictionary/{read,dictionary-index,decompose,decompose-random,naming-for,resolve-type}.test.ts`, `testing/naive-decompose.ts`, `testing/naive-decompose.test.ts` | 중간 | 3 |
+| `command/dictionary/{follow,check,messages}.ts`, `command/dictionary/{check-naming,check-naming-random,read-validator,shared-basis}.test.ts`, `testing/naming-oracle.ts`, `testing/naming-oracle.test.ts` | 중간 | 4 |
+| `command/dictionary/naming-work.test.ts`, `command/dictionary/naming.perf.test.ts`, `command/dictionary-command.perf.test.ts` | 낮음 | 5 |
+| `project/naming.ts`, `project/naming.test.ts`, `cli`의 `check-naming.test.ts` | 낮음 | 6 |
+
+| 고치는 파일 | 위험 | 내용 | 단계 |
+| --- | --- | --- | --- |
+| `command/write-changes.ts` | **높음** | 결정 4, 머리 주석 | 1 |
+| `command/working.ts` | **높음** | 결정 7 | 1, 2 |
+| `command/{schemas,types,registry,find,ids,paths,work}.ts` | 중간 | 9종(1: 셋, 2: 여섯), 찾기, ID 종류 `word`·`term`·`domain`과 재료, 새 사전 파일의 경로와 폴더 판정, 일의 종류 | 1, 2 |
+| `src/index.ts` | 낮음 | 결정 5 | 3, 4, 6 |
+| `project/validate.ts` | 중간 | 모델마다의 반복을 안쪽 함수로 뺀다(`validateProject`의 결과는 그대로) | 6 |
+| `cli`의 `main.ts` | 중간 | 명령 분기, 사용법 문구 셋, `Naming:` 줄 | 6 |
+| 앞 기능의 테스트와 도우미 | 중간 | 5장 "고쳐도 되는 기존 파일"의 표(FR-12)뿐 | 1, 2, 3, 4, 6 |
+| `docs/specs/{core-commands,core-relationships,core-model-io}.md`, `docs/format-v0.md`, `CLAUDE.md`, `docs/stage1-backlog.md` | 낮음 | FR-12, FR-13 | 7 |
+| `docs/plans/core-dictionary.md` | 낮음 | 체크박스와 7장. 각 단계의 커밋에 넣는다 | 전부 |
+
+**되돌리기**: 브랜치를 지우지 않는다(스펙, 분석, 계획, 결정 기록이 여기 있다). 커밋 전에는 `git restore --staged --worktree -- <경로>`와 새 파일을 경로로 하나씩 지운다. 커밋 뒤에는 구현 커밋을 뒤에서부터 `git revert`한다. 단계 3~5는 새 파일과 공개 이름만 더하므로 그것만 되돌려도 명령과 저장은 단계 2의 동작이다. 단계 1을 되돌리면 `writeChanges`가 F03의 동작(사전을 쓰지 않음)으로 돌아간다.
+
+## 4. 구현 순서
+
+모든 단계는 5장의 "단계 관문"과 "그대로인 것" 증명을 통과하고 **커밋 하나**로 끝난다. FR-12의 표는 위에서부터 행 1~14로 부른다(1~4 `write-changes.test.ts`, 5 `APPENDIX_A`, 6 `TRANSCRIBED`와 자리 목록, 7 `tied`, 8 종류 수 둘, 9 `handlers.test.ts`, 10 `undo-roundtrip.test.ts`, 11 `SAMPLE_COMMANDS`, 12 `dataAt`, 13 `core-entry.test.ts`, 14 `validate.test.ts`). **행 밖의 앞 기능 테스트를 고쳐야 하면 멈추고 알린다.** 일정: 첫날 단계 1~2, 둘째 날 3~4, 셋째 날 5~7. 넘길 것 같으면 범위나 조건을 줄이지 말고 알린다.
+
+### 단계 1: 저장과 생성 명령 셋
+
+**목표**: `writeChanges`가 사전 항목을 쓰고 지우며 `word.create`·`term.create`·`domain.create`가 있다(26 → 29종). · **위험**: 높음 · **상태**: 대기 · **요구사항**: FR-01, FR-02, FR-09, FR-10, FR-12 · **AC**: AC-02, AC-04를 닫는다(AC-01, AC-11을 먼저)
+
+- [ ] 1.0 **기준선**(커밋 전, 한 번). 저장소 루트에서 실행하고 0이 아니면 멈추고 알린다. 이어서 5장의 단계 관문을 한 번 돌려 `docs/handoff/core-dictionary-baseline.txt`가 없을 때만 날짜, 테스트 파일 수, 테스트 수, `pnpm test` 시간, 목록의 줄 수, 두 해시를 적는다.
+
+  ```bash
+  (set -euo pipefail
+   br=$(git branch --show-current)
+   test "$br" = feature/core-dictionary
+   h=docs/handoff/core-dictionary-base.txt
+   s=docs/handoff/core-dictionary-spec.txt
+   test -s "$h"
+   test -s "$s"
+   base=$(cat "$h")
+   spec=$(cat "$s")
+   git rev-parse --verify --quiet "$base^{commit}" > /dev/null
+   git merge-base --is-ancestor "$base" "$spec"
+   git merge-base --is-ancestor "$spec" HEAD
+   git cat-file -e "$base:packages/core/src/command/write-changes.ts"
+   git diff --quiet "$spec" -- docs/specs/core-dictionary.md
+   git diff --cached --quiet "$spec" -- docs/specs/core-dictionary.md
+   t=$(mktemp -d)
+   b=docs/handoff/core-dictionary-spikes-before.sha256
+   if [ ! -e "$b" ]; then
+     find spikes -type f -print0 | sort -z | xargs -0 -r sha256sum > "$t/files"
+     find spikes -type l -printf '%p -> %l\n' | sort > "$t/links"
+     cat "$t/files" "$t/links" > "$t/spikes"
+     test -s "$t/spikes"
+     mv "$t/spikes" "$b"
+   fi
+   l=docs/handoff/core-dictionary-prior-tests.list
+   if [ ! -e "$l" ]; then
+     git ls-tree -r --name-only "$base" -- packages > "$t/tree"
+     grep -E '(\.test\.ts$|^packages/core/src/testing/)' "$t/tree" > "$t/list"
+     test -s "$t/list"
+     mv "$t/list" "$l"
+   fi
+   for x in "$h" "$s" "$b" "$l"; do git check-ignore -q "$x"; done
+   rm -rf "$t")
+  ```
+
+- [ ] 1.1 **테스트(저장)**: `command/write-changes.test.ts`의 네 테스트를 FR-12 행 1~4의 새 결과로 고친다(그 밖의 단언은 그대로). 새 파일 `command/dictionary-save.test.ts`, `describe('사전 저장')`에 명령 없이 되는 사례를 손으로 만든 `before`·`after`와 `recordingFileSystem`으로: 객체가 달라진 사전 항목만 직렬화·읽기·쓰기, `../dictionary/standard.yaml`이 그 경로로 써짐, `before`만 가진 사전 경로의 삭제(모델 폴더 밖 포함), 매니페스트는 쓰지도 지우지도 않음, 모델에 없는데 이미 있는 새 사전 경로는 `Cannot save: … already exists and is not part of the model`, `standard.yaml`·`Standard.yaml` 쌍의 거부, 엔터티만 바뀐 `after`는 사전을 읽지도 직렬화하지도 않음. `describe('사전 저장: 순진한 판정과 견주기')`: 고정한 씨앗 20개(`SAVE_SEEDS`로 늘린다)의 작은 모델 쌍에서 `written`·`removed`가 "파일마다 전후 글을 견준" 테스트 안의 판정과 같다. **구현**: `write-changes.ts`(결정 4).
+- [ ] 1.2 **도우미**: `testing/dictionary-models.ts`(부서 사전, 손으로 만든 사전 항목, 부록 C의 명령 17개, 큰 사전 생성기), `testing/dictionary-scenario.ts`(2장 제약의 단언), `testing/dictionary-work.ts`(다섯 종류와 "0칸 보고 없음").
+- [ ] 1.3 **테스트(작업 상태)**: `command/working-dictionary.test.ts`, `describe('작업 상태: 사전')`. 깊이 얼린 모델에서 더하기·바꾸기·빼기가 던지지 않고 시작 모델이 스냅숏과 같다. 손댄 목록만 새 배열이고 다른 두 목록과 다른 사전 항목은 같은 객체다. 대상 색인은 처음 물을 때 한 번 만들어지고(`'dictionary-target'`의 하한: 읽히는 항목 수 이상) 묶음의 하위 명령 n개에서 n번 만들어지지 않는다. `3`, `{ id: 5 }`, `{ id: w }`(이름 없음)는 색인에 없고 `{ id: w }` 뒤의 온전한 `w`는 하나로 찾아진다. 도메인은 `id`만 본다. `data: 3`과 `words: 3`은 소유 전에 걸러진다. 사전 명령 뒤 `marks()`가 비어 있다. **구현**: `dictionary/read.ts`(항목 거름만. 결정 7), `working.ts`, `work.ts`(결정 6), `find.ts`.
+- [ ] 1.4 **테스트(명령)**: (가) `schemas.test.ts`: 행 5(생성 셋의 행), 6(생성이 쓰는 필드와 자리), 7(`term.create`의 `words`), 8(26 → 29). `handlers.test.ts`(행 9), `undo-roundtrip.test.ts`(행 10), `cli`의 `core-entry.test.ts`(행 13)의 수 29. `testing/commands.ts`: 표본 셋(종류마다 하나. 행 11), `dataAt`가 사전 목록도 찾는다(행 12), AC-01의 `invalid-command` 가운데 생성의 것(`words: []`, `dataType` 없음, `file: ""`, 같은 글 둘인 `synonyms`). (나) `dictionary-ids.test.ts` "사전의 ID와 파일": AC-02의 문장마다 사례 하나. 모델 폴더 문구와 다른 종류 폴더 문구는 전체를 `toBe`. (다) `dictionary-recreate.test.ts` "예제 사전 다시 만들기": AC-04 전부(차례로, `batch` 하나로, 용어를 도메인보다 먼저 하나씩이면 `R02`의 `validation`). (라) `dictionary-refusals.test.ts` "거부 문구: 사전": 부록 B의 명령 행 가운데 생성으로 일으키는 것(`file` 없음, 폴더 없음, `id-taken` 셋, 고칠 수 없는 항목, 두 폴더 문구)을 실제 명령으로, 같은 명령을 `batch`의 둘째로 넣어 `index`와 접두까지. 거부 순서(FR-01의 끝 줄)를 두 거부가 함께 걸리는 명령으로 쌍마다. **구현**: `schemas.ts`, `types.ts`, `registry.ts`, `ids.ts`(재료는 `firstSlug`), `paths.ts`(새 사전 파일의 경로와 폴더 판정. `listReservedFiles`는 그대로), `handlers/dictionary.ts`.
+- [ ] 1.5 **깨뜨려 확인할 것**: (1) `SAVED_LISTS`에 사전을 넣음(바깥 사전이 거부된다) (2) 사전을 `held`에만 두고 쓰지 않음 (3) 대소문자 쌍을 다섯 목록으로만 (4) `before`의 사전 경로를 지우지 않음, 매니페스트를 지움 (5) 새 경로를 "`before`의 사전에 없음"으로 판단(행 4가 거부로 바뀐다) (6) **ID 재료**: 슬러그가 빈 재료에서 다음 재료로 가지 않음(`!!!` + `customer`가 `word`), 순서를 `name` 먼저로, 용어가 `name`을 `physicalName`보다 먼저 (7) 단어와 용어의 이름 공간을 합침 (8) 들어갈 항목: 빈 배열 목록을 "없음"으로, 언제나 첫 항목, `file`을 대소문자 접어 견줌 (9) **거부되는 자리**: `entities-old`를 안으로 봄(접두 비교), `Layouts`를 밖으로, `entities/dict`를 밖으로, `[.]`이나 `billing`의 `[..]`를 받아 줌, `billing`의 `[subtypes]`를 연 폴더 기준으로 견줌, 사전 항목이 이미 있는데도 폴더를 따짐 (10) `reservedFiles`와 처음 경로의 대소문자를 보지 않음 (11) 고칠 수 없는 항목을 소유한 뒤 거부(모델이 `toBe`가 아니다) (12) **읽히지 않는 항목**을 `id-taken`이나 대상으로 셈 (13) `id-taken`을 `file`의 `not-found`보다 먼저 (14) 새 항목을 시작 모델의 배열에 넣음 (15) 처리가 `working.mark`를 부름 (16) `'dictionary-target'`의 `noteWork`를 지움.
+- [ ] 1.6 **검증**: 단계 관문, 증명(`changed`는 5장 표의 단계 1 행), F03·F04 시간 테스트 15번씩(`working.ts`를 고쳤다). 커밋(`Save dictionary files and add the dictionary create commands`).
+
+### 단계 2: 수정·삭제 명령 여섯
+
+**목표**: 9종이 모두 있다(29 → 35종). 부록 B의 명령 문구가 모두 시험된다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-01, FR-02, FR-09, FR-10, FR-12 · **AC**: AC-01, AC-03, AC-11을 닫는다(AC-05, AC-10을 먼저)
+
+- [ ] 2.1 **테스트**: `schemas.test.ts` 행 5~8(여섯의 행, `set`·`unset`의 필드, 35), 행 9·10·13의 수 35, `testing/commands.ts`의 표본 여섯(행 11)과 AC-01의 나머지 `invalid-command`(`set`에 `id`, `unset: [name]`, `unset: [type]`).
+- [ ] 2.2 **테스트**: `dictionary-edit.test.ts` "사전 수정과 삭제"(AC-03 전부. 예제의 생성·삭제 `batch`는 `toBe`와 `canUndo` 그대로, 빈 모델의 같은 `batch`는 `{}` 항목과 `{}\n`). `dictionary-save.test.ts`에 AC-11의 명령 사례 전부(나머지 28개의 바이트, `attribute.update` 뒤 사전을 읽지 않음, `undo` 뒤 `removed`). `dictionary-refusals.test.ts`에 대상 `not-found` 셋과 `ambiguous-target` 셋, 그리고 **"부록 B의 명령 행이 모두 표에 있다"**(행 이름 목록으로 단언. AC-01이 닫힌다).
+- [ ] 2.3 **테스트(먼저)**: `dictionary-references.test.ts` "사전과 참조": AC-05에서 `resolveType` 문장만 뺀 전부(`R02`의 수와 `file`·`path`·문구. 순서는 단언하지 않는다. 묶음의 `written` 여섯, 엔터티 쪽 다섯 목록의 `toBe`, F04와 함께의 두 사례). `dictionary-broken.test.ts` "오류가 있는 사전": AC-10의 명령 사례(겹친 ID, 없는 단어, 오류를 맞바꾸는 삭제, 고칠 수 없는 항목, 읽히지 않는 앞 항목의 `word.update`, 자식에만 남은 `term`).
+- [ ] 2.4 **구현**: `handlers/dictionary.ts`(`applyUpdate`를 쓴다), `schemas.ts`, `types.ts`, `registry.ts`, `working.ts`(빼기, 마지막 항목 뒤 목록 키 지우기).
+- [ ] 2.5 **깨뜨려 확인할 것**: (1) `set`을 `unset`보다 먼저 (2) `words`·`synonyms`를 합침 (3) `domain.update`의 `set.type`이 `physicalTypes`를 지움 (4) 마지막 항목을 지운 뒤 `words: []`를 남김, 빈 사전 항목을 목록에서 뺌 (5) 겹친 ID에서 첫 것을 고침 (6) 읽히지 않는 앞 `{ id: w }` 때문에 `ambiguous-target` (7) `not-found`와 `ambiguous-target`의 순서 (8) 삭제가 가리키는 쪽의 `term`·`domain`을 함께 비움(연쇄) (9) 사전 명령이 엔터티 항목을 사본으로 바꿈(`toBe`가 깨진다) (10) 고친 항목을 제자리에서 고침(얼린 모델에서 `internal`) (11) 예제의 생성·삭제 묶음이 바뀐 명령으로 남음 (12) 대상 색인을 하위 명령마다 다시 만듦 (13) 지운 ID가 색인에 남아 같은 묶음의 재생성이 `id-taken`.
+- [ ] 2.6 **검증**: 단계 관문, 증명, F03·F04 시간 테스트 15번씩. 커밋(`Add the dictionary update and delete commands`).
+
+### 단계 3: 색인, 분해, 이름의 기준, 타입 풀기
+
+**목표**: `decomposeTerm`, `namingFor`, `resolveType`이 공개돼 있고 색인과 기준 함수가 하나씩 있다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-02, FR-03, FR-04, FR-05, FR-06, FR-09, FR-11, FR-12 · **AC**: AC-05, AC-07, AC-08을 닫는다(AC-06, AC-10, AC-12를 먼저) · **독립 리뷰 대상**
+
+- [ ] 3.1 **독립 참조(구현보다 먼저)**: `testing/naive-decompose.ts`. FR-03의 정규화와 FR-04의 글만 보고: 모든 분해를 한도 없이 재귀로 늘어놓아 FR-04의 순서로 정렬하고(앞 50개, 그 수로 `truncated`), 분해가 없으면 조각(단어 하나 또는 코드 포인트 하나)의 모든 덮기를 늘어놓아 세 기준으로 고른다. 이름 8 코드 포인트 이하에서만 쓴다. `testing/naive-decompose.test.ts`, `describe('분해의 참조 구현')`: 스펙의 예(`부서장`, `부서장명`, `가나다라`, `상위카테고리번호`)가 참조에서 그대로 나오고, 그 파일이 값을 가져오지 않는다(결정 9).
+- [ ] 3.2 **테스트**: `dictionary/read.test.ts`, `describe('사전 읽기')`: FR-03 표의 행마다 "읽는 법"과 "아니면" 한 쌍씩, 정규화(NFC, `\s` 빼기, 대소문자를 가림, 코드 포인트 단위)와 경계. `dictionary/dictionary-index.test.ts`, `describe('사전 색인')`: 사전 순서, 겹친 ID의 첫 것, 동음이의어 모두, 용어 물리명의 세 갈래, 이름 묶음의 내용(물리명 → 도메인 집합, 앞 3개와 나머지 수), `'dictionary-index'`의 하한(단어 + 용어 + 도메인 + `words` 칸 이상)과 1,000·2,000의 비 2.2 이하. **기억**: 같은 모델에 두 번 물으면 만들기 1번, 항목이 같은 다른 배열도 1번, 항목 하나를 새 객체로 바꾸면 다시 1번, 두 모델을 번갈아 물어도(A, B, A) 답이 저마다의 새로 만든 답과 같다, 사전 항목 0개인 모델 둘이 섞이지 않는다. **구현**: `read.ts`, `text.ts`, `dictionary-index.ts`(결정 3).
+- [ ] 3.3 **테스트**: `dictionary/decompose.test.ts` "분해": AC-06에서 `checkNaming`의 떼어 낸 결과만 뺀 전부. `'dictionary-walk'`가 (후보 수 + 1) × n 이하이고 후보 수 이상, 찾기가 n × min(n, W) 이하이고 n 이상. `dictionary/decompose-random.test.ts` "분해: 참조와 견주기": 고정한 씨앗 200개(`DECOMPOSE_SEEDS=<n>`, `DECOMPOSE_FROM=<m>`. F04의 `PHASE_SEEDS`와 같은 꼴)의 작은 사전(글자 4종, 단어 8개 이하, 동음이의어와 약어 없는 단어 포함)과 이름에서 답 전체(`status`, 후보의 순서, `truncated`, `unmatched`)가 3.1과 `toEqual`이고, `matched`·`unmatched`·`blank`가 각각 한 번 이상, 후보가 둘 이상인 것이 한 번 이상 나왔음을 단언한다. **구현**: `decompose.ts`(명시적 스택), `naming.ts`의 `decomposeTerm`.
+- [ ] 3.4 **테스트**: `dictionary/naming-for.test.ts` "이름의 기준"(AC-07 전부, 일곱 상태의 네 키, 예제 속성 아홉의 재현), `dictionary/resolve-type.test.ts` "타입 풀기"(AC-08 전부와 FR-06의 (1)~(4)마다, `dbms`가 글이 아닌 경우, `type`이 다른 객체). 두 파일에 떼어 낸 결과(돌려받은 것을 고친 뒤 다시 부른 답과 모델의 직렬화). `dictionary-references.test.ts`에 `domain.update` 뒤 `resolveType`의 새 값(AC-05가 닫힌다). `dictionary-broken.test.ts`에 세 함수의 "던지지 않음"과 겹친 ID·읽히지 않는 앞 항목의 `decomposeTerm`. `cli`의 `core-entry.test.ts`에 값 셋과 타입(행 13). **구현**: `types.ts`, `basis.ts`, `resolve.ts`, `naming.ts`, `src/index.ts`.
+- [ ] 3.5 **깨뜨려 확인할 것**: (1) **후보의 순서**: 짧은 단어부터, 동음이의어를 사전 역순으로, 너비 우선으로 (2) **한도의 경계**: 날것 400을 `>=`로·정규화 뒤에 검사, 코드 포인트 100을 `>=`로·코드 단위로 셈, 약어 100을 `>=`로·101을 약어로, 후보 50을 49·51로, 정확히 50개일 때 `truncated: true` (3) NFC를 뺌, 공백을 남김, 대소문자를 접음 (4) **안 맞은 조각**: 긴 것부터 집음(`가나다라` → `다`, `라`), 조각 수 기준을 뺌, 이어진 조각을 묶지 않음 (5) 약어 없는 단어의 후보에 `physicalName`을 빈 글이나 `undefined` 키로 둠 (6) 겹친 ID의 뒤 것을 씀, **읽히지 않는 앞 항목**이 ID를 차지함 (7) **적은 `term`은 그 용어 하나**: 이름이 같은 다른 용어도 후보에 넣음, `term-name`의 후보를 비움, 용어가 있는데 분해 후보도 냄, 이름으로 찾은 후보를 51개 냄 (8) 용어 물리명: `words` 일부에만 약어가 있어도 이음, `physicalName`보다 `words`를 먼저 (9) **`domain`이 `type`을 이긴다**: `type`을 먼저 봄, 없는 도메인에서 속성 `type`으로 넘어감, `physicalTypes`를 `in`으로 읽음(`constructor`), `length: 0`을 실음, `type`을 모델의 객체로 돌려줌 (10) 기억: 배열만 견줌(바뀐 항목을 못 봄), 첫 항목만 견줌(다른 모델의 색인이 쓰인다) (11) 후보가 색인의 배열을 그대로 돌려줌 (12) 세 종류의 `noteWork`를 하나씩 지움.
+- [ ] 3.6 **검증**: 단계 관문, 증명. 커밋(`Add the dictionary index, decomposeTerm, namingFor and resolveType`).
+
+### 단계 4: 준수 검사 `checkNaming`
+
+**목표**: `checkNaming`이 공개돼 있고 `namingFor`와 같은 기준 함수·색인을 쓴다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-03, FR-07, FR-09, FR-11, FR-12 · **AC**: AC-06, AC-09, AC-10을 닫는다(AC-12를 먼저) · **독립 리뷰 대상**
+
+- [ ] 4.1 **독립 판정(구현보다 먼저)**: `testing/naming-oracle.ts`. FR-03~FR-07의 글에서 따로 적는다: 자기 정규화와 읽기, 한도 없는 재귀로 모든 분해, FR-05의 표로 기준 고르기, FR-07의 1~4. 답은 속성마다 `{ outcome: 'compliant' | 'violation' | 'unassessable', kinds: string[] }`다. 코어의 어떤 값도 가져오지 않는다(3.1의 참조도 가져오지 않는다). `testing/naming-oracle.test.ts`, `describe('준수 판정의 참조')`: AC-09의 손으로 쓴 사례 여섯(같은 후보, 적은 용어만, 섞인 후보 셋)이 판정에서 그대로 나오고 `import` 줄이 `import type`뿐이다.
+- [ ] 4.2 **테스트**: `dictionary/check-naming.test.ts` "준수 검사": AC-09의 굵은 글씨 묶음마다 `describe` 안의 테스트 묶음 하나(예제의 수와 첫 위반, 종류마다, 같은 후보, 도메인 문구의 나머지, 적은 용어만, `domain`이 이긴다, 판정 불가, 섞인 후보, 범위, 이주, 여러 분해, 목록과 순서에 달려 있지 않음, 용어 검사, 준수율, 순서와 `positions`). 문구는 전체를 `toBe`, `expected`는 `toEqual`, 세 수와 `rate`는 사례마다 단언한다. 떼어 낸 결과(`expected`를 고친 뒤 다시 부른 답. AC-06이 닫힌다). 따라가기 하나의 `'dictionary-follow'`가 n 이상이고 100,000 이하(AC-12의 두 사례를 먼저).
+- [ ] 4.3 **테스트**: `dictionary/check-naming-random.test.ts` "준수 검사: 따로 만든 판정과 견주기": 고정한 씨앗 300개(`NAMING_SEEDS=<n>`, `NAMING_FROM=<m>`)의 AC-09가 적은 크기의 사전과 속성에서 속성마다 결과와 `kind` 목록이 4.1과 같고, **준수·위반·판정 불가가 각각 한 번 이상**, 용어 기준과 분해 기준이 각각 한 번 이상 나왔음을 단언한다. `namingFor`의 `status`와 위반 종류의 맞음(AC-09의 "덧붙여")도 여기서 본다. 같은 씨앗에서 사전 항목의 순서를 뒤집은 모델의 결과와 `kind`가 같다. 시간 단언은 없다.
+- [ ] 4.4 **테스트**: `dictionary/shared-basis.test.ts`, `describe('이름의 기준: 같은 내부 함수')`: `basis.js`의 `basisOf`를 바꿔치기하면 `namingFor`와 `checkNaming`의 답이 함께 바뀌고, 한 `checkNaming`에서 색인 만들기가 1번이다. `dictionary/read-validator.test.ts` "오류가 있는 사전: 검증기와 같은 읽기": AC-10의 두 무작위 비교(`readEntity`의 일곱 값, 스키마를 지키는 속성에서 `R02`의 자리). `dictionary-broken.test.ts`에 AC-10의 나머지(없는 도메인, 분모의 사례마다 `checked`, 조회의 공개 타입 모양, getter와 Proxy, `buildIndex`를 던지게 한 빈 답 넷). `cli`의 `core-entry.test.ts`에 `checkNaming`과 타입(행 13).
+- [ ] 4.5 **구현**: `follow.ts`, `check.ts`, `messages.ts`, `naming.ts`의 `checkNaming`, `src/index.ts`. 위치는 `validate/issues.ts`의 `placeIssue`와 같은 방법으로 채운다.
+- [ ] 4.6 **깨뜨려 확인할 것**: (1) **같은 후보**: 물리명과 도메인을 서로 다른 후보에 맞춰도 준수(`(CUST_NO, code)`) (2) 적은 `term` 대신 이름 묶음 전체를 기준으로(`term: t1`의 `(CUSTOMER_ID, code)`가 준수) (3) **`domain`이 이긴다**: 함께 적힌 `type` 때문에 `path`가 `…/type`, 바탕 + `type`이 위반 (4) **섞인 후보**: 표의 둘째 줄과 셋째 줄을 바꿈(`(X, code)`가 `domain`), 넷째 줄을 `unassessable`로(`(X, number)`), 약어 없는 단어가 든 분해가 있는데 `X`를 `abbreviation`으로, 준수인 분해가 있는데 `unassessable`로 (5) 분해 기준을 50개 목록으로 판정(`A51`이 위반), 사전 순서에 따라 답이 달라지게 (6) **문구의 나머지**: 도메인 문구에 `moreDomains`를 그대로 씀(1 → 0, 4 → 2), 물리명 문구가 넷을 찍음, 잘린 목록에서 `at least`를 뺌, 0일 때 `(and 0 more)`를 붙임 (7) **기준 3개**를 2·4개로, 겹친 기준을 따로 셈 (8) 판정 불가를 `checked`에 넣음, `rate`를 반올림(66.6 → 66.7), `checked` 0에서 0을 냄 (9) 롤네임이 아닌 이주 속성을 셈, 롤네임 속성의 도메인을 봄, `migratedFrom: [null]`을 이주로 읽음 (10) `scope: logical`에서 도메인을 안 봄, 엔터티의 범위를 무시 (11) `term: 5`를 `term`으로, `name` 없는 엔터티를 뺌, `id` 없는 엔터티를 셈 (12) 순서: `domain`을 `abbreviation` 앞에, 파일 순을 목록 순으로 (13) 용어 검사를 세 수에 셈, `physicalName`만 있는 용어도 알림 (14) 따라가기: 이름이 끝났는데 P가 남아도 같다고 봄(끝의 `X`), `_`를 확인하지 않음, 10,099를 넘는 P를 따라감 (15) 용어 위반에 `entity`를 실음, `unknown-word`가 아닌 것에 `unmatched`를 실음 (16) 공개 함수의 `catch`를 뺌 (17) `'dictionary-follow'`의 `noteWork`를 지움.
+- [ ] 4.7 **검증**: 단계 관문, 증명. 커밋(`Add checkNaming with the three outcomes`).
+
+### 단계 5: 일의 양과 시간
+
+**목표**: FR-11의 한도가 0이 아닌 하한과 함께 시험되고 시간 관문 셋이 있다. 이 단계의 테스트는 대부분 쓰자마자 통과하므로 5.4의 변이로 실패를 본다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-11 · **AC**: AC-12를 닫는다
+
+- [ ] 5.1 **테스트**: `dictionary/naming-work.test.ts` "사전 일의 양"(`./work.js`를 바꿔치기해 종류별로 센다. AC-12의 "일의 양" 전부). 사례마다 **하한 → 상한이나 비** 순이다: 속성 1,000·2,000개(색인을 뺀 칸이 속성 수 × 이름의 자리 수 이상, 비 2.2 이하), 색인 1,000·2,000(3.2의 것), 사전만 늘림(색인을 뺀 칸이 같고 0이 아니다), 색인의 기억(`namingFor` 두 번에 1번, `attribute.update` 뒤 0번, `word.update` 뒤 1번), 끝까지 덮이지 않는 접두(100칸 이상 400칸 이하, `unmatched`가 `["나"]`), 따라가기 둘(100칸 이상 100,000칸 이하, 준수와 `abbreviation`), 이름이 같은 용어 30,000개와 15,000개(색인을 뺀 칸이 같고 15,000 이상, `checked` 15,000, `expected`의 수), 날것의 길이(10칸 이하이고 색인 만들기 0번, `too-long`), 1,000,000 코드 단위의 약어. 명령 쪽: 사전 항목 n개와 2n개에서 `word.update`의 `'dictionary-target'`이 n 이상이고 비 2.2 이하다.
+- [ ] 5.2 **테스트**: `dictionary/naming.perf.test.ts`(테스트 둘: FR-11의 모델, 이름이 같은 용어 모델. 각각 준비 1회 뒤 5회 중 가장 빠른 것이 1,000 ms 미만이고, 구간 밖에서 `checked`·`compliant`·`unassessable`과 위반 속성 수를 단언한다. 사전 항목은 회마다 새 객체다). 모델은 `loadModel` 없이 메모리에서 만든다.
+- [ ] 5.3 **테스트**: `command/dictionary-command.perf.test.ts`(**이 테스트 하나만**: 단어 2,000·용어 6,000이 한 파일인 사전에서 `definition`을 두 값으로 번갈아 바꾸는 `word.update`가 3,000 ms 미만, 구간 밖에서 `ok: true`와 `issues` 0개). 제한 시간 60초를 명시하고 잰 값을 `annotate`로 남긴다. **가장 빠른 값이 2,000 ms를 넘으면 한도를 건드리지 말고 알린다.**
+- [ ] 5.4 **깨뜨려 확인할 것**: (1) `command/dictionary/`와 사전 도우미의 `noteWork(`를 모두 `void (`로: 일의 테스트가 모두 실패 (2) 종류 하나의 호출만 지움(다른 종류의 양수가 가리지 않는다) (3) 색인을 부를 때마다 다시 만듦 (4) 이름 묶음을 쓰지 않고 속성마다 같은 이름의 용어를 훑음("이름이 같은 용어"의 같은 칸과 1,000 ms) (5) 덮이지 않는 자리로 걸어 들어감(400칸) (6) 날것의 길이를 정규화 뒤에 봄(10칸) (7) 따라가기가 동음이의어마다 따로 감(100,000칸) (8) 대상 색인을 훑어서 찾음 (9) 시간 한도를 1 ms로(재는지만 본다).
+- [ ] 5.5 **검증**: 단계 관문, 증명, 새 시간 테스트 둘 15번씩. `pnpm test`가 기준선보다 얼마나 늘었는지 7장에 적고 리드에게 알린다. 커밋(`Gate the work and time of the dictionary functions`).
+
+### 단계 6: `checkNamingProject`와 CLI `check-naming`
+
+**목표**: `erdmaker check-naming <dir>`이 FR-08대로 찍고 끝난다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-08, FR-12 · **AC**: AC-13을 닫는다
+
+- [ ] 6.1 **테스트**: `project/naming.test.ts`, `describe('check-naming: checkNamingProject')`: 결과가 `validateProject`의 것과 `toEqual`(`naming`을 뺀 값), 오류 없는 모델에만 `naming` 키(오류 있는 모델은 `'naming' in`이 `false`), `id`가 같은 두 모델 모두에 `naming`, 기록하는 어댑터에서 파일마다 읽기 1번, 어댑터의 실패는 거부. `project`의 기존 테스트는 그대로 통과한다. **구현**: `project/validate.ts`(안쪽 반복), `project/naming.ts`, `src/index.ts`. `cli`의 `core-entry.test.ts`에 `checkNamingProject`와 `NamingProjectResult`(행 13).
+- [ ] 6.2 **테스트**: `cli`의 `check-naming.test.ts`, `describe('check-naming')`(`bin`을 자식 프로세스로. AC-13의 문장마다 사례 하나: stdout·stderr 전체와 종료 코드). `cli`의 `validate.test.ts`: "no arguments"와 모르는 명령의 문구만 FR-08의 것으로(행 14). `validate`의 예제 출력이 전과 같다. **구현**: `main.ts`(`okLines`와 같은 판정으로 모델을 고른다. `oneLine`과 종료 코드의 길은 그대로 쓴다).
+- [ ] 6.3 **깨뜨려 확인할 것**: (1) 위반이 있으면 종료 1 (2) 검증 오류가 있는 모델도 검사해 줄을 찍음 (3) `P01`에 걸린 모델의 `Naming:` 줄을 찍음 (4) `<n>`에 `unassessable`을 셈, 용어 위반을 뺌 (5) `toFixed(1)`을 뺌 (6) `naming`을 `undefined` 값의 키로 둠 (7) 모델을 두 번 읽음 (8) `validate`에 폴더가 없을 때의 문구를 새 사용법으로 바꿈 (9) 위반 줄을 `oneLine` 없이 찍음 (10) 위치 없는 위반에 `:undefined:undefined`.
+- [ ] 6.4 **검증**: 단계 관문, 증명(`changed`에 `validate.test.ts`). 커밋(`Add erdmaker check-naming`).
+
+### 단계 7: 문서와 마무리
+
+**목표**: 문서가 FR-12, FR-13대로이고 모든 AC가 닫혔다. · **위험**: 낮음 · **상태**: 대기 · **요구사항**: FR-12, FR-13 · **AC**: AC-14, AC-15를 닫는다
+
+- [ ] 7.1 `docs/format-v0.md`: "사전" 절에 ID의 재료, 새 사전 파일의 자리, 물리명을 잇는 규칙(약어를 그대로 `_`로)과 `docs/specs/core-dictionary.md`를 가리키는 문장. "열린 질문"의 수만 건 사전 항목에 스펙 2장의 잰 값과 같은 가리킴.
+- [ ] 7.2 `CLAUDE.md`: "지금 상태"에 F05까지, 명령 35종과 사전 명령 9종, 네 함수, `cli`의 두 명령. "사전 명령은 아직 없다(F05)."를 지운다. "명령" 절에 `### erdmaker check-naming <dir>`(출력 두 꼴, 종료 코드). `pnpm exec prettier --write CLAUDE.md`.
+- [ ] 7.3 `docs/stage1-backlog.md`: F05에 상태 줄(`- **상태**: 완료 (2026-11-29, PR #8). 스펙·분석·계획·결정 기록은 …의 `core-dictionary.md`.` F04의 줄과 같은 모양), 범위와 수용 기준의 두 문장을 **FR-13의 글 그대로** 바꾸고, F06에 "**F05에서 넘어온 것**: …" 한 줄을 FR-13의 글 그대로 더한다. PR 번호가 `#8`이 아니게 되면 리드가 이 줄과 5장의 스크립트를 함께 고친다.
+- [ ] 7.4 **앞 스펙 대조표**(자리마다 고친 글을 읽고 표시한다. 고친 자리는 F05 스펙을 가리킨다): [ ] F03 FR-09 "다섯 목록 … 쓰지도 지우지도 않는다" [ ] F03 FR-09 대소문자 규칙의 "다섯 목록" [ ] F03 FR-06 "그 넷뿐이라 이것으로 충분하다"(결정 21) [ ] F03 FR-05 이름 공간 [ ] F03 FR-04 "처리가 스스로 거부하는 것" [ ] F03 부록 B의 `<kind>` [ ] F04 FR-11 "26종" [ ] F04 AC-01 "17종과 9종" [ ] F02 FR-11의 사용법 문구 둘.
+- [ ] 7.5 **검증**: 5장의 AC별 확인 전부, 단계 관문, 증명, 시간 테스트 넷 15번씩. 커밋(`Document the dictionary commands and check-naming`). 리드에게 넘긴다.
+
+## 5. 품질 관문
+
+모두 저장소 루트에서 Bash 4.4 이상으로 실행한다. **판정은 괄호 묶음의 종료 상태다.** 뒤에 `echo`를 붙이지 않는다. 명령은 한 줄에 하나씩 두고 F04 계획 5장이 금한 꼴(`test -z "$(…)"`, 부정한 `grep`, `{ A; B; } | C`, 빈 배열의 `${#a[@]}`, `-r` 없는 `xargs`)을 쓰지 않는다.
+
+### 단계 관문 (모든 단계의 "검증"에서)
+
+```bash
+(set -euo pipefail
+ base=$(cat docs/handoff/core-dictionary-base.txt)
+ git rev-parse --verify --quiet "$base^{commit}" > /dev/null
+ spec=$(cat docs/handoff/core-dictionary-spec.txt)
+ git merge-base --is-ancestor "$spec" HEAD
+ git diff --quiet "$spec" -- docs/specs/core-dictionary.md
+ git diff --cached --quiet "$spec" -- docs/specs/core-dictionary.md
+ rm -rf ./packages/core/dist ./packages/cli/dist ./packages/mcp/dist ./packages/web/dist
+ pnpm build
+ pnpm test
+ pnpm lint
+ pnpm validate:format
+ out=$(find packages/core/dist packages/cli/dist packages/mcp/dist \
+   \( -name '*.test.*' -o -path '*/testing/*' \))
+ test -z "$out"
+ kept=(format packages/core/src/generated packages/core/src/validate/rules
+   packages/core/src/model/serialize-item.ts packages/core/src/command/model-shape.ts
+   packages/core/package.json packages/cli/package.json pnpm-lock.yaml
+   .github/workflows/ci.yml)
+ git diff --quiet "$base" -- "${kept[@]}"
+ git diff --cached --quiet "$base" -- "${kept[@]}"
+ extra=$(git status --porcelain --ignored -- format packages/core/src/generated \
+   packages/core/src/validate/rules)
+ test -z "$extra"
+ staged=$(git diff --cached --name-only -- spikes)
+ test -z "$staged"
+ t=$(mktemp -d)
+ find spikes -type f -print0 | sort -z | xargs -0 -r sha256sum > "$t/files"
+ find spikes -type l -printf '%p -> %l\n' | sort > "$t/links"
+ cat "$t/files" "$t/links" > "$t/spikes"
+ test -s docs/handoff/core-dictionary-spikes-before.sha256
+ diff docs/handoff/core-dictionary-spikes-before.sha256 "$t/spikes" > /dev/null
+ rm -rf "$t")
+```
+
+종료 상태가 0이어야 한다. 순서를 바꾸지 않는다. 0이 아니면 하나씩 따로 돌려 어느 것인지 본다. `pnpm test`의 시간과 테스트 수를 7장에 적는다. `spikes/`의 확인은 일반 파일의 바이트와 심볼릭 링크의 대상, 그리고 스테이징된 것이 없음을 본다.
+
+### "그대로인 것" 증명 (모든 단계)
+
+기준 커밋에 있던 테스트와 도우미 파일 가운데 아래 표에 없는 것이 작업 폴더와 색인 양쪽에서 기준 커밋과 바이트까지 같다. `changed`에는 그 단계까지 표에 든 경로를 모두 적는다(기준 커밋에 없는 경로를 적으면 실패한다).
+
+```bash
+(set -euo pipefail
+ base=$(cat docs/handoff/core-dictionary-base.txt)
+ git rev-parse --verify --quiet "$base^{commit}" > /dev/null
+ l=docs/handoff/core-dictionary-prior-tests.list
+ t=$(mktemp -d)
+ git ls-tree -r --name-only "$base" -- packages > "$t/tree"
+ grep -E '(\.test\.ts$|^packages/core/src/testing/)' "$t/tree" > "$t/list"
+ diff "$l" "$t/list" > /dev/null
+ rm -rf "$t"
+ changed=()   # 표의 경로를 그 단계까지 모두
+ declare -A ok=()
+ allowed=0
+ for p in "${changed[@]}"; do
+   git cat-file -e "$base:$p"
+   if [ -z "${ok[$p]:-}" ]; then ok["$p"]=1; allowed=$((allowed + 1)); fi
+ done
+ mapfile -t all < "$l"
+ kept=0
+ keep=()
+ for p in "${all[@]}"; do
+   if [ -z "${ok[$p]:-}" ]; then keep+=("$p"); kept=$((kept + 1)); fi
+ done
+ test "$kept" -gt 0
+ test "$kept" -eq $(( ${#all[@]} - allowed ))
+ git diff --quiet "$base" -- "${keep[@]}"
+ git diff --cached --quiet "$base" -- "${keep[@]}")
+```
+
+| 고쳐도 되는 기존 파일 (`changed`에 적는 경로) | 단계 | FR-12의 행과 고치는 것 |
+| --- | --- | --- |
+| `packages/core/src/command/write-changes.test.ts` | 1 | 행 1~4의 네 테스트만 |
+| `packages/core/src/command/schemas.test.ts` | 1, 2 | 행 5~8: `APPENDIX_A`, `TRANSCRIBED`와 자리 목록, `tied`, 26 → 29 → 35 |
+| `packages/core/src/command/handlers.test.ts`, `packages/core/src/command/undo-roundtrip.test.ts` | 1, 2 | 행 9, 10: 종류 수 26 → 29 → 35 |
+| `packages/core/src/testing/commands.ts` | 1, 2 | 행 11, 12: 표본 셋과 여섯, `dataAt`, 9종의 `invalid-command` 입력 |
+| `packages/cli/src/core-entry.test.ts` | 1, 2, 3, 4, 6 | 행 13: 26 → 29 → 35, 새 공개 이름 |
+| `packages/cli/src/validate.test.ts` | 6 | 행 14: "no arguments"와 모르는 명령의 문구 |
+
+표의 파일에서도 적힌 것 밖의 단언은 바꾸지 않는다(리뷰가 `git diff <기준 해시> -- <파일>`로 본다). 29는 FR-12가 적은 35로 가는 길의 값이다(결정 8). **표에 없는 기존 테스트를 고쳐야 통과한다면 멈추고 알린다.**
+
+### 시간 테스트
+
+| 파일 | 재는 것 | 한도 | `pnpm test`에 더하는 시간(어림) |
+| --- | --- | --- | --- |
+| `packages/core/src/command/dictionary/naming.perf.test.ts` | FR-11 모델의 `checkNaming`, 이름이 같은 용어 30,000개의 `checkNaming` | 1,000 ms씩 | 약 3초(모델 둘 만들기와 6회 × 약 0.2초씩. 분석 4.2) |
+| `packages/core/src/command/dictionary-command.perf.test.ts` | 단어 2,000·용어 6,000 한 파일의 `word.update` | 3,000 ms | 약 6초(6회 × 약 0.85초와 편집기 만들기. 스펙 7장) |
+| `unit` 프로젝트의 새 테스트(무작위 비교 셋, 일의 양) | 시간 단언 없음 | — | 약 2초(다른 파일과 함께 돈다) |
+
+합쳐 약 11초이고 예산은 15초다. 어림이므로 단계 5에서 처음 잰다. 15번 되풀이는 그 시간 테스트가 실행하는 코드를 고친 단계에서만 돌린다: F03의 `editor.perf.test.ts`와 F04의 `sync.perf.test.ts`는 단계 1, 2, 7, 새 둘은 단계 5, 7과 그 뒤 `command/`를 고친 모든 커밋 전이다. **AC-12의 확인 명령은 아래에서 `f`가 새 두 파일인 것이다.**
+
+```bash
+(set -euo pipefail
+ f=packages/core/src/command/dictionary-command.perf.test.ts   # 또는 위 표의 다른 파일
+ for ((i = 1; i <= 15; i++)); do
+   pnpm exec vitest run --project perf "$f" ||
+     { echo "failed at run $i" >&2; exit 1; }
+ done)
+```
+
+15번 모두 통과해야 한다. 실패하면 한도를 올리거나 재시도를 더하지 않는다. 1,000 ms와 3,000 ms는 스펙의 것이다.
+
+### AC별 확인 (단계 7)
+
+| AC | 명령 | 통과 조건 |
+| --- | --- | --- |
+| AC-01~AC-11, AC-13 | 1장의 표가 적은 `describe` 이름마다 `pnpm exec vitest run --project unit -t '<이름>'` | 통과한 테스트가 1개 이상(0개가 돈 것은 통과가 아니다). AC-01은 "부록 B의 명령 행이 모두 표에 있다"가 그 안에 있다 |
+| AC-09, AC-06 (넓힌 무작위) | `NAMING_SEEDS=5000 pnpm exec vitest run --project unit packages/core/src/command/dictionary/check-naming-random.test.ts`, `DECOMPOSE_SEEDS=5000 … decompose-random.test.ts` | 통과. 단계 3, 4의 검증과 단계 7에서 한 번씩 돌리고 걸린 씨앗은 고정 사례로 옮긴다 |
+| AC-12 | `-t '사전 일의 양'`, 위의 시간 테스트 명령(새 두 파일, 15번씩) | 통과, `exit=0`. 잰 값을 7장에 |
+| AC-14 | 단계 관문, 증명(`changed`에 표의 전부), 7.4의 대조표, 아래 스크립트, `-t 'core entry'`가 아니라 `pnpm exec vitest run --project unit packages/cli/src/core-entry.test.ts` | 모두 `exit=0` |
+| AC-15 | 단계 관문, 아래 `node -e` 둘, `pnpm exec vitest run --project unit packages/cli/src/bundle.test.ts` | 모두 `exit=0` |
+
+```bash
+(set -euo pipefail
+ sect() { from="$1" to="$2" awk '$0 ~ ENVIRON["from"] {on=1; next}
+   on && $0 ~ ENVIRON["to"] {on=0} on' "$3"; }
+ has() { grep -qF -- "$1" <<< "$2"; }
+ infile() { grep -qF -- "$1" "$2"; }
+ gone() { local s=0; grep -qF -- "$1" "$2" || s=$?; test "$s" -eq 1; }
+ dict=$(sect '^### 사전$' '^##' docs/format-v0.md)
+ open=$(sect '^## 열린 질문$' '^## ' docs/format-v0.md)
+ now=$(sect '^## 지금 상태$' '^## ' CLAUDE.md)
+ cmd=$(sect '^## 명령$' '^## ' CLAUDE.md)
+ f05=$(sect '^### F05 ' '^##' docs/stage1-backlog.md)
+ f06=$(sect '^### F06 ' '^##' docs/stage1-backlog.md)
+ has 'docs/specs/core-dictionary.md' "$dict"
+ has 'standard.yaml' "$dict"
+ has 'core-dictionary.md' "$open"
+ has '35종' "$now"
+ has 'word.create' "$now"
+ has 'checkNaming' "$now"
+ has 'erdmaker check-naming <dir>' "$cmd"
+ gone '사전 명령은 아직 없다' CLAUDE.md
+ status=$(grep -F -- '- **상태**: 완료' <<< "$f05")
+ has ', PR #8).' "$status"
+ has 'core-dictionary.md' "$status"
+ has '타입을 DBMS별로 풀기: 속성의 `physical.types`, 도메인의 `physicalTypes` 순으로' "$f05"
+ has '용어 넷의 물리명이 단어에서 재현되고' "$f05"
+ has '**F05에서 넘어온 것**: 논리 타입을 DBMS 타입 글자로 바꾸는 방언 표' "$f06"
+ gone 'DBMS별 물리 타입으로 풀기.' docs/stage1-backlog.md
+ gone '예제 모델의 물리명이 재현된다.' docs/stage1-backlog.md
+ gone '매니페스트와 사전 항목은 쓰지도 지우지도 않는다' docs/specs/core-commands.md
+ gone '그 넷뿐이라 이것으로 충분하다' docs/specs/core-commands.md
+ infile 'core-dictionary.md' docs/specs/core-commands.md
+ infile '35종' docs/specs/core-relationships.md
+ infile 'Usage: erdmaker <validate|check-naming> <dir>' docs/specs/core-model-io.md
+ gone 'Unknown command: <명령>. Usage: erdmaker validate <dir>' docs/specs/core-model-io.md)
+```
+
+`dependencies` 확인(AC-15): `node -e "const d = require('./packages/core/package.json').dependencies; process.exit(JSON.stringify(Object.keys(d).sort()) === '[\"ajv\",\"yaml\"]' ? 0 : 1)"`가 종료 0이고, `packages/cli/package.json`은 관문의 `kept`가 기준 커밋과 같음을 본다. 앞 스펙의 나머지 자리는 글로 판정할 수 없어 7.4의 대조표가 증명이다. PR 검사(`gh pr checks`)는 리드가 닫는다.
+
+## 6. 위험과 참고
+
+| # | 위험 | 가능성 | 대응 |
+| --- | --- | --- | --- |
+| 1 | **스펙의 마지막 수정들은 리뷰받지 않았다**(D-02의 3회차 뒤 둘, D-03의 여섯). FR-07의 판정 표와 따라가기의 식, AC-12의 칸 수는 돌려 본 적이 없다(스펙 7장) | 높음 | 구현자 규칙. 기대값(수, 자리)이 틀리면 같은 조건을 검사하도록 고치고 7장에 적는다(조건을 낮추지 않는다). 칸 수가 식보다 크면 식을 따른다. 규칙이 틀린 것이면 멈춘다. 단계 3, 4의 독립 리뷰와 4.3의 무작위 비교가 첫 실제 확인이다 |
+| 2 | 독립 참조(3.1, 4.1)가 구현과 같은 오해를 나눈다 | 중간 | 구현보다 먼저 쓰고 코드를 나누지 않는다(`import` 단언). 손으로 쓴 표(3.3, 4.2)와 예제의 수(분석 0장 1의 스크립트가 낸 27·4·23)가 따로 있다 |
+| 3 | 단계 1이 크다(저장, 작업 상태, ID, 새 파일, 생성 셋) | 중간 | 하루를 넘길 것 같으면 알린다. 사례를 줄이지 않는다. 리드가 정하면 1.1(저장)을 먼저 커밋 하나로 떼고 AC는 그대로 단계 1에서 닫는다 |
+| 4 | `working.ts`의 변경이 F03·F04의 길을 느리게 하거나 일의 수를 바꾼다 | 중간 | 사전 색인은 사전 명령이 물을 때만 만든다. 0칸은 알리지 않는다. `phase-editor.test.ts`, `batch.test.ts`, `cascade-work.test.ts`, `writable.test.ts`가 그대로 통과해야 하고 단계 1, 2에서 앞 시간 테스트를 15번 돌린다 |
+| 5 | 시간 예산(15초)과 3,000 ms 관문은 어림이다. 분석의 값은 5분의 1 크기에서 잰 것이 아니다 | 중간 | 단계 5에서 잰다. 2,000 ms를 넘거나 더한 시간이 15초를 넘으면 알린다. "전" 직렬화를 기억하는 최적화(분석 4.1)는 `writable.test.ts`에 닿으므로 구현자가 고르지 않는다 |
+| 6 | 색인의 기억은 항목 객체를 제자리에서 고친 모델(손으로 만든 얼지 않은 모델)에서 낡는다 | 낮음 | 스펙이 정한 조건이다(FR-03). 편집기는 제자리에서 고치지 않는다. 테스트는 항목을 새 객체로 바꾼다. 7장에 한계로 적는다 |
+| 7 | 방지선의 표시(`// work-ok:`)가 `command/dictionary/`에서 늘어 뜻을 잃는다 | 중간 | 글 다루기를 `text.ts`에 모은다. 표시의 이유는 "한 이름", "한 결과(후보 50개까지)", "기준 3개" 가운데 하나여야 하고 사전이나 엔터티 목록의 크기에 닿는 줄에는 달지 않는다(리뷰가 표시마다 읽는다) |
+| 8 | 저장이 모델 폴더 밖의 파일을 쓰고 지운다 | 낮음 | 테스트는 메모리 어댑터와 임시 폴더에서만 돈다. 새 경로의 보호와 "`before`가 가졌던 경로만 지운다"를 1.1이 고정한다 |
+
+**구현할 때 참고**: 분석의 실험 스크립트 폴더는 사라졌을 수 있다. 없으면 분석 본문만으로 진행한다. 테스트 도우미는 `src/testing/`에만 두고 상대 경로 가져오기에 `.js`를 쓴다. 헷갈리기 쉬운 것: 이름의 한도는 날것 400 **코드 단위**와 정규화한 100 **코드 포인트**, 약어는 100 **코드 단위**다. `namingFor`의 후보는 50개까지지만 `checkNaming`의 기준은 이름 묶음 전체다. `expected`의 나머지 수와 문구의 나머지 수는 따로 센다. `R01`은 이름과 상관없이 ID를 세지만 사전 코드는 읽히는 항목끼리만 센다. 사전 명령의 `validation` 가운데 처리의 거부(폴더, 고칠 수 없는 항목)는 `issues`가 `[]`이고 `index`가 있으며, 끝의 검증의 거부(`R02`)는 `index`가 없다.
+
+## 7. 구현 기록
+
+(구현하면서 적는다. 이 절의 변경은 각 단계의 커밋에 넣는다)
+
+### 기준선과 단계별 수
+
+(1.0의 값과 두 해시, 단계마다 테스트 파일 수·테스트 수·`pnpm test` 시간)
+
+### 정한 세부
+
+(구현자 규칙에 따라 정한 문구와 거부 순서의 세부, 자리마다)
+
+### 깨뜨려 확인한 것
+
+(단계와 번호마다 본 실패)
+
+### 일의 수와 시간
+
+(하한과 잰 칸 수, 시간 테스트 15번의 결과와 잰 값, 더한 시간)
+
+### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
