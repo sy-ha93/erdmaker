@@ -1,3 +1,13 @@
+export {
+  decomposeTerm,
+  namingFor,
+  resolveType,
+} from './command/dictionary/naming.js';
+export type {
+  Decomposition,
+  Naming,
+  ResolvedType,
+} from './command/dictionary/types.js';
 export { createEditor } from './command/editor.js';
 export { listReservedFiles } from './command/paths.js';
 export { commandSchemas } from './command/schemas.js';

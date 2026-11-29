@@ -4,12 +4,18 @@ import {
   commandSchemas,
   createEditor,
   createMemoryFileSystem,
+  type Decomposition,
+  decomposeTerm,
   type Editor,
   findModels,
   listReservedFiles,
   loadModel,
+  type Naming,
+  namingFor,
   type ReadonlyModel,
   type RejectionCode,
+  type ResolvedType,
+  resolveType,
   type RolenameNeed,
   rolenameNeeds,
   serializeModel,
@@ -90,5 +96,37 @@ describe('명령 직렬화: 공개 이름', () => {
         suggestion: { name: 'P ID' },
       },
     ]);
+  });
+
+  test('the built @erdmaker/core gives decomposeTerm, namingFor and resolveType with their types (F05 FR-12)', async () => {
+    for (const value of [decomposeTerm, namingFor, resolveType]) {
+      expect(typeof value).toBe('function');
+    }
+    const fs = createMemoryFileSystem({
+      'model.yaml': 'formatVersion: "0.1"\nid: m\nname: M\n',
+      'dictionary/standard.yaml':
+        'words:\n  - id: cust\n    name: 고객\n    abbreviation: CUST\n  - id: "no"\n    name: 번호\n    abbreviation: "NO"\ndomains:\n  - id: number\n    name: 번호\n    type:\n      base: integer\n',
+    });
+    const model: ReadonlyModel = (await loadModel(fs, '')).model;
+    const decomposition: Decomposition = decomposeTerm(model, '고객번호');
+    expect(decomposition).toEqual({
+      status: 'matched',
+      candidates: [{ words: ['cust', 'no'], physicalName: 'CUST_NO' }],
+      truncated: false,
+      unmatched: [],
+    });
+    const naming: Naming = namingFor(model, { name: '고객 번호' });
+    expect(naming.status).toBe('words');
+    const type: ResolvedType = resolveType(
+      model,
+      { domain: 'number' },
+      'mysql',
+    );
+    expect(type).toEqual({
+      kind: 'logical',
+      from: 'domain',
+      domain: 'number',
+      type: { base: 'integer' },
+    });
   });
 });

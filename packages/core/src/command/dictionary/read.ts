@@ -1,4 +1,9 @@
-import { field } from '../../validate/plain.js';
+import type { DataType, Scope } from '../../model/types.js';
+import { field, ownStrings } from '../../validate/plain.js';
+import { ABBREVIATION_LIMIT } from './text.js';
+
+/** The eleven bases of a type in the format. */
+type Base = DataType extends { base: infer B } ? B : never;
 
 /** The three kinds of dictionary entry, each a namespace of its own (format rule 1). */
 export type DictionaryKind = 'word' | 'term' | 'domain';
@@ -60,4 +65,89 @@ export function editableList(
     return Object.hasOwn(data, listKeyOf(kind)) ? 'malformed' : 'absent';
   }
   return Array.isArray(list) ? list : 'malformed';
+}
+
+/** A string field (FR-03: a term's `domain`, an attribute's `term` and `domain`). */
+export function readText(value: unknown, key: string): string | undefined {
+  const found = field(value, key);
+  return typeof found === 'string' ? found : undefined;
+}
+
+/** FR-03: a word's `abbreviation` is a string of 1 to 100 code units. */
+export function readAbbreviation(word: unknown): string | undefined {
+  const found = readText(word, 'abbreviation');
+  return found !== undefined &&
+    found.length >= 1 &&
+    found.length <= ABBREVIATION_LIMIT
+    ? found
+    : undefined;
+}
+
+/** FR-03: a term's `words` is an array of one or more entries that are all strings. */
+export function readTermWords(term: unknown): string[] | undefined {
+  const found = ownStrings(field(term, 'words'));
+  return found !== undefined && found.length > 0 ? found : undefined;
+}
+
+/** FR-03: a term's `physicalName` is a string that is not empty. */
+export function readPhysicalName(term: unknown): string | undefined {
+  const found = readText(term, 'physicalName');
+  return found === undefined || found === '' ? undefined : found;
+}
+
+const BASES: ReadonlySet<string> = new Set<Base>([
+  'string',
+  'integer',
+  'decimal',
+  'float',
+  'boolean',
+  'date',
+  'time',
+  'datetime',
+  'binary',
+  'json',
+  'uuid',
+]);
+
+const countAtLeast = (value: unknown, least: number): value is number =>
+  Number.isSafeInteger(value) && (value as number) >= least;
+
+/**
+ * FR-03: a type (a domain's, or an attribute's own when it has no domain)
+ * is an object whose `base` is one of the eleven of the format; `length`
+ * and `precision` are kept when they are safe integers of 1 or more,
+ * `scale` when it is one of 0 or more; every other key is dropped. A new
+ * object each time.
+ */
+export function readDataType(value: unknown): DataType | undefined {
+  if (!isRecord(value)) return undefined;
+  const base = field(value, 'base');
+  if (typeof base !== 'string' || !BASES.has(base)) return undefined;
+  const type: DataType = { base: base as Base };
+  const length = field(value, 'length');
+  if (countAtLeast(length, 1)) type.length = length;
+  const precision = field(value, 'precision');
+  if (countAtLeast(precision, 1)) type.precision = precision;
+  const scale = field(value, 'scale');
+  if (countAtLeast(scale, 0)) type.scale = scale;
+  return type;
+}
+
+/** FR-03: `physicalTypes[dbms]`, `physical.types[dbms]` is an own data property holding a string that is not empty. */
+export function readPhysicalType(
+  types: unknown,
+  dbms: string,
+): string | undefined {
+  if (!isRecord(types)) return undefined;
+  const found = field(types, dbms);
+  return typeof found === 'string' && found !== '' ? found : undefined;
+}
+
+const SCOPES: ReadonlySet<string> = new Set(['both', 'logical', 'physical']);
+
+/** FR-03: an entity's or an attribute's `scope` is `both`, `logical` or `physical`. */
+export function readScope(value: unknown): Scope | undefined {
+  return typeof value === 'string' && SCOPES.has(value)
+    ? (value as Scope)
+    : undefined;
 }

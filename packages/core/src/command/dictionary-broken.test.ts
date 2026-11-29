@@ -13,6 +13,7 @@ import {
   refused,
 } from '../testing/dictionary-scenario.js';
 import { emptyModel, entityItem, snapshotOf } from '../testing/editing.js';
+import { decomposeTerm, namingFor, resolveType } from './dictionary/naming.js';
 import { createEditor } from './editor.js';
 
 const errors = (model: ReadonlyModel) =>
@@ -266,5 +267,140 @@ describe('오류가 있는 사전', () => {
     expect(
       after.data.attributes.find((a) => a.migratedFrom)!.term,
     ).toBeUndefined();
+  });
+
+  test('the queries of a nameless word before the whole one of the same id: the whole one is the word', () => {
+    const model = dictionaryModel([
+      dictionaryItem(STANDARD, {
+        words: [{ id: 'w' }, { id: 'w', name: '가', abbreviation: 'A' }],
+      }),
+    ]);
+    expect(decomposeTerm(model, '가')).toEqual({
+      status: 'matched',
+      candidates: [{ words: ['w'], physicalName: 'A' }],
+      truncated: false,
+      unmatched: [],
+    });
+  });
+
+  test('the queries of one id in two files: the first in dictionary order is used', () => {
+    const model = dictionaryModel([
+      dictionaryItem('dictionary/a.yaml', {
+        words: [{ id: 'w', name: '가', abbreviation: 'A' }],
+        terms: [{ id: 't', name: '가', physicalName: 'FIRST', domain: 'd' }],
+        domains: [{ id: 'd', type: { base: 'integer' } }],
+      }),
+      dictionaryItem('dictionary/b.yaml', {
+        words: [{ id: 'w', name: '나', abbreviation: 'B' }],
+        terms: [{ id: 't', name: '나', physicalName: 'SECOND' }],
+        domains: [{ id: 'd', type: { base: 'string' } }],
+      }),
+    ]);
+    expect(decomposeTerm(model, '나').status).toBe('unmatched');
+    expect(namingFor(model, { name: '나' }).status).toBe('unmatched');
+    expect(namingFor(model, { name: '가', term: 't' }).candidates).toEqual([
+      { term: 't', words: [], physicalName: 'FIRST', domain: 'd' },
+    ]);
+    expect(resolveType(model, { domain: 'd' }, 'x')).toEqual({
+      kind: 'logical',
+      from: 'domain',
+      domain: 'd',
+      type: { base: 'integer' },
+    });
+  });
+
+  test('the three queries do not throw on broken fields, broken lists and items, and keep the shape of their public types', () => {
+    const broken = dictionaryModel([
+      dictionaryItem('dictionary/a.yaml', {
+        words: [
+          3,
+          { id: 5 },
+          { id: 'w', name: '가', abbreviation: 7 },
+          { id: 'x', name: ['나'] },
+        ],
+        terms: [
+          { id: 't', name: '가', words: 'cust', domain: 3 },
+          { id: 'u', name: '가', words: [7], physicalName: 9 },
+        ],
+        domains: [
+          { id: 'd', type: 7, physicalTypes: { postgresql: null } },
+          { id: 'e', type: { base: 'string', length: '9' } },
+        ],
+      }),
+      dictionaryItem('dictionary/b.yaml', 3),
+      dictionaryItem('dictionary/c.yaml', {
+        words: 3,
+        terms: {},
+        domains: 'x',
+      }),
+      { file: 4, data: null } as never,
+    ]);
+    const models: unknown[] = [
+      broken,
+      { ...broken, dictionaries: [3, null, 'x'] },
+      { ...broken, dictionaries: 3 },
+      { entities: [{ file: 'e.yaml', data: 3 }], dictionaries: [] },
+      null,
+      3,
+    ];
+    for (const model of models) {
+      for (const name of ['가', '가나', ' ', 3]) {
+        const decomposition = decomposeTerm(model as never, name as never);
+        expect(Object.keys(decomposition).sort()).toEqual([
+          'candidates',
+          'status',
+          'truncated',
+          'unmatched',
+        ]);
+        for (const candidate of decomposition.candidates) {
+          expect(candidate.words.every((id) => typeof id === 'string')).toBe(
+            true,
+          );
+        }
+        for (const term of [undefined, 't', 'u', 5]) {
+          const naming = namingFor(model as never, { name, term } as never);
+          expect(Object.keys(naming).sort()).toEqual([
+            'candidates',
+            'status',
+            'truncated',
+            'unmatched',
+          ]);
+          for (const candidate of naming.candidates) {
+            expect(Array.isArray(candidate.words)).toBe(true);
+            expect(candidate.words.every((id) => typeof id === 'string')).toBe(
+              true,
+            );
+            for (const key of ['term', 'physicalName', 'domain'] as const) {
+              if (key in candidate)
+                expect(typeof candidate[key]).toBe('string');
+            }
+          }
+        }
+      }
+      for (const domain of ['d', 'e', 'gone', undefined]) {
+        const type = resolveType(
+          model as never,
+          { domain } as never,
+          'postgresql',
+        );
+        expect(['physical', 'logical', 'none']).toContain(type.kind);
+        if (type.kind === 'logical') {
+          expect(typeof type.type.base).toBe('string');
+          for (const value of Object.values(type.type)) {
+            expect(['string', 'number']).toContain(typeof value);
+          }
+        }
+      }
+    }
+    expect(namingFor(broken, { name: '가' }).candidates).toEqual([
+      { term: 't', words: [] },
+      { term: 'u', words: [] },
+    ]);
+    expect(resolveType(broken, { domain: 'e' }, 'x')).toEqual({
+      kind: 'logical',
+      from: 'domain',
+      domain: 'e',
+      type: { base: 'string' },
+    });
   });
 });

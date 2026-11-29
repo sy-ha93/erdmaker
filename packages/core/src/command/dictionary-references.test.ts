@@ -4,6 +4,7 @@ import type { Issue, ReadonlyModel } from '../model/types.js';
 import { STANDARD } from '../testing/dictionary-models.js';
 import { changed, openFiles, refused } from '../testing/dictionary-scenario.js';
 import { cachedExampleFiles } from '../testing/editing.js';
+import { resolveType } from './dictionary/naming.js';
 
 vi.mock('../model/serialize-item.js', async (importOriginal) => {
   const actual =
@@ -201,6 +202,51 @@ describe('사전과 참조', () => {
       }
       expect(session.fs.paths('writeText')).toEqual([STANDARD]);
     }
+  });
+
+  test('domain.update number: resolveType of customer.cust_no gives the new type at once, the entity file the same', async () => {
+    const session = await example();
+    const attributeOf = (model: ReadonlyModel) =>
+      model.entities
+        .find((item) => item.data.id === 'customer')!
+        .data.attributes.find((one) => one.id === 'cust_no')!;
+    expect(
+      resolveType(
+        session.editor.model,
+        attributeOf(session.editor.model),
+        'oracle',
+      ),
+    ).toEqual({
+      kind: 'logical',
+      from: 'domain',
+      domain: 'number',
+      type: { base: 'integer' },
+    });
+    const customer = session.editor.model.entities.find(
+      (item) => item.data.id === 'customer',
+    );
+    await changed(session, {
+      type: 'domain.update',
+      id: 'number',
+      set: { type: { base: 'decimal', precision: 10 } },
+    });
+    const model = session.editor.model;
+    expect(model.entities.find((item) => item.data.id === 'customer')).toBe(
+      customer,
+    );
+    expect(resolveType(model, attributeOf(model), 'oracle')).toEqual({
+      kind: 'logical',
+      from: 'domain',
+      domain: 'number',
+      type: { base: 'decimal', precision: 10 },
+    });
+    // The DBMS text of the domain stays (physicalTypes is kept).
+    expect(resolveType(model, attributeOf(model), 'postgresql')).toEqual({
+      kind: 'physical',
+      from: 'domain',
+      domain: 'number',
+      text: 'bigint',
+    });
   });
 
   test('with F04: a rolename attribute takes a term; its domain is refused with the type-field message', async () => {
