@@ -12,6 +12,20 @@ export type {
   ResolvedType,
 } from './command/dictionary/types.js';
 export { createEditor } from './command/editor.js';
+export { ddlDialects } from './ddl/dialects/index.js';
+export { exportDdl } from './ddl/export.js';
+export type {
+  DdlColumn,
+  DdlDialect,
+  DdlExport,
+  DdlForeignKey,
+  DdlIssue,
+  DdlIssueCode,
+  DdlKey,
+  DdlNameKind,
+  DdlTable,
+  DdlTypeMapping,
+} from './ddl/types.js';
 export { listReservedFiles } from './command/paths.js';
 export { commandSchemas } from './command/schemas.js';
 export { rolenameNeeds } from './command/sync/needs.js';

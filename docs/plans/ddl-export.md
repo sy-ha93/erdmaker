@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/ddl-export.md](../analysis/ddl-export.md) · **결정 기록**: [docs/decisions/ddl-export.md](../decisions/ddl-export.md) (D-00~D-03)
 **브랜치**: `feature/ddl-export` · **기준 커밋**: `docs/handoff/ddl-export-base.txt`(`46c7fd4`)
 **기준선**: `docs/handoff/ddl-export-baseline.txt`(테스트 파일 127개, 2405 통과, 2 건너뜀, `pnpm test` 103.94초)
-**상태**: 대기
+**상태**: 진행 중 (단계 1/9 완료)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 S1~S22는 스펙에 이미 들어갔다(D-03). 그래서 분석 3장의 "권고"와 9장의 "계획 전에 스펙을 고칠 것"은 낡았다. 분석에서 지금도 쓰는 것은 1장(코드의 사실), 2장(잰 수), 4장(재사용과 자리), 6장(위험)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F05 계획"은 [core-dictionary.md](./core-dictionary.md)다. 기준선 파일의 `spec:` 줄(`a405e2b`)은 잰 때의 값이고, 관문이 쓰는 스펙 커밋은 `ddl-export-spec.txt`다.
 
@@ -165,22 +165,22 @@ F05 계획 2장 "제약"을 잇는다(던지지 않는다, 사용자 데이터�
 **목표**: 고치기 전의 나무가 기준선과 같고 5장의 스크립트가 적힌 그대로 돈다. 커밋은 없다. 단계별 하한은 적용하지 않는다.
 
 - [x] 0.1 5장의 단계 관문을 `stage=0`으로, 증명을 `changed=()`로 고치기 전의 나무에서 돌린다. 둘 다 종료 0이어야 한다. `pnpm test`의 끝 줄이 기준선과 **정확히** 같아야 한다: 127파일, 2405 통과, 2 건너뜀(5장 표의 "0" 행. 단계 1의 하한 132·2504는 여기에 쓰지 않는다). 다르면 멈추고 알린다. `docs/handoff/`의 파일은 고치지 않는다.
-- [ ] 0.2 증명이 헛돌지 않음을 본다: 목록에 든 테스트 파일 하나에 한 줄을 더하면 종료가 0이 아니고, 기준 커밋에 없는 경로를 `changed`에 적으면 0이 아니다. 되돌린다.
+- [x] 0.2 증명이 헛돌지 않음을 본다: 목록에 든 테스트 파일 하나에 한 줄을 더하면 종료가 0이 아니고, 기준 커밋에 없는 경로를 `changed`에 적으면 0이 아니다. 되돌린다.
 - [x] 0.3 5장 "단계 9의 문서 포맷 확인"의 기준 표시를 만든다(고칠 문서마다 지금 `prettier --check`를 통과하는지 7장에 적는다).
 - [x] 0.4 결과(스크립트를 고쳤는지 포함)를 7장 "기준선과 단계별 수"에 적는다.
 
 ### 단계 1: 뼈대, 방언 검사, 범위와 타입
 
-**목표**: `exportDdl`이 머리말과 테이블마다 컬럼 이름·타입만 든 `CREATE TABLE`을 낸다. 방언의 잘못과 검증 오류가 문제 하나로 돌아온다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-01, FR-02, FR-03, FR-04, FR-08(타입과 이름 없는 것의 행), FR-09(틀), 부록 A·B · **AC**: AC-05를 닫는다(AC-02, AC-04, AC-10을 먼저) · **독립 리뷰 대상**
+**목표**: `exportDdl`이 머리말과 테이블마다 컬럼 이름·타입만 든 `CREATE TABLE`을 낸다. 방언의 잘못과 검증 오류가 문제 하나로 돌아온다. · **위험**: 중간 · **상태**: 완료 · **요구사항**: FR-01, FR-02, FR-03, FR-04, FR-08(타입과 이름 없는 것의 행), FR-09(틀), 부록 A·B · **AC**: AC-05를 닫는다(AC-02, AC-04, AC-10을 먼저) · **독립 리뷰 대상**
 
-- [ ] 1.1 **도우미**: `testing/ddl/models.ts`(손으로 만든 작은 메모리 모델을 짓는 함수: 엔터티 하나에 속성 하나, 사전 항목, `linked` 스키마. 깊이 얼려 돌려준다), `testing/ddl-work.ts`(DDL 종류와 "0칸 보고 없음").
-- [ ] 1.2 **테스트**: `ddl/dialect-check.test.ts`. FR-02의 표의 경우마다 `internal` 하나, 문구 전체, `text: ''`, `counts` 모두 0. AC-02가 적은 열 가지와 `<멤버>`가 인터페이스 순서로 처음 걸린 것임(둘이 함께 잘못인 방언), 글이 아닌 것(`undefined`, 객체)을 던지는 함수, 매니페스트가 없고 방언도 잘못이면 `internal`이고 `file`이 `joinPath(model.dir, 'model.yaml')`임. 이 단계에서 부를 수 있는 함수(`mapType`, `foreignKeyType`, `createTable`)의 "던졌다"와 "모양이 아니다"를 본다. 나머지 함수의 것은 그 함수가 불리는 단계(2~4)에서 이 파일에 더한다.
-- [ ] 1.3 **테스트**: `ddl/issue-order.test.ts`. `invalid-model`의 두 문구와 `<n>`, FR-01의 순서(`file`, 위치 없는 것 먼저, `line`, `column`, `path`, `code`, `message`)를 문제를 직접 준 정렬 함수로, `positions`의 `line`·`column`, 인용의 50 코드 포인트 경계(50은 그대로, 51은 `…`, 서로게이트 쌍을 가르지 않음).
-- [ ] 1.4 **테스트**: `ddl/data-types.test.ts`. 부록 A의 행마다 두 방언(표를 테스트에 옮겨 적는다. 글자, 오류의 `<타입>`과 이유, `note`), 한도의 경계(한도 값은 통과, 하나 위는 오류), 여럿 어긋날 때의 차례, `type-parameter-ignored`의 수와 순서, 날것 타입은 `mapType`이 불리지 않음, `no-type` 하나뿐, `scope: logical`이면 문제 없음, 도메인의 타입이면 `path`가 `/attributes/<i>/domain`. `ddl/dialects/foreign-key-type.test.ts`: 부록 B의 행마다 두 함수를 직접 부른 답(공백 글자 여섯, 대소문자, 손대지 않는 글의 표시 여섯, 6행에서 낱말이 남지 않는 경우, `comparableType(t)`가 `foreignKeyType(t).text`와 같음)과 AC-05의 이주 사례(모델을 거쳐. `identity-on-foreign-key`의 문구).
-- [ ] 1.5 **테스트(먼저)**: `ddl/scope.test.ts`. AC-04에서 FK 문장을 보는 두 문장만 뺀 전부(`logical`의 제외, `physical`과 `both`가 같은 글, 테이블 순서, `physical-name-missing`, `no-columns`, `linked` 엔터티의 `CREATE TABLE` 없음과 `counts`, 참조되지 않는 `linked` 엔터티를 읽지 않음). 빈 모델의 머리말 세 줄.
-- [ ] 1.6 **구현**: `ddl/types.ts`, `dialect-check.ts`, `issues.ts`, `text.ts`, `read.ts`, `export.ts`, `dialects/*`(`mapType`, `foreignKeyType`, `comparableType`, 식별자 인용, 컬럼 이름과 타입만 적는 `createTable`. 나머지 함수는 모양만 갖춘다), `command/work.ts`, `src/index.ts`(값 둘과 타입 열).
-- [ ] 1.7 **깨뜨려 확인할 것**: (1) 한도를 `>=`로, 한도 차례를 `scale` 먼저로 (2) MySQL `decimal`의 `scale is over the precision`을 뺌, PostgreSQL에 그것을 넣음 (3) `keyable: false`를 `longtext`에서 뺌 (4) 매개변수를 거르지 않고 `mapType`에 줌, 모델의 타입 객체를 그대로 줌 (5) 날것 타입에 `mapType`을 부름, 이주되지 않은 속성에 `foreignKeyType`을 부름 (6) 부록 B: 앞뒤 공백을 떼지 않음, 탭을 낱말 구분으로 보지 않음, 따옴표가 든 글을 고침, 6행에서 남는 낱말이 없는데 빈 글을 냄, `identity`를 `comparableType`의 경고로 씀 (7) `no-type`인 속성에 다른 타입 문제도 냄 (8) 테이블 순서를 스키마 있는 것 먼저로, `localeCompare`로 (9) `linked`를 스키마 이름이 아니라 엔터티로 판정 (10) 방언 검사를 `validateModel` 뒤로, `<멤버>`를 마지막 것으로 (11) 방언이 던진 글을 `message`에 실음 (12) 정렬에서 `path`를 뺌 (13) 인용을 코드 단위 50에서 자름.
-- [ ] 1.8 **검증**: 단계 관문(`stage=1`), 증명(`changed=()`). 커밋(`Add the DDL export skeleton, the dialect checks and the type tables`).
+- [x] 1.1 **도우미**: `testing/ddl/models.ts`(손으로 만든 작은 메모리 모델을 짓는 함수: 엔터티 하나에 속성 하나, 사전 항목, `linked` 스키마. 깊이 얼려 돌려준다), `testing/ddl-work.ts`(DDL 종류와 "0칸 보고 없음").
+- [x] 1.2 **테스트**: `ddl/dialect-check.test.ts`. FR-02의 표의 경우마다 `internal` 하나, 문구 전체, `text: ''`, `counts` 모두 0. AC-02가 적은 열 가지와 `<멤버>`가 인터페이스 순서로 처음 걸린 것임(둘이 함께 잘못인 방언), 글이 아닌 것(`undefined`, 객체)을 던지는 함수, 매니페스트가 없고 방언도 잘못이면 `internal`이고 `file`이 `joinPath(model.dir, 'model.yaml')`임. 이 단계에서 부를 수 있는 함수(`mapType`, `foreignKeyType`, `createTable`)의 "던졌다"와 "모양이 아니다"를 본다. 나머지 함수의 것은 그 함수가 불리는 단계(2~4)에서 이 파일에 더한다.
+- [x] 1.3 **테스트**: `ddl/issue-order.test.ts`. `invalid-model`의 두 문구와 `<n>`, FR-01의 순서(`file`, 위치 없는 것 먼저, `line`, `column`, `path`, `code`, `message`)를 문제를 직접 준 정렬 함수로, `positions`의 `line`·`column`, 인용의 50 코드 포인트 경계(50은 그대로, 51은 `…`, 서로게이트 쌍을 가르지 않음).
+- [x] 1.4 **테스트**: `ddl/data-types.test.ts`. 부록 A의 행마다 두 방언(표를 테스트에 옮겨 적는다. 글자, 오류의 `<타입>`과 이유, `note`), 한도의 경계(한도 값은 통과, 하나 위는 오류), 여럿 어긋날 때의 차례, `type-parameter-ignored`의 수와 순서, 날것 타입은 `mapType`이 불리지 않음, `no-type` 하나뿐, `scope: logical`이면 문제 없음, 도메인의 타입이면 `path`가 `/attributes/<i>/domain`. `ddl/dialects/foreign-key-type.test.ts`: 부록 B의 행마다 두 함수를 직접 부른 답(공백 글자 여섯, 대소문자, 손대지 않는 글의 표시 여섯, 6행에서 낱말이 남지 않는 경우, `comparableType(t)`가 `foreignKeyType(t).text`와 같음)과 AC-05의 이주 사례(모델을 거쳐. `identity-on-foreign-key`의 문구).
+- [x] 1.5 **테스트(먼저)**: `ddl/scope.test.ts`. AC-04에서 FK 문장을 보는 두 문장만 뺀 전부(`logical`의 제외, `physical`과 `both`가 같은 글, 테이블 순서, `physical-name-missing`, `no-columns`, `linked` 엔터티의 `CREATE TABLE` 없음과 `counts`, 참조되지 않는 `linked` 엔터티를 읽지 않음). 빈 모델의 머리말 세 줄.
+- [x] 1.6 **구현**: `ddl/types.ts`, `dialect-check.ts`, `issues.ts`, `text.ts`, `read.ts`, `export.ts`, `dialects/*`(`mapType`, `foreignKeyType`, `comparableType`, 식별자 인용, 컬럼 이름과 타입만 적는 `createTable`. 나머지 함수는 모양만 갖춘다), `command/work.ts`, `src/index.ts`(값 둘과 타입 열).
+- [x] 1.7 **깨뜨려 확인할 것**: (1) 한도를 `>=`로, 한도 차례를 `scale` 먼저로 (2) MySQL `decimal`의 `scale is over the precision`을 뺌, PostgreSQL에 그것을 넣음 (3) `keyable: false`를 `longtext`에서 뺌 (4) 매개변수를 거르지 않고 `mapType`에 줌, 모델의 타입 객체를 그대로 줌 (5) 날것 타입에 `mapType`을 부름, 이주되지 않은 속성에 `foreignKeyType`을 부름 (6) 부록 B: 앞뒤 공백을 떼지 않음, 탭을 낱말 구분으로 보지 않음, 따옴표가 든 글을 고침, 6행에서 남는 낱말이 없는데 빈 글을 냄, `identity`를 `comparableType`의 경고로 씀 (7) `no-type`인 속성에 다른 타입 문제도 냄 (8) 테이블 순서를 스키마 있는 것 먼저로, `localeCompare`로 (9) `linked`를 스키마 이름이 아니라 엔터티로 판정 (10) 방언 검사를 `validateModel` 뒤로, `<멤버>`를 마지막 것으로 (11) 방언이 던진 글을 `message`에 실음 (12) 정렬에서 `path`를 뺌 (13) 인용을 코드 단위 50에서 자름.
+- [x] 1.8 **검증**: 단계 관문(`stage=1`), 증명(`changed=()`). 커밋(`Add the DDL export skeleton, the dialect checks and the type tables`).
 
 **관문**: `pnpm exec vitest run --project unit packages/core/src/ddl` 통과. 새 테스트는 `data-types.test.ts` 60개 이상, `foreign-key-type.test.ts` 14개 이상, `dialect-check.test.ts` 12개 이상, `scope.test.ts` 8개 이상, `issue-order.test.ts` 5개 이상. `-t '타입'`이 1개 이상 돈다. `pnpm test` 전체가 132파일 이상, 2504 통과 이상, 건너뜀 2. `pnpm lint` 통과.
 **위험**: 부록 A의 "기억" 칸(`float` 24·25, `datetime`의 7)은 실행으로 확인되지 않았다. 단위 테스트는 표의 글자만 본다. 실제 확인은 단계 8이다.
@@ -589,6 +589,8 @@ PR 검사(`gh pr checks`의 `check`와 `db`)는 리드가 닫는다.
 - **단계 0 (리드가 2026-11-29에 돌렸다)**: 단계 관문(`stage=0`)과 "그대로인 것" 증명 모두 종료 0. `pnpm test` 127파일, 2405 통과, 2 건너뜀. 돌리기 전에 리드가 고친 것 셋: (1) 단계 관문의 `kept`에서 `docs/analysis/ddl-export.md`를 뺐다(기준 커밋 뒤에 만든 파일이라 언제나 실패한다) (2) 문서 포맷 확인의 뜻 없는 두 줄을 지웠다 (3) `docs/handoff/ddl-export-spikes-before.sha256`을 관문과 같은 방법(파일의 해시 뒤에 링크 5개)으로 다시 만들었다(`spikes/`는 그 사이 바뀌지 않았다).
 - **단계 0.3**: `--ignore-path /dev/null`은 듣는다(칸을 맞추지 않은 `probe`가 실패한다). 5장의 `docs` 여섯과 `docs/specs/ddl-export.md`는 모두 실패한다(지금까지 Prettier를 거치지 않았다). 그래서 단계 9의 `clean`은 비고, 문서의 포맷은 9.4의 대조표를 읽는 것으로 본다.
 - 단계 8의 드라이버 검사 정규식은 자기 시험에서 여섯 줄이 걸리고 세 줄이 걸리지 않았다. `pnpm exec vitest list`는 `[unit] <파일> > …` 꼴로 낸다. `packages/core/package.json`의 `dependencies`는 `ajv`, `yaml`이다.
+- **단계 0.2 (구현자, 2026-11-29)**: 고치지 않은 증명은 종료 0. 목록의 첫 파일 `packages/cli/src/bundle.test.ts`에 한 줄을 더하면 종료 1, 되돌린 뒤 0. `changed=(packages/core/src/nope.test.ts)`(기준 커밋에 없는 경로)는 `git cat-file -e`에서 종료 128. 스크립트는 고치지 않았다(5장에서 그대로 떼어 돌렸다).
+- **단계 1 (2026-11-29)**: 단계 관문(`stage=1`) 종료 0, 증명(`changed=()`) 종료 0. `pnpm test` 끝 줄: **132파일, 2646 통과, 2 건너뜀, 107.54초**(하한 132·2504. 기준선보다 241개, 3.6초 늘었다). 새 테스트: `data-types.test.ts` 117(하한 60), `dialects/foreign-key-type.test.ts` 53(14), `dialect-check.test.ts` 52(12), `scope.test.ts` 13(8), `issue-order.test.ts` 6(5). `-t '타입'`은 170개가 돈다. `pnpm exec vitest run --project unit packages/core/src/ddl` 241 통과. `pnpm lint` 통과(관문 안). 관문은 리뷰어의 실행과 겹치지 않는 때에 돌렸다고 보지만 리드에게 미리 알리지는 못했다(혼자 일하는 실행이었다).
 
 ### 정한 세부
 
@@ -596,11 +598,13 @@ PR 검사(`gh pr checks`의 `check`와 `db`)는 리드가 닫는다.
 
 | 자리 | 정할 것 | 고른 것 |
 | --- | --- | --- |
-| 결정 1 | `ddl/` 아래 파일의 나눔과 이름 | (구현자) |
-| 결정 5 | 일의 종류의 이름과 세는 자리 | (구현자) |
+| 결정 1 | `ddl/` 아래 파일의 나눔과 이름 | 단계 1: `ddl/{types,export,dialect-check,read,issues,text,column-type}.ts`, `ddl/dialects/{postgresql,mysql,raw-type,index}.ts`, 도우미 `testing/ddl/models.ts`, `testing/ddl-work.ts`. 권고에 없는 둘: `column-type.ts`(컬럼마다 타입 풀기, 매개변수 거르기, `foreignKeyType`·`mapType` 부르기와 그 문제), `dialects/raw-type.ts`(부록 B의 공백 여섯·손대지 않는 글·ASCII 소문자·자동 증가 낱말을 두 방언이 함께 쓴다) |
+| 결정 5 | 일의 종류의 이름과 세는 자리 | 권고대로 `'ddl-object'`, `'ddl-name'`, `'ddl-issue'`, `'ddl-text'`(`command/work.ts`, F03 서명이 마지막). 단계 1에서 세는 자리: `'ddl-object'`는 읽은 엔터티 항목과 속성 칸(내보내기 한 번에 한 번 알린다), `'ddl-issue'`는 모은 문제 수, `'ddl-text'`는 이은 조각의 코드 단위 수의 합. `'ddl-name'`은 단계 4부터. 0칸은 알리지 않는다(`scope.test.ts`가 `zeroDdlWork`로 본다) |
 | 결정 8 | 테스트용 비밀번호의 글자, 기본 접속 주소의 꼴 | (구현자) |
 | 결정 13 | 두 드라이버의 접속 제한 옵션 이름과 값 | (구현자) |
-| FR-01 "`ddlDialects`는 얼려 있다" | 바깥만 얼리는가, 방언 객체와 그 안의 배열까지 얼리는가(분석은 깊이 얼림을 권한다) | (구현자) |
+| FR-01 "`ddlDialects`는 얼려 있다" | 바깥만 얼리는가, 방언 객체와 그 안의 배열까지 얼리는가(분석은 깊이 얼림을 권한다) | 깊이 얼린다: `ddlDialects`, 방언 객체, `identifierLimit`, `commentLimit`, `nameGroups`와 각 묶음과 `kinds`(`dialects/index.ts`. `data-types.test.ts`가 본다) |
+| FR-02 방언의 모양 검사 | 멤버를 어떻게 읽는가 | 보통의 속성 읽기(`dialect[member]`)로 인터페이스 순서대로 한 번씩 읽는다. 그래서 클래스 인스턴스의 프로토타입 메서드도 된다. 읽기가 던지면 그 멤버가 `malformed`다. 값은 복사해 두고 함수는 `this`를 받은 방언으로 부른다. 돌려준 값은 모양을 본 뒤 복사해 쓰고, 그 값을 읽다가 던지면(getter, Proxy) `returned an unexpected value`다. `commentLimit`은 `undefined`만 없는 것이다(`null`은 잘못). 빈 `nameGroups`와 빈 `kinds`는 받는다(`dialect-check.ts`) |
+| FR-02 단계 1의 내장 방언 | 아직 불리지 않는 함수 | `nameKey`는 스펙의 값(PostgreSQL 그대로, MySQL ASCII 소문자), `addForeignKey`는 FR-09의 FK 모양 그대로 썼다(정해진 글이라 자리만 채우는 것보다 낫다고 봤다). `identifierProblem`과 `referentialAction`은 모양만(`undefined`). 각각 단계 3·4에서 테스트와 함께 채운다 |
 | FR-13 "서버 설정 단언" | 단언을 `beforeAll`에 두는가, 테스트 하나로 두는가 | (구현자) |
 | FR-13의 3 | 표 모델의 엔터티·컬럼 이름과 넣는 행의 값 | (구현자) |
 | 5장 | `pnpm test`가 돈 파일 목록을 얻는 명령의 꼴, 문서 포맷 확인의 꼴 | (구현자) |
@@ -609,6 +613,8 @@ PR 검사(`gh pr checks`의 `check`와 `db`)는 리드가 닫는다.
 ### 깨뜨려 확인한 것
 
 (단계와 번호마다 본 실패. 리뷰어가 넣은 변이와 살아남은 것)
+
+- **단계 1**(구현자, 스크립트로 넣고 `packages/core/src/ddl`의 단위 테스트를 돌린 뒤 되돌렸다. 23개 모두 실패를 봤다): (1) PostgreSQL `length`의 한도를 `>=`로 → 경계 테스트 1, MySQL `scale`을 `>=`로 → 1, MySQL에서 `scale`을 `precision`보다 먼저 → "several limits" 1 (2) MySQL의 `scale is over the precision`을 뺌 → 2, PostgreSQL에 넣음 → 1 (3) `longtext`의 `keyable: false`를 뺌 → 1 (4) 거르지 않은 타입을 `mapType`에 → 9, 모델의 타입 객체를 그대로 → 10 (5) 날것 타입에 `mapType`을 부름 → 1, 이주되지 않은 속성에 `foreignKeyType`을 부름 → 1 (6) 앞뒤 공백을 떼지 않음 → 2, 탭을 낱말 구분으로 보지 않음 → 2, MySQL에서 손대지 않는 글을 고침 → 7, 6행에서 남는 낱말이 없을 때 빈 글 → 2. "`identity`를 `comparableType`의 경고로 씀"은 단계 1에 `comparableType`을 부르는 자리가 없어 단계 3으로 미뤘다 (7) `no-type`인 속성에 다른 타입 문제도 냄 → 2 (8) 스키마 있는 것 먼저 → 3, `localeCompare` → 1 (9) `linked`를 엔터티 ID로 판정 → 2 (10) 방언 검사를 `validateModel` 뒤로 → 2, `<멤버>`를 마지막 것으로 → 2 (11) 던진 글을 `message`에 실음 → 7 (12) 정렬에서 `path`를 뺌 → 4 (13) 인용을 코드 단위 50에서 자름 → 1(`cite`를 직접 부른 테스트).
 
 ### 일의 수와 시간
 
@@ -622,9 +628,11 @@ PR 검사(`gh pr checks`의 `check`와 `db`)는 리드가 닫는다.
 
 (단계마다 아래 기록의 끝에 적는다)
 
+- **단계 1 (구현자)**: 테스트를 구현보다 먼저 썼지만 처음 돌린 것은 구현 뒤였다(모듈이 없어 실패하는 것만 확인할 수 있었다). 대신 1.7의 변이 23개로 단언이 동작을 가리키는 것을 봤다. 쓰다가 고친 테스트 모델: 이주된 속성에 `rolenamed: true`를 붙였다(R06이 이름이 부모와 다르면 요구한다), 같은 물리명 `Z` 두 테이블로 엔터티 ID 순서를 보려던 사례는 `R11`이라 뺐다(엔터티 ID가 순서를 가르는 경우는 이름이 겹친 오류뿐이라 글에서 볼 수 없다), 논리 서브타입의 멤버에 이주 속성과 논리 PK를 더했다(R04, R05).
+- **단계 1에서 정했지만 리드가 볼 것(결과를 바꿀 수 있다)**: (가) 부록 A의 `decimal, scale만` 행은 `scale`의 값과 상관없이 `a scale needs a precision`로 했다(행의 조건이 매개변수의 있고 없음이라고 읽었다). 부록 A의 "한도의 차례"(`length`, `precision`, `scale`, `scale is over the precision`)에 이 이유의 자리가 없어 `scale`만 있고 한도도 넘는 경우(MySQL `scale: 40`, PostgreSQL `scale: 1001`)는 `scale is over …`로 읽을 수도 있다. 테스트는 이 겹친 경우를 고정하지 않았다(`scale: 2`만 본다). (나) `mapType`이 `text`와 `unsupported`를 함께 준 객체: FR-02의 글 그대로면 "`text`가 비지 않은 글인 객체"라 받아야 하므로 `text`가 있으면 `text`의 갈래로 봤다(`unsupported`는 버린다). (다) `foreignKeyType`이 글을 바꾸면서 `identity: true`도 준 경우: FR-04의 표대로 컬럼에는 돌려받은 `text`를 쓰고 경고의 `<글자>`도 그것이다. (나)와 (다)는 세 번째 방언에서만 생기고 내장 방언의 결과는 같다.
 - **계획 리뷰 1회차(2026-11-29)**: (1) 기준선 확인을 단계 0(`stage=0`, 정확히 127·2405·2)으로 떼고 단계별 하한을 적용하지 않는다고 적었다 (2) DB 테스트에 `hookTimeout`·`testTimeout` 60초, 접속 한 번 2초, 지난 시간 30초의 기다리기, 정리 장부를 넣었다(결정 13, 8.3, 8.7) (3) 단계 2의 `names.test.ts`를 새 파일 6개 이상으로 세어 누적을 다시 셈했다(135·2576, 136·2620, 136·2659) (4) 드라이버 검사가 정적·동적 `import`, `require`, 하위 경로를 잡고 스스로를 먼저 시험한다 (5) 단계 9에 `--ignore-path /dev/null`의 문서 포맷 확인을 넣었다. 스펙 `244dcaa`의 두 규칙(`--dialect` 뒤 토큰, 스키마 이름의 수)을 단계 7과 4의 사례와 변이에 넣었다.
 
 ---
 
 마지막 고침: 2026-11-29
-상태: 대기
+상태: 진행 중 (단계 1/9 완료)
