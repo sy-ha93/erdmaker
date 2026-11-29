@@ -307,8 +307,8 @@ interface DdlForeignKey {
 | 한 테이블에 같은 컬럼명(F04에서) | `duplicate-name` | 오류 | 둘째부터 속성마다 1 | `/attributes/<i>` | `attribute "<a>" of entity "<e>": column name "<n>" is already used by attribute "<첫째>"` |
 | 한 이름 공간에 같은 이름(테이블, 키, FK) | `duplicate-name` | 오류 | 뒤의 객체마다 1(여러 묶음에서 겹쳐도. 상대는 글에서 가장 먼저 나오는 것) | 엔터티는 `""`, 키는 `/keys/<i>`, 링크는 그 `path` | `<객체>: name "<n>" is already used by <첫째 객체>` |
 | 스키마 단위의 이름이 스키마 없는 쪽과 있는 쪽에 함께 있다 | `ambiguous-schema` | 경고 | 스키마 없는 쪽 객체마다 1 | 엔터티는 `""`, 키는 `/keys/<i>`, 링크는 그 `path` | `<객체>: name "<n>" is also used by <상대 객체> in schema "<s>"; they clash if "<s>" is the default schema of the connection` |
-| 이름이 한도를 넘는다 | `identifier-too-long` | 오류 | 이름마다 1 | 그 객체. 스키마 이름은 `/physical/schema` | `<객체>: name "<n>" is <길이> <bytes\|characters> long; <d> allows <max>`. 만든 이름이면 뒤에: 키와 관계는 `; it is made of the table name and the id: give it a physical name`, 서브타입 멤버는 `; it is made of the table name and the member id, and a member has no physical name` |
-| 쓸 수 없는 이름 | `identifier-not-allowed` | 오류 | 이름마다 1 | 같다 | `<객체>: <d> does not allow the name "<n>": it <이유>` |
+| 이름이 한도를 넘는다 | `identifier-too-long` | 오류 | 이름마다 1. 스키마 이름은 그것을 적은 엔터티의 필드마다 1(`unencodable-text`와 같다) | 그 객체. 스키마 이름은 `/physical/schema` | `<객체>: name "<n>" is <길이> <bytes\|characters> long; <d> allows <max>`. 만든 이름이면 뒤에: 키와 관계는 `; it is made of the table name and the id: give it a physical name`, 서브타입 멤버는 `; it is made of the table name and the member id, and a member has no physical name` |
+| 쓸 수 없는 이름 | `identifier-not-allowed` | 오류 | 이름마다 1. 스키마 이름은 엔터티의 필드마다 1 | 같다 | `<객체>: <d> does not allow the name "<n>": it <이유>` |
 | 주석이 한도를 넘는다 | `comment-too-long` | 오류 | 객체마다 1 | 엔터티는 `/name`, 속성은 `/attributes/<i>/name` | `<객체>: the name is <길이> characters long; <d> allows a comment of <max>` |
 | U+0000이나 짝 없는 서로게이트 | `unencodable-text` | 오류 | 필드마다 1. 도메인의 것은 도메인의 필드마다 1 | 그 필드의 경로(`/physical/name`, `/attributes/<i>/default`, 사전 파일의 `/domains/<i>/default` 등. 식 기본값은 `/attributes/<i>/default/expression`, `/domains/<i>/default/expression`) | `<객체>: <필드> holds a character that cannot be written to DDL`. `<필드>`는 `path`에서 `<객체>`까지의 앞부분(`/attributes/<i>`, `/keys/<i>`, `/domains/<i>` 등 목록의 자리를 담은 부분)을 뺀 나머지를 앞의 `/` 없이 적은 것이다: `physical/name`, `default`, `default/expression`(식 기본값), `physical/types/mysql`, 도메인이면 `default`, `default/expression`, `physicalTypes/mysql`. 목록의 자리는 `path`에만 있고 문구에는 없다(FR-10) |
 | 물리 키에 `logical` 속성 | `key-column` | 오류 | (키, 속성)마다 1 | `/keys/<i>/attributes/<j>` | `key "<k>" of entity "<e>": attribute "<a>" is logical only, so the key has no column for it` |
@@ -395,7 +395,7 @@ interface DdlForeignKey {
 
 ### FR-11 CLI `erdmaker export ddl <dir> --dialect <mysql|postgresql>`
 
-- **인자**: `export` 다음은 `ddl`이어야 한다. 그 뒤로 `<dir>` 하나와 `--dialect` 하나가 어느 순서로든 온다. `--dialect <이름>`과 `--dialect=<이름>` 둘 다 된다. 이름은 소문자 그대로 견준다. `-`로 시작하는 `<dir>`은 `./-x`처럼 준다(`--`는 없다).
+- **인자**: `export` 다음은 `ddl`이어야 한다. 그 뒤로 `<dir>` 하나와 `--dialect` 하나가 어느 순서로든 온다. `--dialect <이름>`과 `--dialect=<이름>` 둘 다 된다. 이름은 소문자 그대로 견준다. `--dialect` 바로 뒤의 토큰은 `-`로 시작해도 언제나 그 값이다(`--dialect -x`는 `Unknown dialect: -x. …`). `-`로 시작하는 `<dir>`은 `./-x`처럼 준다(`--`는 없다).
 - **종료 2와 그 한 줄**(stdout은 비어 있다). 표의 `\|`는 표 안이라 그렇게 적은 것이고 실제 글자는 `|`다. 검사의 차례는 표의 위에서 아래다.
 
   | 경우 | stderr |
