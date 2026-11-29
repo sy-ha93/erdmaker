@@ -317,7 +317,7 @@ interface DdlForeignKey {
 | 그 키(`logical`이 아니다)의 부모 속성이 `logical`(F04에서) | `foreign-key-not-physical` | 오류 | 쌍마다 1 | 링크 | `<링크>: attribute "<부모>.<a>" is logical only, so there is no column to reference` |
 | 그 쌍의 자식 속성이 `logical`(키는 `logical`이 아니다) | `foreign-key-not-physical` | 오류 | 쌍마다 1 | 링크 | `<링크>: attribute "<자식>.<x>" is logical only, so the foreign key has no column for "<부모>.<a>"` |
 | FK 두 쪽의 타입 글자가 다르다(한쪽 이상이 날것) | `foreign-key-type` | 경고 | 쌍마다 1 | 엔터티 파일(자식), `/attributes/<i>` | `<링크>: column "<자식 컬럼>" of entity "<자식>" has the type "<자식의 견주는 꼴>", but the referenced column "<부모 컬럼>" of entity "<부모>" has "<부모의 견주는 꼴>"; the export cannot tell whether <d> accepts this`. 견주는 꼴은 공백을 줄이고 소문자로 접은 뒤의 글이다(FR-07) |
-| `set-null`인데 FK 컬럼이 `NOT NULL`(F04에서) | `set-null-not-null` | 오류 | (동작, 컬럼)마다 1 | 관계 파일, `/referentialIntegrity/parentDelete`나 `/parentUpdate` | `relationship "<r>": <parentDelete\|parentUpdate> is set-null, but column "<컬럼명>" of entity "<자식>" is NOT NULL` |
+| `set-null`인데 FK 컬럼이 `NOT NULL`(F04에서) | `set-null-not-null` | 오류 | (동작, 컬럼)마다 1 | 관계 파일, `/referentialIntegrity/parentDelete`나 `/referentialIntegrity/parentUpdate` | `relationship "<r>": <parentDelete\|parentUpdate> is set-null, but column "<컬럼명>" of entity "<자식>" is NOT NULL` |
 | 방언에 없는 참조 동작 | `unsupported-action` | 오류 | 동작마다 1 | 같다 | `relationship "<r>": <d> has no <값> action for <parentDelete\|parentUpdate>` |
 | 방언이 `note`를 준 참조 동작 | `referential-action-limited` | 경고 | 동작마다 1 | 같다 | `relationship "<r>": <note>` |
 | 나머지 네 키가 적혀 있다 | `referential-action-not-expressed` | 경고 | 관계마다 1 | 관계 파일, `/referentialIntegrity` | `relationship "<r>": <적힌 키들, 형식의 순서로 쉼표와 공백으로> cannot be expressed in DDL` |
