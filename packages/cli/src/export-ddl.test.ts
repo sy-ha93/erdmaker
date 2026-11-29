@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import {
+  chmod,
   copyFile,
   cp,
   mkdir,
@@ -56,11 +57,16 @@ interface Run {
 
 /** Runs the declared bin file as a child process, from the repository root. */
 function run(...args: string[]): Promise<Run> {
+  return runIn(REPO_DIR, ...args);
+}
+
+/** Runs the declared bin file as a child process, from `cwd`. */
+function runIn(cwd: string, ...args: string[]): Promise<Run> {
   return new Promise((done) => {
     execFile(
       process.execPath,
       [bin, ...args],
-      { cwd: REPO_DIR, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 },
+      { cwd, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 },
       (error, stdout, stderr) => {
         const code =
           error === null
@@ -378,6 +384,40 @@ describe('export ddl', () => {
     });
   });
 
+  test('an export error on a name with a tab, ESC and U+2028: the one line escaped', async () => {
+    const name = '"A\\tB\\u001bC\\u2028D"';
+    const attribute = (id: string) =>
+      `  - id: ${id}\n    name: ${id.toUpperCase()}\n    type:\n      base: integer\n    physical:\n      name: ${name}\n`;
+    const dir = await model(await folder(), {
+      'model.yaml': MANIFEST,
+      'entities/e.yaml': `id: e\nname: E\nphysical:\n  name: T\nattributes:\n${attribute('a')}${attribute('b')}`,
+    });
+    const at = await placeOf(dir, 'entities/e.yaml', '/attributes/1');
+    expect(
+      await runText('export', 'ddl', dir, '--dialect', 'postgresql'),
+    ).toEqual({
+      code: 1,
+      stdout: '',
+      stderr:
+        `entities/e.yaml${at}: attribute "b" of entity "e": column name "A\\tB\\u{1b}C\\u{2028}D" is already used by attribute "a" [duplicate-name]\n` +
+        '\n' +
+        '1 error(s)\n',
+    });
+  });
+
+  test('two models in folders with a newline: one line, the newlines escaped', async () => {
+    const project = await folder();
+    await example(join(project, 'a\nx'));
+    await example(join(project, 'b\ny'));
+    expect(
+      await runText('export', 'ddl', project, '--dialect', 'mysql'),
+    ).toEqual({
+      code: 2,
+      stdout: '',
+      stderr: `Several models in ${project} (2): a\\nx, b\\ny; give one model folder\n`,
+    });
+  });
+
   test.each([
     ['a folder without models', async () => folder(), 'No model found in'],
     [
@@ -399,6 +439,52 @@ describe('export ddl', () => {
       stderr: `${reason} ${dir}\n`,
     });
     expect(await runText('validate', dir)).toEqual(result);
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    'a project with an unreadable folder: 2, Cannot read and the reason, as validate',
+    async () => {
+      const project = await folder();
+      await example(join(project, 'shop'));
+      const locked = join(project, 'locked');
+      await mkdir(locked);
+      await chmod(locked, 0o000);
+      try {
+        const result = await runText(
+          'export',
+          'ddl',
+          project,
+          '--dialect',
+          'mysql',
+        );
+        expect(result.code).toBe(2);
+        expect(result.stdout).toBe('');
+        expect(result.stderr).toMatch(
+          new RegExp(
+            `^Cannot read ${project.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: [^\n]+\n$`,
+          ),
+        );
+        expect(await runText('validate', project)).toEqual(result);
+      } finally {
+        await chmod(locked, 0o755);
+      }
+    },
+  );
+
+  test('a model folder named -x, given as ./-x: 0 and the golden file', async () => {
+    const cwd = await folder();
+    await example(join(cwd, '-x'));
+    const result = await runIn(
+      cwd,
+      'export',
+      'ddl',
+      './-x',
+      '--dialect',
+      'mysql',
+    );
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(result.stdout.equals(goldenMysql)).toBe(true);
   });
 
   test('a folder starting with - given as ./-x: the folder, not an option', async () => {

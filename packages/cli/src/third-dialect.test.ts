@@ -325,7 +325,7 @@ describe('세 번째 방언', () => {
   test('this file imports only @erdmaker/core, @erdmaker/core/node, Node modules and the test runner', async () => {
     const source = await readFile(THIS_FILE, 'utf8');
     const modules = [
-      ...source.matchAll(/^(?:import|export)\b[^;]*?\bfrom\s+'([^']+)'/gms),
+      ...source.matchAll(/^\s*(?:import|export)\b[^;]*?['"]([^'"]+)['"]/gms),
     ].map((found) => found[1]!);
     expect(modules.length).toBeGreaterThan(5);
     expect(source).not.toMatch(/\bimport\s*\(/);
