@@ -991,6 +991,57 @@ describe('키와 이름: 여러 묶음', () => {
     expect(issuesOf(model, 'postgresql')).toEqual([]);
   });
 
+  test('mysql: a foreign key that clashes in one group is still in its other groups', () => {
+    const child = (id: string, link: string, extra: Partial<EntityData> = {}) =>
+      table(
+        id,
+        [
+          typed('pid', integer, {
+            rolenamed: true,
+            migratedFrom: migratedFrom(link, 'id'),
+          }),
+        ],
+        { physical: { name: id.toUpperCase() }, ...extra },
+      );
+    const model = ddlModel({
+      entities: [
+        table('p', [typed('id', integer, { nullable: false })], {
+          keys: primaryKey('id'),
+          physical: { name: 'P' },
+        }),
+        child('b', 'rb', {
+          keys: [
+            {
+              id: 'k',
+              kind: 'inversion',
+              attributes: ['pid'],
+              physical: { name: 'f' },
+            },
+          ],
+        }),
+        child('c', 'rc'),
+      ],
+      relationships: [
+        relationship('rb', 'p', 'b', { physical: { name: 'f' } }),
+        relationship('rc', 'p', 'c', { physical: { name: 'f' } }),
+      ],
+    });
+    expect(issuesOf(model, 'mysql')).toEqual([
+      fail(
+        'duplicate-name',
+        'relationships/rb.yaml',
+        '',
+        'relationship "rb": name "f" is already used by key "k" of entity "b"',
+      ),
+      fail(
+        'duplicate-name',
+        'relationships/rc.yaml',
+        '',
+        'relationship "rc": name "f" is already used by relationship "rb"',
+      ),
+    ]);
+  });
+
   test('postgresql: a primary key and an alternate key of one table with the same name: one duplicate-name', () => {
     const model = ddlModel({
       entities: [
@@ -1286,6 +1337,27 @@ describe('키와 이름: 길이', () => {
             ),
           ],
     );
+  });
+
+  test('postgresql: a lone surrogate counts 3 bytes, so 61 ASCII and one is 64', () => {
+    const name = `${'a'.repeat(61)}\ud800`;
+    const model = ddlModel({
+      entities: [table('t', [typed('c', integer)], { physical: { name } })],
+    });
+    expect(issuesOf(model, 'postgresql')).toEqual([
+      fail(
+        'identifier-too-long',
+        entityFile('t'),
+        '',
+        `entity "t": name "${A50}…" is 64 bytes long; postgresql allows 63`,
+      ),
+      fail(
+        'unencodable-text',
+        entityFile('t'),
+        '/physical/name',
+        'entity "t": physical/name holds a character that cannot be written to DDL',
+      ),
+    ]);
   });
 
   test('a Hangul name of 21 passes postgresql, of 22 is 66 bytes; mysql takes both', () => {
