@@ -33,22 +33,26 @@
 - 이 한도는 **타입 하나의 한도**다. 행 전체의 크기와 키의 길이는 보지 않는다(본문 8장).
 - 시각 타입에 시간대가 없다(`timestamp`는 `without time zone`이다). 정밀도를 적지 않은 `datetime`은 PostgreSQL에서 마이크로초, MySQL에서 초 단위다(기억).
 
-## 부록 B. 날것 타입 글자의 평범한 꼴 (`plainType`)
+## 부록 B. 이주된 컬럼의 날것 타입 (`foreignKeyType`, `comparableType`)
 
-이주된 속성(`migratedFrom`이 있는 속성)의 `physical` 타입 글자에만 쓴다(본문 FR-04). 표가 전부다. 견줄 때는 앞뒤 공백(ECMAScript의 `\s`)을 떼고 ASCII 대소문자를 가리지 않는다.
+방언의 두 함수다. **`foreignKeyType`**은 이주된 속성(`migratedFrom`이 있는 속성)의 날것 타입을 **낼 때** 쓰고 그 속성에만 부른다(본문 FR-04). **`comparableType`**은 FK의 두 쪽을 **견줄 때** 날것인 쪽마다 부르고(이주되지 않은 부모, 참조만 되는 부모 포함) 낼 글을 바꾸지 않는다(본문 FR-07). 내장 방언에서 `comparableType(t)`는 `foreignKeyType(t).text`와 같다. 표가 전부다.
 
-| 방언 | 글자 | 평범한 꼴 | `identity` | 확인 |
-| --- | --- | --- | --- | --- |
-| `postgresql` | 글 전체가 `smallserial`, `serial2` | `smallint` | 없다 | 실행(다섯 이름이 그 타입의 컬럼이 되는 것) |
-| | 글 전체가 `serial`, `serial4` | `integer` | 없다 | 실행 |
-| | 글 전체가 `bigserial`, `serial8` | `bigint` | 없다 | 실행(부모 `bigserial`, 자식 `bigint`의 FK. 고치지 않으면 자식에 시퀀스가 따로 생긴다) |
-| | 낱말 `generated`, `identity`, `nextval`이 든 글(`/\b(generated\|identity\|nextval)\b/i`) | 적힌 그대로 | `true` | 실행(서버는 FK 컬럼의 `GENERATED ALWAYS AS IDENTITY`를 받는다. 그래서 경고다) |
-| | 그 밖 | 적힌 그대로 | 없다 | |
-| `mysql` | 글 전체가 `serial` | `bigint unsigned` | 없다 | 실행(`serial`이 `bigint unsigned NOT NULL AUTO_INCREMENT UNIQUE`인 것) |
-| | 공백으로 나눈 낱말 가운데 `auto_increment`가 있다 | 그 낱말들을 빼고 나머지를 공백 하나로 이은 것(`bigint unsigned AUTO_INCREMENT` → `bigint unsigned`) | 없다 | 실행(두 컬럼 PK의 둘째 자리에 `AUTO_INCREMENT`가 있으면 거부, 뺀 것은 FK까지 통과) |
-| | 그 밖 | 적힌 그대로 | 없다 | |
+- **공백 글자**는 여섯이다: U+0020(공백), U+0009(탭), U+000A(LF), U+000D(CR), U+000C(FF), U+000B(VT). **낱말**은 글을 공백 글자가 이어진 곳에서 나눈 조각이다. 견줄 때는 `A`~`Z`와 `a`~`z`를 같게 본다(그 밖의 글자는 그대로).
+- **손대지 않는 글**: `'`, `"`, `` ` `` 가운데 하나라도 있거나 `--`, `/*`, `#` 가운데 하나라도 있는 글. 따옴표 안과 주석 안을 가려낼 수 없으므로 표의 "고치는 행"을 적용하지 않고 적힌 그대로 둔다.
+- **자동 증가 낱말**(부분 글자열로 찾는다): `postgresql`은 `serial`, `generated`, `identity`, `nextval`. `mysql`은 `auto_increment`, `serial`.
+- 차례로 보고 처음 맞는 행이 답이다.
 
-표의 `\|`는 표 안이라 그렇게 적은 것이고 실제 글자는 `|`다.
+| # | 방언 | 조건 | `text` | `identity` | 확인 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 둘 다 | 손대지 않는 글이다 | 적힌 그대로 | 자동 증가 낱말이 들어 있으면 `true` | 규칙(`enum('a AUTO_INCREMENT b')`가 바뀌지 않게) |
+| 2 | `postgresql` | 앞뒤 공백 글자를 뗀 글 전체가 `smallserial`, `serial2` | `smallint` | 없다 | 실행(다섯 이름이 그 타입의 컬럼이 되는 것) |
+| 3 | `postgresql` | 글 전체가 `serial`, `serial4` | `integer` | 없다 | 실행 |
+| 4 | `postgresql` | 글 전체가 `bigserial`, `serial8` | `bigint` | 없다 | 실행(부모 `bigserial`, 자식 `bigint`의 FK. 고치지 않으면 자식에 시퀀스가 따로 생긴다) |
+| 5 | `mysql` | 글 전체가 `serial` | `bigint unsigned` | 없다 | 실행(`serial`이 `bigint unsigned NOT NULL AUTO_INCREMENT UNIQUE`인 것) |
+| 6 | `mysql` | 낱말 가운데 `auto_increment`인 것이 있다 | 그 낱말들을 빼고 나머지 낱말을 U+0020 하나로 이은 것(`bigint unsigned AUTO_INCREMENT` → `bigint unsigned`, `bigint<탭>AUTO_INCREMENT` → `bigint`) | 없다 | 실행(두 컬럼 PK의 둘째 자리에 `AUTO_INCREMENT`가 있으면 거부, 뺀 것은 FK까지 통과). 탭으로 나눈 것은 규칙 |
+| 7 | 둘 다 | 그 밖 | 적힌 그대로 | 자동 증가 낱말이 들어 있으면 `true`(`bigint GENERATED ALWAYS AS IDENTITY`, `bigserial NOT NULL`) | 실행(PostgreSQL은 FK 컬럼의 `GENERATED ALWAYS AS IDENTITY`를 받는다. 그래서 경고다) |
+
+6행에서 남는 낱말이 없으면(`AUTO_INCREMENT`뿐인 글) 고치지 않고 7행으로 간다. `identity: true`는 `foreignKeyType`에서만 경고(`identity-on-foreign-key`)가 되고 `comparableType`에서는 쓰이지 않는다.
 
 ## 부록 C. 예제의 `ORDERS`
 
