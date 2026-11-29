@@ -14,6 +14,9 @@ import {
   recordingFileSystem,
   type RecordingFileSystem,
 } from '../testing/recording-fs.js';
+import { serializeModel } from '../model/serialize.js';
+import { STANDARD } from '../testing/dictionary-models.js';
+import { createEditor } from './editor.js';
 import { writeChanges } from './write-changes.js';
 
 vi.mock('../model/serialize-item.js', async (importOriginal) => {
@@ -396,5 +399,135 @@ describe('사전 저장: 순진한 판정과 견주기', () => {
     expect([...seen].sort()).toEqual(
       ['kept', 'new', 'other list', 'removed', 'replaced'].sort(),
     );
+  });
+});
+
+describe('사전 저장: 명령 뒤', () => {
+  test('word.update on the example: the dictionary file alone is serialized, read and written; the other 28 keep their bytes', async () => {
+    const files = exampleFiles();
+    const fs = recordingFileSystem(files);
+    const before = (await loadModel(fs, '')).model;
+    const editor = createEditor(before);
+    expect(
+      editor.execute({
+        type: 'word.update',
+        id: 'cust',
+        set: { definition: '사는 사람' },
+      }).ok,
+    ).toBe(true);
+    ready(fs);
+    await expect(writeChanges(fs, before, editor.model)).resolves.toEqual({
+      written: [STANDARD],
+      removed: [],
+    });
+    expect(serialized()).toEqual([STANDARD]);
+    expect(fs.paths('readText')).toEqual([STANDARD]);
+    expect(fs.paths('writeText')).toEqual([STANDARD]);
+    const others = Object.keys(files).filter((file) => file !== STANDARD);
+    expect(others).toHaveLength(28);
+    for (const file of others) {
+      expect(await fs.readText(file), file).toBe(files[file]);
+    }
+  });
+
+  test('attribute.update on the example reads and writes no dictionary path', async () => {
+    const fs = recordingFileSystem(exampleFiles());
+    const before = (await loadModel(fs, '')).model;
+    const editor = createEditor(before);
+    expect(
+      editor.execute({
+        type: 'attribute.update',
+        entity: 'order',
+        id: 'ord_dtm',
+        set: { definition: '주문한 때' },
+      }).ok,
+    ).toBe(true);
+    ready(fs);
+    await expect(writeChanges(fs, before, editor.model)).resolves.toEqual({
+      written: ['entities/order.yaml'],
+      removed: [],
+    });
+    for (const call of fs.calls) {
+      expect(call.path.startsWith('dictionary')).toBe(false);
+    }
+  });
+
+  test('word.create on an empty model writes the new file; after undo the save removes it', async () => {
+    const fs = recordingFileSystem({ 'model.yaml': MANIFEST_TEXT });
+    const start = (await loadModel(fs, '')).model;
+    const editor = createEditor(start);
+    expect(editor.execute({ type: 'word.create', name: '고객' }).ok).toBe(true);
+    const middle = editor.model;
+    await expect(writeChanges(fs, start, middle)).resolves.toEqual({
+      written: [STANDARD],
+      removed: [],
+    });
+    const reloaded = await loadModel(fs, '');
+    expect(reloaded.issues).toEqual([]);
+    expect(serializeModel(reloaded.model)).toEqual(serializeModel(middle));
+    expect(editor.undo().ok).toBe(true);
+    await expect(writeChanges(fs, middle, editor.model)).resolves.toEqual({
+      written: [],
+      removed: [STANDARD],
+    });
+    await expect(fs.readText(STANDARD)).rejects.toThrow();
+  });
+
+  test('a new dictionary file the adapter has already: the save after word.create is refused', async () => {
+    const fs = recordingFileSystem({
+      'model.yaml': MANIFEST_TEXT,
+      [STANDARD]: 'x: 1\n',
+    });
+    // The file breaks the schema, so loadModel leaves it out of the model.
+    const loaded = await loadModel(fs, '');
+    expect(loaded.model.dictionaries).toEqual([]);
+    const editor = createEditor(loaded.model);
+    expect(editor.execute({ type: 'word.create', name: '고객' }).ok).toBe(true);
+    await expect(writeChanges(fs, loaded.model, editor.model)).rejects.toThrow(
+      new Error(
+        `Cannot save: ${STANDARD} already exists and is not part of the model`,
+      ),
+    );
+    expect(await fs.readText(STANDARD)).toBe('x: 1\n');
+  });
+
+  test('a dictionary at ../dictionary/standard.yaml: the command writes that path', async () => {
+    const file = '../dictionary/standard.yaml';
+    const fs = recordingFileSystem({
+      'model.yaml': `${MANIFEST_TEXT}dictionaries:\n  - ../dictionary\n`,
+      [file]: 'words:\n  - id: a\n    name: 가\n',
+    });
+    const before = (await loadModel(fs, '')).model;
+    expect(before.dictionaries.map((d) => d.file)).toEqual([file]);
+    const editor = createEditor(before);
+    expect(
+      editor.execute({ type: 'word.update', id: 'a', set: { name: '나' } }).ok,
+    ).toBe(true);
+    ready(fs);
+    await expect(writeChanges(fs, before, editor.model)).resolves.toEqual({
+      written: [file],
+      removed: [],
+    });
+    expect(await fs.readText(file)).toBe('words:\n  - id: a\n    name: 나\n');
+  });
+
+  test('standard.yaml and Standard.yaml both dictionary items: the save after a command on one is refused by letter case', async () => {
+    const before = emptyModel({
+      dictionaries: [
+        dictionary('dictionary/Standard.yaml', word('a', '가')),
+        dictionary('dictionary/standard.yaml', word('b', '나')),
+      ],
+    });
+    const editor = createEditor(before);
+    expect(
+      editor.execute({ type: 'word.update', id: 'b', set: { name: '다' } }).ok,
+    ).toBe(true);
+    const fs = recordingFileSystem();
+    await expect(writeChanges(fs, before, editor.model)).rejects.toThrow(
+      new Error(
+        'Cannot save: dictionary/Standard.yaml and dictionary/standard.yaml differ only in letter case',
+      ),
+    );
+    expect(fs.calls).toEqual([]);
   });
 });

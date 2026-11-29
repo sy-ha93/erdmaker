@@ -654,12 +654,39 @@ export const commandSchemas: { readonly [T in CommandType]: CommandSchema } =
       ...WORD_FIELDS,
       file: DICTIONARY_FILE,
     }),
+    'word.update': command('word.update', ['id'], {
+      id: ID,
+      set: set({ name: DICTIONARY_NAME, ...WORD_FIELDS }),
+      unset: unset([
+        'englishName',
+        'abbreviation',
+        'definition',
+        'classifier',
+        'synonyms',
+        'forbiddenWords',
+        'ext',
+      ]),
+    }),
+    'word.delete': command('word.delete', ['id'], { id: ID }),
     'term.create': command('term.create', ['name'], {
       name: DICTIONARY_NAME,
       id: ID,
       ...TERM_FIELDS,
       file: DICTIONARY_FILE,
     }),
+    'term.update': command('term.update', ['id'], {
+      id: ID,
+      set: set({ name: DICTIONARY_NAME, ...TERM_FIELDS }),
+      unset: unset([
+        'words',
+        'physicalName',
+        'domain',
+        'definition',
+        'synonyms',
+        'ext',
+      ]),
+    }),
+    'term.delete': command('term.delete', ['id'], { id: ID }),
     'domain.create': command('domain.create', ['name', 'dataType'], {
       name: DICTIONARY_NAME,
       dataType: ref('dataType'),
@@ -667,6 +694,28 @@ export const commandSchemas: { readonly [T in CommandType]: CommandSchema } =
       ...DOMAIN_FIELDS,
       file: DICTIONARY_FILE,
     }),
+    'domain.update': command('domain.update', ['id'], {
+      id: ID,
+      set: set({
+        name: DICTIONARY_NAME,
+        category: TEXT,
+        type: ref('dataType'),
+        physicalTypes: ref('physicalTypes'),
+        validValues: ref('validValues'),
+        default: ref('defaultValue'),
+        definition: TEXT,
+        ext: EXT,
+      }),
+      unset: unset([
+        'category',
+        'physicalTypes',
+        'validValues',
+        'default',
+        'definition',
+        'ext',
+      ]),
+    }),
+    'domain.delete': command('domain.delete', ['id'], { id: ID }),
     // The envelope only: each sub-command is checked against its own schema (spec FR-08).
     batch: command('batch', ['commands'], {
       commands: {

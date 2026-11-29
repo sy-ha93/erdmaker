@@ -173,14 +173,14 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
 
 ### 단계 2: 수정·삭제 명령 여섯
 
-**목표**: 9종이 모두 있다(29 → 35종). 부록 B의 명령 문구가 모두 시험된다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-01, FR-02, FR-09, FR-10, FR-12 · **AC**: AC-01, AC-03, AC-11을 닫는다(AC-05, AC-10을 먼저)
+**목표**: 9종이 모두 있다(29 → 35종). 부록 B의 명령 문구가 모두 시험된다. · **위험**: 중간 · **상태**: 완료 · **요구사항**: FR-01, FR-02, FR-09, FR-10, FR-12 · **AC**: AC-01, AC-03, AC-11을 닫는다(AC-05, AC-10을 먼저)
 
-- [ ] 2.1 **테스트**: `schemas.test.ts`의 `APPENDIX_A`·`TRANSCRIBED`·`tied`(여섯의 행, `set`·`unset`의 필드, `term.update`의 `set.words`)와 "종류 수" 35. 단계 1에서 더한 갈래가 `set` 안의 `synonyms`·`forbiddenWords`·`words`에도 그대로 맞는다(갈래를 더 고치지 않는다). 다른 세 파일의 수 35, `testing/commands.ts`의 표본 여섯. `dictionary-schemas.test.ts`와 `testing/dictionary-inputs.ts`에 AC-01의 나머지 `invalid-command`(`set`에 `id`, `word.update`의 `unset: [name]`, `domain.update`의 `unset: [type]`).
-- [ ] 2.2 **테스트**: `dictionary-edit.test.ts` "사전 수정과 삭제"(AC-03 전부. 예제의 생성·삭제 `batch`는 `unchanged`, 빈 모델의 같은 `batch`는 `{}` 항목과 `{}\n`). **같은 필드의 `set`과 `unset`**(리뷰 1회차 6): `word.update`(`cust`, `set: { abbreviation: 'NEW' }`, `unset: ['abbreviation']`) 뒤 약어가 `NEW`다(`unset`이 먼저다). 스키마가 이 명령을 거부하면 멈추고 알린다. **빈 수정**: `set`도 `unset`도 없는 것, `set: {}`와 `unset: []`인 것이 세 종류 모두에서 `unchanged`다. `dictionary-save.test.ts`에 AC-11의 명령 사례 전부(나머지 28개의 바이트, `attribute.update` 뒤 사전을 읽지 않음, `undo` 뒤 `removed`). `dictionary-refusals.test.ts`에 대상 `not-found` 셋과 `ambiguous-target` 셋, 그리고 **"부록 B의 명령 행이 모두 표에 있다"**(행 이름 목록으로 단언. AC-01이 닫힌다).
-- [ ] 2.3 **테스트(먼저)**: `dictionary-references.test.ts` "사전과 참조": AC-05에서 `resolveType` 문장만 뺀 전부(`R02`의 수와 `file`·`path`·문구. 순서는 단언하지 않는다. 묶음의 `written` 여섯, 엔터티 쪽 다섯 목록의 `toBe`, F04와 함께의 두 사례). `dictionary-broken.test.ts` "오류가 있는 사전": AC-10의 명령 사례(겹친 ID, 없는 단어, 오류를 맞바꾸는 삭제, 고칠 수 없는 항목, 읽히지 않는 앞 항목의 `word.update`, 자식에만 남은 `term`). `3`과 `{ id: 5 }`가 낀 사전의 `word.update`는 `changedBroken`으로 본다(두 값이 그대로, 저장한 바이트).
-- [ ] 2.4 **구현**: `handlers/dictionary.ts`(`applyUpdate`를 쓴다), `schemas.ts`, `types.ts`, `registry.ts`, `working.ts`(빼기, 마지막 항목 뒤 목록 키 지우기).
-- [ ] 2.5 **깨뜨려 확인할 것**: (1) **`set`을 `unset`보다 먼저**(같은 필드 사례에서 약어가 없어진다) (2) 빈 수정이 항목을 사본으로 바꿔 이력에 듦 (3) `words`·`synonyms`를 합침 (4) `domain.update`의 `set.type`이 `physicalTypes`를 지움 (5) 마지막 항목을 지운 뒤 `words: []`를 남김, 빈 사전 항목을 목록에서 뺌 (6) 겹친 ID에서 첫 것을 고침 (7) 읽히지 않는 앞 `{ id: w }` 때문에 `ambiguous-target` (8) `not-found`와 `ambiguous-target`의 순서 (9) 삭제가 가리키는 쪽의 `term`·`domain`을 함께 비움(연쇄) (10) 사전 명령이 엔터티 항목을 사본으로 바꿈(`toBe`가 깨진다) (11) 고친 항목을 제자리에서 고침(얼린 모델에서 `internal`) (12) 예제의 생성·삭제 묶음이 바뀐 명령으로 남음 (13) 대상 색인을 하위 명령마다 다시 만듦 (14) 지운 ID가 색인에 남아 같은 묶음의 재생성이 `id-taken` (15) 깨진 항목 `3`을 고치는 김에 걸러 냄.
-- [ ] 2.6 **검증**: 단계 관문, 증명, F03·F04 시간 테스트 15번씩. 커밋(`Add the dictionary update and delete commands`).
+- [x] 2.1 **테스트**: `schemas.test.ts`의 `APPENDIX_A`·`TRANSCRIBED`·`tied`(여섯의 행, `set`·`unset`의 필드, `term.update`의 `set.words`)와 "종류 수" 35. 단계 1에서 더한 갈래가 `set` 안의 `synonyms`·`forbiddenWords`·`words`에도 그대로 맞는다(갈래를 더 고치지 않는다). 다른 세 파일의 수 35, `testing/commands.ts`의 표본 여섯. `dictionary-schemas.test.ts`와 `testing/dictionary-inputs.ts`에 AC-01의 나머지 `invalid-command`(`set`에 `id`, `word.update`의 `unset: [name]`, `domain.update`의 `unset: [type]`).
+- [x] 2.2 **테스트**: `dictionary-edit.test.ts` "사전 수정과 삭제"(AC-03 전부. 예제의 생성·삭제 `batch`는 `unchanged`, 빈 모델의 같은 `batch`는 `{}` 항목과 `{}\n`). **같은 필드의 `set`과 `unset`**(리뷰 1회차 6): `word.update`(`cust`, `set: { abbreviation: 'NEW' }`, `unset: ['abbreviation']`) 뒤 약어가 `NEW`다(`unset`이 먼저다). 스키마가 이 명령을 거부하면 멈추고 알린다. **빈 수정**: `set`도 `unset`도 없는 것, `set: {}`와 `unset: []`인 것이 세 종류 모두에서 `unchanged`다. `dictionary-save.test.ts`에 AC-11의 명령 사례 전부(나머지 28개의 바이트, `attribute.update` 뒤 사전을 읽지 않음, `undo` 뒤 `removed`). `dictionary-refusals.test.ts`에 대상 `not-found` 셋과 `ambiguous-target` 셋, 그리고 **"부록 B의 명령 행이 모두 표에 있다"**(행 이름 목록으로 단언. AC-01이 닫힌다).
+- [x] 2.3 **테스트(먼저)**: `dictionary-references.test.ts` "사전과 참조": AC-05에서 `resolveType` 문장만 뺀 전부(`R02`의 수와 `file`·`path`·문구. 순서는 단언하지 않는다. 묶음의 `written` 여섯, 엔터티 쪽 다섯 목록의 `toBe`, F04와 함께의 두 사례). `dictionary-broken.test.ts` "오류가 있는 사전": AC-10의 명령 사례(겹친 ID, 없는 단어, 오류를 맞바꾸는 삭제, 고칠 수 없는 항목, 읽히지 않는 앞 항목의 `word.update`, 자식에만 남은 `term`). `3`과 `{ id: 5 }`가 낀 사전의 `word.update`는 `changedBroken`으로 본다(두 값이 그대로, 저장한 바이트).
+- [x] 2.4 **구현**: `handlers/dictionary.ts`(`applyUpdate`를 쓴다), `schemas.ts`, `types.ts`, `registry.ts`, `working.ts`(빼기, 마지막 항목 뒤 목록 키 지우기).
+- [x] 2.5 **깨뜨려 확인할 것**: (1) **`set`을 `unset`보다 먼저**(같은 필드 사례에서 약어가 없어진다) (2) 빈 수정이 항목을 사본으로 바꿔 이력에 듦 (3) `words`·`synonyms`를 합침 (4) `domain.update`의 `set.type`이 `physicalTypes`를 지움 (5) 마지막 항목을 지운 뒤 `words: []`를 남김, 빈 사전 항목을 목록에서 뺌 (6) 겹친 ID에서 첫 것을 고침 (7) 읽히지 않는 앞 `{ id: w }` 때문에 `ambiguous-target` (8) `not-found`와 `ambiguous-target`의 순서 (9) 삭제가 가리키는 쪽의 `term`·`domain`을 함께 비움(연쇄) (10) 사전 명령이 엔터티 항목을 사본으로 바꿈(`toBe`가 깨진다) (11) 고친 항목을 제자리에서 고침(얼린 모델에서 `internal`) (12) 예제의 생성·삭제 묶음이 바뀐 명령으로 남음 (13) 대상 색인을 하위 명령마다 다시 만듦 (14) 지운 ID가 색인에 남아 같은 묶음의 재생성이 `id-taken` (15) 깨진 항목 `3`을 고치는 김에 걸러 냄.
+- [x] 2.6 **검증**: 단계 관문, 증명, F03·F04 시간 테스트 15번씩. 커밋(`Add the dictionary update and delete commands`).
 
 ### 단계 3: 색인, 분해, 이름의 기준, 타입 풀기
 
@@ -507,3 +507,46 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
   2. `working.ts`의 빼기와 마지막 항목 뒤 목록 키 지우기(계획 2.4)를 단계 1에서 만들었다: 1.3의 테스트가 얼린 모델에서의 "더하기·바꾸기·빼기"를 요구한다. 단계 2는 처리만 더한다.
   3. `schemas.test.ts`의 자리 목록("each copied rule is found …")에 `word.file`, `term.file`, `domain.file`이 든다: 그 테스트는 `$ref`도 배열도 아닌 필드를 모두 모으고 그 조건은 바꾸지 않았다(앞에도 `relationship.resync`처럼 옮겨 적지 않은 필드가 들어 있다).
 - 스펙과 계획 사이의 어긋남: 찾지 못했다. 멈춘 일은 없다.
+- 커밋 1b는 `7c6d798`(`Add the dictionary create commands`). 커밋 뒤 단계 관문 `exit=0`(107개 파일, 2107개 통과·2개 건너뜀, `pnpm test` 88.74초). 증명은 `changed`에 FR-12 표의 단계 1 경로 여섯(`write-changes.test.ts`, `schemas.test.ts`, `handlers.test.ts`, `undo-roundtrip.test.ts`, `testing/commands.ts`, `cli`의 `core-entry.test.ts`)으로 `exit=0`.
+
+### 단계 2 (2026-11-29)
+
+- **2.1**: `schemas.test.ts`의 `APPENDIX_A` 여섯 행, 사전 종류 집합(`DICTIONARY_KINDS`)에 여섯, `tied`에 `term.update set.words`, 종류 수 35. 단계 1의 갈래가 `set` 안의 `synonyms`·`forbiddenWords`·`words`에도 그대로 맞았다(갈래를 고치지 않았다). `handlers.test.ts`·`undo-roundtrip.test.ts`·`cli`의 `core-entry.test.ts`의 수 35, `testing/commands.ts`의 표본 여섯(수정 셋은 예제, 삭제 셋은 빈 모델에서 `before`로 만든 항목을 지운다. 예제의 단어·용어·도메인은 모두 쓰이고 있어 예제에서 지우면 `R02`이고, 얼린 예제로 표본을 돌리는 `handlers.test.ts`는 `before`를 돌리지 않기 때문이다). `testing/dictionary-inputs.ts`에 13행(`set`의 `id` 셋, `word.update`·`term.update`의 `unset: [name]`, `domain.update`의 `unset: [type]`·`[name]`, 빈 `set.words`, `set.synonyms`의 겹침, `unset`의 겹침, 빈 `set.name`, `file`을 가진 삭제, `id` 없는 삭제)과 받아들일 것 셋(같은 필드의 `set`·`unset`, 같은 ID가 둘인 `set.words`, 빈 `set`·`unset`).
+- **2.2**: `command/dictionary-edit.test.ts` "사전 수정과 삭제" 테스트 15개(AC-03 전부, 같은 필드의 `set`·`unset`은 `NEW`, 통째로 바꾸기, 두 번째 항목·두 번째 파일의 수정과 삭제, 같은 묶음에서 지운 ID를 다시 만들기, 빈 수정 넷 × 세 종류는 `unchanged`이고 `serializeItem`을 한 번도 부르지 않음, 이미 가진 값으로의 수정, 없는 ID). `dictionary-save.test.ts`에 "사전 저장: 명령 뒤" 6개(AC-11의 명령 사례 전부). `dictionary-refusals.test.ts`에 대상 `not-found` 셋, `ambiguous-target` 셋, "every command row of appendix B is in the table"(행 이름 열넷을 목록으로 단언. AC-01이 닫힌다), 거부 순서 셋.
+- **2.3**: `command/dictionary-references.test.ts` "사전과 참조" 테스트 8개(AC-05에서 `resolveType` 문장만 뺀 전부. `R02`의 순서는 단언하지 않는다). `command/dictionary-broken.test.ts` "오류가 있는 사전" 테스트 7개(AC-10의 명령 사례: 겹친 ID, 없는 단어, 오류를 맞바꾸는 삭제, `words: 3`, `3`과 `{ id: 5 }`가 낀 목록의 `changedBroken`(두 값이 그 자리에, 써진 바이트), 읽히지 않는 앞 항목의 수정과 삭제(`changedBroken`), 자식에만 남은 `term`과 `resync`).
+- 구현 전에 이 단계의 새·고친 테스트 81개가 실패했다. 구현 전에도 통과한 것은 새 종류를 쓰지 않는 사례뿐이다(F04와 함께의 롤네임 사례, `attribute.update` 뒤의 저장, 단계 1의 `word.create`로 되는 저장 사례).
+- **2.4 구현**: `types.ts`(여섯 인터페이스), `schemas.ts`(여섯. `set`은 생성의 필드와 `name`, 도메인은 `type`. `unset`에는 `name`과 도메인의 `type`이 없다), `registry.ts`, `handlers/dictionary.ts`의 `updateEntry`(찾기 → 빈 수정이면 아무것도 소유하지 않고 성공 → 항목의 새 객체에 `applyUpdate`(`unset` 먼저) → 갈아 끼우기)와 `deleteEntry`(찾기 → 빼기. 연쇄 없음). `working.ts`는 단계 1에서 이미 됐다(단계 1 "계획과 달라진 점" 2).
+  - 테스트 도우미 고침: `openModel`이 매니페스트 없는 손으로 만든 모델에 빈 모델의 매니페스트를 준다(사전 폴더는 그대로 `dictionary`). `changed`가 저장한 뒤 `loadModel`로 다시 읽어야 하는데 `model.yaml`이 없어 `FileNotFoundError`였다(단계 1의 사례는 `changed`를 쓰지 않아 드러나지 않았다).
+- **2.5 깨뜨려 확인한 것**(사전 테스트 열하나와 `schemas`·`handlers`·`undo-roundtrip`·`phase-editor`·`hostile`·`serializable`):
+
+  | # | 변이 | 실패 |
+  | --- | --- | --- |
+  | 1 | `set`을 `unset`보다 먼저 | 1(같은 필드 사례) |
+  | 2 | 빈 수정이 항목을 소유하고 사본을 만듦 | 1(`serializeItem` 호출 0번. 결과는 끝 비교가 시작 항목으로 되돌려 같다) |
+  | 3 | `words`·`synonyms`를 합침 | 1 |
+  | 4 | `set.type`이 `physicalTypes`를 지움 | 2 |
+  | 5 | 마지막 항목 뒤 `words: []`를 남김 / 빈 사전 항목을 목록에서 뺌 | 5 / 4 |
+  | 6 | 겹친 ID에서 첫 것을 고침 | 4 |
+  | 7 | 읽히지 않는 앞 `{ id: w }`도 읽힘(`ambiguous-target`) | 3 |
+  | 8 | `not-found`와 `ambiguous-target`의 순서 | **만들지 않음: 같은 변이다**(자리가 0개이면서 둘 이상일 수 없다. 묶음에서 앞의 거부가 이기는 것은 거부 순서 표에 있다) |
+  | 9 | `term.delete`가 속성의 `term`을 함께 지움(연쇄) | 4 |
+  | 10 | 사전 명령이 엔터티 항목을 소유함 | 처음엔 **살아남음**: 끝 비교가 글이 같은 항목을 시작 항목으로 되돌려 `toBe`가 맞는다. "명령이 직렬화하는 것은 사전 파일 하나(전후 두 번)"를 단언에 더해 1 |
+  | 11 | 항목을 제자리에서 고침 | 17(얼린 모델에서 `internal`) |
+  | 12 | 예제의 생성·삭제 묶음이 바뀐 명령으로 남음 | 따로 만들지 않음: 처리에 남길 상태가 없고 판단은 F03의 끝 비교(그대로)가 한다. `unchanged` 사례가 그것을 단언한다 |
+  | 13 | 대상 색인을 하위 명령마다 다시 만듦 | 1 |
+  | 14 | 지운 ID가 색인에 남음 | 2 |
+  | 15 | 깨진 항목 `3`을 사본에서 걸러 냄 | 1 |
+  | M13 | `unset`을 무시 | 4 |
+  | M14 | 한 자리 뒤에 갈아 끼움 | 28 |
+  | M15 | 삭제를 언제나 첫 사전 파일에서 | 처음엔 **살아남음**: 둘째 파일에서 지우는 사례가 없었다. "an update and a delete in the second dictionary file …"을 더해 1 |
+  | M16 | 수정을 언제나 첫 사전 파일에서 | 1 |
+  | M17 / M18 | `unset: []`를 빈 것으로 보지 않음 / `set: {}`를 빈 것으로 보지 않음 | 1 / 1 |
+  | M19 | 삭제가 목록의 마지막을 지움 | 8 |
+
+- **2.6**: F03·F04 시간 테스트 15번씩 **15/15, 15/15**. 커밋 전 단계 관문 `exit=0`: **110개 파일, 2206개 통과·2개 건너뜀, `pnpm test` 90.53초**(기준선 93.01초와 같은 범위. 단계 1·2가 더한 테스트는 `unit` 프로젝트에서 함께 돌아 시간이 거의 늘지 않는다).
+- **정한 세부**:
+  1. 빈 수정(`set`이 없거나 `{}`이고 `unset`이 없거나 `[]`)은 대상을 찾은 뒤(없으면 `not-found`) 아무것도 소유하지 않고 성공한다. 결과는 소유해도 같지만(끝 비교), 큰 사전 파일 하나에 직렬화 두 번(약 3.5초, 스펙 2장)을 쓰지 않는다.
+  2. 수정의 새 항목은 지금 항목의 한 단계 사본이다(값은 통째로 바뀌므로 더 깊이 베끼지 않는다).
+  3. 같은 필드의 `set`·`unset`을 스키마가 받는다(확인함). `unset` 먼저라 `set`의 값이 남는다.
+- **계획과 달라진 점**: 테스트 도우미 `openModel`의 매니페스트(위). 삭제 표본 셋이 빈 모델에서 시작한다(위).
+- 스펙과 계획 사이의 어긋남: 찾지 못했다. 멈춘 일은 없다. AC-01, AC-03, AC-11이 닫혔다(AC-05, AC-10은 단계 3, 4에서 닫는다).

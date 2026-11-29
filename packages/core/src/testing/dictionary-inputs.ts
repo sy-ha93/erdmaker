@@ -95,6 +95,85 @@ export const DICTIONARY_REJECTED_INPUTS: readonly DictionaryRejectedInput[] = [
     input: () => ({ type: 'word.create', name: '고객', physicalName: 'CUST' }),
     message: '/ must NOT have additional properties',
   },
+  {
+    name: 'a word.update whose set holds an id',
+    input: () => ({ type: 'word.update', id: 'cust', set: { id: 'x' } }),
+    message: '/set must NOT have additional properties',
+  },
+  {
+    name: 'a term.update whose set holds an id',
+    input: () => ({ type: 'term.update', id: 'cust_no', set: { id: 'x' } }),
+    message: '/set must NOT have additional properties',
+  },
+  {
+    name: 'a domain.update whose set holds an id',
+    input: () => ({ type: 'domain.update', id: 'number', set: { id: 'x' } }),
+    message: '/set must NOT have additional properties',
+  },
+  {
+    name: 'a word.update that unsets the name',
+    input: () => ({ type: 'word.update', id: 'cust', unset: ['name'] }),
+    message: '/unset/0 must be equal to one of the allowed values',
+  },
+  {
+    name: 'a term.update that unsets the name',
+    input: () => ({ type: 'term.update', id: 'cust_no', unset: ['name'] }),
+    message: '/unset/0 must be equal to one of the allowed values',
+  },
+  {
+    name: 'a domain.update that unsets the type',
+    input: () => ({ type: 'domain.update', id: 'number', unset: ['type'] }),
+    message: '/unset/0 must be equal to one of the allowed values',
+  },
+  {
+    name: 'a domain.update that unsets the name',
+    input: () => ({ type: 'domain.update', id: 'number', unset: ['name'] }),
+    message: '/unset/0 must be equal to one of the allowed values',
+  },
+  {
+    name: 'a term.update whose set.words is empty',
+    input: () => ({ type: 'term.update', id: 'cust_no', set: { words: [] } }),
+    message: '/set/words must NOT have fewer than 1 items',
+  },
+  {
+    name: 'a word.update whose set.synonyms hold one text twice',
+    input: () => ({
+      type: 'word.update',
+      id: 'cust',
+      set: { synonyms: ['a', 'a'] },
+    }),
+    message:
+      '/set/synonyms must NOT have duplicate items (items ## 1 and 0 are identical)',
+  },
+  {
+    name: 'a word.update that unsets one field twice',
+    input: () => ({
+      type: 'word.update',
+      id: 'cust',
+      unset: ['definition', 'definition'],
+    }),
+    message:
+      '/unset must NOT have duplicate items (items ## 0 and 1 are identical)',
+  },
+  {
+    name: 'a word.update whose set.name is empty',
+    input: () => ({ type: 'word.update', id: 'cust', set: { name: '' } }),
+    message: '/set/name must NOT have fewer than 1 characters',
+  },
+  {
+    name: 'a word.delete with a file',
+    input: () => ({
+      type: 'word.delete',
+      id: 'cust',
+      file: 'dictionary/standard.yaml',
+    }),
+    message: '/ must NOT have additional properties',
+  },
+  {
+    name: 'a domain.delete without an id',
+    input: () => ({ type: 'domain.delete' }),
+    message: "/ must have required property 'id'",
+  },
 ];
 
 /** Dictionary commands the schemas must take although they look close to a refused one. */
@@ -122,6 +201,27 @@ export const DICTIONARY_ACCEPTED_INPUTS: readonly {
       synonyms: [],
       forbiddenWords: [],
     }),
+  },
+  {
+    name: 'a word.update that sets and unsets one field',
+    input: () => ({
+      type: 'word.update',
+      id: 'cust',
+      set: { abbreviation: 'NEW' },
+      unset: ['abbreviation'],
+    }),
+  },
+  {
+    name: 'a term.update whose set.words hold one id twice',
+    input: () => ({
+      type: 'term.update',
+      id: 'cust_no',
+      set: { words: ['no', 'no'] },
+    }),
+  },
+  {
+    name: 'an update with an empty set and an empty unset',
+    input: () => ({ type: 'domain.update', id: 'number', set: {}, unset: [] }),
   },
   {
     name: 'a term.create with an empty physicalName',

@@ -28,8 +28,54 @@ const words = (file = 'dictionary/a.yaml') =>
     domains: [{ id: 'number', name: '번호', type: { base: 'integer' } }],
   });
 
-/** Every row of appendix B's command refusals a create meets (phase 1). */
+/** Two dictionary files with the same word, term and domain ids (R01). */
+const twice = () =>
+  dictionaryModel([words('dictionary/a.yaml'), words('dictionary/b.yaml')]);
+
+/** Every row of appendix B's command refusals, each met by a real command. */
 const ROWS: readonly Row[] = [
+  {
+    row: 'not-found: the target word',
+    model: () => dictionaryModel([words()]),
+    command: { type: 'word.update', id: 'nope', set: { definition: 'x' } },
+    code: 'not-found',
+    message: 'word "nope" does not exist',
+  },
+  {
+    row: 'not-found: the target term',
+    model: () => dictionaryModel([words()]),
+    command: { type: 'term.delete', id: 'nope' },
+    code: 'not-found',
+    message: 'term "nope" does not exist',
+  },
+  {
+    row: 'not-found: the target domain',
+    model: () => dictionaryModel([words()]),
+    command: { type: 'domain.update', id: 'nope', unset: ['definition'] },
+    code: 'not-found',
+    message: 'domain "nope" does not exist',
+  },
+  {
+    row: 'ambiguous-target: word',
+    model: twice,
+    command: { type: 'word.delete', id: 'cust' },
+    code: 'ambiguous-target',
+    message: 'word "cust" is not unique in the dictionary',
+  },
+  {
+    row: 'ambiguous-target: term',
+    model: twice,
+    command: { type: 'term.update', id: 'cust_no', set: { definition: 'x' } },
+    code: 'ambiguous-target',
+    message: 'term "cust_no" is not unique in the dictionary',
+  },
+  {
+    row: 'ambiguous-target: domain',
+    model: twice,
+    command: { type: 'domain.delete', id: 'number' },
+    code: 'ambiguous-target',
+    message: 'domain "number" is not unique in the dictionary',
+  },
   {
     row: 'not-found: the file of a create',
     model: () => dictionaryModel([words()]),
@@ -162,6 +208,40 @@ describe('거부 문구: 사전', () => {
   });
 });
 
+/** The command rows of F05 appendix B, by code and case; the end check is the test above. */
+const APPENDIX_B_ROWS = [
+  'not-found: the target word',
+  'not-found: the target term',
+  'not-found: the target domain',
+  'not-found: the file of a create',
+  'not-found: no folder for a new dictionary file',
+  'ambiguous-target: word',
+  'ambiguous-target: term',
+  'ambiguous-target: domain',
+  'id-taken: word',
+  'id-taken: term',
+  'id-taken: domain',
+  'validation: a malformed dictionary item',
+  'validation: a new file inside a folder of another kind',
+  'validation: a dictionary folder holding the model folder',
+];
+
+describe('거부 문구: 사전의 부록 B', () => {
+  test('every command row of appendix B is in the table', () => {
+    const met = new Set(ROWS.map((row) => row.row));
+    expect(APPENDIX_B_ROWS.filter((row) => !met.has(row))).toEqual([]);
+    // Each row of the table is a row of appendix B (one case may have two commands).
+    for (const row of ROWS) {
+      expect(
+        APPENDIX_B_ROWS.some((name) => row.row === name) ||
+          row.row ===
+            'validation: a dictionary item whose data is not an object',
+        row.row,
+      ).toBe(true);
+    }
+  });
+});
+
 describe('거부 문구: 사전의 거부 순서', () => {
   // FR-01: schema, then the target (a create's file), then where the entry
   // goes (the new file's folder, a malformed item), then id-taken, then the
@@ -240,6 +320,33 @@ describe('거부 문구: 사전의 거부 순서', () => {
       { type: 'term.create', name: '가', words: ['gone'] },
       'validation',
       `${BROKEN}dictionary file "entities/standard.yaml" cannot be created: it is inside the folder entities, whose files are read as another kind`,
+    ],
+    [
+      'schema before the target',
+      () => dictionaryModel([words()]),
+      { type: 'word.update', id: 'nope', set: { id: 'x' } },
+      'invalid-command',
+      '/set must NOT have additional properties',
+    ],
+    [
+      'a batch stops at its first refusal: a missing target before a shared one',
+      twice,
+      {
+        type: 'batch',
+        commands: [
+          { type: 'word.delete', id: 'nope' },
+          { type: 'word.delete', id: 'cust' },
+        ],
+      },
+      'not-found',
+      'commands[0]: word "nope" does not exist',
+    ],
+    [
+      'the target before the end check',
+      () => dictionaryModel([words()]),
+      { type: 'term.update', id: 'nope', set: { words: ['gone'] } },
+      'not-found',
+      'term "nope" does not exist',
     ],
     [
       'id-taken before the end check',

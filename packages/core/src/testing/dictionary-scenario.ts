@@ -4,7 +4,9 @@ import { createEditor } from '../command/editor.js';
 import type { CommandResult, Editor, RejectionCode } from '../command/types.js';
 import { writeChanges } from '../command/write-changes.js';
 import { loadModel } from '../model/load.js';
+import { serializeItem } from '../model/serialize-item.js';
 import { serializeModel } from '../model/serialize.js';
+import { joinPath } from '../fs/path.js';
 import type { Model, ReadonlyModel } from '../model/types.js';
 import { adapterFiles, deepFreeze, snapshotOf } from './editing.js';
 import type { Files } from './example.js';
@@ -46,16 +48,33 @@ export async function openFiles(
 /**
  * A hand-made model, deep-frozen, with an editor; the adapter holds the
  * files `serializeModel` gives for it, or `files` when given (a model
- * whose items break the schema).
+ * whose items break the schema), and its manifest. A model without one
+ * gets the empty model's manifest (the dictionary folder stays
+ * `dictionary`), so its files load back.
  */
 export function openModel(
-  model: Model,
+  given: Model,
   options: { files?: Files; reservedFiles?: readonly string[] } = {},
 ): Session {
+  const model: Model = given.manifest
+    ? given
+    : {
+        ...given,
+        manifest: {
+          file: joinPath(given.dir, 'model.yaml'),
+          data: { formatVersion: '0.1', id: 'm', name: 'M' },
+        },
+      };
   let files = options.files;
   if (!files) {
     files = {};
     for (const one of serializeModel(model)) files[one.file] = one.text;
+  } else {
+    const manifest = model.manifest!;
+    files = {
+      ...files,
+      [manifest.file]: serializeItem(manifest.file, manifest.data, 'model'),
+    };
   }
   const fs = recordingFileSystem(files);
   deepFreeze(model);

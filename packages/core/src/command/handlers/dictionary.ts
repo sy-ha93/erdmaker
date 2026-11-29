@@ -1,5 +1,9 @@
 import type { DictionaryKind } from '../dictionary/read.js';
-import type { HandlerResult, Refusal } from '../find.js';
+import {
+  findDictionaryEntry,
+  type HandlerResult,
+  type Refusal,
+} from '../find.js';
 import { chooseId, idBase, type IdSource, idProblem } from '../ids.js';
 import type {
   DomainCreateCommand,
@@ -8,7 +12,7 @@ import type {
 } from '../types.js';
 import type { Working } from '../working.js';
 import { copyFields } from './members.js';
-import type { Fields } from './update.js';
+import { applyUpdate, type Fields } from './update.js';
 
 const BROKEN = 'The command would break the model: ';
 
@@ -212,4 +216,51 @@ export function createDomain(
       return entry;
     },
   );
+}
+
+/** Whether a record has no own key; looks at one key at most. */
+function isEmpty(record: object | undefined): boolean {
+  if (record === undefined) return true;
+  for (const key in record) if (Object.hasOwn(record, key)) return false;
+  return true;
+}
+
+/**
+ * `word.update`, `term.update` and `domain.update` (F05 FR-01): the entry
+ * found among those that read, then a new object of it with `unset` first
+ * and `set` next, every value replaced whole, in place of it. With nothing
+ * to set or unset, nothing is owned or copied: the dictionary file of a
+ * large dictionary is not serialized for no change.
+ */
+export function updateEntry(
+  kind: DictionaryKind,
+  command: { id: string; set?: object; unset?: readonly string[] },
+  working: Working,
+): HandlerResult {
+  const found = findDictionaryEntry(working, kind, command.id);
+  if (!found.ok) return found;
+  if (isEmpty(command.set) && (command.unset ?? []).length === 0) {
+    return { ok: true };
+  }
+  const entry = working.dictionaryEntry(kind, found.place) as Fields;
+  const made: Fields = { ...entry }; // work-ok: the fields of one dictionary entry
+  applyUpdate(made, command.set, command.unset);
+  working.replaceDictionaryEntry(kind, found.place, made);
+  return { ok: true };
+}
+
+/**
+ * `word.delete`, `term.delete` and `domain.delete` (F05 FR-01, FR-02): the
+ * entry out of its list, nothing else. What names it is left to the end
+ * check (`R02`): no cascade.
+ */
+export function deleteEntry(
+  kind: DictionaryKind,
+  command: { id: string },
+  working: Working,
+): HandlerResult {
+  const found = findDictionaryEntry(working, kind, command.id);
+  if (!found.ok) return found;
+  working.removeDictionaryEntry(kind, found.place);
+  return { ok: true };
 }

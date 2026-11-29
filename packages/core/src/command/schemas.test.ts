@@ -17,7 +17,7 @@ type Schema = Readonly<Record<string, unknown>>;
 
 const COMMON = 'urn:erdmaker:format:0.1:common#/$defs/';
 
-/** The 29 kinds and their fields, as spec appendix A lists them (F03, F04 and F05). */
+/** The 35 kinds and their fields, as spec appendix A lists them (F03, F04 and F05). */
 const APPENDIX_A: Record<
   CommandType,
   { required: string[]; optional: string[]; set?: string[]; unset?: string[] }
@@ -246,6 +246,30 @@ const APPENDIX_A: Record<
       'file',
     ],
   },
+  'word.update': {
+    required: ['id'],
+    optional: ['set', 'unset'],
+    set: [
+      'name',
+      'englishName',
+      'abbreviation',
+      'definition',
+      'classifier',
+      'synonyms',
+      'forbiddenWords',
+      'ext',
+    ],
+    unset: [
+      'englishName',
+      'abbreviation',
+      'definition',
+      'classifier',
+      'synonyms',
+      'forbiddenWords',
+      'ext',
+    ],
+  },
+  'word.delete': { required: ['id'], optional: [] },
   'term.create': {
     required: ['name'],
     optional: [
@@ -259,6 +283,21 @@ const APPENDIX_A: Record<
       'file',
     ],
   },
+  'term.update': {
+    required: ['id'],
+    optional: ['set', 'unset'],
+    set: [
+      'name',
+      'words',
+      'physicalName',
+      'domain',
+      'definition',
+      'synonyms',
+      'ext',
+    ],
+    unset: ['words', 'physicalName', 'domain', 'definition', 'synonyms', 'ext'],
+  },
+  'term.delete': { required: ['id'], optional: [] },
   'domain.create': {
     required: ['name', 'dataType'],
     optional: [
@@ -272,6 +311,29 @@ const APPENDIX_A: Record<
       'file',
     ],
   },
+  'domain.update': {
+    required: ['id'],
+    optional: ['set', 'unset'],
+    set: [
+      'name',
+      'category',
+      'type',
+      'physicalTypes',
+      'validValues',
+      'default',
+      'definition',
+      'ext',
+    ],
+    unset: [
+      'category',
+      'physicalTypes',
+      'validValues',
+      'default',
+      'definition',
+      'ext',
+    ],
+  },
+  'domain.delete': { required: ['id'], optional: [] },
   batch: { required: ['commands'], optional: [] },
 };
 
@@ -322,8 +384,14 @@ function formatPosition(
 /** The dictionary commands (F05 appendix A). */
 const DICTIONARY_KINDS: ReadonlySet<string> = new Set([
   'word.create',
+  'word.update',
+  'word.delete',
   'term.create',
+  'term.update',
+  'term.delete',
   'domain.create',
+  'domain.update',
+  'domain.delete',
 ]);
 
 /** The fields only the dictionary branches below take. */
@@ -477,7 +545,7 @@ function refusal(input: unknown): string | undefined {
 }
 
 describe('명령 스키마', () => {
-  test('commandSchemas has the 29 kinds of appendix A', () => {
+  test('commandSchemas has the 35 kinds of appendix A', () => {
     expect(Object.keys(commandSchemas).sort()).toEqual([...TYPES].sort());
   });
 
@@ -675,6 +743,14 @@ describe('명령 스키마', () => {
         'dictionary',
         '/properties/terms/items/properties/words',
       ],
+      [
+        'term.update set.words',
+        () =>
+          propertiesOf(propertiesOf(schemaOf('term.update')).set as Schema)
+            .words as Schema,
+        'dictionary',
+        '/properties/terms/items/properties/words',
+      ],
     ];
 
     test.each(tied)(
@@ -829,7 +905,7 @@ describe('명령 스키마', () => {
     ).toBe(true);
   });
 
-  test('the samples cover the 29 kinds and each passes its schema', () => {
+  test('the samples cover the 35 kinds and each passes its schema', () => {
     const kinds = new Set<string>(SAMPLE_COMMANDS.map((s) => s.command.type));
     expect([...kinds].sort()).toEqual([...TYPES].sort());
     const all: Command[] = [];

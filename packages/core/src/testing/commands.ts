@@ -935,9 +935,101 @@ const DICTIONARY_SAMPLES: readonly SampleCommand[] = [
       },
     }),
   },
+  {
+    start: 'example',
+    command: {
+      type: 'word.update',
+      id: 'cust',
+      set: { definition: '물건을 사는 사람' },
+      unset: ['synonyms'],
+    },
+    items: (model) => ({
+      [STANDARD]: patched(model, STANDARD, {
+        words: standardOf(model).words!.map((word) => {
+          if (word.id !== 'cust') return word;
+          const { synonyms: _synonyms, ...rest } = word;
+          void _synonyms;
+          return { ...rest, definition: '물건을 사는 사람' };
+        }),
+      }),
+    }),
+  },
+  {
+    // Every word of the example is used: one made first (F05 FR-02).
+    start: 'empty',
+    before: [
+      { type: 'word.create', name: '가', abbreviation: 'A' },
+      { type: 'word.create', name: '나', abbreviation: 'B' },
+    ],
+    command: { type: 'word.delete', id: 'a' },
+    items: () => ({
+      [STANDARD]: { words: [{ id: 'b', name: '나', abbreviation: 'B' }] },
+    }),
+  },
+  {
+    start: 'example',
+    command: {
+      type: 'term.update',
+      id: 'cust_no',
+      set: { definition: '고객을 가리키는 번호', synonyms: ['고객ID'] },
+    },
+    items: (model) => ({
+      [STANDARD]: patched(model, STANDARD, {
+        terms: standardOf(model).terms!.map((term) =>
+          term.id === 'cust_no'
+            ? {
+                ...term,
+                definition: '고객을 가리키는 번호',
+                synonyms: ['고객ID'],
+              }
+            : term,
+        ),
+      }),
+    }),
+  },
+  {
+    start: 'empty',
+    before: [{ type: 'term.create', name: '가', physicalName: 'A' }],
+    command: { type: 'term.delete', id: 'a' },
+    // The last term gone: the list goes, the item stays as {} (F05 FR-01).
+    items: () => ({ [STANDARD]: {} }),
+  },
+  {
+    start: 'example',
+    command: {
+      type: 'domain.update',
+      id: 'number',
+      set: { type: { base: 'decimal', precision: 10 } },
+      unset: ['category'],
+    },
+    items: (model) => ({
+      [STANDARD]: patched(model, STANDARD, {
+        domains: standardOf(model).domains!.map((domain) => {
+          if (domain.id !== 'number') return domain;
+          const { category: _category, ...rest } = domain;
+          void _category;
+          return { ...rest, type: { base: 'decimal', precision: 10 } };
+        }),
+      }),
+    }),
+  },
+  {
+    start: 'empty',
+    before: [
+      { type: 'word.create', name: '가' },
+      {
+        type: 'domain.create',
+        id: 'd',
+        name: '가',
+        dataType: { base: 'integer' },
+      },
+    ],
+    command: { type: 'domain.delete', id: 'd' },
+    items: () => ({ [STANDARD]: { words: [{ id: 'ga', name: '가' }] } }),
+  },
 ];
 
-/** One sample or more of each of the 29 kinds (spec section 6, F04 FR-11, F05 appendix A), each with its expected items. */
+/** One sample or more of each of the 35 kinds (spec section 6, F04 FR-11, F05 appendix A), each with its expected items. */
 export const SAMPLE_COMMANDS: readonly SampleCommand[] = [
   {
     start: 'example',
