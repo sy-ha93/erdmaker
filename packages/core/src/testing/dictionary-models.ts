@@ -1,6 +1,7 @@
 import type { Command } from '../command/types.js';
 import type {
   DictionaryData,
+  EntityData,
   ManifestData,
   Model,
   ModelItem,
@@ -219,4 +220,88 @@ export function bigDictionary(
     });
   }
   return dictionaryItem(file, data);
+}
+
+/** Entities `e0`, `e1`, … at `entities/<id>.yaml`, `perEntity` attributes each, from `attributes`. */
+function entitiesOf(
+  attributes: readonly Record<string, unknown>[],
+  perEntity: number,
+): ModelItem<EntityData>[] {
+  const out: ModelItem<EntityData>[] = [];
+  for (let at = 0; at < attributes.length; at += perEntity) {
+    const id = `e${out.length}`;
+    out.push({
+      file: `entities/${id}.yaml`,
+      data: {
+        id,
+        name: id,
+        attributes: attributes.slice(at, at + perEntity) as never,
+      },
+    });
+  }
+  return out;
+}
+
+/**
+ * The model of F05 FR-11 and AC-12's time gate: `entities` entities of
+ * `perEntity` attributes each, and the dictionary `dictionary`
+ * (`bigDictionary(words, terms)`). Every third attribute follows a term of
+ * it by name (its physical name and domain: it complies); the others have
+ * a name with a piece no word matches (`단어<i>미등록<k>`: an `unknown-word`
+ * violation). No manifest.
+ */
+export function namingModel(
+  entities: number,
+  perEntity: number,
+  words: number,
+  terms: number,
+  dictionary: ModelItem<DictionaryData> = bigDictionary(words, terms),
+): Model {
+  const attributes: Record<string, unknown>[] = [];
+  for (let k = 0; k < entities * perEntity; k += 1) {
+    const id = `a${k % perEntity}`;
+    if (k % 3 === 0) {
+      const t = (k / 3) % terms;
+      const a = t % words;
+      const b = Math.floor(t / words) % words;
+      attributes.push({
+        id,
+        name: `단어${a}단어${b}`,
+        domain: 'number',
+        physical: { name: `W${a}_W${b}` },
+      });
+    } else {
+      attributes.push({
+        id,
+        name: `단어${k % words}미등록${k % 7}`,
+        type: { base: 'string', length: 10 },
+        physical: { name: `X${k}` },
+      });
+    }
+  }
+  return handModel({
+    entities: entitiesOf(attributes, perEntity),
+    dictionaries: [dictionary],
+  });
+}
+
+/**
+ * AC-12 "이름이 같은 용어": `terms` terms all named `고객번호`, each with
+ * its own physical name `P<i>` and no domain, and `attributes` attributes
+ * of that name and the physical name `X` (an `abbreviation` violation
+ * each), 15 to an entity. No manifest.
+ */
+export function sameNameModel(terms: number, attributes: number): Model {
+  const list: Record<string, unknown>[] = [];
+  for (let i = 0; i < terms; i += 1) {
+    list.push({ id: `t${i}`, name: '고객번호', physicalName: `P${i}` });
+  }
+  const rows: Record<string, unknown>[] = [];
+  for (let k = 0; k < attributes; k += 1) {
+    rows.push({ id: `a${k % 15}`, name: '고객번호', physical: { name: 'X' } });
+  }
+  return handModel({
+    entities: entitiesOf(rows, 15),
+    dictionaries: [dictionaryItem(STANDARD, { terms: list })],
+  });
 }
