@@ -1695,3 +1695,88 @@ describe('준수 검사: 단계 3~4 리뷰 대응', () => {
     }
   });
 });
+
+describe('준수 검사: 실리는 것', () => {
+  const ALWAYS = ['file', 'kind', 'message', 'path', 'severity'];
+  const keysOf = (violation: NamingViolation) => Object.keys(violation).sort();
+  const one = (
+    dictionaries: readonly ModelItem<DictionaryData>[],
+    attribute: unknown,
+  ) => {
+    const report = checkNaming(modelOf(dictionaries, [attribute]));
+    expect(report.violations).toHaveLength(1);
+    return report.violations[0]!;
+  };
+  const attributeKeys = (...more: string[]) =>
+    [...ALWAYS, 'attribute', 'entity', ...more].sort();
+
+  test('each kind carries the keys of its row of FR-07 "실리는 것", and only them', () => {
+    // unknown-word: unmatched only for parts that do not match, all of them as written.
+    const parts = one([EXAMPLE], { id: 'x', name: '상품번호상품' });
+    expect(keysOf(parts)).toEqual(attributeKeys('unmatched'));
+    expect(parts.unmatched).toEqual(['상품', '상품']);
+    expect(keysOf(one([EXAMPLE], { id: 'x', name: '  ' }))).toEqual(
+      attributeKeys(),
+    );
+    expect(keysOf(one([EXAMPLE], { id: 'x', name: '가'.repeat(101) }))).toEqual(
+      attributeKeys(),
+    );
+    // term: the id the attribute names.
+    for (const attribute of [
+      { id: 'x', name: '고객번호', term: 'nope' },
+      { id: 'x', name: '고객ID', term: 'cust_no' },
+    ]) {
+      const violation = one([EXAMPLE], attribute);
+      expect(keysOf(violation)).toEqual(attributeKeys('term'));
+      expect(violation.term).toBe(attribute.term);
+    }
+    // abbreviation of an attribute: <t> with a term basis, no term with a words basis.
+    const byTerm = one([EXAMPLE], {
+      ...BASE,
+      physical: { name: 'CUST_NUM' },
+    });
+    expect(keysOf(byTerm)).toEqual(attributeKeys('expected', 'term'));
+    expect(byTerm.term).toBe('cust_no');
+    const byWords = one([departmentDictionary()], {
+      id: 'x',
+      name: '부서장',
+      physical: { name: 'X' },
+    });
+    expect(keysOf(byWords)).toEqual(attributeKeys('expected'));
+    // domain: <t> and expected.
+    const domain = one([EXAMPLE], { ...BASE, domain: 'code' });
+    expect(keysOf(domain)).toEqual(attributeKeys('expected', 'term'));
+    expect(domain.term).toBe('cust_no');
+    // unassessable: <t> with a term basis, nothing more with a words basis; never expected.
+    const unnamed = one([terms([{ id: 't', name: '가' }])], {
+      id: 'x',
+      name: '가',
+      physical: { name: 'P' },
+    });
+    expect(keysOf(unnamed)).toEqual(attributeKeys('term'));
+    expect(unnamed.term).toBe('t');
+    expect(
+      keysOf(
+        one([departmentDictionary()], {
+          id: 'x',
+          name: '부서코드',
+          physical: { name: 'P' },
+        }),
+      ),
+    ).toEqual(attributeKeys());
+    // The term check: the dictionary file and the term, nothing else.
+    const report = checkNaming(
+      modelOf(
+        [
+          terms(
+            [{ id: 't', name: '가', words: ['w'], physicalName: 'WRONG' }],
+            [{ id: 'w', name: '가', abbreviation: 'A' }],
+          ),
+        ],
+        [],
+      ),
+    );
+    expect(report.violations.map(keysOf)).toEqual([[...ALWAYS, 'term'].sort()]);
+    expect(report.violations[0]!.file).toBe('dictionary/t.yaml');
+  });
+});

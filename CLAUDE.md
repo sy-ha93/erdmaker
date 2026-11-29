@@ -10,12 +10,13 @@
 
 ## 지금 상태
 
-모노레포 골격(pnpm 워크스페이스, 패키지 `core`·`cli`·`mcp`·`web`, CI `.github/workflows/ci.yml`)과 모델 파일 형식 초안(`format/v0/`)이 있다. F04(`core-relationships`)까지 들어왔다.
+모노레포 골격(pnpm 워크스페이스, 패키지 `core`·`cli`·`mcp`·`web`, CI `.github/workflows/ci.yml`)과 모델 파일 형식 초안(`format/v0/`)이 있다. F05(`core-dictionary`)까지 들어왔다.
 
 - `core`: 형식 v0 모델 폴더를 메모리 모델로 읽고(`loadModel`) 다시 쓴다(`serializeModel`, `writeModel`). 스키마 검사와 파일 간 규칙(R01~R12), 프로젝트에서 모델 찾기(`findModels`, `validateProject`, P01·P02)를 한다. 파일 접근은 어댑터(`FileSystemAdapter`)로만 한다. 기본 진입점은 브라우저와 Node 양쪽에서 돌고, Node용 어댑터는 `@erdmaker/core/node`에 있다. 스키마는 `src/generated/schemas.ts`에 내장한다(생성물이다. 스키마를 고치면 `pnpm --filter @erdmaker/core generate:schemas`).
-- `cli`: `erdmaker validate <dir>` 하나(아래 "명령").
+- `cli`: `erdmaker validate <dir>`와 `erdmaker check-naming <dir>` 둘(아래 "명령").
 - `mcp`, `web`: 아직 비어 있다.
-- `core`의 명령 API: `createEditor`가 돌려주는 편집기의 `execute`·`undo`·`redo`가 모델을 고치는 유일한 길이다. 명령은 평범한 JSON이고 종류마다 스키마가 있다(`commandSchemas`). 저장은 `writeChanges`(바뀐 파일만 쓰고 지운다), 새 파일 자리를 피하려면 `listReservedFiles`. 명령은 26종이다: 엔터티·속성·키·주제영역 명령과 `batch`의 17종(F03), 그리고 관계·서브타입 9종(`relationship.create`·`update`·`delete`, `subtype.create`·`update`·`delete`·`addMember`·`updateMember`·`removeMember`). 관계를 만들면 부모 키가 자식으로 이주하고(`migratedFrom`), 부모 키가 바뀌면 자식과 손자까지 한 실행 안에서 따라 바뀐다. 롤네임이 필요한지는 실행 전에 순수 함수 `rolenameNeeds`로 물을 수 있다. 규칙은 `docs/specs/core-relationships.md`. 사전 명령은 아직 없다(F05).
+- `core`의 명령 API: `createEditor`가 돌려주는 편집기의 `execute`·`undo`·`redo`가 모델을 고치는 유일한 길이다. 명령은 평범한 JSON이고 종류마다 스키마가 있다(`commandSchemas`). 저장은 `writeChanges`(바뀐 파일만 쓰고 지운다), 새 파일 자리를 피하려면 `listReservedFiles`. 명령은 35종이다: 엔터티·속성·키·주제영역 명령과 `batch`의 17종(F03), 관계·서브타입 9종(`relationship.create`·`update`·`delete`, `subtype.create`·`update`·`delete`·`addMember`·`updateMember`·`removeMember`. F04), 그리고 사전 9종(`word.create`·`update`·`delete`, `term.create`·`update`·`delete`, `domain.create`·`update`·`delete`. F05). 관계를 만들면 부모 키가 자식으로 이주하고(`migratedFrom`), 부모 키가 바뀌면 자식과 손자까지 한 실행 안에서 따라 바뀐다. 롤네임이 필요한지는 실행 전에 순수 함수 `rolenameNeeds`로 물을 수 있다. 규칙은 `docs/specs/core-relationships.md`. 사전 명령은 사전 항목 하나만 바꾸고 엔터티 파일에 옮겨 적지 않으며, `writeChanges`가 사전 파일(모델 폴더 밖의 공용 사전 포함)도 쓴다(규칙은 `docs/specs/core-dictionary.md`).
+- `core`의 사전 조회: 순수 함수 `decomposeTerm`(이름을 사전 단어로 분해한 후보를 정해진 순서로 50개까지. 코어가 하나를 고르지 않는다), `namingFor`(이름의 기준: 적은 용어, 같은 이름의 용어, 분해), `resolveType`(속성의 `physical.types`, 도메인의 `physicalTypes`, 없으면 논리 타입을 `logical`로), `checkNaming`(속성마다 준수·위반·판정 불가와 준수율). `checkNamingProject`는 프로젝트의 모델마다 `validateProject`의 결과에 `checkNaming`을 더한다. 준수 검사는 검증기(`validateModel`)와 따로다. 규칙은 `docs/specs/core-dictionary.md`.
 
 ## 바꾸지 않는 결정
 
@@ -54,7 +55,7 @@
 corepack enable pnpm     # 한 번만. package.json의 packageManager에 적힌 pnpm을 쓴다
 pnpm install
 pnpm build
-pnpm test                # pnpm build 뒤에. 약 1분 30초 걸린다
+pnpm test                # pnpm build 뒤에. 약 1분 40초 걸린다
 pnpm lint                # ESLint, prettier --check, 패키지마다 테스트 포함 타입 검사. pnpm build 뒤에
 pnpm format              # prettier --write
 pnpm validate:format     # pnpm build 뒤에. 예제 모델(format/v0/examples/shop)을 형식 v0로 검사
@@ -62,7 +63,7 @@ pnpm validate:format     # pnpm build 뒤에. 예제 모델(format/v0/examples/s
 
 - 설치는 `pnpm install`로 한다. 루트에서 `npm install`을 쓰지 않는다. 워크스페이스 패키지를 연결하지 않고 `package-lock.json`을 다시 만든다.
 - **`pnpm build`가 먼저다.** `test`, `lint`, `validate:format`은 `packages/*/dist`를 읽는다. 빌드 없이 돌리면 `TS2307`이나 파일 없음으로 실패한다(맞는 실패다).
-- `pnpm test`가 약 1분 30초(2026-11-29에 85초쯤) 걸리는 것은 시간 테스트(`*.perf.test.ts`) 때문이다. 다른 테스트가 모두 끝난 뒤 한 파일씩 돈다(`vitest.config.ts`의 `perf` 프로젝트). 처리 시간을 비교하므로 다른 일과 겹치면 흔들릴 수 있다.
+- `pnpm test`가 약 1분 40초(2026-11-29에 100초쯤) 걸리는 것은 시간 테스트(`*.perf.test.ts`) 때문이다. 다른 테스트가 모두 끝난 뒤 한 파일씩 돈다(`vitest.config.ts`의 `perf` 프로젝트). 처리 시간을 비교하므로 다른 일과 겹치면 흔들릴 수 있다.
 - `pnpm lint`의 끝은 `pnpm -r typecheck`다. `core`·`cli`·`mcp`의 `src/**/*.test.ts`까지 `tsc --noEmit`으로 본다.
 - `validate:format`은 `node packages/cli/dist/bin.js validate format/v0/examples/shop`이다. `npm run validate:format`도 된다.
 - 스키마(`format/v0/schema/`)를 고치면 `pnpm --filter @erdmaker/core generate:schemas`로 내장 스키마를 다시 만든다. 잊으면 테스트가 실패한다.
@@ -82,6 +83,20 @@ pnpm validate:format     # pnpm build 뒤에. 예제 모델(format/v0/examples/s
 | 0         | 찾은 모델이 모두 오류 없음(경고는 상관없다)                                                                                                                                                                                       |
 | 1         | 모델에 오류가 하나 이상                                                                                                                                                                                                           |
 | 2         | 검사를 하지 못함: 사용법 오류, 모르는 명령, 폴더가 아님, 모델 없음, 읽기 실패(`Cannot read <dir>: …`). stderr에 이유 한 줄, stdout은 비어 있다. 결과를 내기 전에 출력이 닫힌 경우와 예기치 못한 오류(`Unexpected error: …`)도 2다 |
+
+명령이 없거나 모르는 명령이면 `Usage: erdmaker <validate|check-naming> <dir>`, 명령은 맞고 인자 수가 틀리면 `Usage: erdmaker validate <dir>`이다.
+
+### `erdmaker check-naming <dir>`
+
+빌드한 뒤 `node packages/cli/dist/bin.js check-naming <dir>`로 부른다. `<dir>`은 `validate`와 같이 모델 폴더나 프로젝트 폴더다. 모델의 속성이 사전(단어·용어·도메인)을 따르는지 검사하고 준수율을 낸다. 규칙은 `docs/specs/core-dictionary.md`의 FR-07, FR-08.
+
+- stderr에 먼저 `validate`가 찍는 줄(프로젝트의 `P01`·`P02`, 모델마다의 오류와 경고)을 그대로 찍는다. 검증 오류가 있는 모델은 준수 검사를 하지 않고, `P01`·`P02`에 걸린 모델은 준수 검사의 줄을 내지 않는다.
+- 그 밖의 모델마다 위반을 stderr에 한 줄씩 `<file>:<line>:<column>: warning: <message> [<kind>]`로 찍는다. `<kind>`는 `unknown-word`, `term`, `abbreviation`, `domain`, `unassessable`(판정 불가)이다.
+- stdout에는 그 모델마다 `Naming: <준수> of <검사> attributes comply (<준수율>%), <u> not assessable, <n> violation(s)` 한 줄(`OK:` 줄 대신이다). 준수율은 소수 첫째 자리까지 버림이고, `<u>`는 판정 불가인 속성 수, `<n>`은 `unassessable`이 아닌 위반 수(용어 자체의 검사 포함)다. 검사할 속성이 없으면 `Naming: no attributes to check, <u> not assessable, <n> violation(s)`. `<dir>`이 모델 폴더가 아니면 줄 앞에 `<모델 폴더>: `가 붙는다.
+- 검증 오류가 있으면 끝에 빈 줄과 `<n> error(s)`(위반은 세지 않는다). 한 줄 규칙, 닫힌 출력, `Cannot read`는 `validate`와 같다.
+- 예제(`format/v0/examples/shop`)는 종료 0, `Naming: 4 of 27 attributes comply (14.8%), 0 not assessable, 23 violation(s)`와 `unknown-word` 위반 23줄이다(예제 사전의 단어가 다섯뿐이다).
+
+종료 코드는 `validate`와 뜻이 같고 위반과 상관없다: 0은 찾은 모델이 모두 검증 오류 없음(위반과 경고는 상관없다), 1은 검증 오류가 하나 이상, 2는 검사를 하지 못함(`validate`의 2와 같은 경우. stdout은 비어 있다).
 
 ## 문서 위치
 
