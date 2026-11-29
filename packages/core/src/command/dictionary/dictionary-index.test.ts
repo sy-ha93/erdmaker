@@ -34,6 +34,7 @@ describe('사전 색인', () => {
     const index = buildIndex([
       dictionaryItem('a.yaml', {
         terms: [
+          { id: 't1', physicalName: 'NAMELESS' },
           { id: 't2', name: '나' },
           { id: 't1', name: '가', physicalName: 'FIRST' },
         ],
@@ -48,7 +49,10 @@ describe('사전 색인', () => {
       dictionaryItem('b.yaml', {
         words: [{ id: 'w1', name: '다', abbreviation: 'LATER' }],
         terms: [{ id: 't1', name: '다', physicalName: 'LATER' }],
-        domains: [{ id: 'd1', type: { base: 'date' } }, { id: 'd2' }],
+        domains: [
+          { id: 'd1', type: { base: 'date' } },
+          { id: 'd2', type: { base: 'json' } },
+        ],
       }),
       dictionaryItem('c.yaml', 3),
       dictionaryItem('d.yaml', { words: 3, terms: { 0: { id: 'x' } } }),
@@ -63,9 +67,14 @@ describe('사전 색인', () => {
     expect(index.terms.get('t1')).toMatchObject({
       physicalName: 'FIRST',
       file: 'a.yaml',
-      index: 1,
+      index: 2,
     });
     expect(ids(index.domains.values())).toEqual(['d2', 'd1']);
+    // A domain reads with its id alone: the later d2 with a type is not used.
+    expect(index.domains.get('d2')).toEqual({
+      id: 'd2',
+      physicalTypes: undefined,
+    });
     expect(index.domains.get('d1')).toMatchObject({ type: { base: 'date' } });
     expect([...index.names.keys()]).toEqual(['나', '가']);
     expect(index.longest).toBe(1);

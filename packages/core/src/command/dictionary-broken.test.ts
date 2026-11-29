@@ -9,6 +9,7 @@ import {
 import {
   changed,
   changedBroken,
+  openFiles,
   openModel,
   refused,
 } from '../testing/dictionary-scenario.js';
@@ -402,5 +403,71 @@ describe('오류가 있는 사전', () => {
       domain: 'e',
       type: { base: 'string' },
     });
+  });
+
+  test('a nameless term before the whole one of the same id: the update changes the second, no ambiguous-target', async () => {
+    const termsOf = (model: ReadonlyModel) =>
+      (model.dictionaries[0]!.data as DictionaryData).terms;
+    const session = openModel(
+      dictionaryModel([
+        dictionaryItem(STANDARD, {
+          terms: [{ id: 't' }, { id: 't', name: 'T' }],
+        }),
+      ]),
+      { files: {} },
+    );
+    await changedBroken(
+      session,
+      { type: 'term.update', id: 't', set: { definition: 'd' } },
+      (model) => {
+        expect(termsOf(model)).toEqual([
+          { id: 't' },
+          { id: 't', name: 'T', definition: 'd' },
+        ]);
+      },
+      {
+        [STANDARD]:
+          'terms:\n  - id: t\n  - id: t\n    name: T\n    definition: d\n',
+      },
+    );
+  });
+
+  test('a nameless term holds no id: term.create with that id is taken', async () => {
+    const session = openModel(
+      dictionaryModel([dictionaryItem(STANDARD, { terms: [{ id: 't' }] })]),
+      { files: {} },
+    );
+    const result = await changedBroken(
+      session,
+      { type: 'term.create', id: 't', name: 'N' },
+      (model) => {
+        expect((model.dictionaries[0]!.data as DictionaryData).terms).toEqual([
+          { id: 't' },
+          { id: 't', name: 'N' },
+        ]);
+      },
+      { [STANDARD]: 'terms:\n  - id: t\n  - id: t\n    name: "N"\n' },
+    );
+    expect(result).toMatchObject({ ok: true, id: 't' });
+  });
+
+  test('an id found only in a dictionary file that failed to load can be created (FR-09)', async () => {
+    const session = await openFiles({
+      'model.yaml': 'formatVersion: "0.1"\nid: m\nname: M\n',
+      [STANDARD]:
+        'words:\n  - id: cust\n    name: 고객\n    abbreviation: CUST\n',
+      'dictionary/broken.yaml': 'words:\n  - id: w\n',
+    });
+    expect(session.editor.model.dictionaries).toHaveLength(1);
+    const result = session.editor.execute({
+      type: 'word.create',
+      id: 'w',
+      name: '가',
+    });
+    expect(result).toMatchObject({ ok: true, id: 'w', issues: [] });
+    expect(wordsOf(session.editor.model)).toEqual([
+      { id: 'cust', name: '고객', abbreviation: 'CUST' },
+      { id: 'w', name: '가' },
+    ]);
   });
 });

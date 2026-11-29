@@ -596,3 +596,12 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
 - **계획과 달라진 점**: `buildIndex`는 계획대로 `dictionary-index.ts`에 있고, 기억하는 `indexOf`는 새 파일 `index-cache.ts`에 뒀다. 같은 모듈 안의 호출은 바꿔치기되지 않으므로 `indexOf`가 `buildIndex`를 모듈 너머로 불러야 AC-10의 "던지는 색인 만들기"가 된다. `NamingCandidate` 타입을 더했다(방지선이 `Naming['candidates']`의 따옴표 색인을 막는다. 공개 이름에는 넣지 않았다).
 - 스펙과 계획 사이의 어긋남, 참조와 제품의 어긋남: 없었다. 멈춘 일은 없다. AC-05, AC-07, AC-08이 닫혔다.
 - **검증**: 커밋 전 단계 관문 `exit=0`: **117개 파일, 2276개 통과·2개 건너뜀, `pnpm test` 107.3초**(단계 2의 90.5초보다 길지만 새 테스트 파일 7개는 함께 돌려 0.7초다. 같은 때 `perf` 프로젝트만 따로 73.9초, `unit`만 24~28초로 이 컴퓨터의 흔들림이다). 증명은 단계 1·2의 `changed` 여섯으로 `exit=0`(이 단계는 FR-12 표의 파일 가운데 `cli`의 `core-entry.test.ts`만 더 고쳤다).
+
+### 단계 1~2 리뷰 대응 (2026-11-29)
+
+독립 리뷰(단계 1~2)가 찾은 테스트의 빈 곳 하나를 닫았다. 단계 3 커밋(`bb1d3d8`) 뒤라 따로 커밋했다.
+
+- **빈 곳**: `dictionary/read.ts`의 `readEntryId`에서 `kind !== 'domain'`을 `kind === 'word'`로 바꾼 변이(이름 없는 **용어**가 읽힌다)가 단계 2까지의 테스트를 모두 통과했다(단어만 시험했다).
+- **더한 테스트**(`dictionary-broken.test.ts`): (1) 용어 `[{ id: t }, { id: t, name: T }]`에서 `term.update`(`t`, `set: { definition: d }`)가 둘째를 고친다(`changedBroken`, 써진 바이트) (2) 용어 `[{ id: t }]`에서 `term.create`(`id: t`, `name: N`)가 받아들여진다(`id-taken`이 아니다. YAML이 `N`을 `"N"`으로 쓴다) (3) 리뷰의 덧붙임: `loadModel`이 뺀 사전 파일(`dictionary/broken.yaml`, 이름 없는 단어)에만 있는 ID `w`의 `word.create`가 성공하고 `issues`가 0개다(FR-09의 문장). `dictionary-index.test.ts`의 첫 사례에 이름 없는 앞 용어 `{ id: t1 }`과, `id`만 있는 도메인 `d2`가 뒤의 같은 ID(`type` 있음)를 가리는 것을 더했다.
+- **변이**: 리뷰의 변이(`kind === 'word'`)는 이제 4개 실패(새 테스트 둘, 색인의 첫 사례, 단계 3의 `read.test.ts`). 짝 변이 "도메인에도 `name`을 요구"는 7개 실패.
+- **리뷰의 다른 두 메모**: `classifier`처럼 기본값이 있는 필드는 단계 3·4의 조회가 읽지 않는다(색인이 읽는 것은 FR-03 표의 필드뿐이고 그중 기본값을 가진 것이 없다). 그래서 "없음과 기본값을 같게 본다"가 걸리는 자리가 없다.
