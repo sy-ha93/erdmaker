@@ -534,4 +534,72 @@ describe('방언이 맡는 것: 방언의 잘못', () => {
       ),
     ).toEqual(internal('DDL export failed: mapType threw'));
   });
+
+  test.each([
+    ['nameKey', 'undefined', () => undefined],
+    ['nameKey', 'a number', () => 1],
+    ['nameKey', 'an object', () => ({ key: 'x' })],
+    ['identifierProblem', 'a number', () => 1],
+    ['identifierProblem', 'null', () => null],
+    ['identifierProblem', 'an object', () => ({ reason: 'x' })],
+  ])('%s that returns %s: unexpected value', (name, _, fn) => {
+    expect(exportDdl(oneTable(), changed({ [name]: fn }))).toEqual(
+      internal(`DDL export failed: ${name} returned an unexpected value`),
+    );
+  });
+
+  test.each(['nameKey', 'identifierProblem'])('%s that throws', (name) => {
+    const dialect = changed({
+      [name]: () => {
+        throw new Error('x');
+      },
+    });
+    expect(exportDdl(oneTable(), dialect)).toEqual(
+      internal(`DDL export failed: ${name} threw`),
+    );
+  });
+
+  test('what identifierProblem gives is the reason of identifier-not-allowed, for each kind of name it is asked about', () => {
+    const asked: string[] = [];
+    const dialect = changed({
+      identifierProblem: (name: string, kind: string) => {
+        asked.push(`${kind} ${name}`);
+        return name === 'c' ? 'is odd' : undefined;
+      },
+    });
+    expect(exportDdl(oneTable(), dialect).issues).toEqual([
+      {
+        code: 'identifier-not-allowed',
+        severity: 'error',
+        file: 'entities/t.yaml',
+        path: '/attributes/0',
+        message:
+          'attribute "c" of entity "t": postgresql does not allow the name "c": it is odd',
+      },
+    ]);
+    expect([...asked].sort()).toEqual(['column c', 'table t']);
+  });
+
+  test('a dialect that folds every name to one key: the names clash as it says', () => {
+    const model = ddlModel({
+      entities: [
+        table('t', [
+          typed('a', { base: 'integer' }),
+          typed('b', { base: 'integer' }),
+        ]),
+      ],
+    });
+    expect(exportDdl(model, changed({ nameKey: () => 'same' })).issues).toEqual(
+      [
+        {
+          code: 'duplicate-name',
+          severity: 'error',
+          file: 'entities/t.yaml',
+          path: '/attributes/1',
+          message:
+            'attribute "b" of entity "t": column name "b" is already used by attribute "a"',
+        },
+      ],
+    );
+  });
 });

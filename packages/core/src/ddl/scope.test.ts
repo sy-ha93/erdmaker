@@ -630,6 +630,7 @@ describe('범위와 순서', () => {
     expect(zero.seen).toEqual([]);
     const kinds = new Set(vi.mocked(noteWork).mock.calls.map(([kind]) => kind));
     expect(kinds).toContain('ddl-object');
+    expect(kinds).toContain('ddl-name');
     expect(kinds).toContain('ddl-text');
     expect(kinds).toContain('ddl-issue');
   });

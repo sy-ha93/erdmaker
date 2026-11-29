@@ -9,6 +9,7 @@ import { checkText, type ComparedType } from './columns.js';
 import type { CheckedDialect } from './dialect-check.js';
 import { asciiLower, trimSpaces } from './dialects/raw-type.js';
 import type { KeyAttribute } from './keys.js';
+import { checkIdentifier, type NamedForeignKey } from './names.js';
 import { itemsOf, physicalNameOf, scopeOf, schemaOf } from './read.js';
 import { attributeObject, cite, entityObject } from './text.js';
 import type { DdlForeignKey, DdlIssue } from './types.js';
@@ -59,10 +60,13 @@ type ParentColumn =
       compared: (known: boolean) => ComparedType | undefined;
     };
 
-/** A foreign key and what orders it (FR-07). */
+/** A foreign key and what orders it (FR-07); `foreignKey` is absent when a pair has no column. */
 interface BuiltForeignKey {
-  foreignKey: DdlForeignKey;
+  table: { schema?: string; name: string };
+  name: string;
   link: string;
+  named: NamedForeignKey;
+  foreignKey?: DdlForeignKey;
 }
 
 /** FR-07: the four keys of `referentialIntegrity` no DDL writes, in the order of the format. */
@@ -87,14 +91,14 @@ const comparable = (text: string): string =>
 
 /** FR-07: child schema (none first), child table name, foreign key name, link id. */
 function compareForeignKeys(a: BuiltForeignKey, b: BuiltForeignKey): number {
-  const sa = a.foreignKey.table.schema;
-  const sb = b.foreignKey.table.schema;
+  const sa = a.table.schema;
+  const sb = b.table.schema;
   if (sa === undefined && sb !== undefined) return -1;
   if (sa !== undefined && sb === undefined) return 1;
   return (
     compareCodeUnits(sa ?? '', sb ?? '') ||
-    compareCodeUnits(a.foreignKey.table.name, b.foreignKey.table.name) ||
-    compareCodeUnits(a.foreignKey.name, b.foreignKey.name) ||
+    compareCodeUnits(a.table.name, b.table.name) ||
+    compareCodeUnits(a.name, b.name) ||
     compareCodeUnits(a.link, b.link)
   );
 }
@@ -124,7 +128,12 @@ export function linkForeignKeys(
   model: unknown,
   entities: ReadonlyMap<string, LinkEntity>,
   issues: DdlIssue[],
-): { foreignKeys: DdlForeignKey[]; cells: number } {
+): {
+  foreignKeys: DdlForeignKey[];
+  /** Every foreign key of a key that is not logical, in their order, for the name checks. */
+  named: NamedForeignKey[];
+  cells: number;
+} {
   let cells = 0;
   const links: Link[] = [];
   const manyToMany: { file: string; id: string; data: unknown }[] = [];
@@ -294,22 +303,57 @@ export function linkForeignKeys(
         issues,
       );
     }
+    const foreignKeyName = name ?? `${child.table.name}_${link.id}`;
+    const place = { file: link.file, path: link.path, object: link.object };
+    if (writesForeignKeyNames) {
+      // A member has no physical name, so its name is always made.
+      const made =
+        name !== undefined
+          ? undefined
+          : link.relationship === undefined
+            ? ('member' as const)
+            : ('id' as const);
+      checkIdentifier(
+        dialect,
+        foreignKeyName,
+        'foreignKey',
+        made === undefined ? place : { ...place, made },
+        issues,
+      );
+    }
+    const entry: BuiltForeignKey = {
+      table: child.table,
+      name: foreignKeyName,
+      link: link.id,
+      // D-05: a foreign key a logical pair keeps from the text still holds its name.
+      named: {
+        kind: 'foreignKey',
+        name: foreignKeyName,
+        ...place,
+        entity: child.id,
+      },
+    };
+    built.push(entry);
     if (!complete) continue;
     const foreignKey: DdlForeignKey = {
       table: child.table,
-      name: name ?? `${child.table.name}_${link.id}`,
+      name: foreignKeyName,
       columns,
       references: table,
       referencedColumns: referenced,
     };
     if (written.onDelete !== undefined) foreignKey.onDelete = written.onDelete;
     if (written.onUpdate !== undefined) foreignKey.onUpdate = written.onUpdate;
-    built.push({ foreignKey, link: link.id });
+    entry.foreignKey = foreignKey;
   }
   built.sort(compareForeignKeys);
   const foreignKeys: DdlForeignKey[] = [];
-  for (const one of built) foreignKeys.push(one.foreignKey);
-  return { foreignKeys, cells: cells + reader.cells };
+  const named: NamedForeignKey[] = [];
+  for (const one of built) {
+    named.push(one.named);
+    if (one.foreignKey !== undefined) foreignKeys.push(one.foreignKey);
+  }
+  return { foreignKeys, named, cells: cells + reader.cells };
 }
 
 /**
@@ -510,10 +554,24 @@ class ParentReader {
     } else {
       checkText(name, at('/physical/name', 'physical/name'), this.issues);
     }
+    checkIdentifier(
+      this.dialect,
+      name,
+      'table',
+      { file: entity.file, path: '', object },
+      this.issues,
+    );
     table = { name };
     const schema = schemaOf(entity.data);
     if (schema !== undefined) {
       checkText(schema, at('/physical/schema', 'physical/schema'), this.issues);
+      checkIdentifier(
+        this.dialect,
+        schema,
+        'schema',
+        { file: entity.file, path: '/physical/schema', object },
+        this.issues,
+      );
       table.schema = schema;
     }
     this.tables.set(entity.id, table);
@@ -580,6 +638,13 @@ class ParentReader {
         this.issues,
       );
     }
+    checkIdentifier(
+      this.dialect,
+      name,
+      'column',
+      { file: entity.file, path: at, object },
+      this.issues,
+    );
     let compared: { value: ComparedType | undefined } | undefined;
     return {
       logical: false,

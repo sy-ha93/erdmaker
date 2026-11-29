@@ -861,8 +861,9 @@ describe('FK와 참조 동작', () => {
           physical: { name: 'C' },
         }),
         table('b', [fk('z_id', 'r0')], { physical: { name: 'B' } }),
+        // AA sorts before B and C, and is no name of a table without a schema (ambiguous-schema).
         table('s', [fk('a_id', 'r3')], {
-          physical: { name: 'A', schema: 's' },
+          physical: { name: 'AA', schema: 's' },
         }),
       ];
       const relationships: RelationshipData[] = [

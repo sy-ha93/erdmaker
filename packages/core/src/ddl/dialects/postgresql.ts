@@ -170,6 +170,16 @@ const ACTIONS: Readonly<Record<ReferentialAction, string>> = {
   none: 'NO ACTION',
 };
 
+/** FR-06: the system column names, which no column may take (as written). */
+const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
+  'tableoid',
+  'xmin',
+  'cmin',
+  'xmax',
+  'cmax',
+  'ctid',
+]);
+
 /** The built-in PostgreSQL 17 dialect (F06). */
 export const postgresql: DdlDialect = {
   id: 'postgresql',
@@ -179,7 +189,10 @@ export const postgresql: DdlDialect = {
     { within: 'table', kinds: ['primaryKey', 'uniqueKey', 'foreignKey'] },
   ],
   nameKey: (name) => name,
-  identifierProblem: () => undefined,
+  identifierProblem: (name, kind) =>
+    kind === 'column' && SYSTEM_COLUMNS.has(name)
+      ? 'is a system column name'
+      : undefined,
   mapType,
   foreignKeyType,
   comparableType: (text) => foreignKeyType(text).text,

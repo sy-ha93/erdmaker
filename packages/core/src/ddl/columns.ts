@@ -4,6 +4,7 @@ import type { DataType, DefaultValue } from '../model/types.js';
 import { field } from '../validate/plain.js';
 import { type AttributePlace, columnType } from './column-type.js';
 import type { CheckedDialect } from './dialect-check.js';
+import { checkIdentifier } from './names.js';
 import { physicalNameOf } from './read.js';
 import {
   attributeObject,
@@ -240,6 +241,13 @@ export function buildColumn(
   } else {
     checkText(name, where('physical/name'), issues);
   }
+  checkIdentifier(
+    dialect,
+    name,
+    'column',
+    { file: place.file, path: at, object },
+    issues,
+  );
 
   const type = columnType(dialect, index, attribute, place, issues);
   if (type?.raw !== undefined) {

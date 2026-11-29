@@ -3,6 +3,7 @@ import type {
   DdlColumn,
   DdlDialect,
   DdlForeignKey,
+  DdlNameKind,
   DdlTable,
   DdlTypeMapping,
 } from '../types.js';
@@ -217,6 +218,41 @@ function referentialAction(
   return note === undefined ? { text } : { text, note };
 }
 
+/** Whether `name` holds a code point over U+FFFF (a surrogate pair). */
+function outsideBmp(name: string): boolean {
+  for (let at = 0; at + 1 < name.length; at += 1) {
+    const unit = name.charCodeAt(at);
+    const next = name.charCodeAt(at + 1);
+    if (unit >= 0xd800 && unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** FR-06: why MySQL cannot take the name, the reasons in the order of the table (D-05). */
+function identifierProblem(
+  name: string,
+  kind: 'schema' | 'column' | DdlNameKind,
+): string | undefined {
+  if (outsideBmp(name)) {
+    return 'has a character outside the Basic Multilingual Plane';
+  }
+  if (
+    (kind === 'schema' || kind === 'table' || kind === 'column') &&
+    name.endsWith(' ')
+  ) {
+    return 'ends with a space';
+  }
+  if (
+    (kind === 'uniqueKey' || kind === 'index' || kind === 'foreignKey') &&
+    asciiLower(name) === 'primary'
+  ) {
+    return 'is reserved for the primary key';
+  }
+  return undefined;
+}
+
 /** The built-in MySQL 8.4 dialect (F06). */
 export const mysql: DdlDialect = {
   id: 'mysql',
@@ -228,7 +264,7 @@ export const mysql: DdlDialect = {
     { within: 'table', kinds: ['uniqueKey', 'index', 'foreignKey'] },
   ],
   nameKey: asciiLower,
-  identifierProblem: () => undefined,
+  identifierProblem,
   mapType,
   foreignKeyType,
   comparableType: (text) => foreignKeyType(text).text,

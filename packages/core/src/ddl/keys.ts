@@ -2,6 +2,7 @@ import { readText } from '../command/dictionary/read.js';
 import { field, indexed } from '../validate/plain.js';
 import { checkText, type ComparedType } from './columns.js';
 import type { CheckedDialect } from './dialect-check.js';
+import { checkIdentifier, type NamedObject } from './names.js';
 import { physicalNameOf, scopeOf } from './read.js';
 import { attributeObject, cite, keyObject } from './text.js';
 import type { DdlColumn, DdlIssue, DdlKey, DdlNameKind } from './types.js';
@@ -25,6 +26,8 @@ export interface TableKeys {
   primaryKey?: DdlKey;
   uniqueKeys: DdlKey[];
   indexes: DdlKey[];
+  /** The keys whose kind of name the dialect uses, in the order of the text (FR-06 3). */
+  named: NamedObject[];
   cells: number;
 }
 
@@ -61,7 +64,19 @@ export function tableKeys(
   for (const group of dialect.nameGroups) {
     for (const kind of group.kinds) used.add(kind);
   }
-  const out: TableKeys = { uniqueKeys: [], indexes: [], cells: 0 };
+  const out: TableKeys = {
+    uniqueKeys: [],
+    indexes: [],
+    named: [],
+    cells: 0,
+  };
+  const named: Record<DdlNameKind, NamedObject[]> = {
+    table: [],
+    primaryKey: [],
+    uniqueKey: [],
+    index: [],
+    foreignKey: [],
+  };
   const warned = new Set<string>();
   for (const [i, key] of indexed(field(data, 'keys'))) {
     if (scopeOf(key, 'both') === 'logical') continue;
@@ -70,6 +85,18 @@ export function tableKeys(
     const id = readText(key, 'id') ?? '';
     const object = keyObject(id, place.entity);
     const written = physicalNameOf(key);
+    const name = written ?? `${place.table}_${id}`;
+    const at = { file: place.file, path: `/keys/${i}`, object };
+    if (used.has(kind)) {
+      checkIdentifier(
+        dialect,
+        name,
+        kind,
+        written === undefined ? { ...at, made: 'id' } : at,
+        issues,
+      );
+      named[kind].push({ kind, name, ...at });
+    }
     if (written !== undefined && used.has(kind)) {
       checkText(
         written,
@@ -123,10 +150,14 @@ export function tableKeys(
         });
       }
     }
-    const built: DdlKey = { name: written ?? `${place.table}_${id}`, columns };
+    const built: DdlKey = { name, columns };
     if (kind === 'primaryKey') out.primaryKey = built;
     else if (kind === 'uniqueKey') out.uniqueKeys.push(built);
     else out.indexes.push(built);
+  }
+  // FR-06 3: in the order of the text, whatever the order of the key list.
+  for (const kind of ['primaryKey', 'uniqueKey', 'index'] as const) {
+    for (const one of named[kind]) out.named.push(one);
   }
   return out;
 }

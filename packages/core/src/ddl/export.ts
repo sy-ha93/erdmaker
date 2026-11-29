@@ -17,6 +17,14 @@ import { finishDdlIssues } from './issues.js';
 import { type KeyAttribute, tableKeys } from './keys.js';
 import { type LinkEntity, linkForeignKeys } from './links.js';
 import {
+  checkColumns,
+  checkIdentifier,
+  checkNameGroups,
+  type NamedColumn,
+  type NamedObject,
+  type NamedTable,
+} from './names.js';
+import {
   itemsOf,
   linkedSchemas,
   physicalNameOf,
@@ -46,6 +54,8 @@ const zero = (): DdlExport['counts'] => ({
 interface TableBuild {
   table: DdlTable;
   entity: string;
+  /** The table and its keys as the name checks see them (FR-06 3). */
+  named: NamedTable;
 }
 
 /** FR-03: schema (none first), table name, entity id; by code unit. */
@@ -71,7 +81,10 @@ function only(issue: DdlIssue, positions?: FilePositions): DdlExport {
 }
 
 /** A count of work, reported only when there is some (plan decision 5). */
-function note(kind: 'ddl-object' | 'ddl-issue' | 'ddl-text', cells: number) {
+function note(
+  kind: 'ddl-object' | 'ddl-name' | 'ddl-issue' | 'ddl-text',
+  cells: number,
+) {
   if (cells > 0) noteWork(kind, cells);
 }
 
@@ -161,6 +174,7 @@ function exportChecked(
   let primaryKeys = 0;
   let uniqueKeys = 0;
   let indexes = 0;
+  let lookups = 0;
 
   for (const { file, data } of itemsOf(model, 'entities')) {
     objects += 1;
@@ -201,8 +215,16 @@ function exportChecked(
     } else {
       checkText(name, at('/physical/name', 'physical/name'), issues);
     }
+    checkIdentifier(dialect, name, 'table', { file, path: '', object }, issues);
     if (schema !== undefined) {
       checkText(schema, at('/physical/schema', 'physical/schema'), issues);
+      checkIdentifier(
+        dialect,
+        schema,
+        'schema',
+        { file, path: '/physical/schema', object },
+        issues,
+      );
     }
     const comment = readText(data, 'name') ?? '';
     checkText(comment, at('/name', 'name'), issues);
@@ -214,6 +236,7 @@ function exportChecked(
       issues,
     );
     const built: DdlColumn[] = [];
+    const columnNames: NamedColumn[] = [];
     const byId = new Map<string, KeyAttribute>();
     const migrated = new Map<string, Map<string, string>>();
     for (const [i, attribute] of indexed(field(data, 'attributes'))) {
@@ -242,6 +265,7 @@ function exportChecked(
         uses,
       );
       built.push(column);
+      columnNames.push({ name: column.name, attribute: id, index: i });
       if (!byId.has(id)) {
         const known: KeyAttribute = { index: i, column, keyable, nullable };
         if (compared !== undefined) known.compared = compared;
@@ -258,6 +282,7 @@ function exportChecked(
       });
     }
     columns += built.length;
+    lookups += checkColumns(dialect, columnNames, { file, entity }, issues);
     const keys = tableKeys(
       dialect,
       data,
@@ -280,7 +305,16 @@ function exportChecked(
     uniqueKeys += keys.uniqueKeys.length;
     indexes += keys.indexes.length;
     if (schema !== undefined) table.schema = schema;
-    tables.push({ table, entity });
+    const tableName: NamedObject = {
+      kind: 'table',
+      name,
+      file,
+      path: '',
+      object,
+    };
+    const named: NamedTable = { entity, objects: [tableName, ...keys.named] };
+    if (schema !== undefined) named.schema = schema;
+    tables.push({ table, entity, named });
     const reference: { schema?: string; name: string } = { name };
     if (schema !== undefined) reference.schema = schema;
     if (!entities.has(entity)) {
@@ -299,7 +333,12 @@ function exportChecked(
   const links = linkForeignKeys(dialect, index, model, entities, issues);
   objects += links.cells;
   const foreignKeys: DdlForeignKey[] = links.foreignKeys;
+  tables.sort(compareTables);
+  const namedTables: NamedTable[] = [];
+  for (const { named } of tables) namedTables.push(named);
+  lookups += checkNameGroups(dialect, namedTables, links.named, issues);
   note('ddl-object', objects);
+  note('ddl-name', lookups);
   note('ddl-issue', issues.length);
 
   const finished = finishDdlIssues(issues, positions);
@@ -307,7 +346,6 @@ function exportChecked(
     return { text: '', issues: finished, counts: zero() };
   }
 
-  tables.sort(compareTables);
   const pieces = [header(readText(manifestData, 'id') ?? '', dialect.id)];
   for (const { table } of tables) {
     pieces.push('\n');
