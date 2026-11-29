@@ -6,7 +6,7 @@ import { joinPath } from '../fs/path.js';
 import type { ReadonlyModel } from '../model/types.js';
 import { validateModel } from '../validate/index.js';
 import type { FilePositions } from '../validate/issues.js';
-import { field, indexed } from '../validate/plain.js';
+import { field, indexed, listed } from '../validate/plain.js';
 import { buildColumn, checkComment, checkText, DomainUses } from './columns.js';
 import {
   type CheckedDialect,
@@ -15,6 +15,7 @@ import {
 } from './dialect-check.js';
 import { finishDdlIssues } from './issues.js';
 import { type KeyAttribute, tableKeys } from './keys.js';
+import { type LinkEntity, linkForeignKeys } from './links.js';
 import {
   itemsOf,
   linkedSchemas,
@@ -27,6 +28,7 @@ import type {
   DdlColumn,
   DdlDialect,
   DdlExport,
+  DdlForeignKey,
   DdlIssue,
   DdlTable,
 } from './types.js';
@@ -153,6 +155,7 @@ function exportChecked(
   const issues: DdlIssue[] = [];
   const tables: TableBuild[] = [];
   const uses = new DomainUses();
+  const entities = new Map<string, LinkEntity>();
   let objects = 0;
   let columns = 0;
   let primaryKeys = 0;
@@ -164,9 +167,20 @@ function exportChecked(
     const entityScope = scopeOf(data, 'both');
     if (entityScope === 'logical') continue;
     const schema = schemaOf(data);
-    // A table of a linked schema is someone else's: nothing of it is read here.
-    if (schema !== undefined && linked.has(schema)) continue;
     const entity = readText(data, 'id') ?? '';
+    // A table of a linked schema is someone else's: only its foreign keys read it.
+    if (schema !== undefined && linked.has(schema)) {
+      if (!entities.has(entity)) {
+        entities.set(entity, {
+          linked: true,
+          file,
+          id: entity,
+          data,
+          scope: entityScope,
+        });
+      }
+      continue;
+    }
     const object = entityObject(entity);
     const at = (path: string, name: string) => ({
       file,
@@ -201,15 +215,25 @@ function exportChecked(
     );
     const built: DdlColumn[] = [];
     const byId = new Map<string, KeyAttribute>();
+    const migrated = new Map<string, Map<string, string>>();
     for (const [i, attribute] of indexed(field(data, 'attributes'))) {
       objects += 1;
       const id = readText(attribute, 'id') ?? '';
       const nullable = field(attribute, 'nullable');
+      for (const from of listed(field(attribute, 'migratedFrom'))) {
+        objects += 1;
+        const link = readText(from, 'relationship');
+        const source = readText(from, 'attribute');
+        if (link === undefined || source === undefined) continue;
+        let targets = migrated.get(link);
+        if (targets === undefined) migrated.set(link, (targets = new Map()));
+        if (!targets.has(source)) targets.set(source, id);
+      }
       if (scopeOf(attribute, entityScope) === 'logical') {
         if (!byId.has(id)) byId.set(id, { index: i, keyable: true, nullable });
         continue;
       }
-      const { column, keyable } = buildColumn(
+      const { column, keyable, compared } = buildColumn(
         dialect,
         index,
         attribute,
@@ -218,7 +242,11 @@ function exportChecked(
         uses,
       );
       built.push(column);
-      if (!byId.has(id)) byId.set(id, { index: i, column, keyable, nullable });
+      if (!byId.has(id)) {
+        const known: KeyAttribute = { index: i, column, keyable, nullable };
+        if (compared !== undefined) known.compared = compared;
+        byId.set(id, known);
+      }
     }
     if (built.length === 0) {
       issues.push({
@@ -253,8 +281,24 @@ function exportChecked(
     indexes += keys.indexes.length;
     if (schema !== undefined) table.schema = schema;
     tables.push({ table, entity });
+    const reference: { schema?: string; name: string } = { name };
+    if (schema !== undefined) reference.schema = schema;
+    if (!entities.has(entity)) {
+      entities.set(entity, {
+        linked: false,
+        file,
+        id: entity,
+        data,
+        table: reference,
+        attributes: byId,
+        migrated,
+      });
+    }
   }
   uses.check(dialect, index, issues);
+  const links = linkForeignKeys(dialect, index, model, entities, issues);
+  objects += links.cells;
+  const foreignKeys: DdlForeignKey[] = links.foreignKeys;
   note('ddl-object', objects);
   note('ddl-issue', issues.length);
 
@@ -271,6 +315,12 @@ function exportChecked(
       pieces.push(statement, ';\n');
     }
   }
+  for (const foreignKey of foreignKeys) {
+    pieces.push('\n');
+    for (const statement of dialect.addForeignKey(foreignKey)) {
+      pieces.push(statement, ';\n');
+    }
+  }
   let length = 0;
   for (const piece of pieces) length += piece.length;
   note('ddl-text', length);
@@ -284,6 +334,7 @@ function exportChecked(
       primaryKeys,
       uniqueKeys,
       indexes,
+      foreignKeys: foreignKeys.length,
     },
   };
 }

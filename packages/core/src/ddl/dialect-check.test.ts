@@ -296,6 +296,107 @@ describe('방언이 맡는 것: 방언의 잘못', () => {
   });
 
   test.each([
+    ['comparableType', () => 1],
+    ['comparableType', () => undefined],
+    ['addForeignKey', () => []],
+    ['addForeignKey', () => ['']],
+    ['addForeignKey', () => 'ALTER TABLE x'],
+  ])('%s that returns a wrong shape: unexpected value', (name, fn) => {
+    expect(exportDdl(migrated(), changed({ [name]: fn }))).toEqual(
+      internal(`DDL export failed: ${name} returned an unexpected value`),
+    );
+  });
+
+  test.each(['comparableType', 'addForeignKey'])('%s that throws', (name) => {
+    const dialect = changed({
+      [name]: () => {
+        throw 'x';
+      },
+    });
+    expect(exportDdl(migrated(), dialect)).toEqual(
+      internal(`DDL export failed: ${name} threw`),
+    );
+  });
+
+  /** `migrated` with an action on delete: `referentialAction` is called. */
+  const withAction = (): Model =>
+    ddlModel({
+      entities: [
+        table('p', [typed('id', { base: 'integer' }, { nullable: false })], {
+          keys: primaryKey('id'),
+        }),
+        table('c', [
+          typed(
+            'pid',
+            { base: 'integer' },
+            {
+              rolenamed: true,
+              migratedFrom: migratedFrom('r', 'id'),
+            },
+          ),
+        ]),
+      ],
+      relationships: [
+        relationship('r', 'p', 'c', {
+          referentialIntegrity: { parentDelete: 'cascade' },
+        }),
+      ],
+    });
+
+  test.each([
+    ['an empty text', { text: '' }],
+    ['a note that is not text', { text: 'X', note: 1 }],
+    ['text, not an object', 'CASCADE'],
+    ['null', null],
+  ])('referentialAction that returns %s: unexpected value', (_, value) => {
+    expect(
+      exportDdl(withAction(), changed({ referentialAction: () => value })),
+    ).toEqual(
+      internal(
+        'DDL export failed: referentialAction returned an unexpected value',
+      ),
+    );
+  });
+
+  test('referentialAction that throws, and the shapes it may return', () => {
+    expect(
+      exportDdl(
+        withAction(),
+        changed({
+          referentialAction: () => {
+            throw new Error('x');
+          },
+        }),
+      ),
+    ).toEqual(internal('DDL export failed: referentialAction threw'));
+    expect(
+      exportDdl(
+        withAction(),
+        changed({ referentialAction: () => ({ text: 'X' }) }),
+      ).text,
+    ).toContain('\n  ON DELETE X;\n');
+    expect(
+      exportDdl(
+        withAction(),
+        changed({ referentialAction: () => ({ text: 'X', note: 'n' }) }),
+      ).issues.map((issue) => [issue.code, issue.message]),
+    ).toEqual([['referential-action-limited', 'relationship "r": n']]);
+    expect(
+      exportDdl(
+        withAction(),
+        changed({ referentialAction: () => undefined }),
+      ).issues.map((issue) => issue.code),
+    ).toEqual(['unsupported-action']);
+  });
+
+  test('addForeignKey: what it returns is written, each statement with ; and LF', () => {
+    const dialect = changed({ addForeignKey: () => ['A', 'B'] });
+    expect(exportDdl(migrated(), dialect).text.endsWith('\n\nA;\nB;\n')).toBe(
+      true,
+    );
+  });
+
+  test.each([
     ['a primary key', (table: DdlTable) => table.primaryKey !== undefined],
     ['an index', (table: DdlTable) => table.indexes.length > 0],
     ['a unique key', (table: DdlTable) => table.uniqueKeys.length > 0],

@@ -1,4 +1,4 @@
-import type { DataType } from '../../model/types.js';
+import type { DataType, ReferentialAction } from '../../model/types.js';
 import type {
   DdlColumn,
   DdlDialect,
@@ -189,6 +189,34 @@ function addForeignKey(foreignKey: DdlForeignKey): string[] {
   return [lines.join('\n')];
 }
 
+/** FR-07: the referential actions MySQL does; it has no `set-default`. */
+const ACTIONS: Readonly<Partial<Record<ReferentialAction, string>>> = {
+  cascade: 'CASCADE',
+  restrict: 'RESTRICT',
+  'set-null': 'SET NULL',
+  none: 'NO ACTION',
+};
+
+/** FR-07: what MySQL does instead on an update through a self-referencing foreign key. */
+const SELF_UPDATE: Readonly<Partial<Record<ReferentialAction, string>>> = {
+  cascade:
+    'mysql refuses the update instead of cascading it on a self-referencing foreign key',
+  'set-null':
+    'mysql refuses the update instead of setting NULL on a self-referencing foreign key',
+};
+
+function referentialAction(
+  action: ReferentialAction,
+  on: 'delete' | 'update',
+  selfReference: boolean,
+): { text: string; note?: string } | undefined {
+  const text = ACTIONS[action];
+  if (text === undefined) return undefined;
+  const note =
+    selfReference && on === 'update' ? SELF_UPDATE[action] : undefined;
+  return note === undefined ? { text } : { text, note };
+}
+
 /** The built-in MySQL 8.4 dialect (F06). */
 export const mysql: DdlDialect = {
   id: 'mysql',
@@ -204,7 +232,7 @@ export const mysql: DdlDialect = {
   mapType,
   foreignKeyType,
   comparableType: (text) => foreignKeyType(text).text,
-  referentialAction: () => undefined,
+  referentialAction,
   createTable,
   addForeignKey,
 };

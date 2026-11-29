@@ -351,6 +351,207 @@ describe('범위와 순서', () => {
     }
   });
 
+  test('linked: a foreign key to a linked table is written, a foreign key from one is not', () => {
+    const model = ddlModel({
+      schemas: [{ name: 'ext', role: 'linked' }],
+      entities: [
+        table('p', [typed('id', integer, { nullable: false })], {
+          physical: { name: 'P', schema: 'ext' },
+          keys: primaryKey('id'),
+        }),
+        table('c', [typed('cid', integer, { nullable: false })], {
+          keys: primaryKey('cid'),
+        }),
+        table(
+          'l',
+          [
+            typed('cid', integer, {
+              migratedFrom: migratedFrom('to_linked', 'cid'),
+            }),
+          ],
+          { physical: { name: 'L', schema: 'ext' } },
+        ),
+        table('d', [
+          typed('pid', integer, {
+            rolenamed: true,
+            migratedFrom: migratedFrom('from_linked', 'id'),
+          }),
+        ]),
+      ],
+      relationships: [
+        relationship('from_linked', 'p', 'd'),
+        relationship('to_linked', 'c', 'l'),
+      ],
+    });
+    for (const dialect of DIALECTS) {
+      const result = exportDdl(model, ddlDialects[dialect]);
+      const q = dialect === 'postgresql' ? '"' : '`';
+      expect(result.issues).toEqual([]);
+      expect(createdTables(result.text)).toEqual([`${q}c${q}`, `${q}d${q}`]);
+      expect(result.text).not.toContain('to_linked');
+      expect(result.text).toContain(
+        `\n\nALTER TABLE ${q}d${q}\n  ADD CONSTRAINT ${q}d_from_linked${q} FOREIGN KEY (${q}pid${q})\n  REFERENCES ${q}ext${q}.${q}P${q} (${q}id${q});\n`,
+      );
+      expect(result.counts.foreignKeys).toBe(1);
+    }
+  });
+
+  test('linked: the link of a linked child is not checked (its actions, its types)', () => {
+    const model = ddlModel({
+      schemas: [{ name: 'ext', role: 'linked' }],
+      entities: [
+        table('p', [typed('id', integer, { nullable: false })], {
+          keys: primaryKey('id'),
+        }),
+        table(
+          'l',
+          [
+            typed('pid', integer, {
+              rolenamed: true,
+              nullable: false,
+              migratedFrom: migratedFrom('r', 'id'),
+              physical: { name: 'pid', types: { mysql: 'varchar(3)' } },
+            }),
+          ],
+          { physical: { name: 'L', schema: 'ext' } },
+        ),
+      ],
+      relationships: [
+        relationship('r', 'p', 'l', {
+          referentialIntegrity: {
+            parentDelete: 'set-default',
+            parentUpdate: 'set-null',
+            childInsert: 'restrict',
+          },
+        }),
+      ],
+    });
+    const result = exportDdl(model, ddlDialects.mysql);
+    expect(result.issues).toEqual([]);
+    expect(result.text).not.toContain('ALTER TABLE');
+    expect(result.counts).toEqual({
+      ...ZERO,
+      tables: 1,
+      columns: 1,
+      primaryKeys: 1,
+    });
+  });
+
+  test('linked: a referenced linked entity and attribute without a physical name warn once each; what is not referenced is not read', () => {
+    const model = ddlModel({
+      schemas: [{ name: 'ext', role: 'linked' }],
+      entities: [
+        table(
+          'p',
+          [
+            typed('other', integer, { physical: {} }),
+            typed('id', integer, { nullable: false, physical: {} }),
+          ],
+          { physical: { schema: 'ext' }, keys: primaryKey('id') },
+        ),
+        table('c', [
+          typed('pid1', integer, {
+            rolenamed: true,
+            migratedFrom: migratedFrom('r1', 'id'),
+          }),
+          typed('pid2', integer, {
+            rolenamed: true,
+            migratedFrom: migratedFrom('r2', 'id'),
+          }),
+        ]),
+      ],
+      relationships: [
+        relationship('r1', 'p', 'c'),
+        relationship('r2', 'p', 'c'),
+      ],
+    });
+    for (const dialect of DIALECTS) {
+      const result = exportDdl(model, ddlDialects[dialect]);
+      const q = dialect === 'postgresql' ? '"' : '`';
+      expect(result.issues).toEqual([
+        {
+          code: 'physical-name-missing',
+          severity: 'warning',
+          file: 'entities/p.yaml',
+          path: '',
+          message: 'entity "p": no physical name; exported as "p"',
+        },
+        {
+          code: 'physical-name-missing',
+          severity: 'warning',
+          file: 'entities/p.yaml',
+          path: '/attributes/1',
+          message:
+            'attribute "id" of entity "p": no physical name; exported as "id"',
+        },
+      ]);
+      expect(result.text).toContain(
+        `\n  REFERENCES ${q}ext${q}.${q}p${q} (${q}id${q});\n`,
+      );
+      expect(result.counts.foreignKeys).toBe(2);
+    }
+  });
+
+  test('linked: the names read from a referenced linked entity are checked for text DDL cannot hold, once each', () => {
+    const model = ddlModel({
+      schemas: [{ name: 'e\u0000x', role: 'linked' }],
+      entities: [
+        table(
+          'p',
+          [
+            typed('id', integer, {
+              nullable: false,
+              physical: { name: 'i\ud800d' },
+            }),
+            typed('n', integer, {
+              name: 'x\u0000',
+              physical: { name: 'n\u0000' },
+            }),
+          ],
+          {
+            name: 'p\u0000',
+            physical: { name: 'P\u0000', schema: 'e\u0000x' },
+            keys: primaryKey('id'),
+          },
+        ),
+        table('c', [
+          typed('pid1', integer, {
+            rolenamed: true,
+            migratedFrom: migratedFrom('r1', 'id'),
+          }),
+          typed('pid2', integer, {
+            rolenamed: true,
+            migratedFrom: migratedFrom('r2', 'id'),
+          }),
+        ]),
+      ],
+      relationships: [
+        relationship('r1', 'p', 'c'),
+        relationship('r2', 'p', 'c'),
+      ],
+    });
+    const unencodable = (path: string, object: string, field: string) => ({
+      code: 'unencodable-text',
+      severity: 'error',
+      file: 'entities/p.yaml',
+      path,
+      message: `${object}: ${field} holds a character that cannot be written to DDL`,
+    });
+    expect(exportDdl(model, ddlDialects.postgresql)).toEqual({
+      text: '',
+      issues: [
+        unencodable(
+          '/attributes/0/physical/name',
+          'attribute "id" of entity "p"',
+          'physical/name',
+        ),
+        unencodable('/physical/name', 'entity "p"', 'physical/name'),
+        unencodable('/physical/schema', 'entity "p"', 'physical/schema'),
+      ],
+      counts: ZERO,
+    });
+  });
+
   test('an empty model and a model whose entities are all logical: the three header lines', () => {
     const empty = ddlModel({ id: 'shop' });
     expect(exportDdl(empty, ddlDialects.mysql)).toEqual({

@@ -190,11 +190,19 @@ export class DomainUses {
   }
 }
 
-/** A column and what its keys need to know of it. */
+/**
+ * A column's type as a foreign key compares it (FR-07): a raw type as
+ * resolved (before `foreignKeyType`), or the text of a known type.
+ */
+export type ComparedType = { raw: string } | { known: string };
+
+/** A column and what its keys and foreign keys need to know of it. */
 export interface BuiltColumn {
   column: DdlColumn;
   /** `false` when the known type may not be in a key (FR-04). */
   keyable: boolean;
+  /** Absent when the column has no type or an unsupported one. */
+  compared?: ComparedType;
 }
 
 /**
@@ -289,5 +297,10 @@ export function buildColumn(
     }
   }
   if (value !== undefined) column.default = ddlDefault(value);
-  return { column, keyable: type?.keyable ?? true };
+  const built: BuiltColumn = { column, keyable: type?.keyable ?? true };
+  if (type !== undefined) {
+    built.compared =
+      type.raw === undefined ? { known: type.text } : { raw: type.raw.text };
+  }
+  return built;
 }

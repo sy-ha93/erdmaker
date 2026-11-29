@@ -1,6 +1,6 @@
 import { readText } from '../command/dictionary/read.js';
 import { field, indexed } from '../validate/plain.js';
-import { checkText } from './columns.js';
+import { checkText, type ComparedType } from './columns.js';
 import type { CheckedDialect } from './dialect-check.js';
 import { physicalNameOf, scopeOf } from './read.js';
 import { attributeObject, cite, keyObject } from './text.js';
@@ -16,6 +16,8 @@ export interface KeyAttribute {
   keyable: boolean;
   /** The attribute's `nullable`. */
   nullable: unknown;
+  /** The type a foreign key compares (FR-07); absent without one. */
+  compared?: ComparedType;
 }
 
 /** The keys of a table (FR-06), and the cells of the keys' attributes read. */

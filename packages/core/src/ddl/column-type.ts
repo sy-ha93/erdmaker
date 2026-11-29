@@ -47,6 +47,25 @@ function described(type: DataType): string {
 }
 
 /**
+ * A copy of `type` with only the parameters that have a meaning for its
+ * base (FR-04); `ignored` hears of each other one, in the order of the
+ * warnings.
+ */
+export function keptParameters(
+  type: DataType,
+  ignored: (name: 'length' | 'precision' | 'scale') => void,
+): DataType {
+  const kept: DataType = { base: type.base };
+  for (const [name, bases] of PARAMETERS) {
+    const value = type[name];
+    if (value === undefined) continue;
+    if (bases.has(kept.base)) kept[name] = value;
+    else ignored(name);
+  }
+  return kept;
+}
+
+/**
  * The type of the column of `attribute` (FR-04), with its issues pushed
  * on `issues`: `no-type`; for a raw type of a migrated attribute,
  * `foreignKeyType` and `identity-on-foreign-key`; for a logical type, the
@@ -93,22 +112,15 @@ export function columnType(
     return { text: written.text, keyable: true, raw };
   }
   const path = `${at}/${resolved.from === 'domain' ? 'domain' : 'type'}`;
-  const type: DataType = { base: resolved.type.base };
-  for (const [name, bases] of PARAMETERS) {
-    const value = resolved.type[name];
-    if (value === undefined) continue;
-    if (bases.has(type.base)) {
-      type[name] = value;
-    } else {
-      issues.push({
-        code: 'type-parameter-ignored',
-        severity: 'warning',
-        file: place.file,
-        path,
-        message: `${object}: ${name} does not apply to ${type.base}; ignored`,
-      });
-    }
-  }
+  const type = keptParameters(resolved.type, (name) => {
+    issues.push({
+      code: 'type-parameter-ignored',
+      severity: 'warning',
+      file: place.file,
+      path,
+      message: `${object}: ${name} does not apply to ${resolved.type.base}; ignored`,
+    });
+  });
   const mapping = dialect.mapType({ ...type });
   if ('unsupported' in mapping) {
     issues.push({

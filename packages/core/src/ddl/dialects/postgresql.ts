@@ -1,4 +1,4 @@
-import type { DataType } from '../../model/types.js';
+import type { DataType, ReferentialAction } from '../../model/types.js';
 import type {
   DdlColumn,
   DdlDialect,
@@ -161,6 +161,15 @@ function addForeignKey(foreignKey: DdlForeignKey): string[] {
   return [lines.join('\n')];
 }
 
+/** FR-07: the referential actions of PostgreSQL, all of them. */
+const ACTIONS: Readonly<Record<ReferentialAction, string>> = {
+  cascade: 'CASCADE',
+  restrict: 'RESTRICT',
+  'set-null': 'SET NULL',
+  'set-default': 'SET DEFAULT',
+  none: 'NO ACTION',
+};
+
 /** The built-in PostgreSQL 17 dialect (F06). */
 export const postgresql: DdlDialect = {
   id: 'postgresql',
@@ -174,7 +183,7 @@ export const postgresql: DdlDialect = {
   mapType,
   foreignKeyType,
   comparableType: (text) => foreignKeyType(text).text,
-  referentialAction: () => undefined,
+  referentialAction: (action) => ({ text: ACTIONS[action] }),
   createTable,
   addForeignKey,
 };
