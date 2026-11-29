@@ -242,7 +242,7 @@ interface NamingViolation {
   | --- | --- | --- | --- | --- | --- |
   | `unknown-word` | 엔터티 파일 | 있다 | 없다 | 없다 | `unmatched` 경우에만(조각 전부, 적힌 그대로). `blank`·`too-long`에는 없다 |
   | `term` | 엔터티 파일 | 있다 | 속성에 적힌 ID | 없다 | 없다 |
-  | `abbreviation`(속성) | 엔터티 파일 | 있다 | 용어가 기준이면 문구의 `<t>`(부록 B), 분해가 기준이면 없다 | `physicalNames`, `morePhysicalNames` | 없다 |
+  | `abbreviation`(속성) | 엔터티 파일 | 있다 | 용어가 기준이면 부록 B의 `<t>`의 정의대로(속성이 용어를 적었으면 그 용어, 아니면 첫 기준 물리명을 가진 첫 용어. 이 문구 자체는 `<t>`를 찍지 않는다), 분해가 기준이면 없다 | `physicalNames`, `morePhysicalNames` | 없다 |
   | `domain` | 엔터티 파일 | 있다 | 문구의 `<t>` | `domains`, `moreDomains` | 없다 |
   | `unassessable` | 엔터티 파일 | 있다 | 용어가 기준이면 문구의 `<t>`, 분해가 기준이면 없다 | 없다 | 없다 |
   | `abbreviation`(용어의 검사) | 사전 파일 | 없다 | 그 용어 | 없다 | 없다 |
