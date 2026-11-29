@@ -1,9 +1,10 @@
-import type { DataType } from '../../model/types.js';
+import type { DataType, DefaultValue } from '../../model/types.js';
 import { field, indexed } from '../../validate/plain.js';
 import { noteWork } from '../work.js';
 import {
   readAbbreviation,
   readDataType,
+  readDefaultValue,
   readEntryId,
   readPhysicalName,
   readTermWords,
@@ -83,6 +84,17 @@ export interface IndexedDomain {
 }
 
 /**
+ * Where a domain of the index comes from, and its `default` (F06 FR-04):
+ * the dictionary file, the place in that file's `domains` list, and the
+ * `default` when it reads as the format's `defaultValue`.
+ */
+export interface DomainSource {
+  readonly default?: DefaultValue;
+  readonly file: string;
+  readonly index: number;
+}
+
+/**
  * The dictionary of a model as the four functions read it (FR-03): what
  * reads, the first of each id, in dictionary order. Holds the files and
  * values read from the items' data, never an item object.
@@ -97,6 +109,8 @@ export interface DictionaryIndex {
   readonly termList: readonly IndexedTerm[];
   readonly groups: ReadonlyMap<string, NameGroup>;
   readonly domains: ReadonlyMap<string, IndexedDomain>;
+  /** Each domain of `domains`, by id: where it is and its `default` (F06 FR-04). */
+  readonly domainSources: ReadonlyMap<string, DomainSource>;
 }
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
@@ -150,12 +164,14 @@ export function buildIndex(items: readonly unknown[]): DictionaryIndex {
   const names = new Map<string, NameBuild>();
   let longest = 0;
   const domains = new Map<string, IndexedDomain>();
+  const domainSources = new Map<string, DomainSource>();
   const terms = new Map<string, IndexedTerm>();
   const termList: IndexedTerm[] = [];
   const groups = new Map<string, GroupBuild>();
 
   // Words and domains first: a term's joined physical name needs every word.
   for (const item of items) {
+    const file = field(item, 'file');
     const data = field(item, 'data');
     for (const [, entry] of listOf(data, 'words')) {
       cells += 1;
@@ -190,7 +206,7 @@ export function buildIndex(items: readonly unknown[]): DictionaryIndex {
         same.add(abbreviation);
       }
     }
-    for (const [, entry] of listOf(data, 'domains')) {
+    for (const [index, entry] of listOf(data, 'domains')) {
       cells += 1;
       const id = readEntryId('domain', entry);
       if (id === undefined || domains.has(id)) continue;
@@ -201,6 +217,13 @@ export function buildIndex(items: readonly unknown[]): DictionaryIndex {
       };
       if (type !== undefined) domain.type = type;
       domains.set(id, domain);
+      const source: Writable<DomainSource> = {
+        file: typeof file === 'string' ? file : '',
+        index,
+      };
+      const value = readDefaultValue(field(entry, 'default'));
+      if (value !== undefined) source.default = value;
+      domainSources.set(id, source);
     }
   }
 
@@ -268,5 +291,14 @@ export function buildIndex(items: readonly unknown[]): DictionaryIndex {
     }
   }
   if (cells > 0) noteWork('dictionary-index', cells);
-  return { words, names, longest, terms, termList, groups, domains };
+  return {
+    words,
+    names,
+    longest,
+    terms,
+    termList,
+    groups,
+    domains,
+    domainSources,
+  };
 }

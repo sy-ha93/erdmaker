@@ -131,6 +131,7 @@
 
 - **용어의 물리명**: `physicalName`이 있으면 그것. 없으면 `words`가 있고 그 ID가 모두 색인에 있으며 모두 약어가 있을 때 약어를 `_`로 이은 것. 그 밖에는 없다.
 - **이름 묶음**: 색인은 정규화한 이름마다 그 이름의 용어들을 한 번 묶어 둔다: 사전 순서의 목록, 물리명 → 그 물리명을 가진 용어들의 도메인 집합(도메인 없는 용어가 있는지 포함), 물리명 없는 용어들의 같은 것, 겹침 없는 물리명과 도메인의 앞 3개와 나머지 수. 속성마다 용어를 다시 훑거나 베끼지 않는다.
+- **도메인의 출처**(`domainSources`, [F06 스펙](./ddl-export.md) FR-04와 결정 40이 더한 것): 색인은 도메인 id → `{ default?, file, index }`(그 도메인의 `default`, 사전 파일, `domains` 목록 안의 자리)의 맵을 도메인 항목과 같은 반복에서 따로 둔다. 도메인 항목(`IndexedDomain`)의 모양과 네 함수의 답, 그 칸 수는 그대로다. F06의 내보내기가 기본값의 출처와 도메인에 알리는 문제의 자리로 쓴다.
 - 색인은 사전 항목 객체의 목록이 순서까지 같은 동안 다시 만들지 않는다(마지막 하나만 기억해도 된다). 엔터티만 바꾼 명령 뒤의 모델에서 다시 만들지 않는다.
 - **결과는 떼어 낸 것이다.** 네 함수가 돌려주는 객체와 배열은 부를 때마다 새로 만들고 모델, 색인, 앞선 결과와 나누지 않는다. 부르는 쪽이 고쳐도 모델과 다음 답이 그대로다.
 
@@ -191,7 +192,7 @@ type ResolvedType =
 
 값은 FR-03의 표로 읽고 차례로 본다. (1) 속성의 `physical.types[dbms]`가 있으면 `physical`, `from: 'attribute'`. (2) 속성에 `domain`이 있고 색인에 그 도메인이 있으면 `from: 'domain'`이고 `domain`에 그 ID가 실린다: 도메인의 `physicalTypes[dbms]`가 있으면 `physical`, 없고 도메인의 `type`이 있으면 `logical`, 둘 다 없으면 `none`. (3) 속성에 `domain`이 없고 `type`이 있으면 `logical`, `from: 'attribute'`. (4) 그 밖에는(둘 다 없음, 없는 도메인) `none`이다. `domain`과 `type`이 함께 적힌 손으로 만든 속성은 `R06`처럼 `domain`을 본다. `dbms`가 글이 아니면 (1)과 도메인의 글자를 건너뛴다.
 
-- **F06과의 경계**: `logical`을 그 DBMS의 글자로 바꾸는 방언 표와 `none`(타입 없는 속성)을 DDL에서 어떻게 할지는 F06이다. F05는 `dbms`가 `model.yaml`의 `targets`에 있는지 보지 않는다.
+- **F06과의 경계**: `logical`을 그 DBMS의 글자로 바꾸는 방언 표와 `none`(타입 없는 속성)을 DDL에서 어떻게 할지는 F06이다([F06 스펙](./ddl-export.md) FR-04의 `mapType`과 부록 A, `none`은 FR-08의 `no-type`). F05는 `dbms`가 `model.yaml`의 `targets`에 있는지 보지 않는다.
 - 이주된 속성도 자기에게 적힌 값으로 푼다(F04가 원본과 같게 둔다). 예제: `customer.cust_no`와 `postgresql`은 `{ kind: 'physical', from: 'domain', domain: 'number', text: 'bigint' }`, `oracle`은 `{ kind: 'logical', from: 'domain', domain: 'number', type: { base: 'integer' } }`. `product.spec`과 `postgresql`은 `{ kind: 'physical', from: 'attribute', text: 'jsonb' }`.
 
 ### FR-07 준수 검사 `checkNaming`
@@ -257,7 +258,7 @@ interface NamingViolation {
 - **stdout**: 그 모델마다 한 줄. `Naming: <compliant> of <checked> attributes comply (<rate>%), <u> not assessable, <n> violation(s)`. `<rate>`는 `rate.toFixed(1)`, `<u>`는 `unassessable`, `<n>`은 `unassessable`이 아닌 위반의 수다(용어의 것 포함). `checked`가 0이면 앞부분이 `Naming: no attributes to check, <u> not assessable, <n> violation(s)`다. `<dir>`이 모델 폴더가 아니면 줄 앞에 `<모델 폴더>: `가 붙는다. 검증 오류가 있는 모델은 줄이 없다.
 - 검증 오류가 하나라도 있으면 끝에 빈 줄과 `<n> error(s)`를 stderr에 찍는다(`validate`와 같다. 위반은 세지 않는다).
 - **종료 코드**: 0은 찾은 모델이 모두 검증 오류 없음(위반과 경고는 상관없다), 1은 검증 오류가 하나 이상, 2는 검사를 하지 못함(`validate`의 경우 그대로: 사용법, 폴더가 아님, 모델 없음, 읽기 실패, 예기치 못한 오류). 2일 때 stdout은 비어 있다.
-- **사용법 문구**: 명령이 없거나 모르는 명령이면 `Usage: erdmaker <validate|check-naming> <dir>`(모르는 명령은 앞에 `Unknown command: <명령>. `). 명령은 맞고 인자 수가 틀리면 `Usage: erdmaker validate <dir>`, `Usage: erdmaker check-naming <dir>`다.
+- **사용법 문구**: 명령이 없거나 모르는 명령이면 `Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql>`(모르는 명령은 앞에 `Unknown command: <명령>. `. `export ddl`과 함께 [F06 스펙](./ddl-export.md) FR-11이 바꾼 문구다). 명령은 맞고 인자 수가 틀리면 `Usage: erdmaker validate <dir>`, `Usage: erdmaker check-naming <dir>`다.
 - 한 줄 규칙(`oneLine`), 출력이 닫혔을 때, `Cannot read <dir>: …`는 F02 FR-11 그대로이고 같은 코드를 쓴다.
 
 ### FR-09 이미 오류가 있는 사전과 모델
@@ -387,7 +388,7 @@ interface NamingViolation {
 - **정규화는 NFC 다음에 공백을 뺀다.** 공백으로 떨어진 조합용 자모는 합쳐지지 않는다(`ᄀ ᅡ`는 `가`와 맞지 않는다).
 - **한도 밖은 판단하지 않는다.** `term`을 적지 않은 속성의 이름이 날것 400 코드 단위나 정규화해 100 코드 포인트를 넘으면 `unknown-word`(`too-long`) 위반이다. `term`을 적은 속성은 FR-05의 순서대로 `term` 위반이다(없는 용어, 또는 이름이 그 용어와 다르다). 100 코드 단위를 넘는 약어는 없는 약어다.
 - **테이블명, 키 이름, 제약 이름은 검사하지 않는다.** 예제의 테이블명은 단어 약어를 따르지 않는다(`고객`의 약어는 `CUST`, 테이블은 `CUSTOMER`).
-- **`resolveType`은 타입만 푼다.** 도메인의 `default`와 `validValues`를 속성에 어떻게 적용할지, 논리 타입의 DBMS 글자는 F06이 정한다. `nameSource`는 명령이 스스로 적지 않는다.
+- **`resolveType`은 타입만 푼다.** 도메인의 `default`와 `validValues`를 속성에 어떻게 적용할지, 논리 타입의 DBMS 글자는 F06이 정한다([F06 스펙](./ddl-export.md): 도메인의 `default`는 FR-05, 논리 타입의 글자는 FR-04와 부록 A. `validValues`는 DDL에 영향을 주지 않는다(FR-03)). `nameSource`는 명령이 스스로 적지 않는다.
 - 이미 오류가 있는 모델에서는 F03 8장의 느슨함이 그대로다(오류 하나를 없애며 하나를 만드는 사전 명령이 받아들여진다).
 
 ## 9. 열린 질문

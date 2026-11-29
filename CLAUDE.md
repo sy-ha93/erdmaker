@@ -10,13 +10,14 @@
 
 ## 지금 상태
 
-모노레포 골격(pnpm 워크스페이스, 패키지 `core`·`cli`·`mcp`·`web`, CI `.github/workflows/ci.yml`)과 모델 파일 형식 초안(`format/v0/`)이 있다. F05(`core-dictionary`)까지 들어왔다.
+모노레포 골격(pnpm 워크스페이스, 패키지 `core`·`cli`·`mcp`·`web`, CI `.github/workflows/ci.yml`)과 모델 파일 형식 초안(`format/v0/`)이 있다. F06(`ddl-export`)까지 들어왔다.
 
 - `core`: 형식 v0 모델 폴더를 메모리 모델로 읽고(`loadModel`) 다시 쓴다(`serializeModel`, `writeModel`). 스키마 검사와 파일 간 규칙(R01~R12), 프로젝트에서 모델 찾기(`findModels`, `validateProject`, P01·P02)를 한다. 파일 접근은 어댑터(`FileSystemAdapter`)로만 한다. 기본 진입점은 브라우저와 Node 양쪽에서 돌고, Node용 어댑터는 `@erdmaker/core/node`에 있다. 스키마는 `src/generated/schemas.ts`에 내장한다(생성물이다. 스키마를 고치면 `pnpm --filter @erdmaker/core generate:schemas`).
-- `cli`: `erdmaker validate <dir>`와 `erdmaker check-naming <dir>` 둘(아래 "명령").
+- `cli`: `erdmaker validate <dir>`, `erdmaker check-naming <dir>`, `erdmaker export ddl <dir> --dialect <mysql|postgresql>` 셋(아래 "명령").
 - `mcp`, `web`: 아직 비어 있다.
 - `core`의 명령 API: `createEditor`가 돌려주는 편집기의 `execute`·`undo`·`redo`가 모델을 고치는 유일한 길이다. 명령은 평범한 JSON이고 종류마다 스키마가 있다(`commandSchemas`). 저장은 `writeChanges`(바뀐 파일만 쓰고 지운다), 새 파일 자리를 피하려면 `listReservedFiles`. 명령은 35종이다: 엔터티·속성·키·주제영역 명령과 `batch`의 17종(F03), 관계·서브타입 9종(`relationship.create`·`update`·`delete`, `subtype.create`·`update`·`delete`·`addMember`·`updateMember`·`removeMember`. F04), 그리고 사전 9종(`word.create`·`update`·`delete`, `term.create`·`update`·`delete`, `domain.create`·`update`·`delete`. F05). 관계를 만들면 부모 키가 자식으로 이주하고(`migratedFrom`), 부모 키가 바뀌면 자식과 손자까지 한 실행 안에서 따라 바뀐다. 롤네임이 필요한지는 실행 전에 순수 함수 `rolenameNeeds`로 물을 수 있다. 규칙은 `docs/specs/core-relationships.md`. 사전 명령은 사전 항목 하나만 바꾸고 엔터티 파일에 옮겨 적지 않으며, `writeChanges`가 사전 파일(모델 폴더 밖의 공용 사전 포함)도 쓴다(규칙은 `docs/specs/core-dictionary.md`).
 - `core`의 사전 조회: 순수 함수 `decomposeTerm`(이름을 사전 단어로 분해한 후보를 정해진 순서로 50개까지. 코어가 하나를 고르지 않는다), `namingFor`(이름의 기준: 적은 용어, 같은 이름의 용어, 분해), `resolveType`(속성의 `physical.types`, 도메인의 `physicalTypes`, 없으면 논리 타입을 `logical`로), `checkNaming`(속성마다 준수·위반·판정 불가와 준수율). `checkNamingProject`는 프로젝트의 모델마다 `validateProject`의 결과에 `checkNaming`을 더한다. 준수 검사는 검증기(`validateModel`)와 따로다. 규칙은 `docs/specs/core-dictionary.md`.
+- `core`의 DDL 내보내기(F06): 순수 함수 `exportDdl(모델, 방언)`이 물리 모델(범위가 `logical`인 것을 뺀다)에서 DDL 글 하나(`text`), 문제(`DdlIssue`, 26개 `code`), 만든 것의 수(`counts`)를 낸다. 검증 오류가 있는 모델과 내보내기 오류가 하나라도 있으면 `text`는 `''`이다. 같은 모델이면 바이트까지 같은 글이다. 내장 방언은 `ddlDialects.mysql`·`ddlDialects.postgresql`(얼려 있다)이고, 방언은 인터페이스 `DdlDialect`라 코어를 고치지 않고 세 번째 방언을 만들어 넘길 수 있다(`cli`의 `third-dialect.test.ts`). `exportDdlProject`는 프로젝트의 모델마다 `validateProject`의 결과에 `ddl`을 더한다(오류 없는 모델에만). 예제의 기대 글은 `packages/core/src/ddl/golden/shop.{postgresql,mysql}.sql`이다. 사전 색인에 도메인의 출처 맵 `domainSources`가 더해졌다. 규칙은 `docs/specs/ddl-export.md`와 부록.
 
 ## 바꾸지 않는 결정
 
@@ -55,19 +56,23 @@
 corepack enable pnpm     # 한 번만. package.json의 packageManager에 적힌 pnpm을 쓴다
 pnpm install
 pnpm build
-pnpm test                # pnpm build 뒤에. 약 1분 40초 걸린다
+pnpm test                # pnpm build 뒤에. 약 1분 45초 걸린다
 pnpm lint                # ESLint, prettier --check, 패키지마다 테스트 포함 타입 검사. pnpm build 뒤에
 pnpm format              # prettier --write
 pnpm validate:format     # pnpm build 뒤에. 예제 모델(format/v0/examples/shop)을 형식 v0로 검사
+docker compose -f docker-compose.test.yml up -d --wait   # pnpm test:db 전에. PostgreSQL 17.11, MySQL 8.4.13
+pnpm test:db             # pnpm build 뒤에. 내보낸 DDL을 실제 DB에 넣어 본다
+docker compose -f docker-compose.test.yml down -v         # 끝나면
 ```
 
 - 설치는 `pnpm install`로 한다. 루트에서 `npm install`을 쓰지 않는다. 워크스페이스 패키지를 연결하지 않고 `package-lock.json`을 다시 만든다.
 - **`pnpm build`가 먼저다.** `test`, `lint`, `validate:format`은 `packages/*/dist`를 읽는다. 빌드 없이 돌리면 `TS2307`이나 파일 없음으로 실패한다(맞는 실패다).
-- `pnpm test`가 약 1분 40초(2026-11-29에 100초쯤) 걸리는 것은 시간 테스트(`*.perf.test.ts`) 때문이다. 다른 테스트가 모두 끝난 뒤 한 파일씩 돈다(`vitest.config.ts`의 `perf` 프로젝트). 처리 시간을 비교하므로 다른 일과 겹치면 흔들릴 수 있다.
+- `pnpm test`가 약 1분 45초(2026-11-30에 104초쯤) 걸리는 것은 시간 테스트(`*.perf.test.ts`) 때문이다. 다른 테스트가 모두 끝난 뒤 한 파일씩 돈다(`vitest.config.ts`의 `perf` 프로젝트). 처리 시간을 비교하므로 다른 일과 겹치면 흔들릴 수 있다.
 - `pnpm lint`의 끝은 `pnpm -r typecheck`다. `core`·`cli`·`mcp`의 `src/**/*.test.ts`까지 `tsc --noEmit`으로 본다.
 - `validate:format`은 `node packages/cli/dist/bin.js validate format/v0/examples/shop`이다. `npm run validate:format`도 된다.
 - 스키마(`format/v0/schema/`)를 고치면 `pnpm --filter @erdmaker/core generate:schemas`로 내장 스키마를 다시 만든다. 잊으면 테스트가 실패한다.
-- CI는 같은 명령을 `install --frozen-lockfile`, `build`, `test`, `lint`, `validate:format` 순서로 돌린다.
+- `pnpm test:db`는 `packages/*/src/**/*.dbtest.ts`(지금은 `packages/core/src/testing/ddl/`의 둘)를 `vitest.db.config.ts`로 돈다. `pnpm test`는 이것을 돌지 않고 Docker 없이도 전과 같이 통과한다. 컨테이너는 `docker-compose.test.yml`이 띄우고 호스트 포트는 `127.0.0.1`의 55432(PostgreSQL)와 53306(MySQL)이다(기본 포트는 이 컴퓨터의 다른 컨테이너가 쓴다). 다른 주소는 `ERDMAKER_TEST_POSTGRES_URL`, `ERDMAKER_TEST_MYSQL_URL`로 준다. 접속하지 못하면 건너뛰지 않고 실패한다(30초쯤 기다린 뒤). 테스트 파일마다 데이터베이스 `erdmaker_<16진수 12자>`를 만들고 끝나면 지운다. 약 5초 걸린다.
+- CI는 작업 둘이다. `check`는 같은 명령을 `install --frozen-lockfile`, `build`, `test`, `lint`, `validate:format` 순서로 돌린다. `db`는 서비스 컨테이너 `postgres:17.11`, `mysql:8.4.13`(같은 포트)을 띄우고 `install --frozen-lockfile`, `build`, `test:db`를 돌린다.
 
 ### `erdmaker validate <dir>`
 
@@ -84,7 +89,7 @@ pnpm validate:format     # pnpm build 뒤에. 예제 모델(format/v0/examples/s
 | 1         | 모델에 오류가 하나 이상                                                                                                                                                                                                           |
 | 2         | 검사를 하지 못함: 사용법 오류, 모르는 명령, 폴더가 아님, 모델 없음, 읽기 실패(`Cannot read <dir>: …`). stderr에 이유 한 줄, stdout은 비어 있다. 결과를 내기 전에 출력이 닫힌 경우와 예기치 못한 오류(`Unexpected error: …`)도 2다 |
 
-명령이 없거나 모르는 명령이면 `Usage: erdmaker <validate|check-naming> <dir>`, 명령은 맞고 인자 수가 틀리면 `Usage: erdmaker validate <dir>`이다.
+명령이 없으면 `Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql>`, 모르는 명령이면 그 앞에 `Unknown command: <명령>. `이 붙는다. 명령은 맞고 인자 수가 틀리면 `Usage: erdmaker validate <dir>`이다.
 
 ### `erdmaker check-naming <dir>`
 
@@ -97,6 +102,23 @@ pnpm validate:format     # pnpm build 뒤에. 예제 모델(format/v0/examples/s
 - 예제(`format/v0/examples/shop`)는 종료 0, `Naming: 4 of 27 attributes comply (14.8%), 0 not assessable, 23 violation(s)`와 `unknown-word` 위반 23줄이다(예제 사전의 단어가 다섯뿐이다).
 
 종료 코드는 `validate`와 뜻이 같고 위반과 상관없다: 0은 찾은 모델이 모두 검증 오류 없음(위반과 경고는 상관없다), 1은 검증 오류가 하나 이상, 2는 검사를 하지 못함(`validate`의 2와 같은 경우. stdout은 비어 있다).
+
+### `erdmaker export ddl <dir> --dialect <mysql|postgresql>`
+
+빌드한 뒤 `node packages/cli/dist/bin.js export ddl <dir> --dialect <mysql|postgresql>`로 부른다. 모델 하나의 DDL을 낸다. `<dir>`은 모델 폴더이거나 모델이 하나뿐인 프로젝트 폴더다. 규칙은 `docs/specs/ddl-export.md`의 FR-11.
+
+- **인자**: `export` 다음은 `ddl`이다. 그 뒤로 `<dir>` 하나와 `--dialect` 하나가 어느 순서로든 온다. `--dialect <이름>`과 `--dialect=<이름>` 둘 다 된다. 이름은 `mysql`이나 `postgresql`(소문자 그대로). `--dialect` 바로 뒤의 토큰은 `-`로 시작해도 그 값이다. `-`로 시작하는 `<dir>`은 `./-x`처럼 준다(`--`는 없다). 형식의 `targets`는 아직 쓰지 않는다.
+- **stdout**: 오류가 없으면 DDL을 바이트 그대로(UTF-8, BOM 없음, 줄 끝 LF, 끝에 줄바꿈 하나) 쓴다. 한 줄 규칙의 이스케이프를 거치지 않는다(모델의 글에 든 CR 등이 그대로 나간다). 오류가 있으면 아무것도 쓰지 않는다.
+- **stderr**: 먼저 `validate`가 찍는 줄(프로젝트의 `P02`, 모델의 오류와 경고). 검증 오류가 없으면 그다음 내보내기 문제를 한 줄씩 `<file>:<line>:<column>: <message> [<code>]`, 경고는 메시지 앞에 `warning: `이다. 위치가 없으면 `:<line>:<column>`이 없다. 검증 오류가 있는 모델은 내보내지 않는다(`[invalid-model]` 줄은 없다). 검증 오류나 내보내기 오류가 있으면 끝에 빈 줄과 `<n> error(s)`(둘을 합친 수. 경고는 세지 않는다). stderr의 줄은 `validate`와 같은 한 줄 규칙을 따른다.
+- **사용법 줄**: 명령이 없으면 `Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql>`, 모르는 명령이면 그 앞에 `Unknown command: <명령>. `. `export` 뒤가 `ddl`이 아니거나 없을 때, `<dir>`이 없거나 둘 이상, `--dialect`가 없거나 둘 이상이거나 값이 없을 때(`--dialect`가 마지막, `--dialect=`), `-`로 시작하는 다른 인자가 있을 때는 `Usage: erdmaker export ddl <dir> --dialect <mysql|postgresql>`. 모르는 방언 이름은 `Unknown dialect: <이름>. ` 뒤에 그 줄이다.
+- **모델이 여럿**이면 `Several models in <dir> (<n>): <폴더 3개까지, 쉼표와 공백으로>[, …]; give one model folder`(연 폴더 자신은 `.`)이고 종료 2다. 폴더가 아님, 모델 없음, `Cannot read`, 닫힌 출력, 예기치 못한 오류는 `validate`와 같다.
+- 예제(`format/v0/examples/shop`)는 두 방언 모두 종료 0이고 stderr가 비어 있다. stdout은 `packages/core/src/ddl/golden/`의 기준 파일과 바이트까지 같다: `postgresql` 182줄·6,560바이트, `mysql` 137줄·4,767바이트. 첫 세 줄은 `-- erdmaker DDL export`, `-- model: shop`, `-- dialect: <방언>`이다.
+
+| 종료 코드 | 뜻                                                                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------------- |
+| 0         | DDL을 썼다(경고는 상관없다)                                                                                    |
+| 1         | 검증 오류나 내보내기 오류가 있어 쓰지 않았다                                                                   |
+| 2         | 내보내지 못함: 위의 사용법 줄, 모르는 방언, 모델이 여럿, 그리고 `validate`의 2와 같은 경우. stdout은 비어 있다 |
 
 ## 문서 위치
 

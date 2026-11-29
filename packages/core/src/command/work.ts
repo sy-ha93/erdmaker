@@ -31,18 +31,29 @@ export type DictionaryWorkKind =
   | 'dictionary-follow';
 
 /**
+ * The work of a DDL export (F06 plan decision 5), counted apart from the
+ * kinds of F03 to F05 for the same reason: the objects of the model it read
+ * (entities, attributes, the attributes of keys, links and the attributes
+ * they move), the lookups in a name space, the issues it gave, and the code
+ * units of the pieces of text it put out. Never reported with no cell
+ * (`testing/ddl-work.ts` checks this).
+ */
+export type DdlWorkKind = 'ddl-object' | 'ddl-name' | 'ddl-issue' | 'ddl-text';
+
+/**
  * Where the working-state helpers report the cells they copied, scanned or
  * indexed (plan decision 9). Does nothing: a test replaces this module to
  * count the work of a batch, so a list copied once per sub-command shows
  * as quadratic work without timing anything.
  */
+export function noteWork(kind: DdlWorkKind, entries: number): void;
 export function noteWork(kind: DictionaryWorkKind, entries: number): void;
 export function noteWork(kind: LinkWorkKind, entries: number): void;
 // The F03 signature stays last: the F03 tests read the kinds of the mocked
 // calls through it (`Parameters` takes the last overload).
 export function noteWork(kind: WorkKind, entries: number): void;
 export function noteWork(
-  kind: WorkKind | LinkWorkKind | DictionaryWorkKind,
+  kind: WorkKind | LinkWorkKind | DictionaryWorkKind | DdlWorkKind,
   entries: number,
 ): void {
   void kind;

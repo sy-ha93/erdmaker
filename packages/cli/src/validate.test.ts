@@ -23,7 +23,8 @@ const EXAMPLE_DIR = join(REPO_DIR, EXAMPLES, 'shop');
 const WANT =
   'OK: 10 entities, 11 relationships, 1 subtype clusters, 3 subject areas, 2 layouts, 5 words, 4 terms, 8 domains';
 const USAGE = 'Usage: erdmaker validate <dir>';
-const COMMANDS_USAGE = 'Usage: erdmaker <validate|check-naming> <dir>';
+const COMMANDS_USAGE =
+  'Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql>';
 
 let bin = '';
 let base = '';

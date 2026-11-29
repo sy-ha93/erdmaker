@@ -1,6 +1,10 @@
 import { stat } from 'node:fs/promises';
 import {
   checkNamingProject,
+  type DdlIssue,
+  type DdlProjectResult,
+  ddlDialects,
+  exportDdlProject,
   type FileSystemAdapter,
   type Issue,
   type ModelResult,
@@ -18,8 +22,11 @@ export interface Output {
   err(line: string): void;
 }
 
-/** The usage without a command, or with one it does not know (F05 FR-08). */
-const USAGE = 'Usage: erdmaker <validate|check-naming> <dir>';
+/** The usage of `export ddl` (F06 FR-11). */
+const EXPORT_USAGE =
+  'Usage: erdmaker export ddl <dir> --dialect <mysql|postgresql>';
+/** The usage without a command, or with one it does not know (F06 FR-11). */
+const USAGE = `Usage: erdmaker <validate|check-naming> <dir> | ${EXPORT_USAGE.slice('Usage: '.length)}`;
 const COMMAND_USAGE = {
   validate: 'Usage: erdmaker validate <dir>',
   'check-naming': 'Usage: erdmaker check-naming <dir>',
@@ -28,6 +35,49 @@ type CommandName = keyof typeof COMMAND_USAGE;
 
 const isCommand = (name: string): name is CommandName =>
   Object.hasOwn(COMMAND_USAGE, name);
+
+type DialectName = keyof typeof ddlDialects;
+
+/** Only the dialects' own keys: `constructor` or `toString` is no dialect. */
+const isDialect = (name: string): name is DialectName =>
+  Object.hasOwn(ddlDialects, name);
+
+const DIALECT_OPTION = '--dialect';
+const DIALECT_PREFIX = `${DIALECT_OPTION}=`;
+
+/**
+ * The folder and the dialect name of `export ddl <dir> --dialect <name>`
+ * (F06 FR-11), from the arguments after `export`; `undefined` for a usage
+ * error. The token right after `--dialect` is always its value, even when
+ * it starts with `-`; any other argument starting with `-` is an error.
+ */
+function exportArgs(
+  args: readonly string[],
+): { dir: string; dialect: string } | undefined {
+  if (args[0] !== 'ddl') return undefined;
+  const dirs: string[] = [];
+  const dialects: string[] = [];
+  for (let at = 1; at < args.length; at += 1) {
+    const arg = args[at]!;
+    if (arg === DIALECT_OPTION) {
+      at += 1;
+      const value = args[at];
+      if (value === undefined || value === '') return undefined;
+      dialects.push(value);
+    } else if (arg.startsWith(DIALECT_PREFIX)) {
+      const value = arg.slice(DIALECT_PREFIX.length);
+      if (value === '') return undefined;
+      dialects.push(value);
+    } else if (arg.startsWith('-')) {
+      return undefined;
+    } else {
+      dirs.push(arg);
+    }
+  }
+  return dirs.length === 1 && dialects.length === 1
+    ? { dir: dirs[0]!, dialect: dialects[0]! }
+    : undefined;
+}
 
 /**
  * C0 controls, DEL, C1 controls, the Unicode line and paragraph separators,
@@ -87,6 +137,12 @@ const placeOf = (line?: number, column?: number): string =>
 function issueLine(issue: Issue): string {
   const warning = issue.severity === 'warning' ? 'warning: ' : '';
   return `${issue.file}${placeOf(issue.line, issue.column)}: ${warning}${issue.message} [${issue.rule}]`;
+}
+
+/** `<file>:<line>:<column>: <message> [<code>]`, `warning: ` before the message of a warning (F06 FR-11). */
+export function ddlIssueLine(issue: DdlIssue): string {
+  const warning = issue.severity === 'warning' ? 'warning: ' : '';
+  return `${issue.file}${placeOf(issue.line, issue.column)}: ${warning}${issue.message} [${issue.code}]`;
 }
 
 /** `<file>:<line>:<column>: warning: <message> [<kind>]` (F05 FR-08). */
@@ -182,10 +238,109 @@ async function folderProblem(path: string): Promise<string | undefined> {
   }
 }
 
+/** The most model folders `Several models` names (F06 FR-11). */
+const NAMED_MODELS = 3;
+
+/** `Several models in <dir> (<n>): a, b, c[, …]; give one model folder`; the opened folder is `.`. */
+function severalModels(dir: string, models: readonly ModelResult[]): string {
+  const names: string[] = [];
+  for (const model of models.slice(0, NAMED_MODELS)) {
+    names.push(model.dir === '' ? '.' : model.dir);
+  }
+  const more = models.length > NAMED_MODELS ? ', …' : '';
+  return `Several models in ${dir} (${models.length}): ${names.join(', ')}${more}; give one model folder`;
+}
+
+/**
+ * `erdmaker export ddl <dir> --dialect <mysql|postgresql>` (F06 FR-11),
+ * `args` being what follows `export`. Exit 2 with one stderr line for a
+ * usage error, an unknown dialect, what `validate` reports with 2, and
+ * several models. With one model: the lines of `validate` on stderr, then
+ * the export issues of a model `validate` would give an OK line; with any
+ * error of either, an empty line and `<n> error(s)` and 1; otherwise the
+ * DDL on stdout as it is (not through `oneLine`) and 0.
+ */
+async function exportDdlMain(
+  args: readonly string[],
+  output: Output,
+  open: (dir: string) => FileSystemAdapter,
+): Promise<number> {
+  const err = (line: string) => output.err(oneLine(line));
+  const parsed = exportArgs(args);
+  if (parsed === undefined) {
+    err(EXPORT_USAGE);
+    return 2;
+  }
+  const { dir, dialect } = parsed;
+  if (!isDialect(dialect)) {
+    err(`Unknown dialect: ${dialect}. ${EXPORT_USAGE}`);
+    return 2;
+  }
+  const problem = await folderProblem(dir);
+  if (problem !== undefined) {
+    err(problem);
+    return 2;
+  }
+  let project: DdlProjectResult;
+  try {
+    project = await exportDdlProject(open(dir), '', ddlDialects[dialect]);
+  } catch (error) {
+    err(`Cannot read ${dir}: ${describeError(error)}`);
+    return 2;
+  }
+  if (project.models.length === 0) {
+    err(`No model found in ${dir}`);
+    return 2;
+  }
+  if (project.models.length > 1) {
+    err(severalModels(dir, project.models));
+    return 2;
+  }
+
+  let errors = reportIssues(project, err);
+  const [passed] = passedModels(project);
+  for (const issue of passed?.ddl?.issues ?? []) {
+    if (issue.severity === 'error') errors += 1;
+    err(ddlIssueLine(issue));
+  }
+  if (errors > 0) {
+    err('');
+    err(`${errors} error(s)`);
+    return 1;
+  }
+  // Without errors the one model passed, and a model without errors of its
+  // own always has its export. The text ends with a line feed, and `cli`
+  // writes one after each line, so the bytes are the text's.
+  const lines = passed!.ddl!.text.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  for (const line of lines) output.out(line);
+  return 0;
+}
+
+/**
+ * Writes the lines of the project issues and of each model's issues, in
+ * that order, and returns the number of errors among them.
+ */
+function reportIssues(
+  project: { issues: readonly Issue[]; models: readonly ModelResult[] },
+  err: (line: string) => void,
+): number {
+  let errors = 0;
+  const report = (issue: Issue) => {
+    if (issue.severity === 'error') errors += 1;
+    err(issueLine(issue));
+  };
+  for (const issue of project.issues) report(issue);
+  for (const model of project.models) {
+    for (const issue of model.issues) report(issue);
+  }
+  return errors;
+}
+
 /**
  * `erdmaker validate <dir>` and `erdmaker check-naming <dir>`: check the
  * models in `dir`, a model folder or a project folder (spec FR-11, F05
- * FR-08). Returns the exit code: 0 when no model has an error (warnings
+ * FR-08); `erdmaker export ddl` is `exportDdlMain` (F06 FR-11). Returns the exit code: 0 when no model has an error (warnings
  * and naming violations do not count), 1 when a model has an error, 2 when
  * the check could not run: a usage error (no or unknown command, a wrong
  * number of arguments), `dir` not a folder, no model found, or a failure
@@ -210,6 +365,7 @@ export async function main(
     err(USAGE);
     return 2;
   }
+  if (command === 'export') return exportDdlMain(args.slice(1), output, open);
   if (!isCommand(command)) {
     err(`Unknown command: ${command}. ${USAGE}`);
     return 2;
@@ -238,15 +394,7 @@ export async function main(
     return 2;
   }
 
-  let errors = 0;
-  const report = (issue: Issue) => {
-    if (issue.severity === 'error') errors += 1;
-    err(issueLine(issue));
-  };
-  for (const issue of project.issues) report(issue);
-  for (const model of project.models) {
-    for (const issue of model.issues) report(issue);
-  }
+  const errors = reportIssues(project, err);
   if (command === 'validate') {
     for (const line of okLines(project)) out(line);
   } else {

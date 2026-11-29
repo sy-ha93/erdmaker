@@ -6,8 +6,22 @@ import {
   commandSchemas,
   createEditor,
   createMemoryFileSystem,
+  type DdlColumn,
+  type DdlDialect,
+  ddlDialects,
+  type DdlExport,
+  type DdlForeignKey,
+  type DdlIssue,
+  type DdlIssueCode,
+  type DdlKey,
+  type DdlNameKind,
+  type DdlProjectResult,
+  type DdlTable,
+  type DdlTypeMapping,
   type Decomposition,
   decomposeTerm,
+  exportDdl,
+  exportDdlProject,
   type Editor,
   findModels,
   listReservedFiles,
@@ -186,5 +200,96 @@ describe('명령 직렬화: 공개 이름', () => {
       violations: [],
     });
     expect('naming' in result.models[1]!).toBe(false);
+  });
+
+  test('the built @erdmaker/core gives exportDdl, exportDdlProject and ddlDialects with their types (F06 FR-15)', async () => {
+    for (const value of [exportDdl, exportDdlProject]) {
+      expect(typeof value).toBe('function');
+    }
+    expect(Object.keys(ddlDialects)).toEqual(['mysql', 'postgresql']);
+    expect(deeplyFrozen(ddlDialects)).toBe(true);
+    const dialect: DdlDialect = ddlDialects.postgresql;
+    expect(dialect.id).toBe('postgresql');
+    const kinds: readonly DdlNameKind[] = dialect.nameGroups[0]!.kinds;
+    expect(kinds).toContain('table');
+    const mapping: DdlTypeMapping = dialect.mapType({ base: 'integer' });
+    expect(mapping).toEqual({ text: 'integer' });
+    const column: DdlColumn = {
+      name: 'C',
+      type: 'integer',
+      notNull: true,
+      comment: 'c',
+    };
+    const key: DdlKey = { name: 'T_pk', columns: ['C'] };
+    const table: DdlTable = {
+      name: 'T',
+      comment: 't',
+      columns: [column],
+      primaryKey: key,
+      uniqueKeys: [],
+      indexes: [],
+    };
+    expect(dialect.createTable(table)[0]).toBe(
+      'CREATE TABLE "T" (\n  "C" integer NOT NULL,\n  CONSTRAINT "T_pk" PRIMARY KEY ("C")\n)',
+    );
+    const foreignKey: DdlForeignKey = {
+      table: { name: 'T' },
+      name: 'T_r',
+      columns: ['C'],
+      references: { name: 'P' },
+      referencedColumns: ['C'],
+    };
+    expect(dialect.addForeignKey(foreignKey)).toEqual([
+      'ALTER TABLE "T"\n  ADD CONSTRAINT "T_r" FOREIGN KEY ("C")\n  REFERENCES "P" ("C")',
+    ]);
+
+    const fs = createMemoryFileSystem({
+      'a/model.yaml': 'formatVersion: "0.1"\nid: a\nname: A\n',
+      'b/model.yaml': 'formatVersion: "0.1"\nid: b\nname: B\n',
+      'b/entities/c.yaml': 'id: c\nname: C\nattributes: 3\n',
+      'c/model.yaml': 'formatVersion: "0.1"\nid: c\nname: C\n',
+      'c/entities/e.yaml':
+        'id: e\nname: E\nphysical:\n  name: E\nattributes:\n  - id: a\n    name: A\n    physical:\n      name: A\n',
+    });
+    const exported: DdlExport = exportDdl(
+      (await loadModel(fs, 'a')).model,
+      ddlDialects.mysql,
+    );
+    expect(exported).toEqual({
+      text: '-- erdmaker DDL export\n-- model: a\n-- dialect: mysql\n',
+      issues: [],
+      counts: {
+        tables: 0,
+        columns: 0,
+        primaryKeys: 0,
+        uniqueKeys: 0,
+        indexes: 0,
+        foreignKeys: 0,
+      },
+    });
+    const result: DdlProjectResult = await exportDdlProject(
+      fs,
+      '',
+      ddlDialects.mysql,
+    );
+    expect(result.models.map((model) => model.dir)).toEqual(['a', 'b', 'c']);
+    expect(result.models[0]!.ddl).toEqual(exported);
+    expect('ddl' in result.models[1]!).toBe(false);
+    const issues: DdlIssue[] = result.models[2]!.ddl!.issues;
+    const code: DdlIssueCode | undefined = issues[0]?.code;
+    expect(code).toBe('no-type');
+    expect(issues).toEqual([
+      {
+        code: 'no-type',
+        severity: 'error',
+        file: 'c/entities/e.yaml',
+        path: '/attributes/0',
+        line: 6,
+        column: 5,
+        message:
+          'attribute "a" of entity "e": no type; give it a domain or a type',
+      },
+    ]);
+    expect(result.models[2]!.ddl!.text).toBe('');
   });
 });
