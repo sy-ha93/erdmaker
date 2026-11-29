@@ -74,7 +74,7 @@
 
 ### FR-01 명령과 대상
 
-- 명령 9종의 필드는 부록 A다. 종류마다 `commandSchemas`의 스키마 하나와 처리 하나를 더한다. 값은 형식의 공통 정의(`id`, `dataType`, `physicalTypes`, `validValues`, `defaultValue`, `ext`)를 `$ref`로 가리키고, 그 밖의 필드 규칙은 `dictionary.schema.json`의 것을 옮겨 적어 F03의 동기화 테스트에 더한다(`name`의 `minLength: 1`, `synonyms`·`forbiddenWords`의 `uniqueItems`, 용어 `words`의 `minItems: 1`).
+- 명령 9종의 필드는 부록 A다. 종류마다 `commandSchemas`의 스키마 하나와 처리 하나를 더한다. 값은 형식의 공통 정의(`id`, `dataType`, `physicalTypes`, `validValues`, `defaultValue`, `ext`)를 `$ref`로 가리키고, 그 밖의 필드 규칙은 `dictionary.schema.json`의 것을 옮겨 적어 F03의 동기화 테스트에 더한다(`name`의 `minLength: 1`, `synonyms`·`forbiddenWords`의 `uniqueItems`, 용어 `words`의 `minItems: 1`). 배열 필드는 셋이다: `synonyms`와 `forbiddenWords`는 형식의 것을 그대로 옮긴 글의 목록(`uniqueItems: true`, 항목은 `minLength: 1`인 글)이고, 용어의 `words`는 ID의 목록이되 형식처럼 `minItems: 1`이고 `uniqueItems`가 없다.
 - **바로 찾는 것**: 수정·삭제의 `id`(모델의 모든 사전 항목에서 그 종류의 목록을 훑는다), 생성의 `file`. 없으면 `not-found`, `id`가 둘 이상이면 `ambiguous-target`이다. **저장만 하는 것**: 용어의 `words`와 `domain`. 끝의 검증(`R02`)이 본다. 그래서 `batch`에서는 용어를 단어보다 먼저 만들어도 된다.
 - **ID**: 이름 공간은 셋이고(단어끼리, 용어끼리, 도메인끼리. 형식 검증 규칙 1) 모델의 사전 항목 전체에 걸친다. 직접 주지 않으면 F03 FR-05의 슬러그와 접미사(`_2`, `_3`…)로 만든다. 재료는 결정 2의 순서다. F03 FR-05의 재료 규칙("없거나 슬러그가 비면" 다음 재료. `command/ids.ts`의 `firstSlug`)대로, 재료마다 슬러그를 내어 처음 비지 않는 것을 쓰고 모두 비면 `word`, `term`, `domain`이다(`abbreviation: "!!!"`, `englishName: customer`이면 `customer`). 쓸 수 없는 이유는 F03 FR-05의 1(이미 있음)뿐이다(ID가 파일 이름이 아니다). 직접 준 `id`가 있으면 `id-taken`이다. ID는 어떤 명령으로도 바뀌지 않는다.
 - **들어갈 항목**(생성): `file`이 있으면 그 `file`을 가진 사전 항목(글자가 정확히 같아야 한다). 없으면 모델의 사전 목록 순서로 그 종류의 목록(자기 키이고 배열인 것. 비어 있어도 된다)을 가진 첫 항목, 없으면 첫 항목이다. 새 것은 그 목록의 끝에 붙고 목록이 없으면 만든다.
@@ -303,7 +303,11 @@ interface NamingViolation {
   | | "a path after's manifest or a dictionary holds is not removed" | 사전 갈래: 엔터티가 있던 `x.yaml`을 사전 항목이 가지면 `before`의 그 경로 항목과 객체가 달라 `written`이 `['x.yaml']`이고 글이 `{}\n`이다(`removed`는 `[]`). 매니페스트 갈래는 그대로다 |
   | `core/src/command/schemas.test.ts` | `APPENDIX_A` | 9종의 행을 더한다 |
   | | `TRANSCRIBED`와 "each copied rule is found in the format schema where expected"의 자리 목록 | `dictionary.schema.json`에서 옮겨 적은 필드(`englishName`, `abbreviation`, `classifier`, `synonyms`, `forbiddenWords`, `physicalName`, `category`, 단어·용어·도메인의 `name`)와 그 자리 |
-  | | `tied`(ID 목록) | 용어의 `words`(`minItems: 1`, `uniqueItems` 없음) |
+  | | `tied`(ID 목록) | `term.create`의 `words`와 `term.update`의 `set.words`를 `dictionary`의 `/properties/terms/items/properties/words`에 묶는다 |
+  | | "%s copies the format rules it does not point at"의 배열 갈래(`schema.type === 'array' && field !== 'commands'`. 지금은 모든 배열을 `uniqueItems: true`인 ID 목록으로 보고 `minItems`는 이름 붙은 경우에만 1이다) | 그 갈래 **앞에** 두 갈래를 더한다. (1) 단어·용어 명령의 `synonyms`, `forbiddenWords`(생성과 `set`): ID 목록이 아니라 옮겨 적은 규칙이고 형식의 그 자리와 `toEqual`이다(`{ type: array, items: { type: string, minLength: 1 }, uniqueItems: true }`). (2) 용어 명령의 `words`: `{ type: array, items: { $ref: …#/$defs/id }, minItems: 1 }`과 `toEqual`이고 `uniqueItems`가 없다(형식이 겹친 ID를 받는다). 있던 갈래의 단언(`uniqueItems: true`, `minItems`의 네 경우)은 글자 그대로 두고 앞의 26종은 모두 그 갈래로 간다 |
+  | | 같은 테스트의 `formatPosition`과 나머지 갈래 | `formatPosition`에 `word`·`term`·`domain`의 자리(`dictionary`의 `/properties/<목록>/items/properties/<필드>`)를 더한다. 형식에 자리가 없는 `file`은 갈래 하나를 더해 `{ type: string, minLength: 1 }`과 `toEqual`로 본다. `$ref` 갈래, `rolenames`·`resync`·`members` 갈래, 끝의 `TRANSCRIBED` 갈래의 단언은 그대로다 |
+  | | "%s has the fields of appendix A, and only them" | 단언은 그대로다. 9종이 같은 모양(`additionalProperties: false`, `required`, `set`, 열거형 `unset`)을 지켜 `APPENDIX_A`의 새 행만으로 통과한다 |
+  | | "the refused table has the type messages and the schema messages of appendix B"(`typeRows` 5, `schemaRows` 13)와 `testing/commands.ts`의 `REJECTED_INPUTS`(`hostile.test.ts`, `copy.test.ts`도 쓴다) | 그대로다. 9종의 거부 사례(AC-01)는 새 테스트 파일의 자기 표에 두고 `REJECTED_INPUTS`에 더하지 않는다 |
   | | "commandSchemas has the 26 kinds of appendix A", "the samples cover the 26 kinds and each passes its schema" | 35 |
   | `core/src/command/handlers.test.ts` | "the samples cover the 26 kinds, each with its expected items" | 35 |
   | `core/src/command/undo-roundtrip.test.ts` | 종류 수 `toBe(26)` | 35 |
