@@ -1472,3 +1472,226 @@ describe('준수 검사', () => {
     });
   });
 });
+
+describe('준수 검사: 단계 3~4 리뷰 대응', () => {
+  const word = (id: string, name: string, abbreviation?: string) =>
+    abbreviation === undefined ? { id, name } : { id, name, abbreviation };
+  const withWords = (list: unknown[]) =>
+    dictionaryItem('dictionary/w.yaml', { words: list });
+  const kinds = (report: NamingReport) =>
+    report.violations.map((one) => one.kind);
+
+  test('a physical name of exactly 10,099 code units is followed and complies', () => {
+    const physical = Array(100).fill('A'.repeat(100)).join('_');
+    expect(physical).toHaveLength(10_099);
+    const report = checkNaming(
+      modelOf(
+        [withWords([word('a', '가', 'A'.repeat(100))])],
+        [{ id: 'x', name: '가'.repeat(100), physical: { name: physical } }],
+      ),
+    );
+    expect(report.compliant).toBe(1);
+    expect(report.violations).toEqual([]);
+  });
+
+  test('the name of a given term is compared with its case', () => {
+    const report = checkNaming(
+      modelOf(
+        [terms([{ id: 't', name: 'ab', physicalName: 'P' }])],
+        [{ id: 'x', name: 'Ab', term: 't', physical: { name: 'P' } }],
+      ),
+    );
+    expect(kinds(report)).toEqual(['term']);
+  });
+
+  test('quoted text is cut by code points: 30 astral ones stay whole, 51 are cut at 50', () => {
+    const at = (count: number) =>
+      checkNaming(modelOf([], [{ id: 'x', name: '𠀀'.repeat(count) }]))
+        .violations[0]!.message;
+    expect(at(30)).toBe(
+      `attribute "x": name "${'𠀀'.repeat(30)}" has parts that are not dictionary words: "${'𠀀'.repeat(30)}"`,
+    );
+    expect(at(51)).toBe(
+      `attribute "x": name "${'𠀀'.repeat(50)}…" has parts that are not dictionary words: "${'𠀀'.repeat(50)}…"`,
+    );
+  });
+
+  test('of two terms without a physical name or a domain the unassessable one names the first', () => {
+    const report = checkNaming(
+      modelOf(
+        [
+          terms([
+            { id: 't1', name: '가' },
+            { id: 't2', name: '가' },
+          ]),
+        ],
+        [{ id: 'x', name: '가', physical: { name: 'P' } }],
+      ),
+    );
+    expect(report.violations).toHaveLength(1);
+    expect(report.violations[0]).toMatchObject({
+      kind: 'unassessable',
+      term: 't1',
+      message: 'attribute "x": term "t1" has no physical name to compare with',
+    });
+  });
+
+  test('a rolename is unassessable against the first unnamed term, whatever its domain', () => {
+    const report = checkNaming(
+      modelOf(
+        [
+          terms([
+            { id: 't1', name: '가', domain: 'd' },
+            { id: 't2', name: '가' },
+          ]),
+        ],
+        [
+          {
+            id: 'x',
+            name: '가',
+            rolenamed: true,
+            domain: 'z',
+            physical: { name: 'P' },
+          },
+        ],
+      ),
+    );
+    expect(report.violations).toHaveLength(1);
+    expect(report.violations[0]).toMatchObject({
+      kind: 'unassessable',
+      term: 't1',
+    });
+  });
+
+  test('a word without an abbreviation counts only on a way that covers the name', () => {
+    // 가나 has no abbreviation but leaves 다 uncovered; 가 + 나다 is the only cover.
+    const report = checkNaming(
+      modelOf(
+        [
+          withWords([
+            word('ga', '가', 'A'),
+            word('gana', '가나'),
+            word('nada', '나다', 'ND'),
+          ]),
+        ],
+        [{ id: 'x', name: '가나다', physical: { name: 'X' } }],
+      ),
+    );
+    expect(kinds(report)).toEqual(['abbreviation']);
+    expect(report.violations[0]!.expected).toEqual({
+      physicalNames: ['A_ND'],
+      morePhysicalNames: 0,
+    });
+  });
+
+  test("the term check's path is the term's place in its list, past an entry that does not read", () => {
+    const report = checkNaming(
+      modelOf(
+        [
+          terms(
+            [
+              { id: 'nameless' },
+              { id: 't', name: '가', words: ['w'], physicalName: 'WRONG' },
+            ],
+            [word('w', '가', 'A')],
+          ),
+        ],
+        [],
+      ),
+    );
+    expect(report.violations).toEqual([
+      {
+        kind: 'abbreviation',
+        severity: 'warning',
+        file: 'dictionary/t.yaml',
+        path: '/terms/1/physicalName',
+        message:
+          'term "t": physical name "WRONG" differs from its words\' abbreviations "A"',
+        term: 't',
+      },
+    ]);
+  });
+
+  test('abbreviations are compared as written: a leading or trailing _ is not dropped', () => {
+    for (const abbreviation of ['A_', '_A']) {
+      const report = checkNaming(
+        modelOf(
+          [withWords([word('a', '가', abbreviation)])],
+          [{ id: 'x', name: '가', physical: { name: 'A' } }],
+        ),
+      );
+      expect({ abbreviation, kinds: kinds(report) }).toEqual({
+        abbreviation,
+        kinds: ['abbreviation'],
+      });
+      expect(report.violations[0]!.expected?.physicalNames).toEqual([
+        abbreviation,
+      ]);
+    }
+    const fits = checkNaming(
+      modelOf(
+        [withWords([word('a', '가', 'A_')])],
+        [{ id: 'x', name: '가', physical: { name: 'A_' } }],
+      ),
+    );
+    expect(fits.violations).toEqual([]);
+  });
+
+  test('unmatched parts are printed and counted with repeats', () => {
+    const report = checkNaming(
+      modelOf(
+        [withWords([word('a', '가', 'A')])],
+        [{ id: 'x', name: '나가나가나가나가나' }],
+      ),
+    );
+    expect(report.violations[0]!.unmatched).toEqual([
+      '나',
+      '나',
+      '나',
+      '나',
+      '나',
+    ]);
+    expect(report.violations[0]!.message).toBe(
+      'attribute "x": name "나가나가나가나가나" has parts that are not dictionary words: "나", "나", "나" (and 2 more)',
+    );
+  });
+
+  test('the domain message names the first term with the standard domain among the candidates that supplied it', () => {
+    const report = checkNaming(
+      modelOf(
+        [
+          terms([
+            { id: 'tA', name: '가', physicalName: 'X', domain: 'd1' },
+            { id: 'tB', name: '가', physicalName: 'P', domain: 'd1' },
+          ]),
+        ],
+        [{ id: 'x', name: '가', domain: 'd3', physical: { name: 'P' } }],
+      ),
+    );
+    expect(report.violations).toHaveLength(1);
+    expect(report.violations[0]).toMatchObject({
+      kind: 'domain',
+      term: 'tB',
+      message: 'attribute "x": domain "d3" is not the domain "d1" of term "tB"',
+    });
+  });
+
+  test('an unassessable record has no expected', () => {
+    const byTerm = checkNaming(
+      modelOf(
+        [terms([{ id: 't', name: '가' }])],
+        [{ id: 'x', name: '가', physical: { name: 'P' } }],
+      ),
+    ).violations[0]!;
+    const byWords = checkNaming(
+      modelOf(
+        [withWords([word('a', '가')])],
+        [{ id: 'x', name: '가', physical: { name: 'P' } }],
+      ),
+    ).violations[0]!;
+    for (const one of [byTerm, byWords]) {
+      expect(one.kind).toBe('unassessable');
+      expect('expected' in one).toBe(false);
+    }
+  });
+});

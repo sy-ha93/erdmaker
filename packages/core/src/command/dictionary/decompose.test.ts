@@ -414,3 +414,12 @@ describe('분해', () => {
     expect(cells).toBeLessThanOrEqual(400);
   });
 });
+
+describe('분해: 단계 3~4 리뷰 대응', () => {
+  test('NFC before white space goes: a space between two jamo keeps them apart', () => {
+    const model = withWords([{ id: 'ga', name: '가', abbreviation: 'GA' }]);
+    // Joined first, then the space dropped: ᄀ and ᅡ never compose into 가.
+    expect(decomposeTerm(model, 'ᄀ ᅡ')).toEqual(unmatched(['가']));
+    expect(decomposeTerm(model, '가').status).toBe('matched');
+  });
+});

@@ -244,3 +244,23 @@ describe('타입 풀기', () => {
     });
   });
 });
+
+describe('타입 풀기: 단계 3~4 리뷰 대응', () => {
+  test("the attribute's own physical.types: an own key named constructor is read; an inherited one is not", () => {
+    const model = withDomains([]);
+    const attribute = {
+      type: { base: 'string' as const },
+      physical: { types: { constructor: 'x' } },
+    };
+    expect(resolveType(model, attribute, 'constructor')).toEqual({
+      kind: 'physical',
+      from: 'attribute',
+      text: 'x',
+    });
+    expect(resolveType(model, attribute, 'toString')).toEqual({
+      kind: 'logical',
+      from: 'attribute',
+      type: { base: 'string' },
+    });
+  });
+});
