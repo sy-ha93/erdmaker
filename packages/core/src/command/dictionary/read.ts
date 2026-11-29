@@ -1,4 +1,5 @@
-import type { DataType, Scope } from '../../model/types.js';
+import type { DataType, DefaultValue, Scope } from '../../model/types.js';
+import { isJsonNumber } from '../../validate/json-value.js';
 import { field, ownStrings } from '../../validate/plain.js';
 import { ABBREVIATION_LIMIT } from './text.js';
 
@@ -141,6 +142,30 @@ export function readPhysicalType(
   if (!isRecord(types)) return undefined;
   const found = field(types, dbms);
   return typeof found === 'string' && found !== '' ? found : undefined;
+}
+
+/**
+ * A `default` as the format's `defaultValue` holds it: a string, a number
+ * the format can hold (`isJsonNumber`), a boolean, or an object whose one
+ * own key is `expression`, a string that is not empty (a new object).
+ * `undefined` for anything else. Never calls a getter; never throws.
+ */
+export function readDefaultValue(value: unknown): DefaultValue | undefined {
+  switch (typeof value) {
+    case 'string':
+    case 'boolean':
+      return value;
+    case 'number':
+      return isJsonNumber(value) ? value : undefined;
+  }
+  if (!isRecord(value)) return undefined;
+  const expression = field(value, 'expression');
+  if (typeof expression !== 'string' || expression === '') return undefined;
+  try {
+    return Reflect.ownKeys(value).length === 1 ? { expression } : undefined;
+  } catch {
+    return undefined; // a Proxy whose trap throws
+  }
 }
 
 const SCOPES: ReadonlySet<string> = new Set(['both', 'logical', 'physical']);

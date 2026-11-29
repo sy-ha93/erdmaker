@@ -7,13 +7,14 @@ import type { ReadonlyModel } from '../model/types.js';
 import { validateModel } from '../validate/index.js';
 import type { FilePositions } from '../validate/issues.js';
 import { field, indexed } from '../validate/plain.js';
-import { columnType } from './column-type.js';
+import { buildColumn, checkComment, checkText, DomainUses } from './columns.js';
 import {
   type CheckedDialect,
   checkDialect,
   DialectFault,
 } from './dialect-check.js';
 import { finishDdlIssues } from './issues.js';
+import { type KeyAttribute, tableKeys } from './keys.js';
 import {
   itemsOf,
   linkedSchemas,
@@ -21,7 +22,7 @@ import {
   scopeOf,
   schemaOf,
 } from './read.js';
-import { attributeObject, cite, entityObject, header } from './text.js';
+import { cite, entityObject, header } from './text.js';
 import type {
   DdlColumn,
   DdlDialect,
@@ -151,8 +152,12 @@ function exportChecked(
   const linked = linkedSchemas(manifestData);
   const issues: DdlIssue[] = [];
   const tables: TableBuild[] = [];
+  const uses = new DomainUses();
   let objects = 0;
   let columns = 0;
+  let primaryKeys = 0;
+  let uniqueKeys = 0;
+  let indexes = 0;
 
   for (const { file, data } of itemsOf(model, 'entities')) {
     objects += 1;
@@ -162,6 +167,13 @@ function exportChecked(
     // A table of a linked schema is someone else's: nothing of it is read here.
     if (schema !== undefined && linked.has(schema)) continue;
     const entity = readText(data, 'id') ?? '';
+    const object = entityObject(entity);
+    const at = (path: string, name: string) => ({
+      file,
+      path,
+      object,
+      field: name,
+    });
     let name = physicalNameOf(data);
     if (name === undefined) {
       name = entity;
@@ -170,40 +182,43 @@ function exportChecked(
         severity: 'warning',
         file,
         path: '',
-        message: `${entityObject(entity)}: no physical name; exported as "${cite(entity)}"`,
+        message: `${object}: no physical name; exported as "${cite(entity)}"`,
       });
+    } else {
+      checkText(name, at('/physical/name', 'physical/name'), issues);
     }
+    if (schema !== undefined) {
+      checkText(schema, at('/physical/schema', 'physical/schema'), issues);
+    }
+    const comment = readText(data, 'name') ?? '';
+    checkText(comment, at('/name', 'name'), issues);
+    checkComment(
+      dialect,
+      comment,
+      dialect.commentLimit?.table,
+      { file, path: '/name', object },
+      issues,
+    );
     const built: DdlColumn[] = [];
+    const byId = new Map<string, KeyAttribute>();
     for (const [i, attribute] of indexed(field(data, 'attributes'))) {
       objects += 1;
-      if (scopeOf(attribute, entityScope) === 'logical') continue;
       const id = readText(attribute, 'id') ?? '';
-      let columnName = physicalNameOf(attribute);
-      if (columnName === undefined) {
-        columnName = id;
-        issues.push({
-          code: 'physical-name-missing',
-          severity: 'warning',
-          file,
-          path: `/attributes/${i}`,
-          message: `${attributeObject(id, entity)}: no physical name; exported as "${cite(id)}"`,
-        });
+      const nullable = field(attribute, 'nullable');
+      if (scopeOf(attribute, entityScope) === 'logical') {
+        if (!byId.has(id)) byId.set(id, { index: i, keyable: true, nullable });
+        continue;
       }
-      const type = columnType(
+      const { column, keyable } = buildColumn(
         dialect,
         index,
         attribute,
         { file, index: i, entity, attribute: id },
         issues,
+        uses,
       );
-      const column: DdlColumn = {
-        name: columnName,
-        type: type?.text ?? '',
-        notNull: field(attribute, 'nullable') === false,
-        comment: readText(attribute, 'name') ?? '',
-      };
-      if (type?.mapped !== undefined) column.mapped = type.mapped;
       built.push(column);
+      if (!byId.has(id)) byId.set(id, { index: i, column, keyable, nullable });
     }
     if (built.length === 0) {
       issues.push({
@@ -211,20 +226,35 @@ function exportChecked(
         severity: 'error',
         file,
         path: '',
-        message: `${entityObject(entity)}: no physical attributes; the export does not write a table without columns`,
+        message: `${object}: no physical attributes; the export does not write a table without columns`,
       });
     }
     columns += built.length;
+    const keys = tableKeys(
+      dialect,
+      data,
+      { file, entity, table: name },
+      byId,
+      issues,
+    );
+    objects += keys.cells;
     const table: DdlTable = {
       name,
-      comment: readText(data, 'name') ?? '',
+      comment,
       columns: built,
-      uniqueKeys: [],
-      indexes: [],
+      uniqueKeys: keys.uniqueKeys,
+      indexes: keys.indexes,
     };
+    if (keys.primaryKey !== undefined) {
+      table.primaryKey = keys.primaryKey;
+      primaryKeys += 1;
+    }
+    uniqueKeys += keys.uniqueKeys.length;
+    indexes += keys.indexes.length;
     if (schema !== undefined) table.schema = schema;
     tables.push({ table, entity });
   }
+  uses.check(dialect, index, issues);
   note('ddl-object', objects);
   note('ddl-issue', issues.length);
 
@@ -247,6 +277,13 @@ function exportChecked(
   return {
     text: pieces.join(''),
     issues: finished,
-    counts: { ...zero(), tables: tables.length, columns },
+    counts: {
+      ...zero(),
+      tables: tables.length,
+      columns,
+      primaryKeys,
+      uniqueKeys,
+      indexes,
+    },
   };
 }

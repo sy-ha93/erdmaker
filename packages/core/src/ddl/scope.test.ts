@@ -407,13 +407,13 @@ describe('범위와 순서', () => {
       '-- dialect: postgresql',
       '',
       'CREATE TABLE "s"."T" (',
-      expect.stringMatching(/^ {2}"a" integer(?:,|$)/),
-      expect.stringMatching(/^ {2}"b" varchar\(5\)(?:,|$)/),
+      '  "a" integer,',
+      '  "b" varchar(5)',
     ]);
     expect(lines('mysql').slice(4, 7)).toEqual([
       'CREATE TABLE `s`.`T` (',
-      expect.stringMatching(/^ {2}`a` int(?:,|$)/),
-      expect.stringMatching(/^ {2}`b` varchar\(5\)(?:,|$)/),
+      "  `a` int COMMENT 'a',",
+      "  `b` varchar(5) COMMENT 'b'",
     ]);
   });
 

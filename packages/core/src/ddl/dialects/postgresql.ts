@@ -1,5 +1,6 @@
 import type { DataType } from '../../model/types.js';
 import type {
+  DdlColumn,
   DdlDialect,
   DdlForeignKey,
   DdlTable,
@@ -92,12 +93,55 @@ function foreignKeyType(text: string): { text: string; identity?: true } {
     : { text: integer };
 }
 
+/** A text literal: `'…'` with `'` doubled; a backslash is kept (`standard_conforming_strings`). */
+const literal = (text: string): string => `'${text.replaceAll("'", "''")}'`;
+
+const list = (names: readonly string[]): string => names.map(quote).join(', ');
+
+/** What follows `DEFAULT` (FR-09). */
+function defaultText(value: NonNullable<DdlColumn['default']>): string {
+  switch (value.kind) {
+    case 'string':
+      return literal(value.value);
+    case 'boolean':
+      return value.value ? 'TRUE' : 'FALSE';
+    default:
+      return value.text;
+  }
+}
+
 function createTable(table: DdlTable): string[] {
+  const name = qualified(table);
   const lines: string[] = [];
   for (const column of table.columns) {
-    lines.push(`  ${quote(column.name)} ${column.type}`);
+    let line = `  ${quote(column.name)} ${column.type}`;
+    if (column.notNull) line += ' NOT NULL';
+    if (column.default !== undefined) {
+      line += ` DEFAULT ${defaultText(column.default)}`;
+    }
+    lines.push(line);
   }
-  return [`CREATE TABLE ${qualified(table)} (\n${lines.join(',\n')}\n)`];
+  if (table.primaryKey !== undefined) {
+    lines.push(
+      `  CONSTRAINT ${quote(table.primaryKey.name)} PRIMARY KEY (${list(table.primaryKey.columns)})`,
+    );
+  }
+  for (const key of table.uniqueKeys) {
+    lines.push(`  CONSTRAINT ${quote(key.name)} UNIQUE (${list(key.columns)})`);
+  }
+  const statements = [`CREATE TABLE ${name} (\n${lines.join(',\n')}\n)`];
+  for (const index of table.indexes) {
+    statements.push(
+      `CREATE INDEX ${quote(index.name)} ON ${name} (${list(index.columns)})`,
+    );
+  }
+  statements.push(`COMMENT ON TABLE ${name} IS ${literal(table.comment)}`);
+  for (const column of table.columns) {
+    statements.push(
+      `COMMENT ON COLUMN ${name}.${quote(column.name)} IS ${literal(column.comment)}`,
+    );
+  }
+  return statements;
 }
 
 function addForeignKey(foreignKey: DdlForeignKey): string[] {

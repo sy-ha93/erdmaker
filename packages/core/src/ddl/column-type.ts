@@ -24,6 +24,8 @@ export interface ColumnType {
   mapped?: DataType;
   /** `false` when `mapType` said no key may use the type. */
   keyable: boolean;
+  /** For a raw type: the text as written, and the domain whose `physicalTypes` holds it. */
+  raw?: { text: string; domain?: string };
 }
 
 /** Where the attribute is: its entity's file, its place in `attributes` and the two ids. */
@@ -73,7 +75,11 @@ export function columnType(
     return undefined;
   }
   if (resolved.kind === 'physical') {
-    if (!isMigrated(attribute)) return { text: resolved.text, keyable: true };
+    const raw: { text: string; domain?: string } = { text: resolved.text };
+    if (resolved.domain !== undefined) raw.domain = resolved.domain;
+    if (!isMigrated(attribute)) {
+      return { text: resolved.text, keyable: true, raw };
+    }
     const written = dialect.foreignKeyType(resolved.text);
     if (written.identity) {
       issues.push({
@@ -84,7 +90,7 @@ export function columnType(
         message: `${object}: the type "${cite(written.text)}" generates values, but this column takes its value from the parent; it is exported as written`,
       });
     }
-    return { text: written.text, keyable: true };
+    return { text: written.text, keyable: true, raw };
   }
   const path = `${at}/${resolved.from === 'domain' ? 'domain' : 'type'}`;
   const type: DataType = { base: resolved.type.base };

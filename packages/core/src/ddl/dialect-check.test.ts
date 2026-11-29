@@ -10,7 +10,7 @@ import {
 } from '../testing/ddl/models.js';
 import { ddlDialects } from './dialects/index.js';
 import { exportDdl } from './export.js';
-import type { DdlDialect, DdlExport } from './types.js';
+import type { DdlDialect, DdlExport, DdlTable } from './types.js';
 
 const ZERO = {
   tables: 0,
@@ -293,6 +293,100 @@ describe('방언이 맡는 것: 방언의 잘못', () => {
     expect(exportDdl(migrated(), dialect)).toEqual(
       internal('DDL export failed: foreignKeyType threw'),
     );
+  });
+
+  test.each([
+    ['a primary key', (table: DdlTable) => table.primaryKey !== undefined],
+    ['an index', (table: DdlTable) => table.indexes.length > 0],
+    ['a unique key', (table: DdlTable) => table.uniqueKeys.length > 0],
+    [
+      'a default',
+      (table: DdlTable) =>
+        table.columns.some((column) => column.default !== undefined),
+    ],
+    [
+      'a NOT NULL column',
+      (table: DdlTable) => table.columns.some((column) => column.notNull),
+    ],
+  ])(
+    'createTable that throws on a table with %s: one internal issue',
+    (_, when) => {
+      const model = ddlModel({
+        entities: [
+          table(
+            't',
+            [
+              typed('a', { base: 'integer' }, { nullable: false }),
+              typed('b', { base: 'integer' }, { default: 1 }),
+            ],
+            {
+              keys: [
+                ...primaryKey('a')!,
+                { id: 'ak', kind: 'alternate', attributes: ['b'] },
+                { id: 'ix', kind: 'inversion', attributes: ['b'] },
+              ],
+            },
+          ),
+        ],
+      });
+      const dialect = changed({
+        createTable: (one: DdlTable) => {
+          if (when(one)) throw new Error('no');
+          return ['x'];
+        },
+      });
+      expect(exportDdl(model, dialect)).toEqual(
+        internal('DDL export failed: createTable threw'),
+      );
+    },
+  );
+
+  test('createTable is not called when the export has an error: the error is the answer', () => {
+    const model = ddlModel({
+      entities: [
+        table('t', [typed('c', { base: 'integer' }, { default: true })]),
+      ],
+    });
+    const dialect = changed({
+      createTable: () => {
+        throw new Error('no');
+      },
+    });
+    expect(exportDdl(model, dialect).issues.map((issue) => issue.code)).toEqual(
+      ['default-type'],
+    );
+  });
+
+  test("the comment limit of a dialect is its own: the dialect's id and limits are in the message", () => {
+    const dialect = changed({
+      id: 'tiny',
+      commentLimit: { table: 3, column: 2 },
+    });
+    const model = ddlModel({
+      entities: [
+        table('t', [typed('c', { base: 'integer' }, { name: 'abc' })], {
+          name: 'abcd',
+        }),
+      ],
+    });
+    expect(exportDdl(model, dialect).issues).toEqual([
+      {
+        code: 'comment-too-long',
+        severity: 'error',
+        file: 'entities/t.yaml',
+        path: '/attributes/0/name',
+        message:
+          'attribute "c" of entity "t": the name is 3 characters long; tiny allows a comment of 2',
+      },
+      {
+        code: 'comment-too-long',
+        severity: 'error',
+        file: 'entities/t.yaml',
+        path: '/name',
+        message:
+          'entity "t": the name is 4 characters long; tiny allows a comment of 3',
+      },
+    ]);
   });
 
   test('a malformed dialect on a model without model.yaml: internal at the model folder', () => {

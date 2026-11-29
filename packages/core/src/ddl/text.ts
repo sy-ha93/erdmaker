@@ -35,3 +35,40 @@ export const entityObject = (entity: string): string =>
 /** `<객체>` of FR-08 for an attribute. */
 export const attributeObject = (attribute: string, entity: string): string =>
   `attribute "${cite(attribute)}" of entity "${cite(entity)}"`;
+
+/** `<객체>` of FR-08 for a key. */
+export const keyObject = (key: string, entity: string): string =>
+  `key "${cite(key)}" of entity "${cite(entity)}"`;
+
+/** `<객체>` of FR-08 for a domain (a problem it hands down, FR-05). */
+export const domainObject = (domain: string): string =>
+  `domain "${cite(domain)}"`;
+
+/** The number of code points of `text`; a lone surrogate is one. */
+export function codePoints(text: string): number {
+  let points = 0;
+  for (let at = 0; at < text.length; at += 1) {
+    const unit = text.charCodeAt(at);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = text.charCodeAt(at + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) at += 1;
+    }
+    points += 1;
+  }
+  return points;
+}
+
+/** Whether `text` holds U+0000 or a lone surrogate, which no DDL can hold (FR-05). */
+export function unencodable(text: string): boolean {
+  for (let at = 0; at < text.length; at += 1) {
+    const unit = text.charCodeAt(at);
+    if (unit === 0) return true;
+    if (unit >= 0xdc00 && unit <= 0xdfff) return true;
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = text.charCodeAt(at + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+      at += 1;
+    }
+  }
+  return false;
+}

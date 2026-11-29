@@ -1,5 +1,6 @@
 import type { DataType } from '../../model/types.js';
 import type {
+  DdlColumn,
   DdlDialect,
   DdlForeignKey,
   DdlTable,
@@ -99,12 +100,76 @@ function foreignKeyType(text: string): { text: string; identity?: true } {
   return asWritten(text, IDENTITY_WORDS);
 }
 
+/** A text literal: `'…'` with `\\` doubled, then `'` doubled (`NO_BACKSLASH_ESCAPES` off). */
+const literal = (text: string): string =>
+  `'${text.replaceAll('\\', '\\\\').replaceAll("'", "''")}'`;
+
+const list = (names: readonly string[]): string => names.map(quote).join(', ');
+
+/** Known types whose literal default must be in parentheses (FR-09). */
+const LITERAL_IN_PARENTHESES: ReadonlySet<string> = new Set([
+  'longtext',
+  'longblob',
+  'json',
+]);
+
+/** FR-09: an expression of the current time, after its outer `\s` is taken off. */
+const CURRENT_TIME =
+  /^(?:(?:current_timestamp|localtime|localtimestamp)(?:\s*\(\s*[0-6]?\s*\))?|now\s*\(\s*[0-6]?\s*\))$/i;
+
+/**
+ * FR-09: a time column is one of known type `datetime`, or whose raw type,
+ * without the white space of appendix B in front, starts with `datetime`
+ * or `timestamp` in any ASCII case.
+ */
+function isTimeColumn(column: DdlColumn): boolean {
+  if (column.mapped !== undefined) return column.mapped.base === 'datetime';
+  const type = asciiLower(trimSpaces(column.type));
+  return type.startsWith('datetime') || type.startsWith('timestamp');
+}
+
+/** What follows `DEFAULT` (FR-09, decision 35). */
+function defaultText(column: DdlColumn): string {
+  const value = column.default!;
+  if (value.kind === 'expression') {
+    const bare =
+      isTimeColumn(column) &&
+      CURRENT_TIME.test(value.text.replace(/^\s+|\s+$/g, ''));
+    return bare ? value.text : `(${value.text})`;
+  }
+  const text =
+    value.kind === 'string'
+      ? literal(value.value)
+      : value.kind === 'boolean'
+        ? value.value
+          ? 'TRUE'
+          : 'FALSE'
+        : value.text;
+  return column.mapped !== undefined && LITERAL_IN_PARENTHESES.has(column.type)
+    ? `(${text})`
+    : text;
+}
+
 function createTable(table: DdlTable): string[] {
   const lines: string[] = [];
   for (const column of table.columns) {
-    lines.push(`  ${quote(column.name)} ${column.type}`);
+    let line = `  ${quote(column.name)} ${column.type}`;
+    if (column.notNull) line += ' NOT NULL';
+    if (column.default !== undefined) line += ` DEFAULT ${defaultText(column)}`;
+    lines.push(`${line} COMMENT ${literal(column.comment)}`);
   }
-  return [`CREATE TABLE ${qualified(table)} (\n${lines.join(',\n')}\n)`];
+  if (table.primaryKey !== undefined) {
+    lines.push(`  PRIMARY KEY (${list(table.primaryKey.columns)})`);
+  }
+  for (const key of table.uniqueKeys) {
+    lines.push(`  CONSTRAINT ${quote(key.name)} UNIQUE (${list(key.columns)})`);
+  }
+  for (const index of table.indexes) {
+    lines.push(`  INDEX ${quote(index.name)} (${list(index.columns)})`);
+  }
+  return [
+    `CREATE TABLE ${qualified(table)} (\n${lines.join(',\n')}\n) COMMENT = ${literal(table.comment)}`,
+  ];
 }
 
 function addForeignKey(foreignKey: DdlForeignKey): string[] {
@@ -128,6 +193,7 @@ function addForeignKey(foreignKey: DdlForeignKey): string[] {
 export const mysql: DdlDialect = {
   id: 'mysql',
   identifierLimit: { max: 64, unit: 'characters' },
+  commentLimit: { table: 2048, column: 1024 },
   nameGroups: [
     { within: 'schema', kinds: ['table'] },
     { within: 'schema', kinds: ['foreignKey'] },
