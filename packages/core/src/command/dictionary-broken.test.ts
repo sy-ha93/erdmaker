@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { DictionaryData, Model, ReadonlyModel } from '../model/types.js';
 import { validateModel } from '../validate/index.js';
 import {
@@ -13,9 +13,34 @@ import {
   openModel,
   refused,
 } from '../testing/dictionary-scenario.js';
-import { emptyModel, entityItem, snapshotOf } from '../testing/editing.js';
-import { decomposeTerm, namingFor, resolveType } from './dictionary/naming.js';
+import {
+  emptyModel,
+  entityItem,
+  exampleModel,
+  handModel,
+  snapshotOf,
+} from '../testing/editing.js';
+import {
+  checkNaming,
+  decomposeTerm,
+  namingFor,
+  resolveType,
+} from './dictionary/naming.js';
 import { createEditor } from './editor.js';
+
+/** Whether building the query index throws (AC-10 "빈 답"). */
+const failing = vi.hoisted(() => ({ on: false }));
+vi.mock('./dictionary/dictionary-index.js', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('./dictionary/dictionary-index.js')>();
+  return {
+    ...actual,
+    buildIndex: (items: readonly unknown[]) => {
+      if (failing.on) throw new Error('the index');
+      return actual.buildIndex(items);
+    },
+  };
+});
 
 const errors = (model: ReadonlyModel) =>
   validateModel(model).filter((issue) => issue.severity === 'error');
@@ -469,5 +494,234 @@ describe('오류가 있는 사전', () => {
       { id: 'cust', name: '고객', abbreviation: 'CUST' },
       { id: 'w', name: '가' },
     ]);
+  });
+
+  test('a term and an attribute naming the same missing domain: no domain violation', () => {
+    const model = handModel({
+      dictionaries: [
+        dictionaryItem('dictionary/t.yaml', {
+          terms: [{ id: 't', name: '가', physicalName: 'P', domain: 'gone' }],
+        }),
+      ],
+      entities: [
+        entityItem('e', {
+          attributes: [
+            { id: 'a', name: '가', physical: { name: 'P' }, domain: 'gone' },
+            { id: 'b', name: '가', physical: { name: 'P' }, domain: 'other' },
+          ] as never,
+        }),
+      ],
+    });
+    const report = checkNaming(model);
+    expect(report.compliant).toBe(1);
+    expect(report.violations.map((one) => [one.attribute, one.kind])).toEqual([
+      ['b', 'domain'],
+    ]);
+  });
+
+  test('the denominator: which broken attributes and entities are targets', async () => {
+    const example = await exampleModel();
+    const named = (extra: Record<string, unknown>) => ({
+      id: 'a',
+      name: '상품번호',
+      ...extra,
+    });
+    const check = (entities: Model['entities']) =>
+      checkNaming(handModel({ dictionaries: example.dictionaries, entities }));
+    const one = (attribute: unknown, entity: Record<string, unknown> = {}) =>
+      check([entityItem('e', { ...entity, attributes: [attribute] as never })]);
+    for (const migratedFrom of [[null], 3, [{ relationship: 'r' }]]) {
+      expect(one(named({ migratedFrom })).checked).toBe(1);
+    }
+    const migrated = one(
+      named({ migratedFrom: [{ relationship: 'r', attribute: 'a' }] }),
+    );
+    expect([migrated.checked, migrated.unassessable]).toEqual([0, 0]);
+    // scope: 3 follows the entity's scope: logical, so no physical name is needed.
+    expect(
+      one(
+        { id: 'a', name: '고객번호', domain: 'number', scope: 3 },
+        { scope: 'logical' },
+      ).violations,
+    ).toEqual([]);
+    expect(
+      one({
+        id: 'a',
+        name: '고객번호',
+        domain: 'number',
+        scope: 3,
+      }).violations.map((violation) => violation.kind),
+    ).toEqual(['abbreviation']);
+    // term: 5 is no term: the name is decomposed.
+    expect(one(named({ term: 5 })).violations.map((v) => v.kind)).toEqual([
+      'unknown-word',
+    ]);
+    for (const attribute of [
+      { name: '상품번호' },
+      { id: 'a', name: 3 },
+      { id: 'a' },
+      3,
+      null,
+    ]) {
+      expect(one(attribute).checked).toBe(0);
+    }
+    expect(
+      check([
+        { file: 'entities/x.yaml', data: { attributes: [named({})] } as never },
+      ]).checked,
+    ).toBe(0);
+    for (const name of [undefined, 3]) {
+      const data: Record<string, unknown> = {
+        id: 'e',
+        attributes: [named({})],
+      };
+      if (name !== undefined) data.name = name;
+      expect(
+        check([{ file: 'entities/e.yaml', data: data as never }]).checked,
+      ).toBe(1);
+    }
+  });
+
+  test('checkNaming does not throw on broken models and keeps the shape of its public type', async () => {
+    const example = await exampleModel();
+    const models: unknown[] = [
+      handModel({
+        dictionaries: example.dictionaries,
+        entities: [{ file: 'entities/x.yaml', data: 3 as never }],
+      }),
+      handModel({
+        dictionaries: example.dictionaries,
+        entities: [entityItem('e', { attributes: 7 as never })],
+      }),
+      handModel({
+        dictionaries: [
+          dictionaryItem('dictionary/a.yaml', {
+            words: [3, { id: 'w', name: '가', abbreviation: 7 }],
+            terms: [
+              { id: 't', name: '가', words: 'cust', domain: 3 },
+              { id: 'u', name: '나', words: ['w'], physicalName: 9 },
+            ],
+            domains: [{ id: 'd', type: 7 }],
+          }),
+          dictionaryItem('dictionary/b.yaml', 3),
+        ],
+        entities: [
+          entityItem('e', {
+            scope: 3 as never,
+            attributes: [
+              { id: 'a', name: '가', physical: 3, domain: ['d'], type: 7 },
+              { id: 'b', name: '나', physical: { name: 7 }, term: 'u' },
+              { id: 'c', name: '가', migratedFrom: [null], rolenamed: 'yes' },
+            ] as never,
+          }),
+        ],
+      }),
+      null,
+      3,
+      { entities: 3, dictionaries: 3 },
+    ];
+    for (const model of models) {
+      const report = checkNaming(model as never, new Map() as never);
+      expect(Object.keys(report).sort()).toEqual([
+        'checked',
+        'compliant',
+        'rate',
+        'unassessable',
+        'violations',
+      ]);
+      for (const count of [
+        report.checked,
+        report.compliant,
+        report.unassessable,
+      ]) {
+        expect(Number.isInteger(count)).toBe(true);
+      }
+      expect(report.rate === null || typeof report.rate === 'number').toBe(
+        true,
+      );
+      for (const violation of report.violations) {
+        expect(typeof violation.message).toBe('string');
+        expect(typeof violation.path).toBe('string');
+        expect(violation.severity).toBe('warning');
+      }
+    }
+  });
+
+  test('a model that is not plain data: the four functions do not throw and keep the shape of their types', async () => {
+    const example = await exampleModel();
+    const getter = { ...example };
+    Object.defineProperty(getter, 'dictionaries', {
+      get() {
+        throw new Error('getter');
+      },
+    });
+    const trap = (): never => {
+      throw new Error('trap');
+    };
+    const proxy = new Proxy(
+      {},
+      {
+        get: trap,
+        has: trap,
+        ownKeys: trap,
+        getOwnPropertyDescriptor: trap,
+        getPrototypeOf: trap,
+      },
+    );
+    const proxied = {
+      ...example,
+      dictionaries: [{ file: 'dictionary/standard.yaml', data: proxy }],
+      entities: [{ file: 'entities/p.yaml', data: proxy }, ...example.entities],
+    };
+    for (const model of [getter, proxied]) {
+      const decomposition = decomposeTerm(model as never, '고객번호');
+      expect(Object.keys(decomposition).sort()).toEqual([
+        'candidates',
+        'status',
+        'truncated',
+        'unmatched',
+      ]);
+      const naming = namingFor(model as never, { name: '고객번호' });
+      expect(Array.isArray(naming.candidates)).toBe(true);
+      const type = resolveType(model as never, { domain: 'number' }, 'mysql');
+      expect(['physical', 'logical', 'none']).toContain(type.kind);
+      const report = checkNaming(model as never);
+      expect(Array.isArray(report.violations)).toBe(true);
+      expect(typeof report.checked).toBe('number');
+    }
+  });
+
+  test('when building the index throws, each function gives its empty answer', async () => {
+    const model = await exampleModel();
+    failing.on = true;
+    try {
+      const empty = {
+        status: 'blank',
+        candidates: [],
+        truncated: false,
+        unmatched: [],
+      };
+      expect(decomposeTerm(model, '고객번호')).toEqual(empty);
+      expect(namingFor(model, { name: '고객번호' })).toEqual(empty);
+      expect(namingFor(model, { name: '고객번호', term: 'cust_no' })).toEqual(
+        empty,
+      );
+      const customer = model.entities.find(
+        (item) => item.data.id === 'customer',
+      )!;
+      expect(
+        resolveType(model, customer.data.attributes[0]!, 'postgresql'),
+      ).toEqual({ kind: 'none' });
+      expect(checkNaming(model)).toEqual({
+        checked: 0,
+        compliant: 0,
+        unassessable: 0,
+        rate: null,
+        violations: [],
+      });
+    } finally {
+      failing.on = false;
+    }
+    expect(checkNaming(model).checked).toBe(27);
   });
 });

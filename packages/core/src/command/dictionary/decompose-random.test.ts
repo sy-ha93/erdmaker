@@ -111,5 +111,5 @@ describe('분해: 참조와 견주기', () => {
         }) + '\n',
       );
     }
-  });
+  }, 600_000); // a large count by hand takes its time
 });

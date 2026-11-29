@@ -4,7 +4,9 @@ import type {
   ReadonlyModel,
 } from '../../model/types.js';
 import { field } from '../../validate/plain.js';
+import type { FilePositions } from '../../validate/issues.js';
 import { basisOf } from './basis.js';
+import { checkWith } from './check.js';
 import { decompose } from './decompose.js';
 import type { IndexedTerm } from './dictionary-index.js';
 import { indexOf } from './index-cache.js';
@@ -14,6 +16,7 @@ import type {
   Decomposition,
   Naming,
   NamingCandidate,
+  NamingReport,
   ResolvedType,
 } from './types.js';
 
@@ -168,5 +171,31 @@ export function resolveType(
     return resolveWith(indexOf(model), attribute, dbms);
   } catch {
     return { kind: 'none' };
+  }
+}
+
+const emptyReport = (): NamingReport => ({
+  checked: 0,
+  compliant: 0,
+  unassessable: 0,
+  rate: null,
+  violations: [],
+});
+
+/**
+ * Whether the attributes of a model follow its dictionary (F05 FR-07):
+ * each target attribute complies, violates or cannot be judged; the
+ * compliance rate; the violations (all warnings), with lines and columns
+ * when `positions` is given (as `validateModel`). Pure, deterministic, and
+ * never throws (an error inside gives a report of nothing).
+ */
+export function checkNaming(
+  model: ReadonlyModel,
+  positions?: FilePositions,
+): NamingReport {
+  try {
+    return checkWith(indexOf(model), model, positions);
+  } catch {
+    return emptyReport();
   }
 }

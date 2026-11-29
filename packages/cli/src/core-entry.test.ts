@@ -1,4 +1,5 @@
 import {
+  checkNaming,
   type Command,
   type CommandResult,
   commandSchemas,
@@ -12,6 +13,8 @@ import {
   loadModel,
   type Naming,
   namingFor,
+  type NamingReport,
+  type NamingViolation,
   type ReadonlyModel,
   type RejectionCode,
   type ResolvedType,
@@ -127,6 +130,39 @@ describe('명령 직렬화: 공개 이름', () => {
       from: 'domain',
       domain: 'number',
       type: { base: 'integer' },
+    });
+  });
+
+  test('the built @erdmaker/core gives checkNaming with NamingReport and NamingViolation (F05 FR-12)', async () => {
+    expect(typeof checkNaming).toBe('function');
+    const fs = createMemoryFileSystem({
+      'model.yaml': 'formatVersion: "0.1"\nid: m\nname: M\n',
+      'dictionary/standard.yaml':
+        'words:\n  - id: cust\n    name: 고객\n    abbreviation: CUST\n',
+      'entities/c.yaml':
+        'id: c\nname: C\nattributes:\n  - id: cust\n    name: 고객\n    physical:\n      name: CUSTOMER\n',
+    });
+    const loaded = await loadModel(fs, '');
+    const report: NamingReport = checkNaming(loaded.model, loaded.positions);
+    expect(report).toMatchObject({
+      checked: 1,
+      compliant: 0,
+      unassessable: 0,
+      rate: 0,
+    });
+    const violation: NamingViolation = report.violations[0]!;
+    expect(violation).toEqual({
+      kind: 'abbreviation',
+      severity: 'warning',
+      file: 'entities/c.yaml',
+      path: '/attributes/0/physical/name',
+      line: 7,
+      column: 7,
+      message:
+        'attribute "cust": physical name "CUSTOMER" is not the standard: "CUST"',
+      entity: 'c',
+      attribute: 'cust',
+      expected: { physicalNames: ['CUST'], morePhysicalNames: 0 },
     });
   });
 });

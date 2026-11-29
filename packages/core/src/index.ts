@@ -1,4 +1,5 @@
 export {
+  checkNaming,
   decomposeTerm,
   namingFor,
   resolveType,
@@ -6,6 +7,8 @@ export {
 export type {
   Decomposition,
   Naming,
+  NamingReport,
+  NamingViolation,
   ResolvedType,
 } from './command/dictionary/types.js';
 export { createEditor } from './command/editor.js';

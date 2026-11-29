@@ -51,3 +51,42 @@ export type ResolvedType =
       domain?: string;
     }
   | { kind: 'none' };
+
+/** The answer of `checkNaming` (F05 FR-07). */
+export interface NamingReport {
+  /** The target attributes that comply or violate. */
+  checked: number;
+  compliant: number;
+  /** The target attributes that cannot be judged; not in `checked`. */
+  unassessable: number;
+  /** `compliant / checked` in percent, rounded down to one decimal; `null` when `checked` is 0. */
+  rate: number | null;
+  violations: NamingViolation[];
+}
+
+/** The kinds of `NamingViolation`. */
+export type ViolationKind =
+  'unknown-word' | 'term' | 'abbreviation' | 'domain' | 'unassessable';
+
+/** A violation, or an attribute that cannot be judged (F05 FR-07, appendix B). */
+export interface NamingViolation {
+  kind: ViolationKind;
+  severity: 'warning';
+  /** As in `Issue`. */
+  file: string;
+  path: string;
+  line?: number;
+  column?: number;
+  /** Not made one line (as `Issue.message`); the CLI escapes it. */
+  message: string;
+  entity?: string;
+  attribute?: string;
+  term?: string;
+  expected?: {
+    physicalNames?: string[];
+    morePhysicalNames?: number;
+    domains?: string[];
+    moreDomains?: number;
+  };
+  unmatched?: string[];
+}

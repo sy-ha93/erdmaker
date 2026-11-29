@@ -47,6 +47,8 @@ export interface IndexedTerm {
   /** The dictionary file and the place in its `terms` list. */
   readonly file: string;
   readonly index: number;
+  /** The place in dictionary order among the terms that read (`termList`). */
+  readonly order: number;
 }
 
 /**
@@ -233,6 +235,7 @@ export function buildIndex(items: readonly unknown[]): DictionaryIndex {
         name: typeof raw === 'string' ? raw : '',
         file: typeof file === 'string' ? file : '',
         index,
+        order: termList.length,
       };
       if (typeof name !== 'string') term.key = name.text;
       if (termWords !== undefined) term.words = termWords;
