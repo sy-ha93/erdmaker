@@ -53,13 +53,21 @@ function moved<T>(item: ModelItem<T>, n: number): ModelItem<T> {
  * The model with what FR-10 says must not change the text: the items of
  * `entities`, `relationships`, `subtypes` and `dictionaries` and the
  * members of each subtype in an order `seed` picks, the keys of every
- * object reversed, the `domains` of each dictionary reversed, and each
- * item at another file. The manifest and `dir` are kept.
+ * object reversed (the manifest's too, its `schemas` entries included),
+ * the `domains` of each dictionary reversed, each item at another file,
+ * and `dir` and every file under the folder `shuffled-<seed>`.
  */
 export function shuffleModel(model: Model, seed: number): Model {
   const random = new Random(seed);
+  // One prefix on every path keeps where the files are from each other.
+  const prefix = `shuffled-${seed}`;
+  const dir = model.dir === '' ? prefix : `${prefix}/${model.dir}`;
+  const at = <T>(item: ModelItem<T>): ModelItem<T> => ({
+    ...item,
+    file: `${prefix}/${item.file}`,
+  });
   const items = <T>(list: readonly ModelItem<T>[]): ModelItem<T>[] =>
-    shuffled(list, random).map((item, n) => moved(reversedKeys(item), n));
+    shuffled(list, random).map((item, n) => at(moved(reversedKeys(item), n)));
   const subtypes = items(model.subtypes).map((item) => ({
     ...item,
     data: { ...item.data, members: shuffled(item.data.members, random) },
@@ -74,10 +82,13 @@ export function shuffleModel(model: Model, seed: number): Model {
   );
   const out: Model = {
     ...model,
+    dir,
     entities: items(model.entities),
     relationships: items(model.relationships),
     subtypes,
     dictionaries,
   };
+  if (model.manifest !== undefined)
+    out.manifest = at(reversedKeys(model.manifest));
   return out;
 }

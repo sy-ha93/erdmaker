@@ -243,6 +243,8 @@ describe('예제 내보내기', () => {
 
     test('writes the bytes of the golden file', async () => {
       const { text } = await exported(dialect);
+      // The text first, so a failure shows where they differ; then the bytes.
+      expect(text).toBe(golden(dialect).toString('utf8'));
       const bytes = Buffer.from(text, 'utf8');
       expect(bytes.equals(golden(dialect))).toBe(true);
     });

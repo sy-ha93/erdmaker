@@ -186,6 +186,7 @@ const ROWS = {
         relationships: [relationship('r', 'x', 't')],
       }),
     dialect: 'postgresql',
+    // Not read: `expectedOf` builds the issues of this row from its model.
     issues: [],
   },
   '방언의 잘못': {
@@ -204,6 +205,7 @@ const ROWS = {
   '타입이 없다': {
     model: () => one([column('a')]),
     dialect: 'postgresql',
+    // Not read: `expectedOf` builds the issues of this row from its model.
     issues: [],
   },
   'mapType이 { unsupported: <이유> }': {

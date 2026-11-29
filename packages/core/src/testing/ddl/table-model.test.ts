@@ -22,6 +22,21 @@ describe('표 모델', () => {
     },
   );
 
+  test.each(DIALECTS)('is frozen all the way down in %s', (dialect) => {
+    const stack: unknown[] = [tableModel(dialect, HEX)];
+    let objects = 0;
+    let open = 0;
+    while (stack.length > 0) {
+      const next = stack.pop();
+      if (typeof next !== 'object' || next === null) continue;
+      objects += 1;
+      if (!Object.isFrozen(next)) open += 1;
+      for (const child of Object.values(next)) stack.push(child);
+    }
+    expect(objects).toBeGreaterThan(100);
+    expect(open).toBe(0);
+  });
+
   test.each(DIALECTS)(
     'refers to the linked schema of the hex without creating its table in %s',
     (dialect) => {

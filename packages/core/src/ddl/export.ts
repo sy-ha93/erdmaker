@@ -38,7 +38,6 @@ import type {
   DdlExport,
   DdlForeignKey,
   DdlIssue,
-  DdlKey,
   DdlTable,
 } from './types.js';
 
@@ -76,41 +75,6 @@ function compareTables(a: TableBuild, b: TableBuild): number {
 function placeCopy(place: { schema?: string; name: string }) {
   const copy: { schema?: string; name: string } = { name: place.name };
   if (place.schema !== undefined) copy.schema = place.schema;
-  return copy;
-}
-
-const keyCopy = (key: DdlKey): DdlKey => ({
-  name: key.name,
-  columns: [...key.columns],
-});
-
-/**
- * `table` as new objects all the way down (D-05): a dialect that changes
- * what it gets changes no other statement.
- */
-function tableCopy(table: DdlTable): DdlTable {
-  const columns: DdlColumn[] = [];
-  for (const column of table.columns) {
-    const copy: DdlColumn = { ...column };
-    if (column.mapped !== undefined) copy.mapped = { ...column.mapped };
-    if (column.default !== undefined) copy.default = { ...column.default };
-    columns.push(copy);
-  }
-  const uniqueKeys: DdlKey[] = [];
-  for (const key of table.uniqueKeys) uniqueKeys.push(keyCopy(key));
-  const indexes: DdlKey[] = [];
-  for (const key of table.indexes) indexes.push(keyCopy(key));
-  const copy: DdlTable = {
-    name: table.name,
-    comment: table.comment,
-    columns,
-    uniqueKeys,
-    indexes,
-  };
-  if (table.schema !== undefined) copy.schema = table.schema;
-  if (table.primaryKey !== undefined) {
-    copy.primaryKey = keyCopy(table.primaryKey);
-  }
   return copy;
 }
 
@@ -406,7 +370,7 @@ function exportChecked(
   const pieces = [header(readText(manifestData, 'id') ?? '', dialect.id)];
   for (const { table } of tables) {
     pieces.push('\n');
-    for (const statement of dialect.createTable(tableCopy(table))) {
+    for (const statement of dialect.createTable(table)) {
       pieces.push(statement, ';\n');
     }
   }

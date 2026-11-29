@@ -332,7 +332,7 @@ describe('방언이 맡는 것', () => {
     expect(text).toBe(golden('postgresql'));
   });
 
-  test('gives each table its own objects, apart from the foreign keys', async () => {
+  test('a dialect that changes the table it gets changes no other statement and no count', async () => {
     const { dialect } = recording({
       createTable: (table) => {
         const statements = postgresql.createTable(table);
@@ -353,8 +353,10 @@ describe('방언이 맡는 것', () => {
         return statements;
       },
     });
-    const { text } = exportDdl(await example(), dialect);
+    const model = await example();
+    const { text, counts } = exportDdl(model, dialect);
     expect(text).toBe(golden('postgresql'));
+    expect(counts).toEqual(exportDdl(model, postgresql).counts);
   });
 
   test('the same for a key the foreign key references and its columns', () => {
