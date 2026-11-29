@@ -300,6 +300,61 @@ const RELATIONSHIP_FIELDS = {
   ext: EXT,
 };
 
+/** `dictionary` `/properties/{words,terms,domains}/items/properties/name`. */
+const DICTIONARY_NAME: CommandSchema = { type: 'string', minLength: 1 };
+
+/** `dictionary` `/properties/words/items/properties/classifier`. */
+const WORD_CLASSIFIER: CommandSchema = {
+  type: 'boolean',
+  default: false,
+  description:
+    'true for class words that end a term and imply a domain category (번호, 금액, 일자 ...).',
+};
+
+/** `dictionary` `synonyms` and `forbiddenWords`: texts, not IDs, each once. */
+const TEXT_LIST: CommandSchema = {
+  type: 'array',
+  items: { type: 'string', minLength: 1 },
+  uniqueItems: true,
+};
+
+/**
+ * A term's `words` (F05 FR-01): word IDs in order, one or more, as the
+ * format has them; one may come twice, so no `uniqueItems`.
+ */
+const TERM_WORDS: CommandSchema = { type: 'array', items: ID, minItems: 1 };
+
+/** A create's dictionary file: one the model has; no place in the format (F05 appendix A). */
+const DICTIONARY_FILE: CommandSchema = { type: 'string', minLength: 1 };
+
+const WORD_FIELDS = {
+  englishName: TEXT,
+  abbreviation: TEXT,
+  definition: TEXT,
+  classifier: WORD_CLASSIFIER,
+  synonyms: TEXT_LIST,
+  forbiddenWords: TEXT_LIST,
+  ext: EXT,
+};
+
+const TERM_FIELDS = {
+  words: TERM_WORDS,
+  physicalName: TEXT,
+  domain: ID,
+  definition: TEXT,
+  synonyms: TEXT_LIST,
+  ext: EXT,
+};
+
+const DOMAIN_FIELDS = {
+  category: TEXT,
+  physicalTypes: ref('physicalTypes'),
+  validValues: ref('validValues'),
+  default: ref('defaultValue'),
+  definition: TEXT,
+  ext: EXT,
+};
+
 /** A command record: `type` first, then the fields of spec appendix A. */
 function command(
   type: CommandType,
@@ -592,6 +647,25 @@ export const commandSchemas: { readonly [T in CommandType]: CommandSchema } =
     'subtype.removeMember': command('subtype.removeMember', ['subtype', 'id'], {
       subtype: ID,
       id: ID,
+    }),
+    'word.create': command('word.create', ['name'], {
+      name: DICTIONARY_NAME,
+      id: ID,
+      ...WORD_FIELDS,
+      file: DICTIONARY_FILE,
+    }),
+    'term.create': command('term.create', ['name'], {
+      name: DICTIONARY_NAME,
+      id: ID,
+      ...TERM_FIELDS,
+      file: DICTIONARY_FILE,
+    }),
+    'domain.create': command('domain.create', ['name', 'dataType'], {
+      name: DICTIONARY_NAME,
+      dataType: ref('dataType'),
+      id: ID,
+      ...DOMAIN_FIELDS,
+      file: DICTIONARY_FILE,
     }),
     // The envelope only: each sub-command is checked against its own schema (spec FR-08).
     batch: command('batch', ['commands'], {

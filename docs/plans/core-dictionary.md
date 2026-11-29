@@ -124,7 +124,7 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
 
 ### 단계 1: 저장과 생성 명령 셋
 
-**목표**: `writeChanges`가 사전 항목을 쓰고 지우며 `word.create`·`term.create`·`domain.create`가 있다(26 → 29종). · **위험**: 높음 · **상태**: 대기 · **요구사항**: FR-01, FR-02, FR-09, FR-10, FR-12 · **AC**: AC-02, AC-04를 닫는다(AC-01, AC-11을 먼저)
+**목표**: `writeChanges`가 사전 항목을 쓰고 지우며 `word.create`·`term.create`·`domain.create`가 있다(26 → 29종). · **위험**: 높음 · **상태**: 완료 · **요구사항**: FR-01, FR-02, FR-09, FR-10, FR-12 · **AC**: AC-02, AC-04를 닫는다(AC-01, AC-11을 먼저)
 
 - [x] 1.0 **기준선**(커밋 전, 한 번). 저장소 루트에서 실행하고 0이 아니면 멈추고 알린다. 이어서 5장의 단계 관문을 한 번 돌려 `docs/handoff/core-dictionary-baseline.txt`가 없을 때만 날짜, 테스트 파일 수, 테스트 수, `pnpm test` 시간, 목록의 줄 수, 두 해시를 적는다.
 
@@ -165,11 +165,11 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
   ```
 
 - [x] 1.1 **테스트(저장)**: `command/write-changes.test.ts`의 네 테스트를 FR-12 "저장 넷"의 새 결과로 고친다(그 밖의 단언은 그대로). 새 파일 `command/dictionary-save.test.ts`, `describe('사전 저장')`에 명령 없이 되는 사례를 손으로 만든 `before`·`after`와 `recordingFileSystem`으로: 객체가 달라진 사전 항목만 직렬화·읽기·쓰기, `../dictionary/standard.yaml`이 그 경로로 써짐, `before`만 가진 사전 경로의 삭제(모델 폴더 밖 포함), 매니페스트는 쓰지도 지우지도 않음, 모델에 없는데 이미 있는 새 사전 경로는 `Cannot save: … already exists and is not part of the model`, `standard.yaml`·`Standard.yaml` 쌍의 거부, 엔터티만 바뀐 `after`는 사전을 읽지도 직렬화하지도 않음. `describe('사전 저장: 순진한 판정과 견주기')`: 고정한 씨앗 20개(`SAVE_SEEDS`로 늘린다)의 작은 모델 쌍에서 `written`·`removed`가 "파일마다 전후 글을 견준" 테스트 안의 판정과 같다. **구현**: `write-changes.ts`(결정 4).
-- [ ] 1.2 **도우미**: `testing/dictionary-models.ts`(부서 사전, 손으로 만든 사전 항목, 부록 C의 명령 17개, 큰 사전 생성기), `testing/dictionary-scenario.ts`(2장 제약의 도우미 넷), `testing/dictionary-work.ts`(다섯 종류와 "0칸 보고 없음"), `testing/dictionary-inputs.ts`(결정 10: 사전 명령의 `invalid-command` 입력과 기대 문구).
-- [ ] 1.3 **테스트(작업 상태)**: `command/working-dictionary.test.ts`, `describe('작업 상태: 사전')`. 깊이 얼린 모델에서 더하기·바꾸기·빼기가 던지지 않고 시작 모델이 스냅숏과 같다. 손댄 목록만 새 배열이고 다른 두 목록과 다른 사전 항목은 같은 객체다. 대상 색인은 처음 물을 때 한 번 만들어지고(`'dictionary-target'`의 하한: 읽히는 항목 수 이상) 묶음의 하위 명령 n개에서 n번 만들어지지 않는다. `3`, `{ id: 5 }`, `{ id: w }`(이름 없음)는 색인에 없고 `{ id: w }` 뒤의 온전한 `w`는 하나로 찾아진다. 도메인은 `id`만 본다. `data: 3`과 `words: 3`은 소유 전에 걸러진다. 사전 명령 뒤 `marks()`가 비어 있다. **구현**: `dictionary/read.ts`(항목 거름만. 결정 7), `working.ts`, `work.ts`(결정 6), `find.ts`.
-- [ ] 1.4 **테스트(명령)**: (가) `schemas.test.ts`: `APPENDIX_A`(생성 셋의 행), `TRANSCRIBED`(생성이 쓰는 필드와 자리), `tied`(`term.create`의 `words`), **"배열 갈래"와 "`formatPosition`과 `file` 갈래"**(위의 문단. 새 갈래 셋과 자리를 이 단계에서 모두 더한다), "종류 수" 26 → 29. `handlers.test.ts`, `undo-roundtrip.test.ts`, `cli`의 `core-entry.test.ts`의 수 29. `testing/commands.ts`: 표본 셋(종류마다 하나)과 `dataAt`가 사전 목록도 찾는 것**뿐이다**(`REJECTED_INPUTS`는 그대로다). (나) 새 파일 `command/dictionary-schemas.test.ts`, `describe('명령 스키마: 사전')`: `testing/dictionary-inputs.ts`의 입력마다 `execute`가 `invalid-command`이고 문구 전체가 같으며 모델이 `toBe`다. 이 단계에는 생성의 것(`words: []`, `dataType` 없음, `file: ""`, 같은 글 둘인 `synonyms`). 받아들여져야 하는 것도 본다: 같은 ID가 둘인 `term.create`의 `words`, 글 하나인 `synonyms`. (다) `dictionary-ids.test.ts` "사전의 ID와 파일": AC-02의 문장마다 사례 하나. 모델 폴더 문구와 다른 종류 폴더 문구는 전체를 `toBe`. (라) `dictionary-recreate.test.ts` "예제 사전 다시 만들기": AC-04 전부(차례로, `batch` 하나로, 용어를 도메인보다 먼저 하나씩이면 `R02`의 `validation`). (마) `dictionary-refusals.test.ts` "거부 문구: 사전": 부록 B의 명령 행 가운데 생성으로 일으키는 것(`file` 없음, 폴더 없음, `id-taken` 셋, 고칠 수 없는 항목, 두 폴더 문구)을 실제 명령으로, 같은 명령을 `batch`의 둘째로 넣어 `index`와 접두까지. 거부 순서(FR-01의 끝 줄)를 두 거부가 함께 걸리는 명령으로 쌍마다. **구현**: `schemas.ts`, `types.ts`, `registry.ts`, `ids.ts`(재료는 `firstSlug`), `paths.ts`(새 사전 파일의 경로와 폴더 판정. `listReservedFiles`는 그대로), `handlers/dictionary.ts`.
-- [ ] 1.5 **깨뜨려 확인할 것**: (1) `SAVED_LISTS`에 사전을 넣음(바깥 사전이 거부된다) (2) 사전을 `held`에만 두고 쓰지 않음 (3) 대소문자 쌍을 다섯 목록으로만 (4) `before`의 사전 경로를 지우지 않음, 매니페스트를 지움 (5) 새 경로를 "`before`의 사전에 없음"으로 판단("저장 넷"의 넷째가 거부로 바뀐다) (6) **ID 재료**: 슬러그가 빈 재료에서 다음 재료로 가지 않음(`!!!` + `customer`가 `word`), 순서를 `name` 먼저로, 용어가 `name`을 `physicalName`보다 먼저 (7) 단어와 용어의 이름 공간을 합침 (8) 들어갈 항목: 빈 배열 목록을 "없음"으로, 언제나 첫 항목, `file`을 대소문자 접어 견줌 (9) **거부되는 자리**: `entities-old`를 안으로 봄(접두 비교), `Layouts`를 밖으로, `entities/dict`를 밖으로, `[.]`이나 `billing`의 `[..]`를 받아 줌, `billing`의 `[subtypes]`를 연 폴더 기준으로 견줌, 사전 항목이 이미 있는데도 폴더를 따짐 (10) `reservedFiles`와 처음 경로의 대소문자를 보지 않음 (11) 고칠 수 없는 항목을 소유한 뒤 거부(모델이 `toBe`가 아니다) (12) **읽히지 않는 항목**을 `id-taken`이나 대상으로 셈 (13) `id-taken`을 `file`의 `not-found`보다 먼저 (14) 새 항목을 시작 모델의 배열에 넣음 (15) 처리가 `working.mark`를 부름 (16) `'dictionary-target'`의 `noteWork`를 지움 (17) 스키마: `term.create`의 `words`에 `uniqueItems`를 붙임, `synonyms`의 `uniqueItems`를 뺌, `file`의 `minLength`를 뺌.
-- [ ] 1.6 **검증**: 단계 관문, 증명(`changed`는 5장 표의 단계 1 행), F03·F04 시간 테스트 15번씩(`working.ts`를 고쳤다). 커밋(`Save dictionary files and add the dictionary create commands`).
+- [x] 1.2 **도우미**: `testing/dictionary-models.ts`(부서 사전, 손으로 만든 사전 항목, 부록 C의 명령 17개, 큰 사전 생성기), `testing/dictionary-scenario.ts`(2장 제약의 도우미 넷), `testing/dictionary-work.ts`(다섯 종류와 "0칸 보고 없음"), `testing/dictionary-inputs.ts`(결정 10: 사전 명령의 `invalid-command` 입력과 기대 문구).
+- [x] 1.3 **테스트(작업 상태)**: `command/working-dictionary.test.ts`, `describe('작업 상태: 사전')`. 깊이 얼린 모델에서 더하기·바꾸기·빼기가 던지지 않고 시작 모델이 스냅숏과 같다. 손댄 목록만 새 배열이고 다른 두 목록과 다른 사전 항목은 같은 객체다. 대상 색인은 처음 물을 때 한 번 만들어지고(`'dictionary-target'`의 하한: 읽히는 항목 수 이상) 묶음의 하위 명령 n개에서 n번 만들어지지 않는다. `3`, `{ id: 5 }`, `{ id: w }`(이름 없음)는 색인에 없고 `{ id: w }` 뒤의 온전한 `w`는 하나로 찾아진다. 도메인은 `id`만 본다. `data: 3`과 `words: 3`은 소유 전에 걸러진다. 사전 명령 뒤 `marks()`가 비어 있다. **구현**: `dictionary/read.ts`(항목 거름만. 결정 7), `working.ts`, `work.ts`(결정 6), `find.ts`.
+- [x] 1.4 **테스트(명령)**: (가) `schemas.test.ts`: `APPENDIX_A`(생성 셋의 행), `TRANSCRIBED`(생성이 쓰는 필드와 자리), `tied`(`term.create`의 `words`), **"배열 갈래"와 "`formatPosition`과 `file` 갈래"**(위의 문단. 새 갈래 셋과 자리를 이 단계에서 모두 더한다), "종류 수" 26 → 29. `handlers.test.ts`, `undo-roundtrip.test.ts`, `cli`의 `core-entry.test.ts`의 수 29. `testing/commands.ts`: 표본 셋(종류마다 하나)과 `dataAt`가 사전 목록도 찾는 것**뿐이다**(`REJECTED_INPUTS`는 그대로다). (나) 새 파일 `command/dictionary-schemas.test.ts`, `describe('명령 스키마: 사전')`: `testing/dictionary-inputs.ts`의 입력마다 `execute`가 `invalid-command`이고 문구 전체가 같으며 모델이 `toBe`다. 이 단계에는 생성의 것(`words: []`, `dataType` 없음, `file: ""`, 같은 글 둘인 `synonyms`). 받아들여져야 하는 것도 본다: 같은 ID가 둘인 `term.create`의 `words`, 글 하나인 `synonyms`. (다) `dictionary-ids.test.ts` "사전의 ID와 파일": AC-02의 문장마다 사례 하나. 모델 폴더 문구와 다른 종류 폴더 문구는 전체를 `toBe`. (라) `dictionary-recreate.test.ts` "예제 사전 다시 만들기": AC-04 전부(차례로, `batch` 하나로, 용어를 도메인보다 먼저 하나씩이면 `R02`의 `validation`). (마) `dictionary-refusals.test.ts` "거부 문구: 사전": 부록 B의 명령 행 가운데 생성으로 일으키는 것(`file` 없음, 폴더 없음, `id-taken` 셋, 고칠 수 없는 항목, 두 폴더 문구)을 실제 명령으로, 같은 명령을 `batch`의 둘째로 넣어 `index`와 접두까지. 거부 순서(FR-01의 끝 줄)를 두 거부가 함께 걸리는 명령으로 쌍마다. **구현**: `schemas.ts`, `types.ts`, `registry.ts`, `ids.ts`(재료는 `firstSlug`), `paths.ts`(새 사전 파일의 경로와 폴더 판정. `listReservedFiles`는 그대로), `handlers/dictionary.ts`.
+- [x] 1.5 **깨뜨려 확인할 것**: (1) `SAVED_LISTS`에 사전을 넣음(바깥 사전이 거부된다) (2) 사전을 `held`에만 두고 쓰지 않음 (3) 대소문자 쌍을 다섯 목록으로만 (4) `before`의 사전 경로를 지우지 않음, 매니페스트를 지움 (5) 새 경로를 "`before`의 사전에 없음"으로 판단("저장 넷"의 넷째가 거부로 바뀐다) (6) **ID 재료**: 슬러그가 빈 재료에서 다음 재료로 가지 않음(`!!!` + `customer`가 `word`), 순서를 `name` 먼저로, 용어가 `name`을 `physicalName`보다 먼저 (7) 단어와 용어의 이름 공간을 합침 (8) 들어갈 항목: 빈 배열 목록을 "없음"으로, 언제나 첫 항목, `file`을 대소문자 접어 견줌 (9) **거부되는 자리**: `entities-old`를 안으로 봄(접두 비교), `Layouts`를 밖으로, `entities/dict`를 밖으로, `[.]`이나 `billing`의 `[..]`를 받아 줌, `billing`의 `[subtypes]`를 연 폴더 기준으로 견줌, 사전 항목이 이미 있는데도 폴더를 따짐 (10) `reservedFiles`와 처음 경로의 대소문자를 보지 않음 (11) 고칠 수 없는 항목을 소유한 뒤 거부(모델이 `toBe`가 아니다) (12) **읽히지 않는 항목**을 `id-taken`이나 대상으로 셈 (13) `id-taken`을 `file`의 `not-found`보다 먼저 (14) 새 항목을 시작 모델의 배열에 넣음 (15) 처리가 `working.mark`를 부름 (16) `'dictionary-target'`의 `noteWork`를 지움 (17) 스키마: `term.create`의 `words`에 `uniqueItems`를 붙임, `synonyms`의 `uniqueItems`를 뺌, `file`의 `minLength`를 뺌.
+- [x] 1.6 **검증**: 단계 관문, 증명(`changed`는 5장 표의 단계 1 행), F03·F04 시간 테스트 15번씩(`working.ts`를 고쳤다). 커밋(`Save dictionary files and add the dictionary create commands`).
 
 ### 단계 2: 수정·삭제 명령 여섯
 
@@ -458,3 +458,52 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
   | 1.5(5) | 사전의 새 경로를 "`before`의 사전에 없음"으로 | 6개(씨앗 5개, "저장 넷"의 셋째 `x.yaml`이 거부로 바뀜) |
 
   살아남은 것은 없다.
+
+  커밋 1a는 `0acf421`(`Save dictionary items in writeChanges`). 커밋 뒤 단계 관문 `exit=0`: **102개 파일, 2014개 통과·2개 건너뜀, `pnpm test` 88.51초**. 증명은 `changed=(packages/core/src/command/write-changes.test.ts)`로 `exit=0`.
+
+- **1.2 (커밋 1b)**: `testing/dictionary-models.ts`(`STANDARD`, `dictionaryItem`, 부서 사전, `manifestNaming`, `dictionaryModel`, 부록 C의 명령 17개 `APPENDIX_C`, 큰 사전 생성기 `bigDictionary`. 생성기는 단계 5가 쓴다), `testing/dictionary-scenario.ts`(`openFiles`·`openModel`과 도우미 넷 `changed`·`unchanged`·`refused`·`changedBroken`. 시작 모델을 깊이 얼리고, `changed`는 저장의 `written`·`removed`를 "항목 객체가 달라진 파일"과 견주고 나머지 파일의 바이트, 다시 읽은 `issues`, `serializeModel`을 본다), `testing/dictionary-work.ts`(다섯 종류, `zeroDictionaryWork`, 종류별 합 `workByKind`), `testing/dictionary-inputs.ts`(생성의 `invalid-command` 13행과 받아들여야 하는 4행).
+- **1.3**: `command/working-dictionary.test.ts`, `describe('작업 상태: 사전')` 테스트 12개. 구현 전 12개 모두 실패(`Working`에 사전 도우미가 없다). 구현:
+  - `command/dictionary/read.ts`: `DictionaryKind`, 목록 키, **읽히는 항목의 판정 `readEntryId`**(단어·용어는 배열이 아닌 객체이고 `id`·`name`이 글, 도메인은 `id`만. `field`로 읽어 게터를 부르지 않는다)와 `editableList`(데이터가 배열이 아닌 객체가 아니거나 목록이 배열이 아니면 `malformed`, 키가 없으면 `absent`). 대상 색인과 단계 3의 조회 색인이 함께 쓸 함수다.
+  - `working.ts`: 종류마다 하나인 `DictionaryTargets`(ID → 자리들, 항목마다 목록 자리에 맞춘 칸. 처음 물을 때 한 번 만들고 본 항목 수를 `'dictionary-target'` 한 번으로 알린다. 더하기는 칸 하나를 붙이고, 빼기는 뒤 칸들의 자리를 하나씩 당긴다. 이 둘은 목록의 일(`'copy'`)이 이미 세므로 따로 알리지 않는다). 사전 항목의 소유는 데이터 객체 한 번(`copyData`의 기본 갈래) + **손댄 목록만** 처음 바꿀 때 한 번 사본. 공개 도우미: `dictionarySpace`, `dictionaryPositions`, `dictionaryEntry`, `dictionaryCount`, `dictionaryWithFile`(글자 그대로), `firstDictionaryWith`, `isEditableDictionary`(소유하지 않는다), `newDictionaryFile`, `addDictionaryItem`, `addDictionaryEntry`, `replaceDictionaryEntry`, `removeDictionaryEntry`(마지막 항목이면 목록 키도 지운다).
+  - `work.ts`: `DictionaryWorkKind` 다섯과 오버로드(F03 서명은 마지막). `find.ts`: `findDictionaryEntry`(`not-found` 다음 `ambiguous-target`, 문구는 부록 B).
+  - **고친 기대값**: "the dictionary helpers mark nothing …"의 `'dictionary-target'` 합을 3으로 적었는데, 그 테스트는 더하기 뒤에 처음 색인을 묻으므로 단어 넷을 본다. 테스트의 셈이 틀렸으므로 4로 고쳤다(구현은 그대로).
+- **1.4**: (가) FR-12의 행대로 `schemas.test.ts`(`APPENDIX_A` 셋, `TRANSCRIBED`에 일곱, `formatPosition`의 `word`·`term`·`domain`, 배열 갈래 **앞의** 두 갈래와 `file` 갈래, 새 갈래가 앞 26종의 필드에 맞지 않는다는 단언, `tied`에 `term.create words`, 자리 목록, 종류 수 29), `handlers.test.ts`·`undo-roundtrip.test.ts`·`cli`의 `core-entry.test.ts`의 수 29, `testing/commands.ts`의 표본 셋(`word.create`·`term.create`는 예제, `domain.create`는 빈 모델에서 새 사전 파일)과 `dataAt`. `REJECTED_INPUTS`와 거부 표의 수는 그대로. (나) `command/dictionary-schemas.test.ts` "명령 스키마: 사전" 테스트 18개. (다) `command/dictionary-ids.test.ts` "사전의 ID와 파일" 테스트 22개(AC-02의 문장마다, 묶음의 접미사, 세 이름 공간, 첫 사전 폴더만, 예약·쓰이는·대소문자만 다른 처음 경로, 다른 종류의 폴더 여섯, 모델 폴더를 품은 폴더 여섯, `entities-old`의 저장과 다시 읽기, 생성이 담는 필드 전부와 이름뿐인 생성). (라) `command/dictionary-recreate.test.ts` "예제 사전 다시 만들기" 테스트 3개(AC-04 전부). (마) `command/dictionary-refusals.test.ts` "거부 문구: 사전" 테스트 10개(부록 B의 생성 행 아홉, 혼자와 묶음의 둘째로. 끝의 검증은 `index` 없음)와 "거부 문구: 사전의 거부 순서" 8개. 구현 전 이 파일들의 사례가 모두 실패했다(77개: 종류가 없어 `unknown command type`). 구현: `types.ts`(세 인터페이스), `schemas.ts`(세 스키마. `synonyms`·`forbiddenWords`는 형식 그대로의 글 목록, 용어 `words`는 `uniqueItems` 없는 ID 목록, `file`은 `minLength: 1`), `registry.ts`, `ids.ts`(`IdSpace`와 `IdSource`에 셋, `idBase`의 재료는 `firstSlug`), `paths.ts`(`newDictionaryPath`, `dictionaryFileProblem`. `listReservedFiles`는 그대로), `handlers/dictionary.ts`(들어갈 항목 → ID → 새 사전 항목과 항목 붙이기).
+  - **확인한 미확인 점**(D-04, 사용자가 꼽은 둘): 글 목록의 `uniqueItems`는 준비 단계가 `erdmakerUniqueScalars`로 바꾸고 `__proto__` 둘도 잡는다(문구는 `items ## 1 and 0`. 해시로 보는 Ajv의 순서다). 같은 필드를 `set`과 `unset`에 함께 준 명령은 스키마가 받는다(단계 2의 테스트가 결과를 본다). 둘 다 멈출 일이 아니었다.
+  - **나중에 더한 테스트**(구현 뒤에 써서 쓰자마자 통과했다. 아래 변이로 실패를 봤다): "생성이 담는 것" 둘(M2~M6), 다른 목록의 항목이 쓰는 경로(10a), 읽히지 않는 항목은 ID를 차지하지 않음(12a), `data: 3`인 항목의 거부 행(11), 둘 다 단어 목록을 가질 때 첫 항목(8d), 연 폴더의 `[..]`와 `billing`의 `[../..]`(9e).
+- **1.5 깨뜨려 확인한 것**(1a의 다섯은 위. 하나씩 넣고 사전 테스트 여덟과 `schemas`·`handlers`·`undo-roundtrip`·`phase-editor`·`hostile`·`serializable`을 돌린 뒤 되돌림. 수는 실패한 테스트):
+
+  | # | 변이 | 실패 |
+  | --- | --- | --- |
+  | 6 | 슬러그가 빈 재료에서 다음으로 가지 않음 / 단어의 `name` 먼저 / `englishName`을 약어보다 먼저 / 용어의 `name` 먼저 / 용어의 끝 말을 `word`로 | 1 / 12 / 5 / 7 / 1 |
+  | 7 | 단어와 용어의 이름 공간을 합침 | 1 |
+  | 8 | 빈 배열 목록을 "없음"으로 / 언제나 첫 항목 / `file`을 대소문자 접어 견줌 / 목록을 가진 마지막 항목 | 2 / 2 / 2 / 29 |
+  | 9 | `entities-old`를 안으로(글 앞부분 비교) / `Layouts`를 밖으로(키 없이 비교) / `entities/dict`를 밖으로 / `[.]`을 받음 / 연 폴더의 `[..]`를 받음("`..`뿐인 폴더" 갈래를 지움) / `billing`의 `[subtypes]`를 연 폴더 기준으로 / 사전 항목이 있는데 폴더를 따짐 / 모델 폴더를 키 없이 비교 / 모델 폴더 문구의 `.`을 빈 글로 / 다른 종류 문구에 사전 폴더 | 2 / 2 / 1 / 2 / 1(처음엔 살아남음, 아래) / 1 / 1 / 1 / 2 / 1 |
+  | 10 | 예약·쓰이는 경로를 보지 않음 / 처음 경로의 대소문자를 보지 않음 / 접미사를 `_3`부터 | 2 / 1 / 3 |
+  | 11 | 고칠 수 없는 항목을 소유한 뒤 판정(`data: 3`이 `{}`가 되어 받아들여진다) | 1 |
+  | 12 | 이름 없는 단어를 읽힌다고 봄 / 도메인에도 `name`을 요구 | 2 / 1 |
+  | 13 | `id-taken`을 `file`의 `not-found`보다 먼저 | 2 |
+  | 14 | 새 항목을 시작 모델의 배열에 넣음 | 15 |
+  | 15 | 처리가 `working.mark`를 부름 | 1(`phase-editor`) |
+  | 16 | `'dictionary-target'`의 `noteWork`를 지움 / 물을 때마다 색인을 다시 만듦 | 5 / 5 |
+  | 17 | 용어 `words`에 `uniqueItems` / `synonyms`의 `uniqueItems`를 뺌 / `file`의 `minLength`를 뺌 | 4 / 6 / 6 |
+  | M1 | 그 종류의 목록이 없으면 새 사전 파일 | 8 |
+  | M2~M6 | `dataType`을 `dataType` 키로 / `classifier`를 뺌 / 단어의 `ext`를 뺌 / 용어의 `definition`을 뺌 / 도메인의 `default`를 뺌 | 11 / 3 / 1 / 1 / 1 |
+  | M7~M10 | 빼기 뒤 자리를 당기지 않음 / 더한 칸의 자리를 하나 밀림 / 지운 ID가 색인에 남음 / 마지막을 지운 뒤 목록 키를 남김 | 1 / 1 / 1 / 1 |
+  | M11 | 배열 데이터를 객체로 봄 | 1 |
+  | M12 | 새 사전 항목의 경로를 경로 수에서 뺌 | **살아남음(같은 변이로 판단)** |
+
+  9의 "연 폴더의 `[..]`"는 처음에 살아남았다: `billing`의 `[..]`(폴더 `''`)는 빈 앞부분 규칙이 이미 잡아서 "`..`뿐인 폴더" 갈래가 시험되지 않았다. 연 폴더의 `[..]`(폴더 `..`, 파일 `../standard.yaml`)와 `billing`의 `[../..]`를 더해 실패를 봤다. M12는 같은 변이로 판단했다: 사전 항목이 생긴 뒤에는 새 사전 경로를 다시 묻지 않고, 명령이 만드는 다른 새 경로(엔터티·주제영역·관계·서브타입 폴더 안)가 그 사전 경로와 같으려면 사전 폴더가 그 폴더 안이어야 하는데 그런 새 사전 파일은 거부된다.
+- **1.6**: F03 `editor.perf.test.ts`와 F04 `sync.perf.test.ts`를 15번씩 따로 돌려 **15/15, 15/15**(한 번에 약 0.86초와 7.5초). 커밋 전 단계 관문 `exit=0`: **107개 파일, 2107개 통과·2개 건너뜀, `pnpm test` 88.76초**(1a보다 5개 파일, 93개 테스트).
+- **정한 세부**(구현자 규칙. 결과의 종류를 바꾸지 않는다):
+  1. 다른 종류 폴더 문구의 `<folder>`는 `joinPath(model.dir, X)`(형식의 폴더 이름)다: `[Layouts]`이면 `layouts`, `[entities/dict]`이면 `entities`, `billing`의 `[subtypes]`이면 `billing/subtypes`.
+  2. "모델 폴더가 사전 폴더와 같거나 그 안"은 구성요소마다 비교 키로 견주고(`billing`의 `[../Billing]`도 품는다. 폴더 이름은 `Billing`), `..`뿐인 사전 폴더는 언제나 품는다(`dictionaryFolderOf`와 같다).
+  3. 두 폴더 판정은 다른 종류 먼저, 모델 폴더 나중(함께 걸리지 않는다).
+  4. 사전 항목이 있고 그 종류의 목록을 가진 항목이 없으면 "첫 항목"은 자리 0이다(명령은 사전 항목을 없애지 않아 구멍이 없다).
+  5. 읽히는 항목과 고칠 수 있는 데이터의 "객체"는 배열이 아닌 객체다(배열 데이터는 `malformed`).
+  6. `'dictionary-target'`은 대상 색인을 만들 때 본 항목 수 한 번이다. 이어 고치는 일은 알리지 않는다(F03의 `IdIndex`와 같다). 사전 항목을 훑는 `dictionaryWithFile`·`firstDictionaryWith`는 F03의 `'scan'`으로 센다(사전 파일 수만큼).
+  7. 처리가 내는 `validation` 문구는 F04처럼 `The command would break the model: `을 처리 안에서 붙인다.
+- **계획과 달라진 점**:
+  1. 단계 1을 커밋 둘(1a, 1b)로 나눴다(위).
+  2. `working.ts`의 빼기와 마지막 항목 뒤 목록 키 지우기(계획 2.4)를 단계 1에서 만들었다: 1.3의 테스트가 얼린 모델에서의 "더하기·바꾸기·빼기"를 요구한다. 단계 2는 처리만 더한다.
+  3. `schemas.test.ts`의 자리 목록("each copied rule is found …")에 `word.file`, `term.file`, `domain.file`이 든다: 그 테스트는 `$ref`도 배열도 아닌 필드를 모두 모으고 그 조건은 바꾸지 않았다(앞에도 `relationship.resync`처럼 옮겨 적지 않은 필드가 들어 있다).
+- 스펙과 계획 사이의 어긋남: 찾지 못했다. 멈춘 일은 없다.

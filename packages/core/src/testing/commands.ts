@@ -1,6 +1,7 @@
 import type { Command } from '../command/types.js';
 import type {
   AttributeData,
+  DictionaryData,
   EntityData,
   KeyData,
   LayoutData,
@@ -54,7 +55,7 @@ export interface SampleCommand {
   items?: (model: ReadonlyModel) => Readonly<Record<string, unknown>>;
 }
 
-/** The data of the item at `file` in any list of `model`; throws when there is none. */
+/** The data of the item at `file` in any list of `model`, the dictionaries included; throws when there is none. */
 export function dataAt(model: ReadonlyModel, file: string): unknown {
   for (const list of [
     model.entities,
@@ -62,6 +63,7 @@ export function dataAt(model: ReadonlyModel, file: string): unknown {
     model.subtypes,
     model.subjectAreas,
     model.layouts,
+    model.dictionaries,
   ] as const) {
     for (const item of list) if (item.file === file) return item.data;
   }
@@ -867,7 +869,75 @@ const SUBTYPE_SAMPLES: readonly SampleCommand[] = [
   },
 ];
 
-/** One sample or more of each of the 26 kinds (spec section 6, F04 FR-11), each with its expected items. */
+const STANDARD = 'dictionary/standard.yaml';
+
+/** The dictionary data at `dictionary/standard.yaml`. */
+const standardOf = (model: ReadonlyModel) =>
+  dataAt(model, STANDARD) as DictionaryData;
+
+/** One sample of each dictionary kind (F05 appendix A). */
+const DICTIONARY_SAMPLES: readonly SampleCommand[] = [
+  {
+    start: 'example',
+    command: { type: 'word.create', name: '상품', abbreviation: 'PROD' },
+    items: (model) => ({
+      [STANDARD]: patched(model, STANDARD, {
+        words: [
+          ...standardOf(model).words!,
+          { id: 'prod', name: '상품', abbreviation: 'PROD' },
+        ],
+      }),
+    }),
+  },
+  {
+    start: 'example',
+    command: {
+      type: 'term.create',
+      name: '주문명',
+      words: ['ord', 'nm'],
+      physicalName: 'ORD_NM',
+      domain: 'name',
+    },
+    items: (model) => ({
+      [STANDARD]: patched(model, STANDARD, {
+        terms: [
+          ...standardOf(model).terms!,
+          {
+            id: 'ord_nm',
+            name: '주문명',
+            words: ['ord', 'nm'],
+            physicalName: 'ORD_NM',
+            domain: 'name',
+          },
+        ],
+      }),
+    }),
+  },
+  {
+    // A model with no dictionary: the new dictionary file (F05 FR-01).
+    start: 'empty',
+    command: {
+      type: 'domain.create',
+      name: '번호',
+      dataType: { base: 'integer' },
+      physicalTypes: { postgresql: 'bigint' },
+    },
+    items: () => ({
+      [STANDARD]: {
+        domains: [
+          {
+            id: 'beonho',
+            name: '번호',
+            type: { base: 'integer' },
+            physicalTypes: { postgresql: 'bigint' },
+          },
+        ],
+      },
+    }),
+  },
+];
+
+/** One sample or more of each of the 29 kinds (spec section 6, F04 FR-11, F05 appendix A), each with its expected items. */
 export const SAMPLE_COMMANDS: readonly SampleCommand[] = [
   {
     start: 'example',
@@ -1230,6 +1300,7 @@ export const SAMPLE_COMMANDS: readonly SampleCommand[] = [
     }),
   },
   ...SUBTYPE_SAMPLES,
+  ...DICTIONARY_SAMPLES,
 ];
 
 /**

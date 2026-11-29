@@ -1,5 +1,6 @@
 import { compareCodeUnits } from '../compare.js';
-import type { Member, Working } from './working.js';
+import type { DictionaryKind } from './dictionary/read.js';
+import type { DictionaryPlace, Member, Working } from './working.js';
 
 /**
  * The failure of a lookup or of a handler (spec FR-07, appendix B). A
@@ -106,6 +107,34 @@ export function findSubtypeMember(
     `member "${id}" does not exist in subtype "${subtypeId}"`,
     `member "${id}" is not unique in subtype "${subtypeId}"`,
   );
+}
+
+/**
+ * The word, term or domain with this id among the entries that read, in
+ * every dictionary item (F05 FR-01, FR-09): `not-found` before
+ * `ambiguous-target` (F05 appendix B).
+ */
+export function findDictionaryEntry(
+  working: Working,
+  kind: DictionaryKind,
+  id: string,
+): { ok: true; place: DictionaryPlace } | Refusal {
+  const places = working.dictionaryPositions(kind, id);
+  if (places.length === 0) {
+    return {
+      ok: false,
+      code: 'not-found',
+      message: `${kind} "${id}" does not exist`,
+    };
+  }
+  if (places.length > 1) {
+    return {
+      ok: false,
+      code: 'ambiguous-target',
+      message: `${kind} "${id}" is not unique in the dictionary`,
+    };
+  }
+  return { ok: true, place: places[0]! };
 }
 
 /**

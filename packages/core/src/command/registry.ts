@@ -5,6 +5,7 @@ import {
   moveAttribute,
   updateAttribute,
 } from './handlers/attribute.js';
+import { createDomain, createTerm, createWord } from './handlers/dictionary.js';
 import { createEntity, deleteEntity, updateEntity } from './handlers/entity.js';
 import { createKey, deleteKey, moveKey, updateKey } from './handlers/key.js';
 import {
@@ -32,6 +33,7 @@ import type {
   AttributeDeleteCommand,
   AttributeMoveCommand,
   AttributeUpdateCommand,
+  DomainCreateCommand,
   EntityCreateCommand,
   EntityDeleteCommand,
   EntityUpdateCommand,
@@ -54,6 +56,8 @@ import type {
   SubtypeRemoveMemberCommand,
   SubtypeUpdateCommand,
   SubtypeUpdateMemberCommand,
+  TermCreateCommand,
+  WordCreateCommand,
 } from './types.js';
 import type { Working } from './working.js';
 
@@ -131,6 +135,9 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
     'subtype.removeMember',
     (c, w) => removeMember(c as SubtypeRemoveMemberCommand, w),
   ],
+  ['word.create', (c, w) => createWord(c as WordCreateCommand, w)],
+  ['term.create', (c, w) => createTerm(c as TermCreateCommand, w)],
+  ['domain.create', (c, w) => createDomain(c as DomainCreateCommand, w)],
 ]);
 
 /** The handler of a kind, or `undefined` for a kind without one. */

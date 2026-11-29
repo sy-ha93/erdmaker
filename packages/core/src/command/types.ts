@@ -329,6 +329,62 @@ export interface SubtypeRemoveMemberCommand {
   id: string;
 }
 
+/** Fields every word command may set (F05 appendix A). */
+interface WordFields {
+  name: string;
+  englishName?: string;
+  abbreviation?: string;
+  definition?: string;
+  classifier?: boolean;
+  synonyms?: readonly string[];
+  forbiddenWords?: readonly string[];
+  ext?: Ext;
+}
+
+export interface WordCreateCommand extends WordFields {
+  type: 'word.create';
+  id?: string;
+  /** The dictionary file the word goes to: one the model has (F05 FR-01). */
+  file?: string;
+}
+
+/** Fields every term command may set (F05 appendix A). */
+interface TermFields {
+  name: string;
+  /** Word ids in order, one or more; one may come twice. */
+  words?: readonly string[];
+  physicalName?: string;
+  domain?: string;
+  definition?: string;
+  synonyms?: readonly string[];
+  ext?: Ext;
+}
+
+export interface TermCreateCommand extends TermFields {
+  type: 'term.create';
+  id?: string;
+  file?: string;
+}
+
+/** Fields every domain command may set (F05 appendix A), but its type. */
+interface DomainFields {
+  name: string;
+  category?: string;
+  physicalTypes?: PhysicalTypes;
+  validValues?: readonly ValidValue[];
+  default?: DefaultValue;
+  definition?: string;
+  ext?: Ext;
+}
+
+/** `domain.create`. `dataType` is stored as the domain's `type`. */
+export interface DomainCreateCommand extends DomainFields {
+  type: 'domain.create';
+  dataType: DataType;
+  id?: string;
+  file?: string;
+}
+
 /** Every command but `batch`: what a batch holds. */
 export type SubCommand =
   | EntityCreateCommand
@@ -355,7 +411,10 @@ export type SubCommand =
   | SubtypeDeleteCommand
   | SubtypeAddMemberCommand
   | SubtypeUpdateMemberCommand
-  | SubtypeRemoveMemberCommand;
+  | SubtypeRemoveMemberCommand
+  | WordCreateCommand
+  | TermCreateCommand
+  | DomainCreateCommand;
 
 /** Sub-commands applied in turn, all or none (spec FR-08). */
 export interface BatchCommand {

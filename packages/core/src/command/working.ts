@@ -8,10 +8,18 @@ import type {
   ReadonlyModel,
   SubjectAreaData,
 } from '../model/types.js';
+import {
+  type DictionaryKind,
+  editableList,
+  listKeyOf,
+  readEntryId,
+} from './dictionary/read.js';
 import type { IdSpace, Physical, SuffixMemory } from './ids.js';
 import {
+  dictionaryFileProblem,
   fileSpace,
   type InitialPaths,
+  newDictionaryPath,
   newItemFile,
   type NewItemFolder,
   pathKey,
@@ -175,6 +183,118 @@ class IdIndex {
     else this.positions.delete(id!);
   }
 }
+
+/** Where one dictionary entry is: its item's position and its index in the list of its kind. */
+export interface DictionaryPlace {
+  readonly item: number;
+  readonly entry: number;
+}
+
+/** One indexed entry; its `entry` moves up when an earlier one leaves the list. */
+interface DictionarySlot {
+  readonly id: string;
+  readonly item: number;
+  entry: number;
+}
+
+/**
+ * The targets of the dictionary commands of one kind (F05 FR-01, plan
+ * decision 7): the entries that read (`readEntryId`) by id, across every
+ * dictionary item, an item whose data or list is malformed holding none.
+ * Built when first asked, its cells (every entry looked at) noted once as
+ * `dictionary-target`; then kept up to date by the adds and removals,
+ * which the list's own work (`copy`) already counts.
+ */
+class DictionaryTargets {
+  private readonly byId = new Map<string, DictionarySlot[]>();
+  /** By item position: one slot per index of the list, `undefined` for an entry that does not read. */
+  private readonly slots = new Map<number, (DictionarySlot | undefined)[]>();
+
+  constructor(
+    private readonly kind: DictionaryKind,
+    cells: Cells,
+  ) {
+    let looked = 0;
+    for (let p = 0; p < cells.length; p += 1) {
+      const item = cells[p];
+      const list = item ? editableList(item.data, kind) : 'malformed';
+      if (typeof list === 'string') continue;
+      const slots = this.slotsOf(p);
+      for (let e = 0; e < list.length; e += 1) {
+        looked += 1;
+        slots.push(this.put(p, e, list[e]));
+      }
+    }
+    if (looked > 0) noteWork('dictionary-target', looked);
+  }
+
+  of(id: string): DictionaryPlace[] {
+    const out: DictionaryPlace[] = [];
+    for (const slot of this.byId.get(id) ?? []) {
+      out.push({ item: slot.item, entry: slot.entry });
+    }
+    return out;
+  }
+
+  /** `entry`, just put at the end of the list of the item at `item`. */
+  add(item: number, entry: unknown): void {
+    const slots = this.slotsOf(item);
+    slots.push(this.put(item, slots.length, entry));
+  }
+
+  /** The entry at `place` taken out: the later ones of its list move up. */
+  remove(place: DictionaryPlace): void {
+    const slots = this.slotsOf(place.item);
+    const gone = slots[place.entry];
+    for (let e = place.entry + 1; e < slots.length; e += 1) {
+      const slot = slots[e];
+      if (slot) slot.entry -= 1;
+      slots[e - 1] = slot;
+    }
+    slots.length -= 1;
+    if (!gone) return;
+    const kept: DictionarySlot[] = [];
+    // An id is shared by few entries (more than one only with R01).
+    for (const slot of this.byId.get(gone.id)!)
+      if (slot !== gone) kept.push(slot);
+    if (kept.length > 0) this.byId.set(gone.id, kept);
+    else this.byId.delete(gone.id);
+  }
+
+  private slotsOf(item: number): (DictionarySlot | undefined)[] {
+    let slots = this.slots.get(item);
+    if (!slots) {
+      slots = [];
+      this.slots.set(item, slots);
+    }
+    return slots;
+  }
+
+  private put(
+    item: number,
+    entry: number,
+    value: unknown,
+  ): DictionarySlot | undefined {
+    const id = readEntryId(this.kind, value);
+    if (id === undefined) return undefined;
+    const slot: DictionarySlot = { id, item, entry };
+    const at = this.byId.get(id);
+    if (at) at.push(slot);
+    else this.byId.set(id, [slot]);
+    return slot;
+  }
+}
+
+/** The new dictionary file of a model with none, or why it cannot be made (F05 FR-01). */
+export type NewDictionaryFile =
+  | { ok: true; file: string }
+  | { ok: false; problem: 'no-folder' }
+  | {
+      ok: false;
+      problem: 'other-kind' | 'model-folder';
+      file: string;
+      folder: string;
+    };
 
 /**
  * Where one link is: a relationship's position, or a subtype's position and
@@ -585,6 +705,13 @@ export class Working {
   private readonly given: LinkRolenames[] = [];
   /** By entity position: attributes added less those removed in the sub-command (the guard of FR-04). */
   private readonly attributeDeltas = new Map<number, number>();
+  /** The targets of the dictionary commands by kind; each built when first asked (F05). */
+  private readonly dictionaryTargets = new Map<
+    DictionaryKind,
+    DictionaryTargets
+  >();
+  /** The lists of dictionary data this state made, which it may change in place. */
+  private readonly ownedDictionaryLists = new Set<unknown>();
 
   constructor(
     readonly start: ReadonlyModel,
@@ -1041,6 +1168,139 @@ export class Working {
     };
   }
 
+  /**
+   * The id namespace of one kind of dictionary entry, across every
+   * dictionary item (F05 FR-01): no file, so reason 1 only.
+   */
+  dictionarySpace(
+    kind: DictionaryKind,
+  ): Extract<IdSpace, { kind: DictionaryKind }> {
+    return {
+      kind,
+      hasId: (id) => this.dictionaryPositions(kind, id).length > 0,
+      suffixes: this.suffixes(`dictionary ${kind}`),
+    };
+  }
+
+  /** Where the entries of `kind` with this id are, among those that read (F05 FR-03). */
+  dictionaryPositions(kind: DictionaryKind, id: string): DictionaryPlace[] {
+    return this.targetsOf(kind).of(id);
+  }
+
+  /** The entry of `kind` at `place`, as it is now. */
+  dictionaryEntry(kind: DictionaryKind, place: DictionaryPlace): unknown {
+    const data = this.cells('dictionaries')[place.item]!.data;
+    return (editableList(data, kind) as readonly unknown[])[place.entry];
+  }
+
+  /** The number of dictionary items now. */
+  dictionaryCount(): number {
+    let count = 0;
+    for (const item of this.cells('dictionaries')) if (item) count += 1;
+    return count;
+  }
+
+  /** The position of the dictionary item whose `file` is exactly `file`. */
+  dictionaryWithFile(file: string): number | undefined {
+    const cells = this.cells('dictionaries');
+    noteWork('scan', cells.length);
+    for (let p = 0; p < cells.length; p += 1) {
+      if (cells[p]?.file === file) return p;
+    }
+    return undefined;
+  }
+
+  /**
+   * The position of the first dictionary item, in model order, whose data
+   * has the list of `kind` as an own key holding an array (empty or not).
+   */
+  firstDictionaryWith(kind: DictionaryKind): number | undefined {
+    const cells = this.cells('dictionaries');
+    noteWork('scan', cells.length);
+    for (let p = 0; p < cells.length; p += 1) {
+      const item = cells[p];
+      if (item && Array.isArray(editableList(item.data, kind))) return p;
+    }
+    return undefined;
+  }
+
+  /**
+   * Whether a command can put an entry of `kind` in the dictionary item at
+   * `item`: its data is an object and its list of that kind is an array or
+   * absent (F05 FR-09). Owns nothing: a malformed item is refused before it
+   * is copied, so the model stays the very same.
+   */
+  isEditableDictionary(item: number, kind: DictionaryKind): boolean {
+    const cell = this.cells('dictionaries')[item];
+    return cell !== undefined && editableList(cell.data, kind) !== 'malformed';
+  }
+
+  /**
+   * The file of a new dictionary item, asked only when the model has none
+   * (F05 FR-01): in the first dictionary folder, `standard.yaml` or the
+   * first free `standard_<n>.yaml` (a path in use or reserved, or one an
+   * initial path differs from only by key, is not free); or why there is
+   * none: no dictionary folder, or a file that would not load back as a
+   * dictionary.
+   */
+  newDictionaryFile(): NewDictionaryFile {
+    const folder = this.places.dictionaryFolders[0];
+    if (folder === undefined) return { ok: false, problem: 'no-folder' };
+    const file = newDictionaryPath(
+      folder,
+      (path) =>
+        this.isUsedKey(pathKey(path)) ||
+        this.places.initial.otherCase(path) !== undefined,
+    );
+    const problem = dictionaryFileProblem(this.start.dir, folder, file);
+    return problem ? { ok: false, file, ...problem } : { ok: true, file };
+  }
+
+  /** A new dictionary item at `file` with no entry (`{}`), at the end of the list. */
+  addDictionaryItem(file: string): void {
+    this.append('dictionaries', { file, data: {} });
+  }
+
+  /** `entry`, a new object this state now holds, at the end of the list of `kind` of the item at `item`. */
+  addDictionaryEntry(item: number, kind: DictionaryKind, entry: object): void {
+    const list = this.ownDictionaryList(item, kind);
+    noteWork('copy', 1);
+    list.push(entry);
+    this.dictionaryTargets.get(kind)?.add(item, entry);
+  }
+
+  /** `entry`, a new object with the same id, in place of the entry of `kind` at `place`. */
+  replaceDictionaryEntry(
+    kind: DictionaryKind,
+    place: DictionaryPlace,
+    entry: object,
+  ): void {
+    const list = this.ownDictionaryList(place.item, kind);
+    noteWork('copy', 1);
+    list[place.entry] = entry;
+  }
+
+  /**
+   * Takes the entry of `kind` at `place` out of its list; the list key goes
+   * with its last entry (F05 FR-01). The dictionary item stays, `{}` or not.
+   */
+  removeDictionaryEntry(kind: DictionaryKind, place: DictionaryPlace): void {
+    // Built before the list changes, should it not be yet.
+    const targets = this.targetsOf(kind);
+    const list = this.ownDictionaryList(place.item, kind);
+    noteWork('copy', list.length - place.entry);
+    list.splice(place.entry, 1);
+    targets.remove(place);
+    if (list.length === 0) {
+      const data = this.own<Record<string, unknown>>(
+        'dictionaries',
+        place.item,
+      );
+      delete data[listKeyOf(kind)];
+      this.ownedDictionaryLists.delete(list);
+    }
+  }
+
   /** The id namespace of the attributes or keys of the entity at `entity`. */
   memberSpace(
     entity: number,
@@ -1430,6 +1690,34 @@ export class Working {
     const left = (counts.get(key) ?? (by < 0 ? 1 : 0)) + by;
     if (left > 0) counts.set(key, left);
     else counts.delete(key);
+  }
+
+  /** The dictionary targets of `kind`, built the first time they are asked. */
+  private targetsOf(kind: DictionaryKind): DictionaryTargets {
+    let targets = this.dictionaryTargets.get(kind);
+    if (!targets) {
+      targets = new DictionaryTargets(kind, this.cells('dictionaries'));
+      this.dictionaryTargets.set(kind, targets);
+    }
+    return targets;
+  }
+
+  /**
+   * The list of `kind` of the dictionary item at `item` as an array this
+   * state owns: the item's data copied once (the data object only, the
+   * default of `copyData`), then each list the first time it is changed,
+   * so the lists not touched stay the start's arrays. A list the item did
+   * not have is made. The item must be editable (`isEditableDictionary`).
+   */
+  private ownDictionaryList(item: number, kind: DictionaryKind): unknown[] {
+    const data = this.own<Record<string, unknown>>('dictionaries', item);
+    const key = listKeyOf(kind);
+    const list = data[key];
+    if (this.ownedDictionaryLists.has(list)) return list as unknown[];
+    const made = list === undefined ? [] : copyList(list as readonly unknown[]);
+    data[key] = made;
+    this.ownedDictionaryLists.add(made);
+    return made;
   }
 
   /** The link index, built the first time it is asked. */
