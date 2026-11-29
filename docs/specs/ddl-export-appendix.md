@@ -40,12 +40,13 @@
 - **공백 글자**는 여섯이다: U+0020(공백), U+0009(탭), U+000A(LF), U+000D(CR), U+000C(FF), U+000B(VT). **낱말**은 글을 공백 글자가 이어진 곳에서 나눈 조각이다. 견줄 때는 `A`~`Z`와 `a`~`z`를 같게 본다(그 밖의 글자는 그대로).
 - **손대지 않는 글**: `'`, `"`, `` ` `` 가운데 하나라도 있거나 `--`, `/*`, `#` 가운데 하나라도 있는 글. 따옴표 안과 주석 안을 가려낼 수 없으므로 표의 "고치는 행"을 적용하지 않고 적힌 그대로 둔다.
 - **자동 증가 낱말**(부분 글자열로 찾는다): `postgresql`은 `serial`, `generated`, `identity`, `nextval`. `mysql`은 `auto_increment`, `serial`.
+- **2~6행**은 앞뒤 공백 글자를 떼고 ASCII 대소문자를 가리지 않고 견준다(`BigSerial`과 `" BIGSERIAL "`은 4행이다). "글 전체"는 그렇게 뗀 글이다.
 - 차례로 보고 처음 맞는 행이 답이다.
 
 | # | 방언 | 조건 | `text` | `identity` | 확인 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 둘 다 | 손대지 않는 글이다 | 적힌 그대로 | 자동 증가 낱말이 들어 있으면 `true` | 규칙(`enum('a AUTO_INCREMENT b')`가 바뀌지 않게) |
-| 2 | `postgresql` | 앞뒤 공백 글자를 뗀 글 전체가 `smallserial`, `serial2` | `smallint` | 없다 | 실행(다섯 이름이 그 타입의 컬럼이 되는 것) |
+| 2 | `postgresql` | 글 전체가 `smallserial`, `serial2` | `smallint` | 없다 | 실행(다섯 이름이 그 타입의 컬럼이 되는 것) |
 | 3 | `postgresql` | 글 전체가 `serial`, `serial4` | `integer` | 없다 | 실행 |
 | 4 | `postgresql` | 글 전체가 `bigserial`, `serial8` | `bigint` | 없다 | 실행(부모 `bigserial`, 자식 `bigint`의 FK. 고치지 않으면 자식에 시퀀스가 따로 생긴다) |
 | 5 | `mysql` | 글 전체가 `serial` | `bigint unsigned` | 없다 | 실행(`serial`이 `bigint unsigned NOT NULL AUTO_INCREMENT UNIQUE`인 것) |
