@@ -363,16 +363,16 @@ describe('저장의 조건', () => {
       expect(fs.calls).toEqual([]);
     });
 
-    test('the five lists only: a dictionary path with the key of a new one is no pair', async () => {
+    test('the six lists: a dictionary path with the key of a new one is a pair', async () => {
       const fs = recordingFileSystem();
       const before = emptyModel({
         dictionaries: [{ file: 'entities/D.yaml', data: {} }],
       });
       const after = { ...before, entities: [entity('entities/d.yaml', 'd')] };
-      await expect(writeChanges(fs, before, after)).resolves.toEqual({
-        written: ['entities/d.yaml'],
-        removed: [],
-      });
+      await expect(writeChanges(fs, before, after)).rejects.toThrow(
+        letterCase('entities/D.yaml', 'entities/d.yaml'),
+      );
+      expect(fs.calls).toEqual([]);
     });
   });
 
@@ -414,14 +414,16 @@ describe('저장의 조건', () => {
         ),
       };
       ready(fs);
+      const both = ['dictionary/standard.yaml', 'entities/order.yaml'];
       await expect(writeChanges(fs, before, after)).resolves.toEqual({
-        written: ['entities/order.yaml'],
+        written: both,
         removed: [],
       });
-      expect(serialized()).toEqual(['entities/order.yaml']);
-      expect(fs.paths('readText')).toEqual(['entities/order.yaml']);
-      expect(fs.paths('writeText')).toEqual(['entities/order.yaml']);
+      expect(serialized()).toEqual(both);
+      expect(fs.paths('readText')).toEqual(both);
+      expect(fs.paths('writeText')).toEqual(both);
       expect(fs.paths('list')).toEqual([]);
+      expect(await fs.readText('dictionary/standard.yaml')).toBe('{}\n');
 
       // Nothing differs by object: nothing is serialized, read or written.
       ready(fs);
@@ -1018,16 +1020,29 @@ describe('저장의 조건', () => {
             : { dictionaries: [held as never] },
         );
         ready(fs);
-        await expect(writeChanges(fs, before, after)).resolves.toEqual({
-          written: [],
-          removed: [],
-        });
-        expect(fs.calls).toEqual([]);
-        expect(await fs.readText('x.yaml')).toBe(text);
+        if (place === 'manifest') {
+          await expect(writeChanges(fs, before, after)).resolves.toEqual({
+            written: [],
+            removed: [],
+          });
+          expect(fs.calls).toEqual([]);
+          expect(await fs.readText('x.yaml')).toBe(text);
+        } else {
+          // The dictionary item is not the object before held at x.yaml: it is written.
+          await expect(writeChanges(fs, before, after)).resolves.toEqual({
+            written: ['x.yaml'],
+            removed: [],
+          });
+          expect(fs.calls).toEqual([
+            { op: 'readText', path: 'x.yaml' },
+            { op: 'writeText', path: 'x.yaml' },
+          ]);
+          expect(await fs.readText('x.yaml')).toBe('{}\n');
+        }
       }
     });
 
-    test('manifest and dictionaries are never read, written or removed', async () => {
+    test('the manifest is never read, written or removed; a changed dictionary item is read and written', async () => {
       const fs = recordingFileSystem(exampleFiles());
       const before = await load(fs);
       ready(fs);
@@ -1035,14 +1050,23 @@ describe('저장의 조건', () => {
         writeChanges(fs, before, {
           ...before,
           manifest: undefined,
-          dictionaries: [],
+          dictionaries: before.dictionaries.map((d) => ({
+            ...d,
+            data: { ...d.data, ext: { x: 1 } },
+          })),
           entities: before.entities.filter((e) => e.data.id !== 'tag'),
         }),
-      ).resolves.toEqual({ written: [], removed: ['entities/tag.yaml'] });
-      for (const call of fs.calls) {
-        expect(call.path).not.toBe('model.yaml');
-        expect(call.path.startsWith('dictionary')).toBe(false);
-      }
+      ).resolves.toEqual({
+        written: ['dictionary/standard.yaml'],
+        removed: ['entities/tag.yaml'],
+      });
+      for (const call of fs.calls) expect(call.path).not.toBe('model.yaml');
+      expect(
+        fs.calls.filter((call) => call.path.startsWith('dictionary')),
+      ).toEqual([
+        { op: 'readText', path: 'dictionary/standard.yaml' },
+        { op: 'writeText', path: 'dictionary/standard.yaml' },
+      ]);
     });
   });
 });

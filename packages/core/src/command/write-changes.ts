@@ -8,10 +8,26 @@ import {
   readModelShape,
   SAVED_LISTS,
   type SavedList,
+  type ShapeItem,
 } from './model-shape.js';
 import { pathKey } from './paths.js';
 
-const SCHEMAS: ReadonlyMap<SavedList, SchemaName> = new Map(SAVED_LISTS);
+type SavedOrDictionary = SavedList | 'dictionaries';
+
+const SCHEMAS = new Map<SavedOrDictionary, SchemaName>(SAVED_LISTS);
+SCHEMAS.set('dictionaries', 'dictionary');
+
+/**
+ * The items `writeChanges` saves: those of the five lists and the
+ * dictionaries side by side (F05 FR-10). The dictionaries are not one of
+ * `SAVED_LISTS`: FR-01's condition 4 (inside the model folder) is not theirs.
+ */
+function savedItems(shape: ModelShape): ShapeItem<SavedOrDictionary>[] {
+  const all: ShapeItem<SavedOrDictionary>[] = [];
+  for (const item of shape.items) all.push(item);
+  for (const item of shape.dictionaries) all.push(item);
+  return all;
+}
 
 interface Write {
   file: string;
@@ -37,7 +53,7 @@ const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1); 
 
 /**
  * Check (2): the first pair, by smaller then larger path, of two paths of
- * the five lists with one key and different text, one of which the save
+ * the six lists with one key and different text, one of which the save
  * writes or removes.
  */
 function letterCasePair(
@@ -78,12 +94,14 @@ const occupied = (path: string) =>
   new Error(`Cannot save: ${path} already exists and is not part of the model`);
 
 /**
- * Saves `after` over `before` (spec FR-09): writes the items of the five
- * lists (entities, relationships, subtypes, subject areas, layouts) whose
- * object is not the one `before` has at that `file`, when their text differs
- * from the file there, and removes the files `before` had that `after` does
- * not (nor its manifest or dictionaries hold). The manifest and
- * dictionaries are never read, written or removed.
+ * Saves `after` over `before` (spec FR-09, F05 FR-10): writes the items of
+ * the six lists (entities, relationships, subtypes, subject areas, layouts
+ * and dictionaries) whose object is not the one `before` has at that `file`
+ * in any of them, when their text differs from the file there, and removes
+ * the files `before`'s six lists had that `after` does not (nor its
+ * manifest holds). A dictionary may lie outside the model folder
+ * (`../dictionary/standard.yaml`) and is written and removed at that path.
+ * The manifest is never read, written or removed.
  * Which item owns a path is decided by the `file` values alone.
  *
  * Five checks come first, in this order, each stopping at its first
@@ -91,7 +109,7 @@ const occupied = (path: string) =>
  * 1. both models keep FR-01's conditions 1 to 4 (`before` first) and have
  *    one `dir`: a `TypeError`, with no adapter call;
  * 2. no path the save writes or removes shares its key (`pathKey`) with
- *    another path of the two models' five lists: an `Error`, no adapter call;
+ *    another path of the two models' six lists: an `Error`, no adapter call;
  * 3. the items to write are serialized in code unit order of path: the
  *    error of the first that fails, no adapter call;
  * 4. the parent folder of each new path (one `after` has and `before` has
@@ -120,10 +138,10 @@ export async function writeChanges(
   }
 
   const owned = new Map<string, object>();
-  for (const { file, item } of old.items) owned.set(file, item);
+  for (const { file, item } of savedItems(old)) owned.set(file, item);
   const kept = new Set<string>();
   const writes: Write[] = [];
-  for (const { file, item, list } of next.items) {
+  for (const { file, item, list } of savedItems(next)) {
     kept.add(file);
     const had = owned.get(file);
     if (had === item) continue;
@@ -135,11 +153,10 @@ export async function writeChanges(
     });
   }
   writes.sort((a, b) => compareCodeUnits(a.file, b.file)); // work-ok: a save, once per writeChanges; not per command
-  // A path any item of `after` holds is not removed, the manifest's and the
-  // dictionaries' included; only the five lists count for letter case (2).
+  // A path any item of `after` holds is not removed, the manifest's
+  // included; the six lists count for letter case (2), the manifest not.
   const held = new Set(kept);
   if (next.manifest) held.add(next.manifest.file);
-  for (const { file } of next.dictionaries) held.add(file);
   const removals: string[] = [];
   for (const file of owned.keys()) if (!held.has(file)) removals.push(file); // work-ok: a save, once per writeChanges; not per command
   removals.sort(compareCodeUnits); // work-ok: a save, once per writeChanges; not per command

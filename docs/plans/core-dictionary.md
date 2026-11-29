@@ -126,7 +126,7 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
 
 **목표**: `writeChanges`가 사전 항목을 쓰고 지우며 `word.create`·`term.create`·`domain.create`가 있다(26 → 29종). · **위험**: 높음 · **상태**: 대기 · **요구사항**: FR-01, FR-02, FR-09, FR-10, FR-12 · **AC**: AC-02, AC-04를 닫는다(AC-01, AC-11을 먼저)
 
-- [ ] 1.0 **기준선**(커밋 전, 한 번). 저장소 루트에서 실행하고 0이 아니면 멈추고 알린다. 이어서 5장의 단계 관문을 한 번 돌려 `docs/handoff/core-dictionary-baseline.txt`가 없을 때만 날짜, 테스트 파일 수, 테스트 수, `pnpm test` 시간, 목록의 줄 수, 두 해시를 적는다.
+- [x] 1.0 **기준선**(커밋 전, 한 번). 저장소 루트에서 실행하고 0이 아니면 멈추고 알린다. 이어서 5장의 단계 관문을 한 번 돌려 `docs/handoff/core-dictionary-baseline.txt`가 없을 때만 날짜, 테스트 파일 수, 테스트 수, `pnpm test` 시간, 목록의 줄 수, 두 해시를 적는다.
 
   ```bash
   (set -euo pipefail
@@ -164,7 +164,7 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
    rm -rf "$t")
   ```
 
-- [ ] 1.1 **테스트(저장)**: `command/write-changes.test.ts`의 네 테스트를 FR-12 "저장 넷"의 새 결과로 고친다(그 밖의 단언은 그대로). 새 파일 `command/dictionary-save.test.ts`, `describe('사전 저장')`에 명령 없이 되는 사례를 손으로 만든 `before`·`after`와 `recordingFileSystem`으로: 객체가 달라진 사전 항목만 직렬화·읽기·쓰기, `../dictionary/standard.yaml`이 그 경로로 써짐, `before`만 가진 사전 경로의 삭제(모델 폴더 밖 포함), 매니페스트는 쓰지도 지우지도 않음, 모델에 없는데 이미 있는 새 사전 경로는 `Cannot save: … already exists and is not part of the model`, `standard.yaml`·`Standard.yaml` 쌍의 거부, 엔터티만 바뀐 `after`는 사전을 읽지도 직렬화하지도 않음. `describe('사전 저장: 순진한 판정과 견주기')`: 고정한 씨앗 20개(`SAVE_SEEDS`로 늘린다)의 작은 모델 쌍에서 `written`·`removed`가 "파일마다 전후 글을 견준" 테스트 안의 판정과 같다. **구현**: `write-changes.ts`(결정 4).
+- [x] 1.1 **테스트(저장)**: `command/write-changes.test.ts`의 네 테스트를 FR-12 "저장 넷"의 새 결과로 고친다(그 밖의 단언은 그대로). 새 파일 `command/dictionary-save.test.ts`, `describe('사전 저장')`에 명령 없이 되는 사례를 손으로 만든 `before`·`after`와 `recordingFileSystem`으로: 객체가 달라진 사전 항목만 직렬화·읽기·쓰기, `../dictionary/standard.yaml`이 그 경로로 써짐, `before`만 가진 사전 경로의 삭제(모델 폴더 밖 포함), 매니페스트는 쓰지도 지우지도 않음, 모델에 없는데 이미 있는 새 사전 경로는 `Cannot save: … already exists and is not part of the model`, `standard.yaml`·`Standard.yaml` 쌍의 거부, 엔터티만 바뀐 `after`는 사전을 읽지도 직렬화하지도 않음. `describe('사전 저장: 순진한 판정과 견주기')`: 고정한 씨앗 20개(`SAVE_SEEDS`로 늘린다)의 작은 모델 쌍에서 `written`·`removed`가 "파일마다 전후 글을 견준" 테스트 안의 판정과 같다. **구현**: `write-changes.ts`(결정 4).
 - [ ] 1.2 **도우미**: `testing/dictionary-models.ts`(부서 사전, 손으로 만든 사전 항목, 부록 C의 명령 17개, 큰 사전 생성기), `testing/dictionary-scenario.ts`(2장 제약의 도우미 넷), `testing/dictionary-work.ts`(다섯 종류와 "0칸 보고 없음"), `testing/dictionary-inputs.ts`(결정 10: 사전 명령의 `invalid-command` 입력과 기대 문구).
 - [ ] 1.3 **테스트(작업 상태)**: `command/working-dictionary.test.ts`, `describe('작업 상태: 사전')`. 깊이 얼린 모델에서 더하기·바꾸기·빼기가 던지지 않고 시작 모델이 스냅숏과 같다. 손댄 목록만 새 배열이고 다른 두 목록과 다른 사전 항목은 같은 객체다. 대상 색인은 처음 물을 때 한 번 만들어지고(`'dictionary-target'`의 하한: 읽히는 항목 수 이상) 묶음의 하위 명령 n개에서 n번 만들어지지 않는다. `3`, `{ id: 5 }`, `{ id: w }`(이름 없음)는 색인에 없고 `{ id: w }` 뒤의 온전한 `w`는 하나로 찾아진다. 도메인은 `id`만 본다. `data: 3`과 `words: 3`은 소유 전에 걸러진다. 사전 명령 뒤 `marks()`가 비어 있다. **구현**: `dictionary/read.ts`(항목 거름만. 결정 7), `working.ts`, `work.ts`(결정 6), `find.ts`.
 - [ ] 1.4 **테스트(명령)**: (가) `schemas.test.ts`: `APPENDIX_A`(생성 셋의 행), `TRANSCRIBED`(생성이 쓰는 필드와 자리), `tied`(`term.create`의 `words`), **"배열 갈래"와 "`formatPosition`과 `file` 갈래"**(위의 문단. 새 갈래 셋과 자리를 이 단계에서 모두 더한다), "종류 수" 26 → 29. `handlers.test.ts`, `undo-roundtrip.test.ts`, `cli`의 `core-entry.test.ts`의 수 29. `testing/commands.ts`: 표본 셋(종류마다 하나)과 `dataAt`가 사전 목록도 찾는 것**뿐이다**(`REJECTED_INPUTS`는 그대로다). (나) 새 파일 `command/dictionary-schemas.test.ts`, `describe('명령 스키마: 사전')`: `testing/dictionary-inputs.ts`의 입력마다 `execute`가 `invalid-command`이고 문구 전체가 같으며 모델이 `toBe`다. 이 단계에는 생성의 것(`words: []`, `dataType` 없음, `file: ""`, 같은 글 둘인 `synonyms`). 받아들여져야 하는 것도 본다: 같은 ID가 둘인 `term.create`의 `words`, 글 하나인 `synonyms`. (다) `dictionary-ids.test.ts` "사전의 ID와 파일": AC-02의 문장마다 사례 하나. 모델 폴더 문구와 다른 종류 폴더 문구는 전체를 `toBe`. (라) `dictionary-recreate.test.ts` "예제 사전 다시 만들기": AC-04 전부(차례로, `batch` 하나로, 용어를 도메인보다 먼저 하나씩이면 `R02`의 `validation`). (마) `dictionary-refusals.test.ts` "거부 문구: 사전": 부록 B의 명령 행 가운데 생성으로 일으키는 것(`file` 없음, 폴더 없음, `id-taken` 셋, 고칠 수 없는 항목, 두 폴더 문구)을 실제 명령으로, 같은 명령을 `batch`의 둘째로 넣어 `index`와 접두까지. 거부 순서(FR-01의 끝 줄)를 두 거부가 함께 걸리는 명령으로 쌍마다. **구현**: `schemas.ts`, `types.ts`, `registry.ts`, `ids.ts`(재료는 `firstSlug`), `paths.ts`(새 사전 파일의 경로와 폴더 판정. `listReservedFiles`는 그대로), `handlers/dictionary.ts`.
@@ -415,7 +415,7 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
 
 ### 기준선과 단계별 수
 
-(1.0의 값과 두 해시, 단계마다 테스트 파일 수·테스트 수·`pnpm test` 시간)
+- **1.0 (2026-11-29)**: 스크립트를 적힌 그대로 저장소 루트에서 돌려 `exit=0`(브랜치 `feature/core-dictionary`, HEAD `8168f16`, Bash 5.2.21). `-base.txt`(`515ebf7d09adc32bafe1899c9e709c7095c8320b`)와 `-spec.txt`(`7a8befdfb6f0dce85fde5df40b18edc87b6d60a5`)는 있었고, `-spikes-before.sha256`(866줄)과 `-prior-tests.list`(117줄)를 새로 만들었다. 넷 모두 `git check-ignore` 통과. 이어서 단계 관문을 적힌 그대로 돌려 `exit=0`: **101개 파일, 1984개 통과·2개 건너뜀(1986), `pnpm test` 93.01초**. `-baseline.txt`에 날짜, 이 수, 목록 줄 수(117), 두 해시를 적었다. "그대로인 것" 증명도 `changed=()`로 `exit=0`이고, 목록에 든 테스트 파일 하나에 한 줄을 더하면 `exit=1`, 기준 커밋에 없는 경로를 `changed`에 적으면 `exit=128`임을 확인한 뒤 되돌렸다(증명이 헛돌지 않는다). **5장의 스크립트는 모두 적힌 그대로 돌았고 고친 것은 없다.**
 
 ### 정한 세부
 
@@ -430,3 +430,31 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
 (하한과 잰 칸 수, 무작위 비교에서 견준 수와 건너뛴 수, 시간 테스트 15번의 결과와 잰 값, 더한 시간)
 
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
+
+(단계마다 아래 기록의 끝에 적는다)
+
+### 단계 1 (2026-11-29)
+
+단계 1은 **커밋 둘**이다(6장 위험 3의 갈래): 1a는 저장(1.1)만, 1b는 도우미·작업 상태·생성 명령 셋(1.2~1.6). 저장은 F03의 공개 동작을 바꾸는 고위험 변경이고 명령 없이 시험되므로 따로 리뷰받게 했다. AC는 계획대로 단계 1 전체(1b)에서 닫는다.
+
+- **1.1 (커밋 1a)**: 테스트 먼저. `write-changes.test.ts`의 "저장 넷"을 FR-12의 새 결과로 고쳤다(다른 단언은 그대로):
+  1. "the five lists only: a dictionary path with the key of a new one is no pair" → 이름을 "the six lists: … is a pair"로 바꾸고 `letterCase('entities/D.yaml', 'entities/d.yaml')`의 거부와 어댑터 호출 0개.
+  2. "only items whose object differs are serialized and read": 사전을 `data: {}`로 바꾼 `after`에서 `written`·직렬화·읽기·쓰기가 `['dictionary/standard.yaml', 'entities/order.yaml']`, 사전 파일의 글이 `{}\n`. 뒷부분(객체가 같으면 아무것도 하지 않음)은 그대로.
+  3. "a path after's manifest or a dictionary holds is not removed": 매니페스트 갈래는 그대로, 사전 갈래는 `written: ['x.yaml']`, 호출이 `x.yaml`의 읽기와 쓰기 둘, 글이 `{}\n`, `removed: []`.
+  4. "manifest and dictionaries are never read, written or removed" → "the manifest is never read, written or removed; a changed dictionary item is read and written": 매니페스트를 빼고 사전 항목을 새 객체(`ext` 하나 더함)로 바꾸고 `tag`를 지운 `after`에서 `written: ['dictionary/standard.yaml']`, `removed: ['entities/tag.yaml']`, `model.yaml` 호출 없음, 사전 경로의 호출은 읽기와 쓰기 하나씩.
+
+  새 파일 `command/dictionary-save.test.ts`: `describe('사전 저장')` 테스트 9개(사전 항목 둘 가운데 객체가 다른 것만 직렬화·읽기·쓰기, 같은 글의 새 객체는 읽기만, 모델 폴더 밖 `../dictionary/standard.yaml`과 `billing`의 `dictionary/standard.yaml`이 그 경로로 써짐, 밖의 새 사전 경로는 그 폴더 `../dictionary`를 나열한 뒤 읽고 씀, `before`만 가진 사전 경로의 삭제(밖 포함), 매니페스트는 바뀌어도 없어져도 호출 0개, 이미 있는 새 사전 경로의 `Cannot save: dictionary/standard.yaml already exists and is not part of the model`, `Standard.yaml`·`standard.yaml` 쌍은 어느 쪽을 고쳐도 대소문자 거부이고 손대지 않으면 그대로, 엔터티만 바뀐 예제는 사전을 읽지도 직렬화하지도 않음). `describe('사전 저장: 순진한 판정과 견주기')`: 씨앗 20개(`SAVE_SEEDS=<n>`, `SAVE_FROM=<m>`)의 작은 모델 쌍(경로 다섯, 그 하나는 `../shared/e.yaml`. 엔터티와 사전. 같은 객체, 같은 글의 새 객체, 새 데이터, 없앰, 다른 목록으로 옮김)에서 `written`·`removed`가 "파일마다 전후 글을 견준" 테스트 안의 판정과 같고 어댑터의 글이 `after`의 직렬화와 같다. 씨앗들이 다섯 경우(그대로, 새 경로, 바꿈, 다른 목록, 지움)를 모두 만난다는 테스트 하나.
+
+  구현 전에 29개가 실패했다(씨앗 7은 사전을 건드리지 않아 통과). 구현은 `write-changes.ts`뿐이다(결정 4 (나), `model-shape.ts`는 그대로): 여섯 목록의 항목을 함께 도는 `savedItems(shape)`(다섯 목록 다음 사전)로 `owned`·`kept`·`writes`를 만들고 사전의 스키마는 `dictionary`. `held`에 따로 더하는 것은 매니페스트뿐이고, 대소문자 쌍은 여섯 목록의 경로로 본다. 새 경로는 "`before`의 여섯 목록 어느 항목도 갖지 않은 경로"다. 머리 주석을 FR-10대로 고쳤다.
+
+  **1a의 변이**(1.5의 (1)~(5). 하나씩 넣고 `dictionary-save.test.ts`와 `write-changes.test.ts`를 돌린 뒤 되돌림):
+
+  | # | 변이 | 실패 |
+  | --- | --- | --- |
+  | 1.5(1) | `SAVED_LISTS`에 `dictionaries`를 넣음(`model-shape.ts`) | 43개(바깥 사전 셋을 포함한 사전 저장 전부와 씨앗) |
+  | 1.5(2) | 사전을 `held`에만 두고 쓰지 않음(`savedItems`가 사전을 빼먹음) | 29개 |
+  | 1.5(3) | 대소문자 쌍을 다섯 목록의 경로로만 | 2개("the six lists …", `Standard.yaml` 쌍) |
+  | 1.5(4) | `before`의 사전 경로를 지우지 않음 / 매니페스트를 지움 | 10개(사전 경로 삭제, 씨앗 9개) / 2개(매니페스트 두 테스트) |
+  | 1.5(5) | 사전의 새 경로를 "`before`의 사전에 없음"으로 | 6개(씨앗 5개, "저장 넷"의 셋째 `x.yaml`이 거부로 바뀜) |
+
+  살아남은 것은 없다.
