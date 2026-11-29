@@ -1,5 +1,5 @@
 import type { FileSystemAdapter } from '../fs/adapter.js';
-import { loadModel } from '../model/load.js';
+import { type LoadResult, loadModel } from '../model/load.js';
 import type { Issue, Model, PositionIndex } from '../model/types.js';
 import { validateModel } from '../validate/index.js';
 import { finishIssues } from '../validate/issues.js';
@@ -90,31 +90,37 @@ export function modelIdIssues(manifests: readonly ModelId[]): Issue[] {
   return issues;
 }
 
+/** One model as `validateProject` read it: what `each` of `readProject` gets. */
+export interface ReadModel {
+  readonly result: ModelResult;
+  readonly loaded: LoadResult;
+}
+
 /**
- * Finds the models in `dir` (`findModels`), reads and checks each
- * (`loadModel`, `validateModel`), and compares their ids (`P01`; a model
- * whose `model.yaml` could not be read is left out). A dictionary folder
- * several models name is read and reported for each of them. Every issue has
- * a line and a column. The adapter's failures reject.
+ * The loop of `validateProject`: finds the models in `dir`, reads and
+ * checks each once, gives each to `each` as it is read (its result may be
+ * extended there), and compares their ids. The adapter's failures reject.
  */
-export async function validateProject(
+export async function readProject<Result extends ModelResult>(
   fs: FileSystemAdapter,
   dir: string,
-): Promise<ProjectResult> {
+  each: (model: ReadModel) => Result,
+): Promise<{ issues: Issue[]; models: Result[] }> {
   const found = await findModels(fs, dir);
-  const models: ModelResult[] = [];
+  const models: Result[] = [];
   const manifests: ModelId[] = [];
   const positions = new Map<string, PositionIndex>();
   for (const modelDir of found.models) {
     const loaded = await loadModel(fs, modelDir);
-    models.push({
+    const result: ModelResult = {
       dir: modelDir,
       issues: finishIssues([
         ...loaded.issues,
         ...validateModel(loaded.model, loaded.positions),
       ]),
       counts: countModel(loaded.model),
-    });
+    };
+    models.push(each({ result, loaded }));
     const manifest = loaded.model.manifest;
     if (manifest) {
       manifests.push({ file: manifest.file, id: manifest.data.id });
@@ -129,4 +135,18 @@ export async function validateProject(
     ),
     models,
   };
+}
+
+/**
+ * Finds the models in `dir` (`findModels`), reads and checks each
+ * (`loadModel`, `validateModel`), and compares their ids (`P01`; a model
+ * whose `model.yaml` could not be read is left out). A dictionary folder
+ * several models name is read and reported for each of them. Every issue has
+ * a line and a column. The adapter's failures reject.
+ */
+export function validateProject(
+  fs: FileSystemAdapter,
+  dir: string,
+): Promise<ProjectResult> {
+  return readProject(fs, dir, ({ result }) => result);
 }

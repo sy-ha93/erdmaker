@@ -61,6 +61,10 @@ export type {
 } from './model/types.js';
 export { findModels, type FoundModels } from './project/find.js';
 export {
+  checkNamingProject,
+  type NamingProjectResult,
+} from './project/naming.js';
+export {
   type ModelCounts,
   type ModelResult,
   type ProjectResult,

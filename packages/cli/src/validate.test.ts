@@ -23,6 +23,7 @@ const EXAMPLE_DIR = join(REPO_DIR, EXAMPLES, 'shop');
 const WANT =
   'OK: 10 entities, 11 relationships, 1 subtype clusters, 3 subject areas, 2 layouts, 5 words, 4 terms, 8 domains';
 const USAGE = 'Usage: erdmaker validate <dir>';
+const COMMANDS_USAGE = 'Usage: erdmaker <validate|check-naming> <dir>';
 
 let bin = '';
 let base = '';
@@ -236,13 +237,13 @@ describe('validate', () => {
   });
 
   test.each([
-    ['no arguments', [], `${USAGE}\n`],
+    ['no arguments', [], `${COMMANDS_USAGE}\n`],
     ['validate without a folder', ['validate'], `${USAGE}\n`],
     ['validate with two folders', ['validate', 'a', 'b'], `${USAGE}\n`],
     [
       'an unknown command',
       ['check', 'a'],
-      `Unknown command: check. ${USAGE}\n`,
+      `Unknown command: check. ${COMMANDS_USAGE}\n`,
     ],
   ])('%s: 2 and the usage', async (_name, args, stderr) => {
     expect(await run(...args)).toEqual({ code: 2, stdout: '', stderr });

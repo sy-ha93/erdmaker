@@ -1,7 +1,12 @@
 import { stat } from 'node:fs/promises';
 import {
+  checkNamingProject,
   type FileSystemAdapter,
   type Issue,
+  type ModelResult,
+  type NamingProjectResult,
+  type NamingReport,
+  type NamingViolation,
   type ProjectResult,
   validateProject,
 } from '@erdmaker/core';
@@ -13,7 +18,16 @@ export interface Output {
   err(line: string): void;
 }
 
-const USAGE = 'Usage: erdmaker validate <dir>';
+/** The usage without a command, or with one it does not know (F05 FR-08). */
+const USAGE = 'Usage: erdmaker <validate|check-naming> <dir>';
+const COMMAND_USAGE = {
+  validate: 'Usage: erdmaker validate <dir>',
+  'check-naming': 'Usage: erdmaker check-naming <dir>',
+} as const;
+type CommandName = keyof typeof COMMAND_USAGE;
+
+const isCommand = (name: string): name is CommandName =>
+  Object.hasOwn(COMMAND_USAGE, name);
 
 /**
  * C0 controls, DEL, C1 controls, the Unicode line and paragraph separators,
@@ -65,14 +79,35 @@ export function describeError(error: unknown): string {
   return text;
 }
 
+/** `:<line>:<column>`, or nothing without a position. */
+const placeOf = (line?: number, column?: number): string =>
+  line === undefined || column === undefined ? '' : `:${line}:${column}`;
+
 /** `<file>:<line>:<column>: <message> [<rule>]`, `warning: ` before the message of a warning. */
 function issueLine(issue: Issue): string {
-  const at =
-    issue.line === undefined || issue.column === undefined
-      ? ''
-      : `:${issue.line}:${issue.column}`;
   const warning = issue.severity === 'warning' ? 'warning: ' : '';
-  return `${issue.file}${at}: ${warning}${issue.message} [${issue.rule}]`;
+  return `${issue.file}${placeOf(issue.line, issue.column)}: ${warning}${issue.message} [${issue.rule}]`;
+}
+
+/** `<file>:<line>:<column>: warning: <message> [<kind>]` (F05 FR-08). */
+export function violationLine(violation: NamingViolation): string {
+  return `${violation.file}${placeOf(violation.line, violation.column)}: warning: ${violation.message} [${violation.kind}]`;
+}
+
+/**
+ * The `Naming:` line of a report (F05 FR-08): the rate with one decimal,
+ * the unassessable attributes, and the violations that are not
+ * `unassessable` (the term check's included).
+ */
+function namingLine(report: NamingReport): string {
+  let violations = 0;
+  for (const violation of report.violations) {
+    if (violation.kind !== 'unassessable') violations += 1;
+  }
+  const tail = `${report.unassessable} not assessable, ${violations} violation(s)`;
+  return report.rate === null
+    ? `Naming: no attributes to check, ${tail}`
+    : `Naming: ${report.compliant} of ${report.checked} attributes comply (${report.rate.toFixed(1)}%), ${tail}`;
 }
 
 /**
@@ -91,29 +126,44 @@ function holdingModels(file: string, models: ReadonlySet<string>): string[] {
 }
 
 /**
- * The OK line of each model without errors, in model order (spec FR-11): a
- * model with an error of its own, or holding the file of a project issue
- * (`P01` at its `model.yaml`, `P02` at one inside it), has none.
+ * The models without errors, in model order (spec FR-11): a model with an
+ * error of its own, or holding the file of a project issue (`P01` at its
+ * `model.yaml`, `P02` at one inside it), is left out.
  */
-export function okLines(project: ProjectResult): string[] {
+export function passedModels<Model extends ModelResult>(project: {
+  issues: readonly Issue[];
+  models: readonly Model[];
+}): Model[] {
   // The models a project issue is in, found once per issue.
   const dirs = new Set(project.models.map((model) => model.dir));
   const held = new Set<string>();
   for (const issue of project.issues) {
     for (const dir of holdingModels(issue.file, dirs)) held.add(dir);
   }
+  return project.models.filter(
+    (model) =>
+      !held.has(model.dir) &&
+      !model.issues.some((issue) => issue.severity === 'error'),
+  );
+}
+
+/** `line`, after `<model folder>: ` unless the model is the opened folder. */
+const ofModel = (dir: string, line: string): string =>
+  dir === '' ? line : `${dir}: ${line}`;
+
+/**
+ * The OK line of each model without errors, in model order (spec FR-11):
+ * the models of `passedModels`.
+ */
+export function okLines(project: ProjectResult): string[] {
   const lines: string[] = [];
-  for (const model of project.models) {
-    const failed =
-      held.has(model.dir) ||
-      model.issues.some((issue) => issue.severity === 'error');
-    if (failed) continue;
+  for (const model of passedModels(project)) {
     const c = model.counts;
     const summary =
       `OK: ${c.entities} entities, ${c.relationships} relationships, ` +
       `${c.subtypes} subtype clusters, ${c.subjectAreas} subject areas, ` +
       `${c.layouts} layouts, ${c.words} words, ${c.terms} terms, ${c.domains} domains`;
-    lines.push(model.dir === '' ? summary : `${model.dir}: ${summary}`);
+    lines.push(ofModel(model.dir, summary));
   }
   return lines;
 }
@@ -133,15 +183,20 @@ async function folderProblem(path: string): Promise<string | undefined> {
 }
 
 /**
- * `erdmaker validate <dir>`: checks the models in `dir`, a model folder or a
- * project folder (spec FR-11). Returns the exit code: 0 when no model has an
- * error (warnings do not count), 1 when a model has an error, 2 when the
- * check could not run: a usage error (no or unknown command), `dir` not a
- * folder, no model found, or a failure to read the folder (`stat` of `dir`
- * failed other than with `ENOENT` or `ENOTDIR`, or the adapter rejected,
- * e.g. `EACCES`; reported as `Cannot read <dir>: <message>`, with nothing on
- * stdout). Every line written is escaped by `oneLine`, so one
- * record is one line. `open` makes the adapter over `dir`.
+ * `erdmaker validate <dir>` and `erdmaker check-naming <dir>`: check the
+ * models in `dir`, a model folder or a project folder (spec FR-11, F05
+ * FR-08). Returns the exit code: 0 when no model has an error (warnings
+ * and naming violations do not count), 1 when a model has an error, 2 when
+ * the check could not run: a usage error (no or unknown command, a wrong
+ * number of arguments), `dir` not a folder, no model found, or a failure
+ * to read the folder (`stat` of `dir` failed other than with `ENOENT` or
+ * `ENOTDIR`, or the adapter rejected, e.g. `EACCES`; reported as `Cannot
+ * read <dir>: <message>`, with nothing on stdout). `check-naming` prints
+ * what `validate` prints on stderr, then for each model `validate` would
+ * give an OK line its naming violations on stderr and its `Naming:` line
+ * on stdout instead of the OK line. Every line written is escaped by
+ * `oneLine`, so one record is one line. `open` makes the adapter over
+ * `dir`.
  */
 export async function main(
   args: readonly string[],
@@ -151,12 +206,16 @@ export async function main(
   const out = (line: string) => output.out(oneLine(line));
   const err = (line: string) => output.err(oneLine(line));
   const [command, dir, ...rest] = args;
-  if (command !== undefined && command !== 'validate') {
+  if (command === undefined) {
+    err(USAGE);
+    return 2;
+  }
+  if (!isCommand(command)) {
     err(`Unknown command: ${command}. ${USAGE}`);
     return 2;
   }
   if (dir === undefined || rest.length > 0) {
-    err(USAGE);
+    err(COMMAND_USAGE[command]);
     return 2;
   }
   const problem = await folderProblem(dir);
@@ -164,9 +223,12 @@ export async function main(
     err(problem);
     return 2;
   }
-  let project;
+  let project: ProjectResult | NamingProjectResult;
   try {
-    project = await validateProject(open(dir), '');
+    project =
+      command === 'validate'
+        ? await validateProject(open(dir), '')
+        : await checkNamingProject(open(dir), '');
   } catch (error) {
     err(`Cannot read ${dir}: ${describeError(error)}`);
     return 2;
@@ -185,7 +247,20 @@ export async function main(
   for (const model of project.models) {
     for (const issue of model.issues) report(issue);
   }
-  for (const line of okLines(project)) out(line);
+  if (command === 'validate') {
+    for (const line of okLines(project)) out(line);
+  } else {
+    const lines: string[] = [];
+    for (const model of passedModels<NamingProjectResult['models'][number]>(
+      project,
+    )) {
+      // A model without errors of its own always has its report.
+      const naming = model.naming!;
+      for (const violation of naming.violations) err(violationLine(violation));
+      lines.push(ofModel(model.dir, namingLine(naming)));
+    }
+    for (const line of lines) out(line);
+  }
   if (errors > 0) {
     err('');
     err(`${errors} error(s)`);

@@ -217,12 +217,12 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
 
 ### 단계 6: `checkNamingProject`와 CLI `check-naming`
 
-**목표**: `erdmaker check-naming <dir>`이 FR-08대로 찍고 끝난다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-08, FR-12 · **AC**: AC-13을 닫는다
+**목표**: `erdmaker check-naming <dir>`이 FR-08대로 찍고 끝난다. · **위험**: 중간 · **상태**: 완료 · **요구사항**: FR-08, FR-12 · **AC**: AC-13을 닫는다
 
-- [ ] 6.1 **테스트**: `project/naming.test.ts`, `describe('check-naming: checkNamingProject')`: 결과가 `validateProject`의 것과 `toEqual`(`naming`을 뺀 값), 오류 없는 모델에만 `naming` 키(오류 있는 모델은 `'naming' in`이 `false`), `id`가 같은 두 모델 모두에 `naming`, 기록하는 어댑터에서 파일마다 읽기 1번, 어댑터의 실패는 거부. `project`의 기존 테스트는 그대로 통과한다. **구현**: `project/validate.ts`(안쪽 반복), `project/naming.ts`, `src/index.ts`. `cli`의 `core-entry.test.ts`에 `checkNamingProject`와 `NamingProjectResult`("공개 이름").
-- [ ] 6.2 **테스트**: `cli`의 `check-naming.test.ts`, `describe('check-naming')`(`bin`을 자식 프로세스로. AC-13의 문장마다 사례 하나: stdout·stderr 전체와 종료 코드). `cli`의 `validate.test.ts`: "no arguments"와 모르는 명령의 문구만 FR-08의 것으로("사용법"). `validate`의 예제 출력이 전과 같다. **구현**: `main.ts`(`okLines`와 같은 판정으로 모델을 고른다. `oneLine`과 종료 코드의 길은 그대로 쓴다).
-- [ ] 6.3 **깨뜨려 확인할 것**: (1) 위반이 있으면 종료 1 (2) 검증 오류가 있는 모델도 검사해 줄을 찍음 (3) `P01`에 걸린 모델의 `Naming:` 줄을 찍음 (4) `<n>`에 `unassessable`을 셈, 용어 위반을 뺌 (5) `toFixed(1)`을 뺌 (6) `naming`을 `undefined` 값의 키로 둠 (7) 모델을 두 번 읽음 (8) `validate`에 폴더가 없을 때의 문구를 새 사용법으로 바꿈 (9) 위반 줄을 `oneLine` 없이 찍음 (10) 위치 없는 위반에 `:undefined:undefined`.
-- [ ] 6.4 **검증**: 단계 관문, 증명(`changed`에 `validate.test.ts`). 커밋(`Add erdmaker check-naming`).
+- [x] 6.1 **테스트**: `project/naming.test.ts`, `describe('check-naming: checkNamingProject')`: 결과가 `validateProject`의 것과 `toEqual`(`naming`을 뺀 값), 오류 없는 모델에만 `naming` 키(오류 있는 모델은 `'naming' in`이 `false`), `id`가 같은 두 모델 모두에 `naming`, 기록하는 어댑터에서 파일마다 읽기 1번, 어댑터의 실패는 거부. `project`의 기존 테스트는 그대로 통과한다. **구현**: `project/validate.ts`(안쪽 반복), `project/naming.ts`, `src/index.ts`. `cli`의 `core-entry.test.ts`에 `checkNamingProject`와 `NamingProjectResult`("공개 이름").
+- [x] 6.2 **테스트**: `cli`의 `check-naming.test.ts`, `describe('check-naming')`(`bin`을 자식 프로세스로. AC-13의 문장마다 사례 하나: stdout·stderr 전체와 종료 코드). `cli`의 `validate.test.ts`: "no arguments"와 모르는 명령의 문구만 FR-08의 것으로("사용법"). `validate`의 예제 출력이 전과 같다. **구현**: `main.ts`(`okLines`와 같은 판정으로 모델을 고른다. `oneLine`과 종료 코드의 길은 그대로 쓴다).
+- [x] 6.3 **깨뜨려 확인할 것**: (1) 위반이 있으면 종료 1 (2) 검증 오류가 있는 모델도 검사해 줄을 찍음 (3) `P01`에 걸린 모델의 `Naming:` 줄을 찍음 (4) `<n>`에 `unassessable`을 셈, 용어 위반을 뺌 (5) `toFixed(1)`을 뺌 (6) `naming`을 `undefined` 값의 키로 둠 (7) 모델을 두 번 읽음 (8) `validate`에 폴더가 없을 때의 문구를 새 사용법으로 바꿈 (9) 위반 줄을 `oneLine` 없이 찍음 (10) 위치 없는 위반에 `:undefined:undefined`.
+- [x] 6.4 **검증**: 단계 관문, 증명(`changed`에 `validate.test.ts`). 커밋(`Add erdmaker check-naming`).
 
 ### 단계 7: 문서와 마무리
 
@@ -736,3 +736,35 @@ F04 계획 2장 "제약"을 그대로 잇는다(던지지 않는다, 사용자 �
 
 - **리드의 사례와 다르게 쓴 것**: 7a의 사례(단어 `가`, `가나`(약어 없음), `나`, `다`, 이름 `가다`)는 `가나`가 `가다`의 어느 자리에서도 맞지 않아 그 변이로 답이 바뀌지 않는다. 약어 없는 단어가 맞지만 그 뒤가 덮이지 않는 모양(`가나` + 덮이지 않는 `다`, 덮는 길은 `가` + `나다`)으로 바꿨다. 1의 `unmatched`는 `["가"]`로 보이지만 NFC로 합쳐지지 않은 자모 둘(`가`)이다(테스트는 `ᄀ ᅡ`의 공백을 뺀 그 글과 견준다).
 - 테스트 수: `command/dictionary/` 141개 통과(13개 더함).
+
+### 단계 6 (2026-11-29)
+
+- **테스트 먼저**: `project/naming.test.ts`를 먼저 써서 모듈 없음으로 실패를 봤다(파일 전체). `cli`의 `check-naming.test.ts`와 `validate.test.ts`의 사용법 두 행을 고친 뒤, 구현 전의 빌드로 돌려 **43개 중 22개 실패**를 봤다(통과한 21개는 `validate.test.ts`의 다른 사례와 `check-naming`이 없어도 같은 답인 것: `validate`의 예제 출력 등). `core-entry.test.ts`의 새 테스트는 코어를 다시 빌드한 뒤에 처음 돌려 실패를 보지 못했다. 변이 6(`naming: undefined`)이 그 테스트를 실패시키는 것으로 대신 확인했다. 위반 줄 함수 `violationLine`의 단위 테스트 둘과 "오류 없는 모델 둘의 프로젝트" 사례는 구현 뒤에 더했다(아래 변이 10, M6).
+- **6.1**: `project/naming.test.ts` "check-naming: checkNamingProject" 5개(예제: `naming`을 뺀 값이 `validateProject`와 `toEqual`, `naming`이 `loadModel`의 위치를 준 `checkNaming`과 같고 첫 위반이 7줄 5칸 / 오류 있는 모델 `a`에는 `'naming' in`이 `false`, 없는 `b`는 파일이 `b/…` / `id`가 같은 두 모델 모두에 `naming` / 기록하는 어댑터에서 파일마다 읽기 1번 / 읽기 실패는 거부). 구현: `project/validate.ts`의 반복을 `readProject(fs, dir, each)`로 뺐다(`validateProject`는 `each`가 결과를 그대로 돌려주는 것. 결과와 기존 `find.test.ts` 등은 그대로 통과), `project/naming.ts`의 `checkNamingProject`와 `NamingProjectResult`, `src/index.ts`. `cli`의 `core-entry.test.ts`에 `checkNamingProject`·`NamingProjectResult`(두 모델, 하나는 `attributes: 3`인 스키마 오류로 `naming` 키 없음).
+- **6.2**: `cli`의 `check-naming.test.ts` "check-naming" 20개 + "check-naming: the violation line" 2개 + "check-naming: closed output" 1개. 모든 사례가 종료 코드, stdout, stderr 전체를 견준다. 위반 줄의 기대값은 테스트가 `loadModel`·`checkNaming`의 결과를 FR-08의 꼴로 따로 엮어 만들고(`violationLines`), 첫 줄은 글자 그대로 적는다. 사례: 예제(0, `Naming:` 줄, 23줄), `format/v0/examples`(`shop: `과 `shop/…` 경로), 속성 없는 모델(`no attributes to check`), 모두 준수(`100.0%`), 이름뿐인 용어를 따르는 속성을 더한 예제(`1 not assessable, 23 violation(s)`, `[unassessable]` 한 줄), `cust` 약어를 바꾼 예제(용어 검사 둘이 `25 violation(s)`에 들고 세 수는 그대로), 스키마 오류가 든 엔터티 파일 하나의 임시 모델(1, stdout 빈 것, 그 줄과 `1 error(s)`, `[unknown-word]` 없음), 규칙 오류(`R02`), 경고만 있는 모델(경고 줄 뒤에 위반 줄, 0), 오류 있는 모델과 없는 모델의 프로젝트(1, 없는 모델의 `Naming:` 줄과 위반만), 오류 없는 모델 둘(모델 순서), `id`가 같은 두 모델(1, `P01` 둘, `Naming:`·위반 없음), 안에 `model.yaml`이 있는 모델(`P02`), 사용법 넷, 모델 없는 폴더·없는 경로(2, `validate`와 같은 출력), 이름에 줄바꿈(`\n`이 보이는 한 줄), `validate`의 예제 출력, 닫힌 stdout(900개 모델의 긴 `Naming:` 줄을 첫 덩어리 뒤에 닫아 stderr가 비고 스택이 없음, 종료 0이나 2). `validate.test.ts`는 FR-12의 행대로 "no arguments"와 모르는 명령의 기대 문구만 `Usage: erdmaker <validate|check-naming> <dir>`로 바꿨다(폴더 없음·둘은 그대로).
+- **구현**(`cli`의 `main.ts`): 명령 이름표 `COMMAND_USAGE`(명령마다의 사용법), 명령이 없으면 새 사용법, 모르면 `Unknown command: <명령>. ` + 새 사용법, 인자 수가 틀리면 그 명령의 사용법. 폴더 확인·`Cannot read`·`No model found`는 두 명령이 같은 길이다. `okLines`의 판정을 `passedModels`로 떼어 `okLines`와 `check-naming`이 함께 쓴다. `check-naming`은 `validate`의 stderr 줄을 그대로 찍은 뒤 `passedModels`의 모델마다 위반 줄(`violationLine`)을 stderr에, `Naming:` 줄(`namingLine`)을 stdout에 낸다. 모든 줄은 `oneLine`을 거치고 닫힌 출력은 `cli`의 기존 길이다.
+- **예제의 출력**(`node packages/cli/dist/bin.js check-naming format/v0/examples/shop`): 종료 0, stdout `Naming: 4 of 27 attributes comply (14.8%), 0 not assessable, 23 violation(s)`, stderr 23줄, 첫 줄 `entities/address.yaml:7:5: warning: attribute "addr_no": name "주소번호" has parts that are not dictionary words: "주소" [unknown-word]`, 끝 줄 `entities/tag.yaml:13:5: … "태그명" … "태그" [unknown-word]`.
+- **6.3 깨뜨려 확인한 것**(하나씩 넣고 `pnpm build` 뒤 `cli`의 테스트 넷과 `project`의 테스트 둘을 돌린 뒤 되돌림):
+
+  | # | 변이 | 실패 |
+  | --- | --- | --- |
+  | 1 | 위반이 있으면 종료 1 | 9 |
+  | 2 | 오류 있는 모델도 검사해 줄을 찍음(코어가 언제나 `naming`, CLI가 `naming` 있는 모델 모두) | 7 |
+  | 3 | `P01`·`P02`에 걸린 모델의 `Naming:` 줄을 찍음 | 2 |
+  | 4 | `<n>`에 `unassessable`을 셈 / 용어 검사를 뺌 | 1 / 1 |
+  | 5 | `toFixed(1)`을 뺌 | 2(`100.0`, `0.0`) |
+  | 6 | 오류 있는 모델에 `naming: undefined` 키 | 2(`project/naming`, `core-entry`) |
+  | 7 | 모델을 두 번 읽음 | 1 |
+  | 8 | `validate`에 폴더가 없을 때 새 사용법 | 2 |
+  | 9 | 위반 줄을 `oneLine` 없이 | 1 |
+  | 10 | 위치 없는 위반에 `:undefined:undefined` | 바이너리로는 만들 수 없다(`loadModel`의 위치 색인이 모든 위반의 `path`를 가진다). `violationLine`을 내보내 단위 테스트 둘을 더해 1 |
+  | M1 | `checked` 0에도 비율 줄 | 1 |
+  | M2 | 경고만 있는 모델을 검사하지 않음 | 1 |
+  | M3 | `Naming:` 줄에 모델 폴더를 붙이지 않음 | 2 |
+  | M4 / M5 | 모르는 명령 / 명령 없음에 `validate`의 사용법 | 2 / 2 |
+  | M6 | 첫 모델의 위반만 찍음 | 처음엔 **살아남음** → 오류 없는 모델 둘의 프로젝트 사례를 더해 1 |
+  | M7 | 오류가 있으면 위반도 오류 수에 셈 | 1 |
+
+- **정한 세부**(스펙이 열어 둔 문구·순서. `validate`와 같게 했다): (1) `check-naming`의 stdout에는 `OK:` 줄이 없고 그 자리에 `Naming:` 줄만 있다. (2) stderr의 순서는 `validate`가 찍는 줄 전부(프로젝트의 `P01`·`P02`, 모델 순서로 모델마다의 오류와 경고) 다음에 모델 순서로 모델마다의 위반, 끝에 오류가 있으면 빈 줄과 `<n> error(s)`다. (3) 모르는 명령은 인자 수보다 먼저 본다(`check a b`도 `Unknown command`). (4) `no attributes to check`는 `rate`가 `null`일 때(= `checked` 0)이고 판정 불가가 있어도 그 꼴이다. (5) 사용법 오류, 폴더 아님, 모델 없음, 읽기 실패의 문구와 종료 코드는 두 명령이 같다.
+- **FR-12의 행 밖의 테스트**: 고치지 않았다. `main.test.ts`는 `main()`의 사용법을 단언하지 않아 그대로 통과했다. 증명의 `changed`에 `packages/cli/src/validate.test.ts`를 더한다.
+- 스펙과 계획 사이의 어긋남: 없었다. 멈춘 일은 없다. AC-13이 닫혔다.

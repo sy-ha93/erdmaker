@@ -1,5 +1,6 @@
 import {
   checkNaming,
+  checkNamingProject,
   type Command,
   type CommandResult,
   commandSchemas,
@@ -13,6 +14,7 @@ import {
   loadModel,
   type Naming,
   namingFor,
+  type NamingProjectResult,
   type NamingReport,
   type NamingViolation,
   type ReadonlyModel,
@@ -164,5 +166,25 @@ describe('명령 직렬화: 공개 이름', () => {
       attribute: 'cust',
       expected: { physicalNames: ['CUST'], morePhysicalNames: 0 },
     });
+  });
+
+  test('the built @erdmaker/core gives checkNamingProject with NamingProjectResult (F05 FR-08, FR-12)', async () => {
+    expect(typeof checkNamingProject).toBe('function');
+    const fs = createMemoryFileSystem({
+      'a/model.yaml': 'formatVersion: "0.1"\nid: a\nname: A\n',
+      'b/model.yaml': 'formatVersion: "0.1"\nid: b\nname: B\n',
+      'b/entities/c.yaml': 'id: c\nname: C\nattributes: 3\n',
+    });
+    const result: NamingProjectResult = await checkNamingProject(fs, '');
+    expect(result.issues).toEqual([]);
+    expect(result.models.map((model) => model.dir)).toEqual(['a', 'b']);
+    expect(result.models[0]!.naming).toEqual({
+      checked: 0,
+      compliant: 0,
+      unassessable: 0,
+      rate: null,
+      violations: [],
+    });
+    expect('naming' in result.models[1]!).toBe(false);
   });
 });
