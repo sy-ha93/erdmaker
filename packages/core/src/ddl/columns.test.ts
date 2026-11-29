@@ -168,6 +168,23 @@ describe('NULL, 기본값, 주석, 글자', () => {
       }
     });
 
+    test('nullable-primary-key is at the place of the attribute in attributes, not in the key', () => {
+      const model = oneTable(
+        [
+          typed('x', integer, { nullable: false }),
+          typed('a', integer),
+          typed('b', integer),
+        ],
+        { keys: primaryKey('b', 'a') },
+      );
+      for (const dialect of DIALECTS) {
+        expect(exportDdl(model, ddlDialects[dialect]).issues).toEqual([
+          NULLABLE_PK('a', 1),
+          NULLABLE_PK('b', 2),
+        ]);
+      }
+    });
+
     test('a logical primary key makes no column NOT NULL and gives no warning', () => {
       const model = oneTable([typed('a', integer)], {
         keys: [
@@ -327,6 +344,33 @@ describe('NULL, 기본값, 주석, 글자', () => {
         CELLS.push([base, kind]);
       }
     }
+
+    test('mysql: an unsupported type is not a known type, so its literal default is not looked at (own or from the domain)', () => {
+      const long = { base: 'string', length: 70000 } as const;
+      const reason =
+        'attribute "a" of entity "t": mysql cannot express string(length 70000): length is over 16383';
+      const own = exportDdl(
+        oneTable([typed('a', long, { default: true })]),
+        ddlDialects.mysql,
+      );
+      expect(own.issues).toEqual([
+        entityIssue('unsupported-type', 'error', '/attributes/0/type', reason),
+      ]);
+      const inherited = exportDdl(
+        oneTable([column('a', { domain: 'd' })], {}, [
+          domain(long, { default: true }),
+        ]),
+        ddlDialects.mysql,
+      );
+      expect(inherited.issues).toEqual([
+        entityIssue(
+          'unsupported-type',
+          'error',
+          '/attributes/0/domain',
+          reason,
+        ),
+      ]);
+    });
 
     test.each(CELLS)(
       'FR-05 table: a %s column with a %s default',
@@ -740,6 +784,15 @@ describe('NULL, 기본값, 주석, 글자', () => {
       );
       expect(at('  datetime(6)', 'NOW()', 'mysql')).toBe(
         "  `c`   datetime(6) DEFAULT NOW() COMMENT 'c'",
+      );
+    });
+
+    test('mysql: only the six white space characters of appendix B are taken off the front of a raw type', () => {
+      expect(at(' timestamp', 'CURRENT_TIMESTAMP', 'mysql')).toBe(
+        "  `c`  timestamp DEFAULT (CURRENT_TIMESTAMP) COMMENT 'c'",
+      );
+      expect(at('\t\u000b\u000cDateTime', 'CURRENT_TIMESTAMP', 'mysql')).toBe(
+        "  `c` \t\u000b\u000cDateTime DEFAULT CURRENT_TIMESTAMP COMMENT 'c'",
       );
     });
 
