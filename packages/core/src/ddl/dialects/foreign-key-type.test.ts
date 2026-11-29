@@ -282,6 +282,16 @@ describe('타입: 이주된 컬럼의 날것 타입', () => {
     }
   });
 
+  test('the warning cites the type to 50 code points and does not cut a surrogate pair', () => {
+    const written = `${'x'.repeat(49)}😀 serial`;
+    const result = exportDdl(
+      migrated('mysql', written, written),
+      ddlDialects.mysql,
+    );
+    expect(result.issues).toEqual([identityWarning(`${'x'.repeat(49)}😀…`)]);
+    expect(columnType(result.text, 'mysql', 'pid')).toBe(written);
+  });
+
   test("a domain's physicalTypes bigserial: the parent bigserial, the child bigint", () => {
     const model = ddlModel({
       entities: [

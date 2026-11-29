@@ -668,4 +668,109 @@ describe('타입', () => {
       unsupported('third' as DialectId, { base: 'uuid' }, 'no uuid here'),
     ]);
   });
+
+  describe('매개변수 거르기의 격자', () => {
+    /** FR-04: the bases on which each parameter means something, copied from the spec. */
+    const APPLIES = {
+      length: ['string', 'binary'],
+      precision: ['decimal', 'float', 'time', 'datetime'],
+      scale: ['decimal'],
+    } as const;
+    const VALUES = { length: 5, precision: 3, scale: 2 } as const;
+    const BASES = [
+      'string',
+      'integer',
+      'decimal',
+      'float',
+      'boolean',
+      'date',
+      'time',
+      'datetime',
+      'binary',
+      'json',
+      'uuid',
+    ] as const;
+    const GRID: [
+      DataType['base'],
+      'length' | 'precision' | 'scale',
+      DialectId,
+    ][] = [];
+    for (const base of BASES) {
+      for (const parameter of ['length', 'precision', 'scale'] as const) {
+        for (const dialect of ['postgresql', 'mysql'] as const) {
+          GRID.push([base, parameter, dialect]);
+        }
+      }
+    }
+
+    test.each(GRID)(
+      '%s with %s alone, %s: type-parameter-ignored or not, and what mapType gets',
+      (base, parameter, dialect) => {
+        const value = VALUES[parameter];
+        const applies = (APPLIES[parameter] as readonly string[]).includes(
+          base,
+        );
+        const { spy, got } = recording(ddlDialects[dialect]);
+        const result = exportDdl(
+          oneColumn({ base, [parameter]: value } as DataType),
+          spy,
+        );
+        expect(got).toEqual([
+          applies ? { base, [parameter]: value } : { base },
+        ]);
+        expect(
+          result.issues.filter((one) => one.code === 'type-parameter-ignored'),
+        ).toEqual(
+          applies
+            ? []
+            : [
+                {
+                  code: 'type-parameter-ignored',
+                  severity: 'warning',
+                  file: 'entities/t.yaml',
+                  path: '/attributes/0/type',
+                  message: `attribute "c" of entity "t": ${parameter} does not apply to ${base}; ignored`,
+                },
+              ],
+        );
+      },
+    );
+  });
+
+  test.each([
+    ['postgresql', 0],
+    ['postgresql', 40],
+    ['postgresql', 1001],
+    ['mysql', 0],
+    ['mysql', 40],
+    ['mysql', 1001],
+  ] as const)(
+    'decimal with a scale only, %s, scale %s: a scale needs a precision, whatever the scale (D-05)',
+    (dialect, scale) => {
+      const type: DataType = { base: 'decimal', scale };
+      expect(exportDdl(oneColumn(type), ddlDialects[dialect])).toEqual({
+        text: '',
+        issues: [unsupported(dialect, type, 'a scale needs a precision')],
+        counts: {
+          tables: 0,
+          columns: 0,
+          primaryKeys: 0,
+          uniqueKeys: 0,
+          indexes: 0,
+          foreignKeys: 0,
+        },
+      });
+    },
+  );
+
+  test('a mapType of a third dialect that gives text and unsupported together: the text is the type, with no issue (D-05)', () => {
+    const third = {
+      ...ddlDialects.postgresql,
+      id: 'third',
+      mapType: () => ({ text: 'X', unsupported: 'y' }),
+    } as unknown as DdlDialect;
+    const result = exportDdl(oneColumn({ base: 'integer' }), third);
+    expect(result.issues).toEqual([]);
+    expect(columnType(result.text, 'postgresql', 'c')).toBe('X');
+  });
 });
