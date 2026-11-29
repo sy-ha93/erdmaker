@@ -1083,6 +1083,36 @@ describe('바뀐 F03 명령: 최종 리뷰', () => {
     ).toBe('extra');
   });
 
+  test.each(['p2', 'c2'])(
+    'entity.delete of %s takes a many-to-many relationship it is an end of and also resolves',
+    async (resolvedBy) => {
+      const start = await exampleModel();
+      const { editor, result } = scenario(start, {
+        type: 'batch',
+        commands: [
+          { type: 'entity.create', id: 'p2', name: 'P2' },
+          { type: 'entity.create', id: 'c2', name: 'C2' },
+          {
+            type: 'relationship.create',
+            id: 'p2_c2',
+            kind: 'many-to-many',
+            parent: 'p2',
+            child: 'c2',
+            resolvedBy,
+          },
+        ],
+      });
+      expect(result.ok).toBe(true);
+      const gone = editor.execute({ type: 'entity.delete', id: resolvedBy });
+      expect(gone).toMatchObject({ ok: true, issues: [] });
+      expect(relationshipOf(editor.model, 'p2_c2')).toBeUndefined();
+      editor.undo();
+      expect(relationshipOf(editor.model, 'p2_c2')!.resolvedBy).toBe(
+        resolvedBy,
+      );
+    },
+  );
+
   test('entity.delete passes over a layout whose nodes are not a record (F03 gave internal)', async () => {
     const start = await exampleModel();
     const at = start.layouts.findIndex(

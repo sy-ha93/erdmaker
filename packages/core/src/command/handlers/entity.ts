@@ -272,7 +272,10 @@ export function deleteEntity(
     indexes.sort((a, b) => b - a); // work-ok: the members of one subtype the entity is in
     for (const index of indexes) working.removeSubtypeMember(position, index);
   }
+  const unnamed = new Set(named.unnamed);
   for (const position of named.resolved) {
+    // A relationship the entity was an end of went with it above.
+    if (relationships.has(position) || unnamed.has(position)) continue;
     const data = working.own<Fields>('relationships', position);
     delete data.resolvedBy;
   }
