@@ -257,6 +257,75 @@ export function dictionaryFolderOf(
   return undefined;
 }
 
+/**
+ * The path of a new dictionary file in `folder` (F05 FR-01):
+ * `standard.yaml`, else the first free of `standard_2.yaml`,
+ * `standard_3.yaml`, …. A path is not free when `taken` says so (a path in
+ * use or reserved, or one an initial path differs from only by key: F03
+ * FR-06). Each candidate is asked once.
+ */
+export function newDictionaryPath(
+  folder: string,
+  taken: (path: string) => boolean,
+): string {
+  const first = joinPath(folder, 'standard.yaml');
+  if (!taken(first)) return first;
+  for (let n = 2; ; n += 1) {
+    const path = joinPath(folder, `standard_${n}.yaml`);
+    if (!taken(path)) return path;
+  }
+}
+
+/** The folders whose files `loadModel` reads as another kind than a dictionary. */
+const OTHER_KINDS = [
+  'entities',
+  'relationships',
+  'subtypes',
+  'subject-areas',
+  'layouts',
+];
+
+/** Whether the components of `leading`, compared by key, are the first ones of `path`'s. */
+function leads(leading: readonly string[], path: readonly string[]): boolean {
+  if (leading.length > path.length) return false;
+  for (let i = 0; i < leading.length; i += 1) {
+    if (pathKey(leading[i]!) !== pathKey(path[i]!)) return false;
+  }
+  return true;
+}
+
+/**
+ * Why a new dictionary file at `file` (in the dictionary folder `folder`,
+ * both normalized) would not load back as one (F05 FR-01), or `undefined`:
+ * `other-kind` when it is inside one of the folders of another kind of the
+ * model folder `dir` (that folder itself or below it, compared component by
+ * component by key), with that folder's path; `model-folder` when the
+ * dictionary folder is the model folder or holds it (it would read
+ * `model.yaml` and every file of the model as dictionaries), with the
+ * dictionary folder (`.` for the opened folder). The two never meet: a file
+ * right in a folder holding the model folder is in no folder of the model.
+ */
+export function dictionaryFileProblem(
+  dir: string,
+  folder: string,
+  file: string,
+): { problem: 'other-kind' | 'model-folder'; folder: string } | undefined {
+  const parts = components(file);
+  for (const kind of OTHER_KINDS) {
+    const kindFolder = joinPath(dir, kind);
+    if (leads(components(kindFolder), parts)) {
+      return { problem: 'other-kind', folder: kindFolder };
+    }
+  }
+  const leading = components(folder);
+  // work-ok: the components of one dictionary folder path
+  const above = leading.every((part) => part === '..');
+  if (above || leads(leading, components(dir))) {
+    return { problem: 'model-folder', folder: folder === '' ? '.' : folder };
+  }
+  return undefined;
+}
+
 /** What id selection asks about the file of a new entity or subject area. */
 export interface FileSpace {
   /** The file a new item with this id gets. */

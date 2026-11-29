@@ -1,15 +1,26 @@
 import {
+  checkNaming,
+  checkNamingProject,
   type Command,
   type CommandResult,
   commandSchemas,
   createEditor,
   createMemoryFileSystem,
+  type Decomposition,
+  decomposeTerm,
   type Editor,
   findModels,
   listReservedFiles,
   loadModel,
+  type Naming,
+  namingFor,
+  type NamingProjectResult,
+  type NamingReport,
+  type NamingViolation,
   type ReadonlyModel,
   type RejectionCode,
+  type ResolvedType,
+  resolveType,
   type RolenameNeed,
   rolenameNeeds,
   serializeModel,
@@ -38,7 +49,7 @@ describe('명령 직렬화: 공개 이름', () => {
       expect(typeof value).toBe('function');
     }
     expect(deeplyFrozen(commandSchemas)).toBe(true);
-    expect(Object.keys(commandSchemas)).toHaveLength(26);
+    expect(Object.keys(commandSchemas)).toHaveLength(35);
     for (const value of [
       createMemoryFileSystem,
       findModels,
@@ -90,5 +101,90 @@ describe('명령 직렬화: 공개 이름', () => {
         suggestion: { name: 'P ID' },
       },
     ]);
+  });
+
+  test('the built @erdmaker/core gives decomposeTerm, namingFor and resolveType with their types (F05 FR-12)', async () => {
+    for (const value of [decomposeTerm, namingFor, resolveType]) {
+      expect(typeof value).toBe('function');
+    }
+    const fs = createMemoryFileSystem({
+      'model.yaml': 'formatVersion: "0.1"\nid: m\nname: M\n',
+      'dictionary/standard.yaml':
+        'words:\n  - id: cust\n    name: 고객\n    abbreviation: CUST\n  - id: "no"\n    name: 번호\n    abbreviation: "NO"\ndomains:\n  - id: number\n    name: 번호\n    type:\n      base: integer\n',
+    });
+    const model: ReadonlyModel = (await loadModel(fs, '')).model;
+    const decomposition: Decomposition = decomposeTerm(model, '고객번호');
+    expect(decomposition).toEqual({
+      status: 'matched',
+      candidates: [{ words: ['cust', 'no'], physicalName: 'CUST_NO' }],
+      truncated: false,
+      unmatched: [],
+    });
+    const naming: Naming = namingFor(model, { name: '고객 번호' });
+    expect(naming.status).toBe('words');
+    const type: ResolvedType = resolveType(
+      model,
+      { domain: 'number' },
+      'mysql',
+    );
+    expect(type).toEqual({
+      kind: 'logical',
+      from: 'domain',
+      domain: 'number',
+      type: { base: 'integer' },
+    });
+  });
+
+  test('the built @erdmaker/core gives checkNaming with NamingReport and NamingViolation (F05 FR-12)', async () => {
+    expect(typeof checkNaming).toBe('function');
+    const fs = createMemoryFileSystem({
+      'model.yaml': 'formatVersion: "0.1"\nid: m\nname: M\n',
+      'dictionary/standard.yaml':
+        'words:\n  - id: cust\n    name: 고객\n    abbreviation: CUST\n',
+      'entities/c.yaml':
+        'id: c\nname: C\nattributes:\n  - id: cust\n    name: 고객\n    physical:\n      name: CUSTOMER\n',
+    });
+    const loaded = await loadModel(fs, '');
+    const report: NamingReport = checkNaming(loaded.model, loaded.positions);
+    expect(report).toMatchObject({
+      checked: 1,
+      compliant: 0,
+      unassessable: 0,
+      rate: 0,
+    });
+    const violation: NamingViolation = report.violations[0]!;
+    expect(violation).toEqual({
+      kind: 'abbreviation',
+      severity: 'warning',
+      file: 'entities/c.yaml',
+      path: '/attributes/0/physical/name',
+      line: 7,
+      column: 7,
+      message:
+        'attribute "cust": physical name "CUSTOMER" is not the standard: "CUST"',
+      entity: 'c',
+      attribute: 'cust',
+      expected: { physicalNames: ['CUST'], morePhysicalNames: 0 },
+    });
+  });
+
+  test('the built @erdmaker/core gives checkNamingProject with NamingProjectResult (F05 FR-08, FR-12)', async () => {
+    expect(typeof checkNamingProject).toBe('function');
+    const fs = createMemoryFileSystem({
+      'a/model.yaml': 'formatVersion: "0.1"\nid: a\nname: A\n',
+      'b/model.yaml': 'formatVersion: "0.1"\nid: b\nname: B\n',
+      'b/entities/c.yaml': 'id: c\nname: C\nattributes: 3\n',
+    });
+    const result: NamingProjectResult = await checkNamingProject(fs, '');
+    expect(result.issues).toEqual([]);
+    expect(result.models.map((model) => model.dir)).toEqual(['a', 'b']);
+    expect(result.models[0]!.naming).toEqual({
+      checked: 0,
+      compliant: 0,
+      unassessable: 0,
+      rate: null,
+      violations: [],
+    });
+    expect('naming' in result.models[1]!).toBe(false);
   });
 });

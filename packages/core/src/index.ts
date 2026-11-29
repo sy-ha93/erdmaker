@@ -1,3 +1,16 @@
+export {
+  checkNaming,
+  decomposeTerm,
+  namingFor,
+  resolveType,
+} from './command/dictionary/naming.js';
+export type {
+  Decomposition,
+  Naming,
+  NamingReport,
+  NamingViolation,
+  ResolvedType,
+} from './command/dictionary/types.js';
 export { createEditor } from './command/editor.js';
 export { listReservedFiles } from './command/paths.js';
 export { commandSchemas } from './command/schemas.js';
@@ -47,6 +60,10 @@ export type {
   ValidValue,
 } from './model/types.js';
 export { findModels, type FoundModels } from './project/find.js';
+export {
+  checkNamingProject,
+  type NamingProjectResult,
+} from './project/naming.js';
 export {
   type ModelCounts,
   type ModelResult,

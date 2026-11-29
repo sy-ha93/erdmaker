@@ -109,6 +109,10 @@
 | 용어   | `name`, `words`(단어 ID 순서), `physicalName`, `domain`, `definition`, `synonyms`                            | `domainId` → `domain`. `words`는 우리 쪽에만 있다                                 |
 | 도메인 | `name`, `category`, `type`, `physicalTypes`, `validValues`, `default`, `definition`                          | `dataType` 문자열 → `type` 또는 `physicalTypes`                                   |
 
+편집 명령(`word.*`, `term.*`, `domain.*`)이 ID를 만들 때의 재료는 단어가 `abbreviation`, `englishName`, `name` 순, 용어가 `physicalName`, `name` 순, 도메인이 `name`이다. 재료마다 슬러그를 내어 처음 비지 않는 것을 쓴다(한글은 로마자로 옮긴다). 새 항목은 그 종류의 목록을 가진 첫 사전 파일에 붙는다. 모델에 사전 파일이 하나도 없을 때만 첫 사전 폴더에 `standard.yaml`(차지됐으면 `standard_2.yaml`, …)을 새로 만든다.
+
+용어의 물리명은 적힌 `physicalName`이고, 없으면 `words`의 단어 약어를 적힌 그대로(대소문자를 바꾸지 않고) `_`로 이은 것이다. 이름을 단어로 분해한 물리명도 같은 규칙으로 잇는다. 구분자와 대소문자는 고정이고 설정할 자리가 없다. 분해, 이름의 기준, 타입 풀기, 준수 검사의 규칙은 `docs/specs/core-dictionary.md`다.
+
 ## 쓰기 규칙
 
 도구가 파일을 쓸 때 지키는 규칙이다. 같은 모델은 항상 같은 바이트로 저장된다.
@@ -155,4 +159,4 @@
 ## 열린 질문
 
 - 스키마 `$id`는 임시로 `urn:erdmaker:format:0.1:*`다. 제품 이름과 도메인이 정해지면 URL로 바꾼다.
-- 표준용어가 수만 건인 사전(공공데이터 공통표준)을 YAML로 둘 때의 로드 시간과 diff 크기는 재 보지 않았다.
+- 표준용어가 수만 건인 사전(공공데이터 공통표준)을 YAML로 둘 때: 단어 10,000개와 용어 30,000개가 한 파일인 사전(6.4 MB)에서 `loadModel`이 약 8.2초, 그 파일을 고치는 사전 명령 하나가 약 4.2초, 엔터티만 고치는 명령이 약 0.23초, 준수 검사가 약 0.2초였다(`docs/specs/core-dictionary.md` 2장). 사전을 여러 파일로 나누면 사전 명령의 비용이 손댄 파일의 크기로 준다. diff 크기는 재 보지 않았다.

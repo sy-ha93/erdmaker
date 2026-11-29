@@ -56,6 +56,11 @@ export type IdSpace = { readonly suffixes?: SuffixMemory } & (
       readonly entity: string;
       hasId(id: string): boolean;
     }
+  | {
+      /** Words, terms or domains, across the dictionary items (F05 FR-01): no file, so reason 1 only. */
+      readonly kind: 'word' | 'term' | 'domain';
+      hasId(id: string): boolean;
+    }
 );
 
 /** What a generated id is made from (spec FR-05, "재료"). */
@@ -81,7 +86,15 @@ export type IdSource =
       child: string;
     }
   | { kind: 'subtype'; supertype: string }
-  | { kind: 'member'; supertype: string; entity: string };
+  | { kind: 'member'; supertype: string; entity: string }
+  | {
+      kind: 'word';
+      name: string;
+      englishName?: string;
+      abbreviation?: string;
+    }
+  | { kind: 'term'; name: string; physicalName?: string }
+  | { kind: 'domain'; name: string };
 
 export type IdChoice =
   { ok: true; id: string } | { ok: false; message: string };
@@ -127,6 +140,16 @@ export function idBase(source: IdSource): string {
       return firstSlug([`${source.supertype}_type`], 'subtype');
     case 'member':
       return firstSlug([`${source.supertype}_${source.entity}`], 'member');
+    // F05 decision 2: the first material whose slug is not empty.
+    case 'word':
+      return firstSlug(
+        [source.abbreviation, source.englishName, source.name],
+        'word',
+      );
+    case 'term':
+      return firstSlug([source.physicalName, source.name], 'term');
+    case 'domain':
+      return firstSlug([source.name], 'domain');
   }
 }
 

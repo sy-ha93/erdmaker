@@ -17,7 +17,7 @@ type Schema = Readonly<Record<string, unknown>>;
 
 const COMMON = 'urn:erdmaker:format:0.1:common#/$defs/';
 
-/** The 26 kinds and their fields, as spec appendix A lists them (F03 and F04). */
+/** The 35 kinds and their fields, as spec appendix A lists them (F03, F04 and F05). */
 const APPENDIX_A: Record<
   CommandType,
   { required: string[]; optional: string[]; set?: string[]; unset?: string[] }
@@ -232,6 +232,108 @@ const APPENDIX_A: Record<
     unset: ['discriminatorValue'],
   },
   'subtype.removeMember': { required: ['subtype', 'id'], optional: [] },
+  'word.create': {
+    required: ['name'],
+    optional: [
+      'id',
+      'englishName',
+      'abbreviation',
+      'definition',
+      'classifier',
+      'synonyms',
+      'forbiddenWords',
+      'ext',
+      'file',
+    ],
+  },
+  'word.update': {
+    required: ['id'],
+    optional: ['set', 'unset'],
+    set: [
+      'name',
+      'englishName',
+      'abbreviation',
+      'definition',
+      'classifier',
+      'synonyms',
+      'forbiddenWords',
+      'ext',
+    ],
+    unset: [
+      'englishName',
+      'abbreviation',
+      'definition',
+      'classifier',
+      'synonyms',
+      'forbiddenWords',
+      'ext',
+    ],
+  },
+  'word.delete': { required: ['id'], optional: [] },
+  'term.create': {
+    required: ['name'],
+    optional: [
+      'id',
+      'words',
+      'physicalName',
+      'domain',
+      'definition',
+      'synonyms',
+      'ext',
+      'file',
+    ],
+  },
+  'term.update': {
+    required: ['id'],
+    optional: ['set', 'unset'],
+    set: [
+      'name',
+      'words',
+      'physicalName',
+      'domain',
+      'definition',
+      'synonyms',
+      'ext',
+    ],
+    unset: ['words', 'physicalName', 'domain', 'definition', 'synonyms', 'ext'],
+  },
+  'term.delete': { required: ['id'], optional: [] },
+  'domain.create': {
+    required: ['name', 'dataType'],
+    optional: [
+      'id',
+      'category',
+      'physicalTypes',
+      'validValues',
+      'default',
+      'definition',
+      'ext',
+      'file',
+    ],
+  },
+  'domain.update': {
+    required: ['id'],
+    optional: ['set', 'unset'],
+    set: [
+      'name',
+      'category',
+      'type',
+      'physicalTypes',
+      'validValues',
+      'default',
+      'definition',
+      'ext',
+    ],
+    unset: [
+      'category',
+      'physicalTypes',
+      'validValues',
+      'default',
+      'definition',
+      'ext',
+    ],
+  },
+  'domain.delete': { required: ['id'], optional: [] },
   batch: { required: ['commands'], optional: [] },
 };
 
@@ -267,10 +369,38 @@ function formatPosition(
       return MEMBER_COMMANDS.has(type)
         ? ['subtype', `/properties/members/items/properties/${name}`]
         : ['subtype', `/properties/${name}`];
+    case 'word':
+    case 'term':
+    case 'domain':
+      // `file` names the dictionary file; it has no place in the format (F05 appendix A).
+      return field === 'file'
+        ? undefined
+        : ['dictionary', `/properties/${target}s/items/properties/${name}`];
     default:
       return undefined;
   }
 }
+
+/** The dictionary commands (F05 appendix A). */
+const DICTIONARY_KINDS: ReadonlySet<string> = new Set([
+  'word.create',
+  'word.update',
+  'word.delete',
+  'term.create',
+  'term.update',
+  'term.delete',
+  'domain.create',
+  'domain.update',
+  'domain.delete',
+]);
+
+/** The fields only the dictionary branches below take. */
+const DICTIONARY_BRANCH_FIELDS = [
+  'synonyms',
+  'forbiddenWords',
+  'words',
+  'file',
+];
 
 /** The fields of the link commands with no place in the format (F04 FR-01, analysis 3.2). */
 const OWN_FIELDS = new Set(['rolenames', 'clearRolenames', 'resync']);
@@ -322,6 +452,13 @@ const TRANSCRIBED = new Set([
   'completeness',
   'exclusivity',
   'discriminatorValue',
+  'englishName',
+  'abbreviation',
+  'classifier',
+  'synonyms',
+  'forbiddenWords',
+  'physicalName',
+  'category',
 ]);
 
 /**
@@ -408,7 +545,7 @@ function refusal(input: unknown): string | undefined {
 }
 
 describe('명령 스키마', () => {
-  test('commandSchemas has the 26 kinds of appendix A', () => {
+  test('commandSchemas has the 35 kinds of appendix A', () => {
     expect(Object.keys(commandSchemas).sort()).toEqual([...TYPES].sort());
   });
 
@@ -489,6 +626,12 @@ describe('명령 스키마', () => {
     (type) => {
       for (const [field, schema, pointer] of modelFields(type)) {
         const at = formatPosition(type, field);
+        // The dictionary branches meet no field of the kinds before them.
+        if (!DICTIONARY_KINDS.has(type)) {
+          expect(DICTIONARY_BRANCH_FIELDS, `${type} ${pointer}`).not.toContain(
+            field,
+          );
+        }
         if (typeof schema.$ref === 'string') {
           // A `$ref` stands alone and names one of the common seven.
           expect(Object.keys(schema), pointer).toEqual(['$ref']);
@@ -505,6 +648,22 @@ describe('명령 스키마', () => {
           }
         } else if (field === 'members') {
           expect(schema, `${type} ${pointer}`).toEqual(membersSchema());
+        } else if (
+          DICTIONARY_KINDS.has(type) &&
+          (field === 'synonyms' || field === 'forbiddenWords')
+        ) {
+          // Texts, not IDs: the format's rule, copied.
+          expect(TRANSCRIBED.has(field), `${type} ${pointer}`).toBe(true);
+          expect(at, pointer).toBeDefined();
+          expect(schema, `${type} ${pointer}`).toEqual(schemaAt(...at!));
+        } else if (DICTIONARY_KINDS.has(type) && field === 'words') {
+          // A term may name one word twice, as the format lets it.
+          expect(schema, `${type} ${pointer}`).toEqual({
+            type: 'array',
+            items: { $ref: `${COMMON}id` },
+            minItems: 1,
+          });
+          expect('uniqueItems' in schema, pointer).toBe(false);
         } else if (schema.type === 'array' && field !== 'commands') {
           // A list of IDs, written the way the preparation takes it.
           const { minItems, ...rest } = schema;
@@ -525,6 +684,12 @@ describe('명령 스키마', () => {
           );
         } else if (field === 'resync') {
           expect(schema, `${type} ${pointer}`).toEqual({ const: true });
+        } else if (DICTIONARY_KINDS.has(type) && field === 'file') {
+          expect(at, pointer).toBeUndefined();
+          expect(schema, `${type} ${pointer}`).toEqual({
+            type: 'string',
+            minLength: 1,
+          });
         } else if (field !== 'commands') {
           expect(TRANSCRIBED.has(field), `${type} ${pointer}`).toBe(true);
           expect(at, pointer).toBeDefined();
@@ -571,6 +736,20 @@ describe('명령 스키마', () => {
         () => propertiesOf(schemaOf('subjectArea.create')).entities as Schema,
         'subject-area',
         '/properties/entities',
+      ],
+      [
+        'term.create words',
+        () => propertiesOf(schemaOf('term.create')).words as Schema,
+        'dictionary',
+        '/properties/terms/items/properties/words',
+      ],
+      [
+        'term.update set.words',
+        () =>
+          propertiesOf(propertiesOf(schemaOf('term.update')).set as Schema)
+            .words as Schema,
+        'dictionary',
+        '/properties/terms/items/properties/words',
       ],
     ];
 
@@ -624,6 +803,10 @@ describe('명령 스키마', () => {
         'attribute.nullable',
         'attribute.physical',
         'attribute.scope',
+        'domain.category',
+        'domain.definition',
+        'domain.file',
+        'domain.name',
         'entity.definition',
         'entity.name',
         'entity.nameSource',
@@ -649,6 +832,16 @@ describe('명령 스키마', () => {
         'subjectArea.definition',
         'subjectArea.name',
         'subjectArea.order',
+        'term.definition',
+        'term.file',
+        'term.name',
+        'term.physicalName',
+        'word.abbreviation',
+        'word.classifier',
+        'word.definition',
+        'word.englishName',
+        'word.file',
+        'word.name',
       ].sort(),
     );
   });
@@ -712,7 +905,7 @@ describe('명령 스키마', () => {
     ).toBe(true);
   });
 
-  test('the samples cover the 26 kinds and each passes its schema', () => {
+  test('the samples cover the 35 kinds and each passes its schema', () => {
     const kinds = new Set<string>(SAMPLE_COMMANDS.map((s) => s.command.type));
     expect([...kinds].sort()).toEqual([...TYPES].sort());
     const all: Command[] = [];

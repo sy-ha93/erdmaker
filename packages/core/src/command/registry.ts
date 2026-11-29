@@ -5,6 +5,13 @@ import {
   moveAttribute,
   updateAttribute,
 } from './handlers/attribute.js';
+import {
+  createDomain,
+  createTerm,
+  createWord,
+  deleteEntry,
+  updateEntry,
+} from './handlers/dictionary.js';
 import { createEntity, deleteEntity, updateEntity } from './handlers/entity.js';
 import { createKey, deleteKey, moveKey, updateKey } from './handlers/key.js';
 import {
@@ -32,6 +39,9 @@ import type {
   AttributeDeleteCommand,
   AttributeMoveCommand,
   AttributeUpdateCommand,
+  DomainCreateCommand,
+  DomainDeleteCommand,
+  DomainUpdateCommand,
   EntityCreateCommand,
   EntityDeleteCommand,
   EntityUpdateCommand,
@@ -54,6 +64,12 @@ import type {
   SubtypeRemoveMemberCommand,
   SubtypeUpdateCommand,
   SubtypeUpdateMemberCommand,
+  TermCreateCommand,
+  TermDeleteCommand,
+  TermUpdateCommand,
+  WordCreateCommand,
+  WordDeleteCommand,
+  WordUpdateCommand,
 } from './types.js';
 import type { Working } from './working.js';
 
@@ -130,6 +146,21 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   [
     'subtype.removeMember',
     (c, w) => removeMember(c as SubtypeRemoveMemberCommand, w),
+  ],
+  ['word.create', (c, w) => createWord(c as WordCreateCommand, w)],
+  ['word.update', (c, w) => updateEntry('word', c as WordUpdateCommand, w)],
+  ['word.delete', (c, w) => deleteEntry('word', c as WordDeleteCommand, w)],
+  ['term.create', (c, w) => createTerm(c as TermCreateCommand, w)],
+  ['term.update', (c, w) => updateEntry('term', c as TermUpdateCommand, w)],
+  ['term.delete', (c, w) => deleteEntry('term', c as TermDeleteCommand, w)],
+  ['domain.create', (c, w) => createDomain(c as DomainCreateCommand, w)],
+  [
+    'domain.update',
+    (c, w) => updateEntry('domain', c as DomainUpdateCommand, w),
+  ],
+  [
+    'domain.delete',
+    (c, w) => deleteEntry('domain', c as DomainDeleteCommand, w),
   ],
 ]);
 
