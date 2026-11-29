@@ -207,7 +207,7 @@ export function linkForeignKeys(
         ...at,
         message: `${link.object}: key "${cite(key.id)}" of entity "${cite(parent.id)}" is logical only, so there is nothing to reference`,
       });
-      actions(dialect, link, issues);
+      // No foreign key, so none of its checks (D-03, D-05): the actions are not looked at either.
       continue;
     }
     const table = reader.table(parent);

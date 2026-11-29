@@ -1175,6 +1175,186 @@ describe('FK와 참조 동작', () => {
       }
     });
 
+    test('D-05 (가): a logical key: no referential action of its link is looked at either', () => {
+      const model = ddlModel({
+        entities: [
+          table(
+            'e',
+            [
+              typed('id', integer, { nullable: false }),
+              typed('up', integer, {
+                rolenamed: true,
+                migratedFrom: migratedFrom('self', 'id'),
+              }),
+            ],
+            {
+              keys: [
+                {
+                  id: 'pk',
+                  kind: 'primary',
+                  attributes: ['id'],
+                  scope: 'logical',
+                },
+              ],
+            },
+          ),
+        ],
+        relationships: [
+          relationship('self', 'e', 'e', {
+            referentialIntegrity: {
+              parentDelete: 'set-default',
+              parentUpdate: 'cascade',
+              childInsert: 'restrict',
+            },
+          }),
+        ],
+      });
+      expect(validateModel(model)).toEqual([]);
+      expect(exportDdl(model, ddlDialects.mysql)).toEqual({
+        text: '',
+        issues: [
+          error(
+            'foreign-key-not-physical',
+            'relationships/self.yaml',
+            '',
+            'relationship "self": key "pk" of entity "e" is logical only, so there is nothing to reference',
+          ),
+        ],
+        counts: ZERO,
+      });
+    });
+
+    test('D-05 (라): a logical key: the names of a linked parent are not read', () => {
+      const long = `P${'x'.repeat(70)}\u0000`;
+      const model = (physical: { name?: string; schema: string }) =>
+        parentChild({
+          schemas: [{ name: 'ext', role: 'linked' }],
+          parentEntity: {
+            physical,
+            keys: [
+              {
+                id: 'pk',
+                kind: 'primary',
+                attributes: ['id'],
+                scope: 'logical',
+              },
+            ],
+          },
+        });
+      const only = [
+        error(
+          'foreign-key-not-physical',
+          'relationships/r.yaml',
+          '',
+          'relationship "r": key "pk" of entity "p" is logical only, so there is nothing to reference',
+        ),
+      ];
+      for (const dialect of DIALECTS) {
+        // Over the limit and unencodable: no identifier-too-long, no unencodable-text.
+        expect(
+          exportDdl(model({ name: long, schema: 'ext' }), ddlDialects[dialect])
+            .issues,
+        ).toEqual(only);
+        // Without a physical name: no physical-name-missing.
+        expect(
+          exportDdl(model({ schema: 'ext' }), ddlDialects[dialect]).issues,
+        ).toEqual(only);
+      }
+    });
+
+    test('D-05 (나): a pair whose parent and child attributes are both logical is one error, in the words of the parent', () => {
+      const model = parentChild({
+        parent: { scope: 'logical' },
+        parentEntity: {
+          attributes: [
+            typed('id', integer, { nullable: false, scope: 'logical' }),
+            typed('n', integer),
+          ],
+        },
+        child: { scope: 'logical' },
+      });
+      expect(validateModel(model)).toEqual([]);
+      for (const dialect of DIALECTS) {
+        expect(exportDdl(model, ddlDialects[dialect]).issues).toEqual([
+          error(
+            'key-column',
+            'entities/p.yaml',
+            '/keys/0/attributes/0',
+            'key "pk" of entity "p": attribute "id" is logical only, so the key has no column for it',
+          ),
+          error(
+            'foreign-key-not-physical',
+            'relationships/r.yaml',
+            '',
+            'relationship "r": attribute "p.id" is logical only, so there is no column to reference',
+          ),
+        ]);
+      }
+    });
+
+    test('D-05 (다): with one logical pair the other pairs are still compared and checked for set-null', () => {
+      const model = ddlModel({
+        entities: [
+          table(
+            'p',
+            [
+              typed('a', integer, { nullable: false, scope: 'logical' }),
+              typed('b', integer, { nullable: false }),
+            ],
+            { keys: primaryKey('a', 'b') },
+          ),
+          table('c', [
+            typed('pa', integer, {
+              rolenamed: true,
+              migratedFrom: migratedFrom('r', 'a'),
+            }),
+            typed('pb', integer, {
+              rolenamed: true,
+              nullable: false,
+              migratedFrom: migratedFrom('r', 'b'),
+              physical: { name: 'pb', types: { mysql: 'bigint' } },
+            }),
+          ]),
+        ],
+        relationships: [
+          relationship('r', 'p', 'c', {
+            referentialIntegrity: { parentDelete: 'set-null' },
+          }),
+        ],
+      });
+      expect(validateModel(model)).toEqual([]);
+      expect(exportDdl(model, ddlDialects.mysql)).toEqual({
+        text: '',
+        issues: [
+          warning(
+            'foreign-key-type',
+            'entities/c.yaml',
+            '/attributes/1',
+            'relationship "r": column "pb" of entity "c" has the type "bigint", but the referenced column "b" of entity "p" has "int"; the export cannot tell whether mysql accepts this',
+          ),
+          error(
+            'key-column',
+            'entities/p.yaml',
+            '/keys/0/attributes/0',
+            'key "pk" of entity "p": attribute "a" is logical only, so the key has no column for it',
+          ),
+          error(
+            'foreign-key-not-physical',
+            'relationships/r.yaml',
+            '',
+            'relationship "r": attribute "p.a" is logical only, so there is no column to reference',
+          ),
+          error(
+            'set-null-not-null',
+            'relationships/r.yaml',
+            '/referentialIntegrity/parentDelete',
+            'relationship "r": parentDelete is set-null, but column "pb" of entity "c" is NOT NULL',
+          ),
+        ],
+        counts: ZERO,
+      });
+    });
+
     test('a logical attribute of the parent key (the key is not logical): one error for the pair', () => {
       const model = parentChild({
         parent: { scope: 'logical' },
