@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/ddl-export.md](../analysis/ddl-export.md) · **결정 기록**: [docs/decisions/ddl-export.md](../decisions/ddl-export.md) (D-00~D-03)
 **브랜치**: `feature/ddl-export` · **기준 커밋**: `docs/handoff/ddl-export-base.txt`(`46c7fd4`)
 **기준선**: `docs/handoff/ddl-export-baseline.txt`(테스트 파일 127개, 2405 통과, 2 건너뜀, `pnpm test` 103.94초)
-**상태**: 진행 중 (단계 8/9 완료)
+**상태**: 완료 (단계 9/9 완료)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 S1~S22는 스펙에 이미 들어갔다(D-03). 그래서 분석 3장의 "권고"와 9장의 "계획 전에 스펙을 고칠 것"은 낡았다. 분석에서 지금도 쓰는 것은 1장(코드의 사실), 2장(잰 수), 4장(재사용과 자리), 6장(위험)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F05 계획"은 [core-dictionary.md](./core-dictionary.md)다. 기준선 파일의 `spec:` 줄(`a405e2b`)은 잰 때의 값이고, 관문이 쓰는 스펙 커밋은 `ddl-export-spec.txt`다.
 
@@ -287,13 +287,13 @@ F05 계획 2장 "제약"을 잇는다(던지지 않는다, 사용자 데이터�
 
 ### 단계 9: 문서와 마무리
 
-**목표**: 문서가 FR-15, FR-16대로이고 모든 AC가 닫혔다. · **위험**: 낮음 · **상태**: 대기 · **요구사항**: FR-15, FR-16 · **AC**: AC-14, AC-15를 닫는다
+**목표**: 문서가 FR-15, FR-16대로이고 모든 AC가 닫혔다. · **위험**: 낮음 · **상태**: 완료 · **요구사항**: FR-15, FR-16 · **AC**: AC-14, AC-15를 닫는다
 
-- [ ] 9.1 `docs/format-v0.md`: FR-16이 적은 네 문장(엔터티의 물리명과 인용, `referentialIntegrity`의 두 키, `linked` 스키마, `targets`의 예외).
-- [ ] 9.2 `CLAUDE.md`: "지금 상태"에 F06(`exportDdl`, 방언, `cli`의 세 명령), "명령"에 `pnpm test:db`와 `docker compose` 한 줄, `### erdmaker export ddl <dir> --dialect <mysql|postgresql>`(인자, 출력, 종료 코드), 바뀐 사용법 문구 둘, CI의 작업 `db`. `pnpm test`의 시간과 날짜를 새로 잰 값으로. `pnpm exec prettier --write CLAUDE.md`.
-- [ ] 9.3 `docs/stage1-backlog.md`의 F06: 상태 줄(F05의 줄과 같은 모양. PR 번호는 리드가 준다), 범위와 수용 기준의 두 문장을 **FR-16의 글 그대로** 바꾼다.
-- [ ] 9.4 **앞 스펙 대조표**(자리마다 고친 글을 읽고 표시한다. 고친 자리는 이 스펙을 가리킨다): [ ] F02 FR-11의 사용법 문구 [ ] F02 FR-11의 `Unknown command` 문구 [ ] F05 FR-08의 "사용법 문구" 첫 문장 [ ] F05 FR-06의 "F06과의 경계" [ ] F05 8장의 "`resolveType`은 타입만 푼다" [ ] F05 FR-03의 색인 설명에 `domainSources` [ ] F03 FR-07의 "DBMS의 식별자 규칙은 F06" [ ] F03 8장의 "컬럼명이 겹치는 것은 … F06에서 정한다" [ ] F04 8장의 "F06이 내보낼 때 오류로 알릴 것".
-- [ ] 9.5 **검증**: 5장의 AC별 확인 전부, **"단계 9의 문서 포맷 확인"**, 단계 관문(`stage=9`), 증명, 시간 테스트(새 것과 F05의 `naming.perf.test.ts`) 15번씩, 컨테이너를 띄워 `pnpm test:db` 한 번. 커밋(`Document the DDL export`). 리드에게 넘긴다.
+- [x] 9.1 `docs/format-v0.md`: FR-16이 적은 네 문장(엔터티의 물리명과 인용, `referentialIntegrity`의 두 키, `linked` 스키마, `targets`의 예외).
+- [x] 9.2 `CLAUDE.md`: "지금 상태"에 F06(`exportDdl`, 방언, `cli`의 세 명령), "명령"에 `pnpm test:db`와 `docker compose` 한 줄, `### erdmaker export ddl <dir> --dialect <mysql|postgresql>`(인자, 출력, 종료 코드), 바뀐 사용법 문구 둘, CI의 작업 `db`. `pnpm test`의 시간과 날짜를 새로 잰 값으로. `pnpm exec prettier --write CLAUDE.md`.
+- [x] 9.3 `docs/stage1-backlog.md`의 F06: 상태 줄(F05의 줄과 같은 모양. PR 번호는 리드가 준다), 범위와 수용 기준의 두 문장을 **FR-16의 글 그대로** 바꾼다.
+- [x] 9.4 **앞 스펙 대조표**(자리마다 고친 글을 읽고 표시한다. 고친 자리는 이 스펙을 가리킨다): [x] F02 FR-11의 사용법 문구 [x] F02 FR-11의 `Unknown command` 문구 [x] F05 FR-08의 "사용법 문구" 첫 문장 [x] F05 FR-06의 "F06과의 경계" [x] F05 8장의 "`resolveType`은 타입만 푼다" [x] F05 FR-03의 색인 설명에 `domainSources` [x] F03 FR-07의 "DBMS의 식별자 규칙은 F06" [x] F03 8장의 "컬럼명이 겹치는 것은 … F06에서 정한다" [x] F04 8장의 "F06이 내보낼 때 오류로 알릴 것".
+- [x] 9.5 **검증**: 5장의 AC별 확인 전부, **"단계 9의 문서 포맷 확인"**, 단계 관문(`stage=9`), 증명, 시간 테스트(새 것과 F05의 `naming.perf.test.ts`) 15번씩, 컨테이너를 띄워 `pnpm test:db` 한 번. 커밋(`Document the DDL export`). 리드에게 넘긴다.
 
 **관문**: 5장 "AC별 확인"의 표가 모두 종료 0이고 대조표의 칸이 모두 표시돼 있다. 5장 "단계 9의 문서 포맷 확인"이 종료 0이다(`.prettierignore`가 `docs/`를 빼므로 `pnpm lint`는 `docs/` 아래의 문서를 보지 않는다. `CLAUDE.md`만 본다). `pnpm test`의 수가 단계 8보다 줄지 않았다. `pnpm lint` 통과.
 **위험**: 문서의 문구가 구현과 어긋난다. 예제의 출력(`Naming:` 줄처럼 CLAUDE.md에 적는 것)은 실제로 돌린 것을 옮긴다.
@@ -602,6 +602,7 @@ PR 검사(`gh pr checks`의 `check`와 `db`)는 리드가 닫는다.
 - **단계 5 리뷰 대응 (2026-11-30)**: 단계 관문(`stage=6`, 적힌 그대로) 종료 0, 증명(`changed=()`) 종료 0. `pnpm test` **143파일, 3209 통과, 2 건너뜀, 99.99초**(단계 6보다 2개: `table-model.test.ts`의 "is frozen all the way down" 둘). `ddl.perf.test.ts` 15번(5장의 명령 그대로) 종료 0, 15번 모두 통과.
 - **단계 7 (2026-11-30)**: 단계 관문(`stage=7`, 5장의 괄호 묶음을 `cd` 없이 적힌 그대로) 종료 0, 증명(`changed`에 FR-15 표의 넷: `validate.test.ts`, `check-naming.test.ts`, `core-entry.test.ts`, `bundle.test.ts`) 종료 0, "단계 7부터 더 보는 것"(`toy` 없음, CLI 출력과 기준 파일 `cmp`) 종료 0. `pnpm test` 끝 줄: **146파일, 3277 통과, 2 건너뜀, 103.90초**(하한 146·2779). 단계 5 리뷰 대응보다 68개 늘었다: `project/ddl.test.ts` 9(하한 5), `export-ddl.test.ts` 54(25), `third-dialect.test.ts` 4(3), `core-entry.test.ts` +1(1). `-t 'export ddl'`은 63개, `-t '세 번째 방언'`은 4개가 돈다(빈 값 사례를 더한 뒤로는 `export-ddl.test.ts` 55, 64개). `pnpm lint` 통과(관문 안). 기준선(103.94초)과 거의 같다(자식 프로세스 테스트는 `unit`에서 다른 파일과 함께 돈다).
 - **단계 8 (2026-11-30)**: 단계 관문(`stage=8`, 5장의 괄호 묶음을 `cd` 없이 적힌 그대로, 컨테이너를 띄운 채) 종료 0, 증명(`changed`에 FR-15 표의 넷) 종료 0, "단계 7부터 더 보는 것" 종료 0, "단계 8부터 더 보는 것" 종료 0(자기 시험 통과, `dist`에 드라이버 가져오기 없음, `--frozen-lockfile` 종료 0, `core`의 `dependencies`가 `ajv`·`yaml`). `pnpm test` 끝 줄: **146파일, 3282 통과, 2 건너뜀, 104.95초**(하한 146·2779). 단계 7(3278, 빈 값 사례 포함)보다 4개는 단계 7 리뷰 대응 커밋 `99c872f`("Close the phase 7 test gaps", `export-ddl.test.ts` 55 → 59)다. 단계 8은 `pnpm test`의 수를 바꾸지 않는다. `pnpm exec vitest list`에 `.dbtest.ts`가 없다. `pnpm lint` 통과(관문 안. `*.dbtest.ts`, `connect.ts`, `expected.ts`의 타입 검사 포함). **`pnpm test:db`**: 2파일, 24 통과(파일마다 12: 예제 5, 표 모델 7). 관문 전에 리드에게 알리지 못했다(혼자 일하는 실행. 단계 7 리뷰어는 DB와 시간 테스트를 쓰지 않는다고 들었다).
+- **단계 9 (2026-11-30)**: 단계 관문(`stage=9`, 5장의 괄호 묶음을 `cd` 없이 적힌 그대로) 종료 0, 증명(`changed`에 FR-15 표의 넷) 종료 0, "단계 7부터 더 보는 것" 종료 0, "단계 8부터 더 보는 것" 종료 0, 문서 확인(AC-14) 종료 0, "단계 9의 문서 포맷 확인"(`clean`은 비어 있다. 단계 0.3) 종료 0. `pnpm test` 끝 줄: **146파일, 3282 통과, 2 건너뜀, 103.62초**(하한 146·2779. 단계 8과 같은 수). 단계 9는 문서만 고쳐 수가 바뀌지 않는다. `pnpm lint` 통과(관문 안, `CLAUDE.md` 포함. `pnpm test`의 시간을 적은 뒤 다시 돌려 통과). **관문은 스펙의 상태 줄을 고치기 전에 돌렸다**: 관문의 `git diff --quiet "$spec" -- docs/specs/ddl-export.md`는 고정 커밋 `fee5fda`와 스펙을 견주므로 상태 줄(`Approved` → `구현 완료`)을 고친 뒤에는 실패한다. 스펙과 `fee5fda`의 차이는 상태 줄 하나다(`git diff fee5fda -- docs/specs/`로 봤다). 다음에 관문을 돌리려면 리드가 `ddl-export-spec.txt`를 이 커밋으로 옮긴다.
 
 ### 정한 세부
 
@@ -678,6 +679,7 @@ PR 검사(`gh pr checks`의 `check`와 `db`)는 리드가 닫는다.
 - **`pnpm test`에 더한 시간**: 관문의 `pnpm test`는 103.72초로 기준선 103.94초와 거의 같다(-0.22초. 실행마다 수 초씩 흔들린다). 단계 5의 98.10초보다 5.62초 늘었다. 새 두 파일만 따로 재면 `ddl-work.test.ts` 약 1.9초(`unit`, 다른 파일과 함께 돈다), `ddl.perf.test.ts` 약 2.3초(`perf`, 혼자 돈다)다. 단계 1~6에서 단계마다 잰 `pnpm test`는 96.24~109.03초이고 기준선에 더한 것은 가장 많을 때 5.09초(단계 2)다. 예산 20초 안이다.
 - **`pnpm test:db` (단계 8, 2026-11-30, 컨테이너를 `up -d --wait`(약 11초)로 띄운 뒤 세 번 잇달아)**: 세 번 모두 종료 0, 2파일, 24 통과. Vitest의 `Duration` 4.82초, 4.87초, 5.40초. 두 서버의 줄: `postgresql version(): PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit`, `mysql version(): 8.4.13`, `mysql @@lower_case_table_names: 0`. 세 실행이 찍은 데이터베이스(PostgreSQL `erdmaker_6fa53f979fd9`, `erdmaker_481d2c2363f0`, `erdmaker_93f6d76d8497`, MySQL `erdmaker_d0ffb7a12620`, `erdmaker_404f40468ee1`, `erdmaker_91fd389f8485`과 각 `_linked`)가 끝에 서버에 없다. 표 모델은 처음 돌린 때부터 두 DB가 받았고 카탈로그가 부록 A의 "카탈로그" 칸과 같았다(구현자 규칙 (3)으로 멈출 일이 없었다. `float(10)` → `real`/`float`, `float(30)` → `double precision`/`double`, `datetime(6)` 포함). CI 작업 `db`의 시간은 PR에서 리드가 본다.
 - **의존성(단계 8.1)**: 넣기 전에 `pnpm view`로 `pg`, `mysql2`, `@types/pg`가 모두 `MIT`. 넣은 뒤 설치된 `package.json`의 `license`가 셋 다 `MIT`이고 `LICENSE`(`pg`, `@types/pg`)·`License`(`mysql2`) 파일이 MIT 글이다. 잠금 파일에 더해진 패키지 25개의 라이선스(`pnpm licenses list`): MIT 22, Apache-2.0 1(`long`), ISC 2(`pg-int8`, `split2`). GPL·AGPL 없음. `pnpm install --frozen-lockfile` 종료 0. `packages/core/package.json`과 `packages/cli/package.json`은 그대로다.
+- **단계 9 (2026-11-30)**: 시간 테스트 15번을 5장의 명령 그대로, 다른 일과 겹치지 않게 차례로 돌렸다. F05 `command/dictionary/naming.perf.test.ts` 종료 0(15번 모두 `Tests 2 passed`), 새 `ddl/ddl.perf.test.ts` 종료 0(15번 모두 `Tests 2 passed`). 그 뒤 JSON 보고서로 한 번 더 돌린 테스트의 걸린 시간(준비 1회와 잰 5회, 모델 짓기는 밖): `exportDdl` PostgreSQL 1,064 ms, MySQL 868 ms(한 번 150~200 ms꼴. 한도 1,000 ms는 가장 빠른 한 번에 건다), `checkNaming` 1,724 ms, 같은 이름 30,000 용어 1,144 ms. `pnpm test` 103.62초. **`pnpm test:db`**: `docker compose -f docker-compose.test.yml up -d --wait` 뒤 한 번 종료 0, 2파일, 24 통과, `Duration` 4.92초, 출력에 `postgresql version(): PostgreSQL 17.11 …`과 `mysql version(): 8.4.13`(`@@lower_case_table_names: 0`). 끝나고 `down -v`. 다른 컨테이너(`pg_vector_ko`, `deploy-server-1`, `buildx_buildkit_…`)는 그대로다.
 
 ### 기준 파일의 대조
 
@@ -705,7 +707,47 @@ PR 검사(`gh pr checks`의 `check`와 `db`)는 리드가 닫는다.
 - **단계 8 (구현자)**: 멈출 일이 없었다(표 모델을 두 DB가 받았고 카탈로그가 부록 A와 같았다). 테스트를 쓴 뒤 처음 돌린 때 통과해 8.7의 변이로 단언이 동작을 가리키는 것을 봤다. 계획과 달라진 점 셋: 기대값 도우미 `testing/ddl/expected.ts`를 더했다, `vitest.db.config.ts`에 `reporters: ['verbose']`를 더했다, 예제의 행에 `BILL_ADDR_NO`와 `CATEGORY`·`PRODUCT` 한 행을 더했다(위 "정한 세부"). 단계 7 리뷰의 지적은 리드의 지시대로 따로 커밋했다(`99c872f`). 앞 기능의 테스트와 FR-15 표 밖의 파일은 고치지 않았다. `docs/decisions/ddl-export.md`와 `spikes/`는 건드리지 않았다.
 - **계획 리뷰 1회차(2026-11-29)**: (1) 기준선 확인을 단계 0(`stage=0`, 정확히 127·2405·2)으로 떼고 단계별 하한을 적용하지 않는다고 적었다 (2) DB 테스트에 `hookTimeout`·`testTimeout` 60초, 접속 한 번 2초, 지난 시간 30초의 기다리기, 정리 장부를 넣었다(결정 13, 8.3, 8.7) (3) 단계 2의 `names.test.ts`를 새 파일 6개 이상으로 세어 누적을 다시 셈했다(135·2576, 136·2620, 136·2659) (4) 드라이버 검사가 정적·동적 `import`, `require`, 하위 경로를 잡고 스스로를 먼저 시험한다 (5) 단계 9에 `--ignore-path /dev/null`의 문서 포맷 확인을 넣었다. 스펙 `244dcaa`의 두 규칙(`--dialect` 뒤 토큰, 스키마 이름의 수)을 단계 7과 4의 사례와 변이에 넣었다.
 
+
+### 단계 9: AC별 확인과 앞 스펙 대조표 (2026-11-30)
+
+5장 "AC별 확인"의 명령을 돌린 결과다. `-t`의 수는 `--reporter=json`의 `numPassedTests`이고 모두 `numFailedTests` 0, 종료 0이다.
+
+| AC | 명령 | 결과 |
+| --- | --- | --- |
+| AC-01 | `-t '예제 내보내기'` | 23 통과 |
+| AC-02 | `-t '방언이 맡는 것: 방언의 잘못'`, `-t '방언이 맡는 것'` | 82, 95 통과 |
+| AC-03 | `-t '세 번째 방언'`, "단계 7부터 더 보는 것"의 `toy` 확인 | 4 통과, 종료 0 |
+| AC-04 | `-t '범위와 순서'` | 17 통과 |
+| AC-05 | `-t '타입'`, `-t '타입: 이주된 컬럼의 날것 타입'` | 358(이름에 "타입"이 든 다른 `describe` 포함), 54 통과 |
+| AC-06 | `-t 'NULL, 기본값, 주석, 글자'`, `-t 'NULL, 기본값, 주석, 글자: 색인의 도메인 출처'` | 120, 15 통과 |
+| AC-07 | `-t '키와 이름'` | 75 통과 |
+| AC-08 | `-t '결정성'` | 24 통과 |
+| AC-09 | `-t 'FK와 참조 동작'` | 78 통과 |
+| AC-10 | `-t '문제와 드문 모양'`, `-t '문제와 드문 모양: 순서와 자리'` | 107, 6 통과 |
+| AC-11 | `-t 'export ddl'`, `-t 'export ddl: exportDdlProject'` | 68, 9 통과 |
+| AC-01, AC-11 (바이트) | "단계 7부터 더 보는 것" | 종료 0(두 방언의 CLI 출력이 기준 파일과 `cmp`로 같다) |
+| AC-12 | compose `up -d --wait`, `pnpm test:db`, "단계 8부터 더 보는 것" | 종료 0, 24 통과, 두 `version()` 줄. 컨테이너를 내린 실패는 단계 8.7의 (1)에서 봤다. PR의 작업 `db`는 리드 |
+| AC-13 | `-t 'DDL 일의 양'`, 시간 테스트 15번(`ddl.perf.test.ts`) | 13 통과, 15번 모두 통과 |
+| AC-14 | 단계 관문, 증명(`changed`에 넷), `core-entry.test.ts`, 문서 확인, 문서 포맷 확인, 9.4의 대조표 | 모두 종료 0(`core-entry.test.ts` 6 통과), 대조표 아홉 칸 모두 표시 |
+| AC-15 | 단계 관문, "단계 8부터 더 보는 것", `bundle.test.ts` | 모두 종료 0(`bundle.test.ts` 4 통과) |
+
+**앞 스펙 대조표**(9.4. 고친 글을 읽고 표시했다. 모두 [F06 스펙](../specs/ddl-export.md)을 가리킨다):
+
+| 자리 | 고친 것 |
+| --- | --- |
+| F02 FR-11 사용법 문구 | `core-model-io.md`의 종료 2 문구: 인자 없음이 FR-11의 줄 |
+| F02 FR-11 `Unknown command` | 같은 줄의 `Unknown command: <명령>. ` 뒤가 FR-11의 줄. F05와 F06이 바꾼 문구라고 적었다 |
+| F05 FR-08 사용법 문구 첫 문장 | `core-dictionary.md`: FR-11의 줄, F06 FR-11이 바꿨다고 적었다 |
+| F05 FR-06 "F06과의 경계" | FR-04의 `mapType`과 부록 A, `none`은 FR-08의 `no-type` |
+| F05 8장 "`resolveType`은 타입만 푼다" | 도메인의 `default`는 FR-05, 논리 타입의 글자는 FR-04와 부록 A, `validValues`는 FR-03(영향 없음) |
+| F05 FR-03 색인 설명 | `domainSources`(도메인 id → `{ default?, file, index }`) 한 항목을 더했다. 도메인 항목의 모양과 답이 그대로라고 적었다 |
+| F03 FR-07 "DBMS의 식별자 규칙은 F06" | FR-06의 길이·글자·겹침, FR-08의 세 `code` |
+| F03 8장 "컬럼명이 겹치는 것은 … F06에서 정한다" | FR-06 (가)와 FR-08의 `duplicate-name` |
+| F04 8장 "F06이 내보낼 때 오류로 알릴 것" | FR-08의 "(F04에서)" 행들의 `code` |
+
+`docs/format-v0.md`(FR-16의 네 문장: 엔터티의 물리명과 인용, `referentialIntegrity`의 두 키, `linked` 스키마, `targets`의 예외)와 `docs/stage1-backlog.md`(상태 줄, FR-16의 두 문장 그대로)도 고쳤다. 이 문서들은 Prettier를 거치지 않은 꼴이라(단계 0.3) 고친 줄이 같은 문서의 다른 줄과 같은 꼴인지 읽어 봤다. 백로그의 상태 줄에는 PR 번호가 없다(리드가 준다. F05 줄의 `PR #8` 자리).
+
 ---
 
 마지막 고침: 2026-11-30
-상태: 진행 중 (단계 8/9 완료)
+상태: 완료 (단계 9/9 완료)

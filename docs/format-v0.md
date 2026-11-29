@@ -63,11 +63,12 @@
 
 ### model.yaml
 
-`formatVersion`(지금은 `"0.1"`), `id`, `name`, `notation`(`ie` 기본, `idef1x`), `targets`(대상 DBMS 목록, 첫 항목이 DDL 생성 기본값), `dictionaries`(사전 디렉터리 목록, 기본 `dictionary`. 모델 폴더 밖을 가리킬 수 있다), `schemas`(이 모델이 다루는 DB 스키마 목록. 항목은 `name`, `role`(`main` 기본, `linked`는 다른 시스템의 스키마), `definition`), `areaGroups`(주제영역 묶음 목록. 항목은 `id`, `name`, `definition`이고 목록 순서가 표시 순서다).
+`formatVersion`(지금은 `"0.1"`), `id`, `name`, `notation`(`ie` 기본, `idef1x`), `targets`(대상 DBMS 목록, 첫 항목이 DDL 생성 기본값. CLI `erdmaker export ddl`은 아직 이것을 쓰지 않고 `--dialect`를 반드시 받는다. `docs/specs/ddl-export.md`의 결정 28), `dictionaries`(사전 디렉터리 목록, 기본 `dictionary`. 모델 폴더 밖을 가리킬 수 있다), `schemas`(이 모델이 다루는 DB 스키마 목록. 항목은 `name`, `role`(`main` 기본, `linked`는 다른 시스템의 스키마), `definition`. `linked` 스키마의 테이블은 DDL에서 만들지 않고 이미 있다고 본다. 그 테이블로 가는 FK만 낸다), `areaGroups`(주제영역 묶음 목록. 항목은 `id`, `name`, `definition`이고 목록 순서가 표시 순서다).
 
 ### 엔터티
 
 - `id`, `name`(논리명), `definition`, `note`, `scope`, `physical.name`(테이블명), `physical.schema`.
+  - `physical.name`이 없으면 DDL에서는 엔터티 `id`가 테이블명이 된다(속성도 같다. 경고 `physical-name-missing`). 이름은 글자를 바꾸지 않고 인용해 나간다(PostgreSQL에서도 대문자 그대로다). 규칙은 `docs/specs/ddl-export.md`의 FR-03, FR-09다.
   - 이름에서 만든 ID가 이미 있고, 그 엔터티와 테이블명이 같고 스키마가 다르면 ID 앞에 스키마 이름을 붙인다(`dormant_member`). 그 밖에 겹치면 `_2`, `_3`을 붙인다. ID는 물리명, 없으면 논리명에서 만들고 한글은 로마자로 옮긴다. 자세한 규칙은 `docs/specs/core-commands.md`의 FR-05다.
 - `attributes`: 순서가 있는 목록이고 이 순서가 컬럼 순서다.
   - `id`는 엔터티 안에서만 유일하면 된다.
@@ -84,7 +85,7 @@
 - `parent`, `child`: 엔터티 ID. 재귀 관계는 둘이 같다. 다대다에서는 두 끝을 가리키는 이름일 뿐이다.
 - `verbPhrase.parentToChild`, `verbPhrase.childToParent`.
 - `cardinality.parent`: `one`(기본) 또는 `zero-or-one`(비식별만). `cardinality.child`: `zero-or-more`(기본), `one-or-more`, `zero-or-one`, `exactly` + `count`.
-- `referentialIntegrity`: `parentInsert`, `parentUpdate`, `parentDelete`, `childInsert`, `childUpdate`, `childDelete` 각각 `cascade`, `restrict`, `set-null`, `set-default`, `none`.
+- `referentialIntegrity`: `parentInsert`, `parentUpdate`, `parentDelete`, `childInsert`, `childUpdate`, `childDelete` 각각 `cascade`, `restrict`, `set-null`, `set-default`, `none`. DDL로 나가는 것은 `parentUpdate`(`ON UPDATE`)와 `parentDelete`(`ON DELETE`)뿐이고, 나머지 넷이 적혀 있으면 내보내기가 경고한다(`docs/specs/ddl-export.md`의 FR-07).
 - `parentKey`: PK가 아닌 키(AK)를 참조하는 FK일 때 그 키 ID.
 - `resolvedBy`: 다대다 전용. 물리 모델에서 이 관계를 푸는 연관 엔터티 ID. 예제의 `product_has_tag`(논리 전용) → `product_tag`(물리 전용)를 참고한다.
 - `physical.name`: FK 제약 이름.

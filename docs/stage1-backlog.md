@@ -145,13 +145,14 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 
 ### F06 `ddl-export` (3일)
 
-- **범위**: 물리 모델에서 MySQL·PostgreSQL DDL 생성. 테이블, 컬럼, 타입, NULL 여부, 기본값, PK·AK·인덱스, FK와 참조 동작, 주석. `scope: logical` 객체는 제외. CLI `erdmaker export ddl --dialect`.
+- **상태**: 완료 (2026-11-30). 스펙·분석·계획·결정 기록은 `docs/specs`, `docs/analysis`, `docs/plans`, `docs/decisions`의 `ddl-export.md`(스펙의 부록은 `docs/specs/ddl-export-appendix.md`).
+- **범위**: 물리 모델에서 MySQL·PostgreSQL DDL 생성. 테이블, 컬럼, 타입, NULL 여부, 기본값, PK·AK·인덱스, FK와 참조 동작, 주석. `scope: logical` 객체는 제외. CLI `erdmaker export ddl <dir> --dialect <mysql|postgresql>`(DDL은 stdout으로 낸다).
 - **제외**: ALTER·마이그레이션 생성, 트리거, 뷰, 다른 DBMS.
 - **F04에서 넘어온 것**: NULL을 허용하는 PK 속성을 알리는 검증 문구. F04는 이것을 일부러 받는다(예: 사용자가 자식의 PK에 넣은 비식별 FK를 F04의 `nullable` 편집으로 NULL 허용으로 바꾼 것. `docs/decisions/core-relationships.md` D-15). FK가 아닌 PK 속성에서도 같은 일이 생기므로 편집 한 곳이 아니라 규칙 하나로 덮는다.
 - **F05에서 넘어온 것**: 논리 타입을 DBMS 타입 글자로 바꾸는 방언 표(`resolveType`이 `kind: 'logical'`로 돌려준 것)와 타입이 없는 속성(`kind: 'none'`)의 처리.
 - **수용 기준**:
   - 같은 모델에서는 항상 같은 DDL이 나온다(바이트 단위).
-  - 예제 모델의 DDL이 실제 MySQL과 PostgreSQL에서 오류 없이 실행된다(CI에서 컨테이너 또는 PGlite).
+  - 예제 모델의 DDL이 실제 MySQL과 PostgreSQL에서 오류 없이 실행된다(CI의 서비스 컨테이너 PostgreSQL 17, MySQL 8.4. `pnpm test:db`).
   - 방언은 인터페이스로 분리돼 세 번째 방언을 코어 수정 없이 추가할 수 있다.
 
 ### F07 `ddl-import` (5일)

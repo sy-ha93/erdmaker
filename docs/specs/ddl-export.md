@@ -2,7 +2,7 @@
 
 작성: 2026-11-29 (Codex 스펙 리뷰 3회 반영, 분석 뒤 수정) · 기준 문서: [stage1-backlog.md](../stage1-backlog.md) F06, [format-v0.md](../format-v0.md), [core-dictionary.md](./core-dictionary.md)(F05), [core-relationships.md](./core-relationships.md)(F04), [core-commands.md](./core-commands.md)(F03), [core-model-io.md](./core-model-io.md)(F02), [결정 기록](../decisions/ddl-export.md), `CLAUDE.md` · 부록: [ddl-export-appendix.md](./ddl-export-appendix.md)(타입 표, 이주된 컬럼의 날것 타입, 예제의 `ORDERS`)
 
-- **상태**: Approved
+- **상태**: 구현 완료 (2026-11-30, 브랜치 `feature/ddl-export`)
 - **브랜치**: `feature/ddl-export`
 - **분량**: 3일
 
