@@ -11,6 +11,9 @@ const CORE_DIR = fileURLToPath(new URL('../../core/', import.meta.url));
 const EXAMPLE_DIR = fileURLToPath(
   new URL('../../../format/v0/examples/shop/', import.meta.url),
 );
+const GOLDEN_POSTGRESQL = fileURLToPath(
+  new URL('../../core/src/ddl/golden/shop.postgresql.sql', import.meta.url),
+);
 
 /** Fails the build on any import of a Node built-in module, with or without `node:`. */
 const blockNodeBuiltins = (): Plugin => ({
@@ -173,6 +176,28 @@ describe('브라우저 번들', () => {
         id: 'tag_no',
         name: '태그 번호',
         migratedFrom: [{ relationship: 'tag_category', attribute: 'tag_no' }],
+      });
+
+      // F06: the example exported with a built-in dialect inside the bundle.
+      const exported = (await vm.runInContext(
+        `(async () => {
+          const fs = erdcore.createMemoryFileSystem(JSON.parse(filesJson));
+          const loaded = (await erdcore.loadModel(fs, '')).model;
+          return JSON.stringify(erdcore.exportDdl(loaded, erdcore.ddlDialects.postgresql));
+        })()`,
+        context,
+      )) as string;
+      expect(JSON.parse(exported)).toEqual({
+        text: await readFile(GOLDEN_POSTGRESQL, 'utf8'),
+        issues: [],
+        counts: {
+          tables: 10,
+          columns: 35,
+          primaryKeys: 10,
+          uniqueKeys: 3,
+          indexes: 1,
+          foreignKeys: 12,
+        },
       });
     },
   );

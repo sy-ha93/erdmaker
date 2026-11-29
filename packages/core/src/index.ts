@@ -73,6 +73,7 @@ export type {
   SubtypeData,
   ValidValue,
 } from './model/types.js';
+export { type DdlProjectResult, exportDdlProject } from './project/ddl.js';
 export { findModels, type FoundModels } from './project/find.js';
 export {
   checkNamingProject,
