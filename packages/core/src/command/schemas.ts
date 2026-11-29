@@ -123,6 +123,183 @@ const AREA_ORDER: CommandSchema = {
     'Display order within the group (or among ungrouped areas). Ties and missing values sort by id.',
 };
 
+const RI_ACTIONS = ['cascade', 'restrict', 'set-null', 'set-default', 'none'];
+
+/** `relationship` `/properties/kind`. */
+const RELATIONSHIP_KIND: CommandSchema = {
+  enum: ['identifying', 'non-identifying', 'many-to-many'],
+};
+
+/** `relationship` `/properties/verbPhrase`. */
+const RELATIONSHIP_VERB_PHRASE: CommandSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [],
+  properties: {
+    parentToChild: { type: 'string' },
+    childToParent: { type: 'string' },
+  },
+};
+
+/** `relationship` `/properties/cardinality`. */
+const RELATIONSHIP_CARDINALITY: CommandSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [],
+  properties: {
+    parent: { enum: ['one', 'zero-or-one'], default: 'one' },
+    child: {
+      enum: ['zero-or-more', 'one-or-more', 'zero-or-one', 'exactly'],
+      default: 'zero-or-more',
+    },
+    count: { type: 'integer', minimum: 1 },
+  },
+  if: { properties: { child: { const: 'exactly' } }, required: ['child'] },
+  then: { required: ['count'] },
+  else: { not: { required: ['count'] } },
+};
+
+/** `relationship` `/properties/referentialIntegrity`. */
+const RELATIONSHIP_RI: CommandSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [],
+  properties: {
+    parentInsert: { enum: RI_ACTIONS },
+    parentUpdate: { enum: RI_ACTIONS },
+    parentDelete: { enum: RI_ACTIONS },
+    childInsert: { enum: RI_ACTIONS },
+    childUpdate: { enum: RI_ACTIONS },
+    childDelete: { enum: RI_ACTIONS },
+  },
+};
+
+/** `relationship` `/properties/physical`. */
+const RELATIONSHIP_PHYSICAL: CommandSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [],
+  properties: {
+    name: { type: 'string', minLength: 1, description: 'FK constraint name.' },
+  },
+};
+
+/** `relationship` `/allOf[0]`: an identifying relationship's parent is one. */
+const IDENTIFYING_RULE: CommandSchema = {
+  if: { properties: { kind: { const: 'identifying' } } },
+  then: {
+    properties: { cardinality: { properties: { parent: { const: 'one' } } } },
+  },
+};
+
+/** The fields many-to-many has none of, by `relationship` `/allOf[1]`. */
+const NOT_MANY_TO_MANY = {
+  cardinality: false,
+  parentKey: false,
+  referentialIntegrity: false,
+  physical: false,
+};
+
+/** `relationship` `/allOf[1]`, with the fields `more` names among those many-to-many lacks. */
+const manyToManyRule = (
+  more: Readonly<Record<string, false>> = {},
+): CommandSchema => ({
+  if: { properties: { kind: { const: 'many-to-many' } } },
+  then: { properties: { ...NOT_MANY_TO_MANY, ...more } },
+  else: { properties: { resolvedBy: false } },
+});
+
+/** A rolename (F04 appendix A): the attribute name and physical name of the entity schema. */
+const rolename = (withId: boolean): CommandSchema => ({
+  type: 'object',
+  additionalProperties: false,
+  required: ['name'],
+  properties: {
+    name: ATTRIBUTE_NAME,
+    ...(withId ? { id: ID } : {}),
+    physical: {
+      type: 'object',
+      additionalProperties: false,
+      required: [],
+      properties: { name: { type: 'string', minLength: 1 } },
+    },
+  },
+});
+
+/** `rolenames`: parent attribute ids to rolenames (F04 FR-05). */
+const rolenames = (withId: boolean): CommandSchema => ({
+  type: 'object',
+  propertyNames: ID,
+  additionalProperties: rolename(withId),
+});
+
+/** `subtype` `/properties/completeness`. */
+const SUBTYPE_COMPLETENESS: CommandSchema = {
+  enum: ['complete', 'incomplete'],
+  default: 'incomplete',
+};
+
+/** `subtype` `/properties/exclusivity`. */
+const SUBTYPE_EXCLUSIVITY: CommandSchema = {
+  enum: ['exclusive', 'inclusive'],
+  default: 'exclusive',
+};
+
+/** `subtype` `/properties/members/items/properties/discriminatorValue`. */
+const DISCRIMINATOR_VALUE: CommandSchema = {
+  type: ['string', 'number', 'boolean'],
+};
+
+/**
+ * `subtype.create`'s members (F04 appendix A): the format's members, one
+ * or more, each `id` left to be made when not given.
+ */
+const SUBTYPE_MEMBERS: CommandSchema = {
+  type: 'array',
+  minItems: 1,
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['entity'],
+    properties: {
+      entity: ID,
+      id: ID,
+      discriminatorValue: DISCRIMINATOR_VALUE,
+    },
+  },
+};
+
+const SUBTYPE_FIELDS = {
+  discriminator: ID,
+  completeness: SUBTYPE_COMPLETENESS,
+  exclusivity: SUBTYPE_EXCLUSIVITY,
+  definition: TEXT,
+  scope: SCOPE,
+  ext: EXT,
+};
+
+const SUBTYPE_UNSET = [
+  'discriminator',
+  'completeness',
+  'exclusivity',
+  'definition',
+  'scope',
+  'ext',
+];
+
+const RELATIONSHIP_FIELDS = {
+  name: TEXT,
+  definition: TEXT,
+  verbPhrase: RELATIONSHIP_VERB_PHRASE,
+  cardinality: RELATIONSHIP_CARDINALITY,
+  parentKey: ID,
+  referentialIntegrity: RELATIONSHIP_RI,
+  resolvedBy: ID,
+  scope: SCOPE,
+  physical: RELATIONSHIP_PHYSICAL,
+  ext: EXT,
+};
+
 /** A command record: `type` first, then the fields of spec appendix A. */
 function command(
   type: CommandType,
@@ -340,6 +517,82 @@ export const commandSchemas: { readonly [T in CommandType]: CommandSchema } =
       ['id', 'entities'],
       { id: ID, entities: idList(true) },
     ),
+    'relationship.create': command(
+      'relationship.create',
+      ['kind', 'parent', 'child'],
+      {
+        kind: RELATIONSHIP_KIND,
+        parent: ID,
+        child: ID,
+        id: ID,
+        ...RELATIONSHIP_FIELDS,
+        rolenames: rolenames(true),
+      },
+      { allOf: [IDENTIFYING_RULE, manyToManyRule({ rolenames: false })] },
+    ),
+    'relationship.update': command('relationship.update', ['id'], {
+      id: ID,
+      // The format's conditions hold for the set once it gives a kind (F04
+      // FR-01); the rest, which needs the kind now, is checked at the end.
+      set: set(
+        { kind: RELATIONSHIP_KIND, ...RELATIONSHIP_FIELDS },
+        {
+          allOf: [
+            {
+              if: { required: ['kind'] },
+              then: { allOf: [IDENTIFYING_RULE, manyToManyRule()] },
+            },
+          ],
+        },
+      ),
+      unset: unset([
+        'name',
+        'definition',
+        'verbPhrase',
+        'cardinality',
+        'parentKey',
+        'referentialIntegrity',
+        'resolvedBy',
+        'scope',
+        'physical',
+        'physical.name',
+        'ext',
+      ]),
+      clearRolenames: idList(true),
+      rolenames: rolenames(false),
+      resync: { const: true },
+    }),
+    'relationship.delete': command('relationship.delete', ['id'], { id: ID }),
+    'subtype.create': command('subtype.create', ['supertype', 'members'], {
+      supertype: ID,
+      members: SUBTYPE_MEMBERS,
+      id: ID,
+      ...SUBTYPE_FIELDS,
+    }),
+    'subtype.update': command('subtype.update', ['id'], {
+      id: ID,
+      set: set(SUBTYPE_FIELDS),
+      unset: unset(SUBTYPE_UNSET),
+    }),
+    'subtype.delete': command('subtype.delete', ['id'], { id: ID }),
+    'subtype.addMember': command('subtype.addMember', ['subtype', 'entity'], {
+      subtype: ID,
+      entity: ID,
+      id: ID,
+      discriminatorValue: DISCRIMINATOR_VALUE,
+      before: ID,
+    }),
+    'subtype.updateMember': command('subtype.updateMember', ['subtype', 'id'], {
+      subtype: ID,
+      id: ID,
+      set: set({ discriminatorValue: DISCRIMINATOR_VALUE }),
+      unset: unset(['discriminatorValue']),
+      resync: { const: true },
+    }),
+    'subtype.removeMember': command('subtype.removeMember', ['subtype', 'id'], {
+      subtype: ID,
+      id: ID,
+    }),
     // The envelope only: each sub-command is checked against its own schema (spec FR-08).
     batch: command('batch', ['commands'], {
       commands: {

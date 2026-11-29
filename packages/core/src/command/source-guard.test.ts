@@ -128,7 +128,22 @@ describe('일의 수: 목록을 훑는 꼴의 글 검사', () => {
     for (const reason of UNGUARDED.values()) expect(reason.trim()).not.toBe('');
     const files = guardedFiles();
     expect([...files.keys()]).toEqual(
-      expect.arrayContaining(['editor.ts', 'changes.ts', 'handlers/entity.ts']),
+      expect.arrayContaining([
+        'editor.ts',
+        'changes.ts',
+        'handlers/entity.ts',
+        'handlers/links.ts',
+        'handlers/relationship.ts',
+        'handlers/subtype.ts',
+        'sync/links.ts',
+        'sync/roots.ts',
+        'sync/reconcile.ts',
+        'sync/values.ts',
+        'sync/needs.ts',
+        'sync/phase.ts',
+        'sync/marks.ts',
+        'sync/start.ts',
+      ]),
     );
     for (const [name, text] of files) {
       expect({ name, lines: offenders(text) }).toEqual({ name, lines: [] });

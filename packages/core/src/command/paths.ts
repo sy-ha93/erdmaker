@@ -4,8 +4,17 @@ import { joinPath, normalizePath } from '../fs/path.js';
 import { dictionaryEntries } from '../model/dictionary-entries.js';
 import { field, ownStrings } from '../validate/plain.js';
 
-/** The folders new entities and subject areas go to (spec FR-06). */
-export type NewItemFolder = 'entities' | 'subject-areas';
+/** The folders new entities, subject areas, relationships and subtypes go to (spec FR-06, F04 FR-01). */
+export type NewItemFolder =
+  'entities' | 'subject-areas' | 'relationships' | 'subtypes';
+
+/** The folders `listReservedFiles` lists, in the order it asks the adapter. */
+const RESERVED_FOLDERS: readonly NewItemFolder[] = [
+  'entities',
+  'subject-areas',
+  'relationships',
+  'subtypes',
+];
 
 /**
  * The comparison key of a path (spec FR-06): NFKC, then lower case. Two
@@ -279,17 +288,17 @@ export function fileSpace(places: {
 }
 
 /**
- * Everything directly under `entities/` and `subject-areas/` of the model
- * folder `modelDir`, files and folders, those of the model included (spec
- * FR-06), in code unit order. Lists each folder once; an adapter error
- * passes through.
+ * Everything directly under `entities/`, `subject-areas/`, `relationships/`
+ * and `subtypes/` of the model folder `modelDir`, files and folders, those
+ * of the model included (spec FR-06, F04 FR-01), in code unit order. Lists
+ * each folder once; an adapter error passes through.
  */
 export async function listReservedFiles(
   fs: FileSystemAdapter,
   modelDir: string,
 ): Promise<string[]> {
   const found: string[] = [];
-  for (const folder of ['entities', 'subject-areas'] as const) {
+  for (const folder of RESERVED_FOLDERS) {
     const under = joinPath(modelDir, folder);
     for (const entry of await fs.list(under)) {
       found.push(joinPath(under, entry.name));

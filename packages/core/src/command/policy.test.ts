@@ -16,29 +16,6 @@ const error = (
 /** Appendix D, the rows of the entity commands. */
 const APPENDIX_D: [unknown, Issue[]][] = [
   [
-    { type: 'entity.delete', id: 'tag' },
-    [
-      error(
-        'R02',
-        'entities/product_tag.yaml',
-        '/attributes/1/migratedFrom/0/attribute',
-        'attribute "tag_no": parent "tag" has no attribute "tag_no"',
-      ),
-      error(
-        'R02',
-        'relationships/product_has_tag.yaml',
-        '/child',
-        '"product_has_tag": unknown child entity "tag"',
-      ),
-      error(
-        'R02',
-        'relationships/product_tag_tag.yaml',
-        '/parent',
-        '"product_tag_tag": unknown parent entity "tag"',
-      ),
-    ],
-  ],
-  [
     {
       type: 'entity.update',
       id: 'product',
@@ -126,31 +103,6 @@ const APPENDIX_D_MEMBERS: [unknown, Issue[]][] = [
         '"customer_places_order": customer.cust_no must migrate to exactly one attribute of "order" (found 0)',
       ),
     ],
-  ],
-  [
-    {
-      type: 'attribute.update',
-      entity: 'customer',
-      id: 'cust_no',
-      set: { name: '고객ID' },
-    },
-    [
-      'entities/address.yaml',
-      'entities/corporate_customer.yaml',
-      'entities/order.yaml',
-      'entities/personal_customer.yaml',
-    ].map((file) =>
-      error(
-        'R06',
-        file,
-        file === 'entities/address.yaml'
-          ? '/attributes/1/name'
-          : file === 'entities/order.yaml'
-            ? '/attributes/1/name'
-            : '/attributes/0/name',
-        'attribute "cust_no": name differs from customer.cust_no but rolenamed is not set',
-      ),
-    ),
   ],
   [
     {
@@ -287,8 +239,25 @@ describe('검증 정책', () => {
     expect(editor.canUndo).toBe(false);
   });
 
-  test('appendix D has its ten rows', () => {
-    expect(APPENDIX_D.length + APPENDIX_D_MEMBERS.length).toBe(10);
+  test('appendix D has its eight rows', () => {
+    expect(APPENDIX_D.length + APPENDIX_D_MEMBERS.length).toBe(8);
+  });
+
+  // F04 FR-11: the two rows the relationships now propagate (F04 appendix C).
+  test.each([
+    { type: 'entity.delete', id: 'tag' },
+    {
+      type: 'attribute.update',
+      entity: 'customer',
+      id: 'cust_no',
+      set: { name: '고객ID' },
+    },
+  ])('appendix D, propagated since F04: %j', async (command) => {
+    const editor = createEditor(await exampleModel());
+    const result = editor.execute(command);
+    expect(result.ok).toBe(true);
+    expect(editor.issues).toEqual([]);
+    expect(editor.canUndo).toBe(true);
   });
 
   test('AC-07 (나): deleting one of three entities with one table name leaves one R11', () => {

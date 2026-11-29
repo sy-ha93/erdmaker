@@ -7,7 +7,9 @@ import type {
   NameSource,
   PhysicalTypes,
   ReadonlyModel,
+  RelationshipData,
   Scope,
+  SubtypeData,
   ValidValue,
 } from '../model/types.js';
 
@@ -201,6 +203,132 @@ export interface SubjectAreaRemoveEntitiesCommand {
   entities: readonly string[];
 }
 
+/** Fields every relationship command may set (F04 appendix A). */
+type RelationshipFields = Pick<
+  RelationshipData,
+  | 'name'
+  | 'definition'
+  | 'verbPhrase'
+  | 'cardinality'
+  | 'parentKey'
+  | 'referentialIntegrity'
+  | 'resolvedBy'
+  | 'scope'
+  | 'physical'
+  | 'ext'
+>;
+
+/** A rolename for one pair, by the parent attribute's id (F04 FR-05). */
+export interface RolenameInput {
+  name: string;
+  physical?: { name?: string };
+}
+
+export interface RelationshipCreateCommand extends RelationshipFields {
+  type: 'relationship.create';
+  kind: RelationshipData['kind'];
+  parent: string;
+  child: string;
+  id?: string;
+  /** By parent attribute id; `id` is the new target's (F04 FR-05). */
+  rolenames?: Readonly<Record<string, RolenameInput & { id?: string }>>;
+}
+
+export interface RelationshipUpdateCommand {
+  type: 'relationship.update';
+  id: string;
+  set?: Partial<RelationshipFields & { kind: RelationshipData['kind'] }>;
+  unset?: readonly (
+    | 'name'
+    | 'definition'
+    | 'verbPhrase'
+    | 'cardinality'
+    | 'parentKey'
+    | 'referentialIntegrity'
+    | 'resolvedBy'
+    | 'scope'
+    | 'physical'
+    | 'physical.name'
+    | 'ext'
+  )[];
+  /** Parent attribute ids whose targets lose their rolename. */
+  clearRolenames?: readonly string[];
+  rolenames?: Readonly<Record<string, RolenameInput>>;
+  /** Marks the child to be reconciled (F04 FR-07). */
+  resync?: true;
+}
+
+export interface RelationshipDeleteCommand {
+  type: 'relationship.delete';
+  id: string;
+}
+
+/** Fields every subtype command may set (F04 appendix A). */
+type SubtypeFields = Pick<
+  SubtypeData,
+  | 'discriminator'
+  | 'completeness'
+  | 'exclusivity'
+  | 'definition'
+  | 'scope'
+  | 'ext'
+>;
+
+type DiscriminatorValue = SubtypeData['members'][number]['discriminatorValue'];
+
+/** A member of a new subtype: its `id` is made when not given (F04 FR-01). */
+export interface SubtypeMemberInput {
+  entity: string;
+  id?: string;
+  discriminatorValue?: DiscriminatorValue;
+}
+
+export interface SubtypeCreateCommand extends SubtypeFields {
+  type: 'subtype.create';
+  supertype: string;
+  /** One or more. */
+  members: readonly SubtypeMemberInput[];
+  id?: string;
+}
+
+export interface SubtypeUpdateCommand {
+  type: 'subtype.update';
+  id: string;
+  set?: Partial<SubtypeFields>;
+  unset?: readonly (keyof SubtypeFields)[];
+}
+
+export interface SubtypeDeleteCommand {
+  type: 'subtype.delete';
+  id: string;
+}
+
+export interface SubtypeAddMemberCommand {
+  type: 'subtype.addMember';
+  subtype: string;
+  entity: string;
+  id?: string;
+  discriminatorValue?: DiscriminatorValue;
+  /** The member it goes before; absent: the end. */
+  before?: string;
+}
+
+export interface SubtypeUpdateMemberCommand {
+  type: 'subtype.updateMember';
+  subtype: string;
+  id: string;
+  set?: { discriminatorValue?: DiscriminatorValue };
+  unset?: readonly 'discriminatorValue'[];
+  /** Marks the member's entity to be reconciled (F04 FR-07). */
+  resync?: true;
+}
+
+export interface SubtypeRemoveMemberCommand {
+  type: 'subtype.removeMember';
+  subtype: string;
+  id: string;
+}
+
 /** Every command but `batch`: what a batch holds. */
 export type SubCommand =
   | EntityCreateCommand
@@ -218,7 +346,16 @@ export type SubCommand =
   | SubjectAreaUpdateCommand
   | SubjectAreaDeleteCommand
   | SubjectAreaAddEntitiesCommand
-  | SubjectAreaRemoveEntitiesCommand;
+  | SubjectAreaRemoveEntitiesCommand
+  | RelationshipCreateCommand
+  | RelationshipUpdateCommand
+  | RelationshipDeleteCommand
+  | SubtypeCreateCommand
+  | SubtypeUpdateCommand
+  | SubtypeDeleteCommand
+  | SubtypeAddMemberCommand
+  | SubtypeUpdateMemberCommand
+  | SubtypeRemoveMemberCommand;
 
 /** Sub-commands applied in turn, all or none (spec FR-08). */
 export interface BatchCommand {
@@ -274,4 +411,36 @@ export interface Editor {
   execute(command: unknown): CommandResult;
   undo(): CommandResult;
   redo(): CommandResult;
+}
+
+/**
+ * One attribute of the key a relationship would migrate, as
+ * `rolenameNeeds` answers it (F04 FR-05): whether `relationship.create`
+ * would make its target only with a rolename, why, and a name to suggest
+ * when another attribute of the child has the name.
+ */
+export interface RolenameNeed {
+  /** The parent attribute's id. */
+  readonly attribute: string;
+  readonly needed: boolean;
+  /** Only when needed. */
+  readonly reason?: 'self-reference' | 'name-clash';
+  /** Only for `name-clash`. */
+  readonly suggestion?: RolenameSuggestion;
+}
+
+/** The names `rolenameNeeds` suggests for a rolename (F04 FR-05). */
+export interface RolenameSuggestion {
+  readonly name: string;
+  readonly physical?: { readonly name: string };
+}
+
+/** What `rolenameNeeds` is asked about: the relationship it would make. */
+export interface RolenameQuery {
+  readonly parent: string;
+  readonly child: string;
+  readonly kind: 'identifying' | 'non-identifying' | 'many-to-many';
+  readonly parentKey?: string;
+  /** The id `relationship.create` will give it; made from the model when not given. */
+  readonly id?: string;
 }

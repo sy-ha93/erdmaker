@@ -1,10 +1,14 @@
+import { compareCodeUnits } from '../compare.js';
 import type { Issue, ReadonlyModel } from '../model/types.js';
 import { validateModel } from '../validate/index.js';
+import { finishIssues } from '../validate/issues.js';
+import { schemaIssues } from '../validate/schema.js';
 import {
   endModel,
   errorCount,
   rejectionIssues,
   reuseIssues,
+  type Unloadable,
 } from './changes.js';
 import { checkCommand, readCommand } from './check.js';
 import { oneLineMessage } from './message.js';
@@ -16,6 +20,8 @@ import {
   reservedPaths,
 } from './paths.js';
 import { handlerOf } from './registry.js';
+import { rolenameMessage } from './sync/needs.js';
+import { type PhaseResult, runPhase } from './sync/phase.js';
 import type {
   CommandResult,
   Editor,
@@ -77,6 +83,44 @@ function schemaIssuesOf(issues: Issues, file: string): Readonly<Issue>[] {
     if (issue.rule === 'schema' && issue.file === file) kept.push(issue);
   }
   return kept;
+}
+
+/**
+ * The refusal of F04 FR-09 (다) for the items `unloadable`: the message of
+ * the first file by code unit, `<file>: <its first schema issue>`, and the
+ * `schema` errors `validateModel` gave the new model for those files, by
+ * file, each file's in their order. The issue of the message is the first
+ * of that file's; should `validateModel` have none for it (the data in
+ * memory keeps the schema where its canonical form does not), the first
+ * error of the canonical form in F02's order names it.
+ */
+function unloadableRefusal(
+  unloadable: readonly Unloadable[],
+  found: Issues,
+): Rejection {
+  const files = new Set<string>();
+  let first = unloadable[0]!;
+  for (const one of unloadable) {
+    files.add(one.file);
+    if (compareCodeUnits(one.file, first.file) < 0) first = one;
+  }
+  // validateModel's issues are by file already, each file's in F02's order.
+  const issues: Readonly<Issue>[] = [];
+  for (const issue of found) {
+    if (issue.rule === 'schema' && files.has(issue.file)) issues.push(issue);
+  }
+  const own = issues[0]?.file === first.file ? issues[0] : undefined;
+  const text =
+    own?.message ??
+    finishIssues(schemaIssues(first.file, first.schema, first.data))[0]
+      ?.message ??
+    '';
+  return refuse(
+    'validation',
+    `${BROKEN}${first.file}: ${text}`,
+    undefined,
+    issues,
+  );
 }
 
 const BUSY: Rejection = {
@@ -207,26 +251,33 @@ class ModelEditor implements Editor {
       }
       const handler = handlerOf(sub.type);
       let done;
+      let phase: PhaseResult | undefined;
       try {
+        // The start facts of this sub-command, not of the one before (F04 FR-03).
+        working.beginSubCommand();
         if (!handler) throw new Error(`no handler for ${sub.type}`);
         done = handler(sub, working);
+        // The entities the handler marked follow (F04 FR-04); none marked, nothing runs.
+        if (done.ok) phase = runPhase(working);
       } catch (error) {
         return unexpected(error, at);
       }
       if (!done.ok) return refuse(done.code, done.message, at);
+      if (phase && !phase.ok) return refuse(phase.code, phase.message, at);
       ids.push(done.id ?? null);
       id = done.id;
     }
 
     const made = inBatch ? { ids } : id === undefined ? {} : { id };
     const before = this.current;
-    const { model, unwritable } = endModel(working);
+    const { model, unwritable, unloadable } = endModel(working);
     if (model === before.model) {
       return { ok: true, model, issues: before.issues, ...made }; // work-ok: the id or ids field of the result record
     }
     const found: Issue[] = validateModel(model);
-    // Both must hold (spec FR-04). (a) Every item the command changed or
-    // made can be written, unless the same item could not be before.
+    // All must hold, in this order (spec FR-04, F04 FR-09). (a) Every item
+    // the command changed or made can be written, unless the same item could
+    // not be before.
     if (unwritable) {
       return refuse(
         'validation',
@@ -235,16 +286,18 @@ class ModelEditor implements Editor {
         schemaIssuesOf(found, unwritable.file),
       );
     }
+    // (다) Every item the command changed or made loads back once written,
+    // unless the same item could not be written or broke the schema before.
+    if (unloadable.length > 0) return unloadableRefusal(unloadable, found);
     // (b) No more errors than before.
     if (errorCount(found) > errorCount(before.issues)) {
       const issues = rejectionIssues(before.issues, found);
       const first = issues[0]!;
-      return refuse(
-        'validation',
-        `${BROKEN}${first.file}: ${first.message}`,
-        undefined,
-        issues,
-      );
+      // A pair left without a rolename is named as such (F04 FR-05).
+      const message =
+        rolenameMessage(working, issues, BROKEN) ??
+        `${BROKEN}${first.file}: ${first.message}`;
+      return refuse('validation', message, undefined, issues);
     }
     const next: Snapshot = { model, issues: reuseIssues(before.issues, found) };
 

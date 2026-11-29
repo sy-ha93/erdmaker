@@ -160,7 +160,7 @@ describe('연쇄와 대상', () => {
     expect(data()).toEqual({ id: 'e', name: 'E', attributes: [] });
   });
 
-  test('a migrated attribute takes changes the relationships do not see, and moves', async () => {
+  test('a migrated attribute takes its definition, a nullable (its relationship’s cardinality since F04), a physical name (as a rolename since F04), and moves', async () => {
     const commands: unknown[] = [
       {
         type: 'attribute.update',

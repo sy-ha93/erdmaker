@@ -428,7 +428,7 @@ describe('새 파일 경로', () => {
       return { fs: { ...fs, list }, list };
     };
 
-    test('everything directly under entities/ and subject-areas/: model files, folders, broken files', async () => {
+    test('everything directly under entities/, subject-areas/, relationships/ and subtypes/: model files, folders, broken files (F04 FR-01)', async () => {
       const { fs, list } = counting(
         createMemoryFileSystem({
           'model.yaml': 'formatVersion: "0.1"\nid: m\nname: M\n',
@@ -436,6 +436,9 @@ describe('새 파일 경로', () => {
           'entities/b.yaml/inner.yaml': 'x: 1\n',
           'entities/c.yaml': ': : :\n',
           'subject-areas/s.yaml': 'id: s\nname: S\nentities: []\n',
+          'relationships/r.yaml': 'id: r\n',
+          'relationships/q.yaml/inner.yaml': 'x: 1\n',
+          'subtypes/t.yaml': ': : :\n',
           'layouts/main.json': '{}',
         }),
       );
@@ -443,10 +446,18 @@ describe('새 파일 경로', () => {
         'entities/a.yaml',
         'entities/b.yaml',
         'entities/c.yaml',
+        'relationships/q.yaml',
+        'relationships/r.yaml',
         'subject-areas/s.yaml',
+        'subtypes/t.yaml',
       ]);
-      expect(list).toHaveBeenCalledTimes(2);
-      expect(list.mock.calls).toEqual([['entities'], ['subject-areas']]);
+      expect(list).toHaveBeenCalledTimes(4);
+      expect(list.mock.calls).toEqual([
+        ['entities'],
+        ['subject-areas'],
+        ['relationships'],
+        ['subtypes'],
+      ]);
     });
 
     test('a model with a folder lists under it, and nothing there is an empty list', async () => {
@@ -465,6 +476,8 @@ describe('새 파일 경로', () => {
       expect(list.mock.calls).toEqual([
         ['billing/entities'],
         ['billing/subject-areas'],
+        ['billing/relationships'],
+        ['billing/subtypes'],
       ]);
     });
 
@@ -486,7 +499,9 @@ describe('새 파일 경로', () => {
         'entities/B.yaml',
         'entities/a.yaml',
         'entities/b.yaml',
+        'relationships/z.yaml',
         'subject-areas/z.yaml',
+        'subtypes/z.yaml',
       ]);
     });
 

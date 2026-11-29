@@ -5,6 +5,7 @@ import type {
   KeyData,
   LayoutData,
   ReadonlyModel,
+  SubtypeData,
 } from '../model/types.js';
 
 /**
@@ -567,7 +568,306 @@ export const ACCEPTED_INPUTS: readonly AcceptedInput[] = [
   },
 ];
 
-/** One sample or more of each of the 17 kinds (spec section 6), each with its expected items. */
+/** A relationship command `execute` refuses with `invalid-command` (F04 AC-01). */
+export interface LinkRejectedInput {
+  name: string;
+  input: () => unknown;
+  message: string;
+}
+
+const LINK = { parent: 'a', child: 'b' } as const;
+
+/** The relationship commands F04 AC-01 lists as `invalid-command`, with their messages. */
+export const LINK_REJECTED_INPUTS: readonly LinkRejectedInput[] = [
+  {
+    name: 'kind many-to-many and a cardinality',
+    input: () => ({
+      type: 'relationship.create',
+      kind: 'many-to-many',
+      ...LINK,
+      cardinality: { child: 'one-or-more' },
+    }),
+    message: '/ must match "then" schema',
+  },
+  {
+    name: 'kind identifying and cardinality.parent zero-or-one',
+    input: () => ({
+      type: 'relationship.create',
+      kind: 'identifying',
+      ...LINK,
+      cardinality: { parent: 'zero-or-one' },
+    }),
+    message: '/ must match "then" schema',
+  },
+  {
+    name: 'child exactly without a count',
+    input: () => ({
+      type: 'relationship.create',
+      kind: 'non-identifying',
+      ...LINK,
+      cardinality: { child: 'exactly' },
+    }),
+    message: "/cardinality must have required property 'count'",
+  },
+  {
+    name: 'a count alone',
+    input: () => ({
+      type: 'relationship.create',
+      kind: 'non-identifying',
+      ...LINK,
+      cardinality: { count: 2 },
+    }),
+    message: '/cardinality must NOT be valid',
+  },
+  {
+    name: 'many-to-many with rolenames',
+    input: () => ({
+      type: 'relationship.create',
+      kind: 'many-to-many',
+      ...LINK,
+      rolenames: { id: { name: 'x' } },
+    }),
+    message: '/ must match "then" schema',
+  },
+  {
+    name: 'a parent in set',
+    input: () => ({
+      type: 'relationship.update',
+      id: 'r',
+      set: { parent: 'a' },
+    }),
+    message: '/set must NOT have additional properties',
+  },
+  {
+    name: 'a child in set',
+    input: () => ({
+      type: 'relationship.update',
+      id: 'r',
+      set: { child: 'a' },
+    }),
+    message: '/set must NOT have additional properties',
+  },
+  {
+    name: 'an id in set',
+    input: () => ({ type: 'relationship.update', id: 'r', set: { id: 'q' } }),
+    message: '/set must NOT have additional properties',
+  },
+  {
+    name: 'set.kind many-to-many and set.cardinality',
+    input: () => ({
+      type: 'relationship.update',
+      id: 'r',
+      set: { kind: 'many-to-many', cardinality: { parent: 'one' } },
+    }),
+    message: '/set must match "then" schema',
+  },
+  {
+    name: 'an id in a rolename of an update',
+    input: () => ({
+      type: 'relationship.update',
+      id: 'r',
+      rolenames: { id: { name: 'x', id: 'x' } },
+    }),
+    message: '/rolenames/id must NOT have additional properties',
+  },
+  {
+    name: 'resync false',
+    input: () => ({ type: 'relationship.update', id: 'r', resync: false }),
+    message: '/resync must be equal to constant',
+  },
+  {
+    name: 'a subtype without members',
+    input: () => ({ type: 'subtype.create', supertype: 's', members: [] }),
+    message: '/members must NOT have fewer than 1 items',
+  },
+  {
+    name: 'a member without an entity',
+    input: () => ({
+      type: 'subtype.create',
+      supertype: 's',
+      members: [{ id: 'x' }],
+    }),
+    message: "/members/0 must have required property 'entity'",
+  },
+  {
+    name: 'a supertype in the set of a subtype',
+    input: () => ({ type: 'subtype.update', id: 't', set: { supertype: 's' } }),
+    message: '/set must NOT have additional properties',
+  },
+  {
+    name: 'an entity in the set of a member',
+    input: () => ({
+      type: 'subtype.updateMember',
+      subtype: 't',
+      id: 'm',
+      set: { entity: 'e' },
+    }),
+    message: '/set must NOT have additional properties',
+  },
+  {
+    name: 'resync false on a member',
+    input: () => ({
+      type: 'subtype.updateMember',
+      subtype: 't',
+      id: 'm',
+      resync: false,
+    }),
+    message: '/resync must be equal to constant',
+  },
+];
+
+const SUBTYPE = 'subtypes/customer_type.yaml';
+const CORPORATE = 'entities/corporate_customer.yaml';
+
+/** The example's subtype of `model`. */
+const subtypeOf = (model: ReadonlyModel) =>
+  dataAt(model, SUBTYPE) as SubtypeData;
+
+/** The example's member entity at `file` without its migrated cust_no and its primary key. */
+function withoutCustomer(model: ReadonlyModel, file: string): unknown {
+  const { keys, ...rest } = dataAt(model, file) as EntityData;
+  const left = (keys ?? []).filter((key) => key.kind !== 'primary');
+  return {
+    ...rest,
+    attributes: rest.attributes.filter((a) => a.id !== 'cust_no'),
+    ...(left.length > 0 ? { keys: left } : {}),
+  };
+}
+
+/** `s` (`id`, PK `[id]`) and `m` without attributes, made by commands on the empty model. */
+const SUPERTYPE_S: readonly Command[] = [
+  { type: 'entity.create', id: 's', name: 'S' },
+  {
+    type: 'attribute.create',
+    entity: 's',
+    id: 'id',
+    name: 'ID',
+    dataType: { base: 'integer' },
+  },
+  { type: 'key.create', entity: 's', kind: 'primary', attributes: ['id'] },
+  { type: 'entity.create', id: 'm', name: 'M' },
+];
+
+/** The entity `id` (named `name`) as a member of `s_type` makes it: `id` from the member `member`. */
+const memberEntity = (id: string, name: string, member: string) => ({
+  id,
+  name,
+  attributes: [
+    {
+      id: 'id',
+      name: 'ID',
+      type: { base: 'integer' },
+      nullable: false,
+      migratedFrom: [{ relationship: member, attribute: 'id' }],
+    },
+  ],
+  keys: [{ id: 'pk', kind: 'primary', attributes: ['id'] }],
+});
+
+/** The samples of the six subtype kinds (F04 appendix A). */
+const SUBTYPE_SAMPLES: readonly SampleCommand[] = [
+  {
+    start: 'empty',
+    before: SUPERTYPE_S,
+    command: {
+      type: 'subtype.create',
+      supertype: 's',
+      members: [{ entity: 'm', discriminatorValue: 'M' }],
+      completeness: 'complete',
+    },
+    items: () => ({
+      'subtypes/s_type.yaml': {
+        id: 's_type',
+        supertype: 's',
+        completeness: 'complete',
+        members: [{ id: 's_m', entity: 'm', discriminatorValue: 'M' }],
+      },
+      'entities/m.yaml': memberEntity('m', 'M', 's_m'),
+    }),
+  },
+  {
+    start: 'example',
+    command: {
+      type: 'subtype.update',
+      id: 'customer_type',
+      set: { exclusivity: 'inclusive' },
+    },
+    items: (model) => ({
+      [SUBTYPE]: patched(model, SUBTYPE, { exclusivity: 'inclusive' }),
+    }),
+  },
+  {
+    start: 'example',
+    command: { type: 'subtype.delete', id: 'customer_type' },
+    items: (model) => ({
+      [SUBTYPE]: null,
+      'entities/personal_customer.yaml': withoutCustomer(
+        model,
+        'entities/personal_customer.yaml',
+      ),
+      [CORPORATE]: withoutCustomer(model, CORPORATE),
+    }),
+  },
+  {
+    start: 'empty',
+    before: [
+      ...SUPERTYPE_S,
+      { type: 'subtype.create', supertype: 's', members: [{ entity: 'm' }] },
+      { type: 'entity.create', id: 'n', name: 'N' },
+    ],
+    command: {
+      type: 'subtype.addMember',
+      subtype: 's_type',
+      entity: 'n',
+      discriminatorValue: 'N',
+      before: 's_m',
+    },
+    items: () => ({
+      'subtypes/s_type.yaml': {
+        id: 's_type',
+        supertype: 's',
+        members: [
+          { id: 's_n', entity: 'n', discriminatorValue: 'N' },
+          { id: 's_m', entity: 'm' },
+        ],
+      },
+      'entities/n.yaml': memberEntity('n', 'N', 's_n'),
+    }),
+  },
+  {
+    start: 'example',
+    command: {
+      type: 'subtype.updateMember',
+      subtype: 'customer_type',
+      id: 'customer_is_personal',
+      set: { discriminatorValue: 'I' },
+    },
+    items: (model) => {
+      const [personal, corporate] = subtypeOf(model).members;
+      return {
+        [SUBTYPE]: patched(model, SUBTYPE, {
+          members: [{ ...personal, discriminatorValue: 'I' }, corporate],
+        }),
+      };
+    },
+  },
+  {
+    start: 'example',
+    command: {
+      type: 'subtype.removeMember',
+      subtype: 'customer_type',
+      id: 'customer_is_corporate',
+    },
+    items: (model) => ({
+      [SUBTYPE]: patched(model, SUBTYPE, {
+        members: [subtypeOf(model).members[0]],
+      }),
+      [CORPORATE]: withoutCustomer(model, CORPORATE),
+    }),
+  },
+];
+
+/** One sample or more of each of the 26 kinds (spec section 6, F04 FR-11), each with its expected items. */
 export const SAMPLE_COMMANDS: readonly SampleCommand[] = [
   {
     start: 'example',
@@ -854,6 +1154,82 @@ export const SAMPLE_COMMANDS: readonly SampleCommand[] = [
       },
     }),
   },
+  {
+    start: 'example',
+    command: {
+      type: 'relationship.create',
+      kind: 'non-identifying',
+      parent: 'tag',
+      child: 'category',
+    },
+    items: (model) => {
+      const category = dataAt(model, 'entities/category.yaml') as EntityData;
+      return {
+        'relationships/tag_category.yaml': {
+          id: 'tag_category',
+          kind: 'non-identifying',
+          parent: 'tag',
+          child: 'category',
+        },
+        'entities/category.yaml': patched(model, 'entities/category.yaml', {
+          attributes: [
+            ...category.attributes,
+            {
+              id: 'tag_no',
+              name: '태그번호',
+              domain: 'number',
+              nullable: false,
+              physical: { name: 'TAG_NO' },
+              migratedFrom: [
+                { relationship: 'tag_category', attribute: 'tag_no' },
+              ],
+            },
+          ],
+        }),
+      };
+    },
+  },
+  {
+    start: 'example',
+    command: {
+      type: 'relationship.update',
+      id: 'customer_places_order',
+      set: { cardinality: { parent: 'zero-or-one' } },
+    },
+    items: (model) => ({
+      'relationships/customer_places_order.yaml': patched(
+        model,
+        'relationships/customer_places_order.yaml',
+        { cardinality: { parent: 'zero-or-one' } },
+      ),
+      [ORDER]: patched(model, ORDER, {
+        attributes: orderOf(model).attributes.map((attribute) => {
+          if (attribute.id !== 'cust_no') return attribute;
+          const { nullable: _nullable, ...rest } = attribute;
+          void _nullable;
+          return rest;
+        }),
+      }),
+    }),
+  },
+  {
+    start: 'example',
+    command: { type: 'relationship.delete', id: 'order_ships_to' },
+    items: (model) => ({
+      'relationships/order_ships_to.yaml': null,
+      [ORDER]: patched(model, ORDER, {
+        attributes: attributesOf(model, [
+          'ord_no',
+          'cust_no',
+          'bill_addr_no',
+          'ord_dtm',
+          'total_amt',
+          'created_at',
+        ]),
+      }),
+    }),
+  },
+  ...SUBTYPE_SAMPLES,
 ];
 
 /**

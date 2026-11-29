@@ -168,7 +168,7 @@ describe('묶음', () => {
     const result = editor.execute(
       batch(
         { type: 'entity.create', id: 'x', name: 'X' },
-        { type: 'entity.delete', id: 'tag' },
+        { type: 'key.delete', entity: 'order', id: 'pk' },
       ),
     );
     expect(result.ok).toBe(false);

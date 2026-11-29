@@ -88,10 +88,11 @@
 - `parentKey`: PK가 아닌 키(AK)를 참조하는 FK일 때 그 키 ID.
 - `resolvedBy`: 다대다 전용. 물리 모델에서 이 관계를 푸는 연관 엔터티 ID. 예제의 `product_has_tag`(논리 전용) → `product_tag`(물리 전용)를 참고한다.
 - `physical.name`: FK 제약 이름.
+- ID와 이주된 속성(`migratedFrom`)을 만들고 고치는 규칙(관계 ID의 재료, 이주된 속성의 ID·자리·값, 롤네임, 단일화, 부모 키 변경의 전파)은 `docs/specs/core-relationships.md`에 있다.
 
 ### 서브타입
 
-`supertype`, `discriminator`(슈퍼타입의 속성 ID), `completeness`(`complete`/`incomplete`), `exclusivity`(`exclusive`/`inclusive`), `members`(`id`, `entity`, `discriminatorValue`). 멤버 ID는 관계 ID와 같은 이름 공간을 쓰고, 서브타입 쪽 PK의 `migratedFrom.relationship`이 이 ID를 가리킨다.
+`supertype`, `discriminator`(슈퍼타입의 속성 ID), `completeness`(`complete`/`incomplete`), `exclusivity`(`exclusive`/`inclusive`), `members`(`id`, `entity`, `discriminatorValue`). 멤버 ID는 관계 ID와 같은 이름 공간을 쓰고, 서브타입 쪽 PK의 `migratedFrom.relationship`이 이 ID를 가리킨다. 멤버마다 슈퍼타입의 PK가 식별 관계처럼 멤버 엔터티의 PK로 이주한다(`docs/specs/core-relationships.md`의 FR-07).
 
 ### 주제영역과 배치
 
