@@ -2,7 +2,7 @@ import {
   type ColumnDef,
   columnDefinition,
   createIndex,
-  defaultValue,
+  readDefault,
   type Definitions,
   definitions,
   isTableConstraint,
@@ -14,14 +14,12 @@ import {
 } from './column.js';
 import {
   Brackets,
-  closes,
   type Cursor,
   firstMismatch,
   isName,
   isSymbol,
   keyword,
   type NameRef,
-  opens,
   type QualifiedRef,
   Reading,
   unexpected,
@@ -320,19 +318,10 @@ function alterColumn(c: Cursor): AlterAction {
     c.reading.cursor(c.i + k, c.i + k + 1, c.peek(k + 1)).name();
   if (w(0) === 'set' && w(1) === 'default') {
     const name = column();
-    const value = rest(2);
-    for (let j = value.i, depth = 0; j < value.to; j += 1) {
-      const token = c.reading.tokens[j];
-      if (opens(token)) depth += 1;
-      else if (closes(token)) {
-        if (depth === 0) throw unexpected(token!);
-        depth -= 1;
-      }
-    }
     return {
       kind: 'set-default',
       column: name,
-      value: defaultValue(value, value.i, value.to),
+      value: readDefault(rest(2), true),
     };
   }
   if (w(0) === 'drop' && w(1) === 'default') {

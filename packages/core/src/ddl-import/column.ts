@@ -214,20 +214,29 @@ function method(c: Cursor, options: string[]): void {
  * wins. `start` is the `DEFAULT` token. The value's tokens are checked for
  * characters that cannot be stored.
  */
-export function defaultValue(
+function defaultValue(
   c: Cursor,
   from: number,
   to: number,
-  unclosedCase?: Token,
+  found: readonly Unparsed[],
 ): Token[] {
   const reading = c.reading;
   const value = reading.tokens.slice(from, to);
-  if (value.length === 0) throw c.missing();
+  if (value.length === 0) throw found[0] ?? c.missing();
   checkDefaultValue(reading, value);
-  const errors: Unparsed[] = [];
-  if (unclosedCase) errors.push(unexpected(unclosedCase));
+  const errors: Unparsed[] = [...found];
   if (value.length === 2 && opens(value[0]) && isSymbol(value[1], ')')) {
     errors.push(unexpected(value[1]!));
+  }
+  // D-06 (stage 4 review): MySQL's `(())` is `()` once its brackets are off.
+  const inner = unwrapDefault(value, reading.postgresql);
+  if (
+    inner !== value &&
+    inner.length === 2 &&
+    opens(inner[0]) &&
+    isSymbol(inner[1], ')')
+  ) {
+    errors.push(unexpected(inner[1]!));
   }
   const last = value[value.length - 1]!;
   const lastWord = keyword(last);
@@ -929,21 +938,33 @@ function generatedClause(c: Cursor): void {
 }
 
 /** The value of a `DEFAULT` clause in a column (FR-06): to a stop word at level 0, `CASE … END` counted. */
-function columnDefault(c: Cursor): Token[] {
+/**
+ * A default value from `c` (FR-06): of a `DEFAULT` clause up to a stop
+ * word, or of `SET DEFAULT` (`action`) to the end of the action. Both take
+ * the same checks (D-06, stage 4 review): a `CASE` or a bracket left open,
+ * an `END` at level 0 with no open `CASE`.
+ */
+export function readDefault(c: Cursor, action: boolean): Token[] {
   const stops = STOP_WORDS[dialectOf(c.reading)];
   const from = c.i;
   let depth = 0;
   const cases: Token[] = [];
+  const found: Unparsed[] = [];
   while (!c.done()) {
     const token = c.peek()!;
     const word = keyword(token);
     if (
+      !action &&
       c.i > from &&
       depth === 0 &&
       cases.length === 0 &&
       word !== undefined &&
       stops.has(word)
     ) {
+      break;
+    }
+    if (word === 'end' && depth === 0 && cases.length === 0) {
+      found.push(unexpected(token));
       break;
     }
     if (opens(token)) depth += 1;
@@ -955,8 +976,12 @@ function columnDefault(c: Cursor): Token[] {
     else if (word === 'end' && cases.length > 0) cases.pop();
     c.i += 1;
   }
-  return defaultValue(c, from, c.i, cases[0]);
+  if (cases[0]) found.push(unexpected(cases[0]));
+  if (found.length === 0 && depth > 0) found.push(c.missing());
+  return defaultValue(c, from, c.i, found);
 }
+
+const columnDefault = (c: Cursor): Token[] => readDefault(c, false);
 
 /** A whole element or `ADD` target: a table constraint or a column. */
 export function definitions(c: Cursor): Definitions {

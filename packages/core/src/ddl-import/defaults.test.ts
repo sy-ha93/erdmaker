@@ -634,3 +634,175 @@ describe('기본값', () => {
     );
   });
 });
+
+describe('기본값: 단계 4 리뷰', () => {
+  /** The one `unparsed-statement` of a text of one line, at the `nth` `marker`. */
+  const unparsedOne = (
+    text: string,
+    marker: string,
+    reason: string,
+    kind: string,
+    nth = 1,
+  ) => {
+    let index = -1;
+    for (let k = 0; k < nth; k += 1) index = text.indexOf(marker, index + 1);
+    return {
+      code: 'unparsed-statement',
+      severity: 'warning',
+      line: 1,
+      column: index + 1,
+      message: `${kind}: ${reason}`,
+    };
+  };
+  const unparsedOf = (result: DdlImport) =>
+    result.issues.filter((i) => i.code === 'unparsed-statement');
+
+  describe('TEXT 계열의 첫 낱말 (D-06)', () => {
+    test.each([['textä'], ['text$'], ['blobé']])(
+      "mysql: %s DEFAULT 'x' is the literal x",
+      (type) => {
+        const attribute = columnOf(my, `${type} DEFAULT 'x'`);
+        expect(attribute.physical?.types).toEqual({ mysql: type });
+        expect(attribute.default).toBe('x');
+      },
+    );
+  });
+
+  describe('SET DEFAULT의 값 검사 (D-06)', () => {
+    const T =
+      'CREATE TABLE t (c int); ALTER TABLE t ALTER COLUMN c SET DEFAULT';
+
+    test.each([
+      [pg, `${T} CASE WHEN TRUE THEN 0;`, 'CASE', 'unexpected "CASE"'],
+      [my, `${T} CASE WHEN TRUE THEN 0;`, 'CASE', 'unexpected "CASE"'],
+      [pg, `${T} f(1;`, '1;', 'unexpected end of statement'],
+      [my, `${T} (1;`, '1;', 'unexpected end of statement'],
+      [pg, `${T} (1];`, ']', 'unexpected "]"'],
+      [pg, `${T} 1 END;`, 'END', 'unexpected "END"'],
+      [my, `${T} END;`, 'END', 'unexpected "END"'],
+    ] as const)('%s: %s is not read', (d, text, marker, reason) => {
+      const result = importDdl(text, d);
+      expect(unparsedOf(result)).toEqual([
+        unparsedOne(text, marker, reason, 'ALTER TABLE'),
+      ]);
+      expect(result.model!.entities).toHaveLength(1);
+    });
+
+    test.each([
+      [pg, '\'b\' COLLATE "C"', '\'b\' COLLATE "C"'],
+      [pg, '1 IS NOT NULL', '1 IS NOT NULL'],
+      [pg, 'f(END)', 'f(END)'],
+      [pg, 'CASE WHEN TRUE THEN 0 END', 'CASE WHEN TRUE THEN 0 END'],
+    ] as const)('%s: SET DEFAULT %s is the expression', (d, value, text) => {
+      const result = importDdl(`${T} ${value};`, d);
+      expect(result.issues).toEqual([]);
+      expect(attributeOf(result).default).toEqual(expression(text));
+    });
+
+    test.each(both)(
+      '%s: ADD COLUMN with a bracket left open in its default is not read',
+      (d) => {
+        const text =
+          'CREATE TABLE t (c int); ALTER TABLE t ADD COLUMN a int DEFAULT f(1;';
+        expect(unparsedOf(importDdl(text, d))).toEqual([
+          unparsedOne(text, '1;', 'unexpected end of statement', 'ALTER TABLE'),
+        ]);
+      },
+    );
+  });
+
+  describe('짝 없는 END (D-06)', () => {
+    test.each([
+      ['CREATE TABLE t (c int DEFAULT 1 END);', 1],
+      ['CREATE TABLE t (c int DEFAULT END);', 1],
+      ['CREATE TABLE t (c int DEFAULT CASE WHEN TRUE THEN 1 END END);', 2],
+    ])('%s is not read at the END', (text, nth) => {
+      for (const d of both) {
+        expect(unparsedOf(importDdl(text, d))).toEqual([
+          unparsedOne(text, 'END', 'unexpected "END"', 'CREATE TABLE', nth),
+        ]);
+      }
+    });
+
+    test.each(both)('%s: f(END) is an expression', (d) => {
+      expect(defaultOf(d, 'int DEFAULT f(END)')).toEqual(expression('f(END)'));
+    });
+  });
+
+  describe('MySQL의 DEFAULT (()) (D-06)', () => {
+    test('is not read at the inner closer', () => {
+      const text = 'CREATE TABLE t (c int DEFAULT (()));';
+      expect(unparsedOf(importDdl(text, my))).toEqual([
+        unparsedOne(text, ')', 'unexpected ")"', 'CREATE TABLE'),
+      ]);
+    });
+
+    test('SET DEFAULT (()) too', () => {
+      const text =
+        'CREATE TABLE t (c int); ALTER TABLE t ALTER COLUMN c SET DEFAULT (());';
+      expect(unparsedOf(importDdl(text, my))).toEqual([
+        unparsedOne(text, ')', 'unexpected ")"', 'ALTER TABLE', 2),
+      ]);
+    });
+  });
+
+  describe('sequence-not-imported의 nextval (D-06)', () => {
+    const warned = (value: string) => {
+      const text = `CREATE TABLE t (c int DEFAULT ${value});`;
+      return importDdl(text, pg).issues;
+    };
+
+    test.each([
+      ["nextval ('q')"],
+      ["pg_catalog.nextval('q')"],
+      ["coalesce(nextval('q'), 0)"],
+      ["1 + NEXTVAL('q')"],
+      ["0 + 1 + 2 + nextval('q')"],
+      ['nextval(x)'],
+    ])('%s warns once', (value) => {
+      expect(warned(value)).toEqual([
+        {
+          code: 'sequence-not-imported',
+          severity: 'warning',
+          line: 1,
+          column: 17,
+          message: `column "t"."c": the default "${value}" uses a sequence, and sequences are not imported; the exported DDL needs that sequence to exist`,
+        },
+      ]);
+    });
+
+    test.each([
+      ["nextvalue('q')"],
+      ["other.nextval('q')"],
+      ['nextval'],
+      ['nextval + 1'],
+    ])('%s does not warn', (value) => {
+      expect(warned(value)).toEqual([]);
+    });
+  });
+
+  describe('살아남은 변이', () => {
+    test.each([
+      ['boolean DEFAULT 0', '0'],
+      ["boolean DEFAULT '0'", "'0'"],
+    ])('postgresql: %s is an expression (1)', (definition, text) => {
+      expect(defaultOf(pg, definition)).toEqual(expression(text));
+    });
+
+    test.each([
+      [pg, 'int DEFAULT NULL + 1', 'NULL + 1'],
+      [my, 'int DEFAULT NULL + 1', 'NULL + 1'],
+      [pg, 'text DEFAULT NULL::int::text', 'NULL::int::text'],
+    ] as const)('%s: %s is an expression (3)', (d, definition, text) => {
+      expect(defaultOf(d, definition)).toEqual(expression(text));
+    });
+
+    test.each([
+      ["tinyint(1) DEFAULT '1.0'", "'1.0'"],
+      ['tinyint(1) DEFAULT +1', '+1'],
+      ["tinyint(1) DEFAULT '01'", "'01'"],
+    ])('mysql: %s is an expression (4)', (definition, text) => {
+      expect(defaultOf(my, definition)).toEqual(expression(text));
+    });
+  });
+});

@@ -1,11 +1,15 @@
 import { compareCodeUnits } from '../compare.js';
-import { asciiLower } from '../ddl/dialects/raw-type.js';
 import type { Model } from '../model/types.js';
 import { validateModel } from '../validate/index.js';
 import { defaultOf } from './build/defaults.js';
 import { buildEntities } from './build/entities.js';
 import { declaresAutoIncrement } from './build/nullability.js';
-import { restoreSerials, unfoldSerial, type Typing } from './build/serial.js';
+import {
+  nextvalCalls,
+  restoreSerials,
+  unfoldSerial,
+  type Typing,
+} from './build/serial.js';
 import { applyType, inputTypeOf } from './build/types.js';
 import { Unparsed } from './cursor.js';
 import { compareImportIssues, LineIndex, quote } from './issues.js';
@@ -217,10 +221,11 @@ export function importDdl(
       const value = defaultOf(column.default, attribute, dialect);
       if (value === undefined) return;
       attribute.default = value;
+      // D-06 (stage 4 review): a call of nextval anywhere in the expression.
       if (
         dialect === 'postgresql' &&
         typeof value === 'object' &&
-        asciiLower(value.expression).startsWith('nextval(')
+        nextvalCalls(column.default).length > 0
       ) {
         warn(
           'sequence-not-imported',

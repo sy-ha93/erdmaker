@@ -6,7 +6,7 @@ import type {
 } from '../../model/types.js';
 import { literalOnly, unwrapDefault } from '../column.js';
 import { isSymbol, keyword } from '../cursor.js';
-import type { Token } from '../lexer.js';
+import { isWordPart, type Token } from '../lexer.js';
 import type { DdlImportDialect } from '../types.js';
 import { joinPieces, piecesOf } from './types.js';
 
@@ -91,8 +91,10 @@ const NO_LITERAL = new Set([
 function takesNoLiteral(attribute: AttributeData): boolean {
   const raw = attribute.physical?.types?.mysql;
   if (raw === undefined) return false;
-  const word = /^[A-Za-z0-9_$]*/.exec(raw)![0];
-  return NO_LITERAL.has(asciiLower(word));
+  // D-06 (stage 4 review): the word ends where the lexer's word characters end.
+  let end = 0;
+  while (end < raw.length && isWordPart(raw.charCodeAt(end))) end += 1;
+  return NO_LITERAL.has(asciiLower(raw.slice(0, end)));
 }
 
 const expressionOf = (tokens: readonly Token[]): DefaultValue => ({
