@@ -2,7 +2,18 @@ import { describe, expect, test } from 'vitest';
 import { ddlDialects } from '../ddl/dialects/index.js';
 import { exportDdl } from '../ddl/export.js';
 import type { AttributeData, RelationshipData } from '../model/types.js';
+import {
+  buildRelationships,
+  dropForeignKeyIndexes,
+  resolveForeignKeys,
+  type ForeignKeyWork,
+} from './build/foreign-keys.js';
+import { resolveKeys, type ImportedKey } from './build/keys.js';
+import { Unparsed } from './cursor.js';
 import { importDdl } from './import.js';
+import { parseStatement } from './parser.js';
+import { splitStatements } from './statements.js';
+import { Catalog, type Column, type Table } from './tables.js';
 import type { DdlImport, DdlImportDialect, DdlImportIssue } from './types.js';
 
 const pg: DdlImportDialect = 'postgresql';
@@ -1099,5 +1110,257 @@ describe('FK와 관계', () => {
         expect(result.counts.relationships).toBe(2);
       },
     );
+  });
+});
+
+/**
+ * Steps 2, 6 and 7 of FR-01 as `importDdl` runs them, for the structural
+ * tests: the catalog the text leaves and the imported keys of its tables.
+ */
+function pipeline(text: string, d: DdlImportDialect) {
+  const warn = () => {};
+  const catalog = new Catalog(d, warn);
+  for (const statement of splitStatements(text, d)) {
+    if (statement.type !== 'read') continue;
+    const parsed = parseStatement(statement.read, statement.tokens, d);
+    if (!(parsed instanceof Unparsed)) catalog.apply(parsed);
+  }
+  const remaining = catalog.remaining();
+  const keyed = new Map<Table, ImportedKey[]>(
+    remaining.map((table) => [
+      table,
+      resolveKeys(
+        table,
+        (name) => table.columnIndex.get(catalog.columnKey(name)),
+        warn,
+      ),
+    ]),
+  );
+  const work: ForeignKeyWork = { steps: 0 };
+  const links = () =>
+    resolveForeignKeys(remaining, keyed, catalog, d, warn, work);
+  return { catalog, remaining, keyed, warn, work, links };
+}
+
+/** `list` that counts the reads of its items in `seen`. */
+function counted<T>(list: T[], seen: { reads: number }): T[] {
+  return new Proxy(list, {
+    get(target, property, receiver) {
+      if (typeof property === 'string' && /^\d+$/.test(property))
+        seen.reads += 1;
+      return Reflect.get(target, property, receiver);
+    },
+  });
+}
+
+describe('FK와 관계: 단계 6 리뷰', () => {
+  const N = 1000;
+  const range = (f: (k: number) => string) =>
+    Array.from({ length: N }, (_, k) => f(k));
+
+  describe('찾기는 맵으로 (FR-15)', () => {
+    test('mysql: the indexes of FKs are dropped with one fold per name (L1)', () => {
+      const text = [
+        'CREATE TABLE p (id int PRIMARY KEY);',
+        `CREATE TABLE c (a int, b int, ${range((k) => `KEY k${k} (b)`).join(', ')}, KEY f0 (a), ${range((k) => `CONSTRAINT f${k} FOREIGN KEY (a) REFERENCES p (id)`).join(', ')});`,
+      ].join('\n');
+      const run = pipeline(text, my);
+      const links = run.links();
+      expect(links).toHaveLength(N);
+      const before = run.catalog.foldedNames;
+      dropForeignKeyIndexes(links, run.keyed, run.catalog, run.work);
+      expect(run.catalog.foldedNames - before).toBeLessThanOrEqual(3 * N);
+      const child = run.remaining.find((t) => t.name === 'c')!;
+      expect(run.keyed.get(child)!.map((k) => k.name)).toEqual(
+        range((k) => `k${k}`),
+      );
+    });
+
+    test("postgresql: a parent's keys and a child's are read once, not per FK (L2, L3)", () => {
+      const text = [
+        `CREATE TABLE p (id int PRIMARY KEY, ${range((k) => `u${k} int UNIQUE`).join(', ')});`,
+        `CREATE TABLE c (${range((k) => `x${k} int UNIQUE REFERENCES p (u${k})`).join(', ')});`,
+      ].join('\n');
+      const run = pipeline(text, pg);
+      const seen = { reads: 0 };
+      for (const [table, keys] of run.keyed) {
+        run.keyed.set(table, counted(keys, seen));
+      }
+      const links = run.links();
+      expect(links).toHaveLength(N);
+      expect(links.every((l) => l.key.kind === 'alternate')).toBe(true);
+      expect(seen.reads).toBeLessThanOrEqual(4 * N);
+      expect(seen.reads).toBeGreaterThan(0);
+      seen.reads = 0;
+      const attributes = new Map<Column, AttributeData>();
+      const attributeOf = (column: Column): AttributeData => {
+        let attribute = attributes.get(column);
+        if (!attribute) {
+          attribute = { id: column.name, name: column.name };
+          attributes.set(column, attribute);
+        }
+        return attribute;
+      };
+      const relationships = buildRelationships(
+        {
+          links,
+          ids: links.map((_, k) => ({ id: `r${k}` })),
+          entityOf: (table) => ({
+            id: table.name,
+            name: table.name,
+            attributes: [],
+          }),
+          attributeOf,
+          keyId: (key) => key.name ?? 'k',
+          keysOf: (table) => run.keyed.get(table)!,
+        },
+        run.warn,
+        run.work,
+      );
+      expect(
+        relationships.every((r) => r.cardinality?.child === 'zero-or-one'),
+      ).toBe(true);
+      expect(seen.reads).toBeLessThanOrEqual(4 * N);
+      expect(seen.reads).toBeGreaterThan(0);
+    });
+
+    test('postgresql: a NOT NULL column of many zero-or-one FKs has its sources seen once (L4)', () => {
+      const text = [
+        `CREATE TABLE p (x int, ${range((k) => `y${k} int, UNIQUE (x, y${k})`).join(', ')}, id int PRIMARY KEY);`,
+        `CREATE TABLE c (a int NOT NULL, ${range((k) => `b${k} int, FOREIGN KEY (a, b${k}) REFERENCES p (x, y${k})`).join(', ')});`,
+      ].join('\n');
+      const run = pipeline(text, pg);
+      const links = run.links();
+      expect(links).toHaveLength(N);
+      const warnings: string[] = [];
+      const before = run.work.steps;
+      buildRelationships(
+        {
+          links,
+          ids: links.map((_, k) => ({ id: `r${String(k).padStart(4, '0')}` })),
+          entityOf: (table) => ({
+            id: table.name,
+            name: table.name,
+            attributes: [],
+          }),
+          attributeOf: (() => {
+            const made = new Map<Column, AttributeData>();
+            return (column: Column) => {
+              let attribute = made.get(column);
+              if (!attribute) {
+                attribute = { id: column.name, name: column.name };
+                if (column.notNull) attribute.nullable = false;
+                made.set(column, attribute);
+              }
+              return attribute;
+            };
+          })(),
+          keyId: (key) => key.name ?? 'k',
+          keysOf: (table) => run.keyed.get(table)!,
+        },
+        (code) => warnings.push(code),
+        run.work,
+      );
+      expect(warnings).toEqual(range(() => 'foreign-key-mixed-nullability'));
+      expect(run.work.steps - before).toBeGreaterThan(0);
+      expect(run.work.steps - before).toBeLessThanOrEqual(10 * N);
+    });
+
+    test('mysql: unqualified parents in many schemas are looked for once, not per FK (L5)', () => {
+      const text = [
+        ...range((k) => `CREATE TABLE s${k}.p (id int PRIMARY KEY);`),
+        'CREATE TABLE p (id int PRIMARY KEY);',
+        ...range(
+          (k) =>
+            `CREATE TABLE c${k} (a int, FOREIGN KEY (a) REFERENCES p (id));`,
+        ),
+      ].join('\n');
+      const run = pipeline(text, my);
+      const links = run.links();
+      expect(links).toHaveLength(N);
+      expect(links.every((l) => l.parent.schema === undefined)).toBe(true);
+      expect(run.catalog.schemasLookedAt).toBeLessThanOrEqual(4 * N);
+    });
+
+    test('postgresql: FKs read under search paths that take turns find their parents once per path (L6)', () => {
+      const text = [
+        'CREATE TABLE p (id int PRIMARY KEY);',
+        ...range((k) => `CREATE TABLE s${k}.p (id int PRIMARY KEY);`),
+        ...range(
+          (k) =>
+            `SET search_path = s${k % 2};\nCREATE TABLE c${k} (a int REFERENCES p);`,
+        ),
+      ].join('\n');
+      const run = pipeline(text, pg);
+      const links = run.links();
+      expect(links.map((l) => l.parent.schema)).toEqual(
+        range((k) => `s${k % 2}`),
+      );
+      expect(run.catalog.schemasLookedAt).toBeLessThanOrEqual(4 * N);
+    });
+  });
+
+  describe('살아남은 변이', () => {
+    test('a column twice in both lists names the child column (M5, D-06)', () => {
+      const text =
+        'CREATE TABLE p (id int PRIMARY KEY, x int); CREATE TABLE c (a int, b int, FOREIGN KEY (a, a) REFERENCES p (x, x));';
+      expect(importDdl(text, pg).issues).toEqual([
+        warning(
+          'foreign-key-invalid',
+          text,
+          'FOREIGN KEY',
+          'a foreign key of table "c": column "a" is listed twice',
+        ),
+      ]);
+    });
+
+    test('mysql: an index of the FK name on its columns in another order is kept (M6)', () => {
+      const result = imported(
+        'CREATE TABLE p (u int, v int, PRIMARY KEY (u, v)); CREATE TABLE c (a int, b int, KEY f (b, a), CONSTRAINT f FOREIGN KEY (a, b) REFERENCES p (u, v));',
+        my,
+      );
+      const child = result.model!.entities.find((e) => e.data.id === 'c')!;
+      expect(child.data.keys).toEqual([
+        {
+          id: 'f',
+          kind: 'inversion',
+          attributes: ['b', 'a'],
+          physical: { name: 'f' },
+        },
+      ]);
+    });
+
+    test('mysql: an inversion key on the FK columns does not make the child zero-or-one (M9)', () => {
+      const result = imported(
+        'CREATE TABLE p (id int PRIMARY KEY); CREATE TABLE c (a int, KEY idx (a), FOREIGN KEY (a) REFERENCES p (id));',
+        my,
+      );
+      expect(
+        result.model!.relationships.map((r) => r.data.cardinality),
+      ).toEqual([{ parent: 'zero-or-one' }]);
+    });
+
+    test('postgresql: a cycle takes the type of its first column (M30)', () => {
+      const result = imported(
+        'CREATE TABLE a (id int PRIMARY KEY); CREATE TABLE b (id varchar(10) PRIMARY KEY); ALTER TABLE a ADD FOREIGN KEY (id) REFERENCES b (id); ALTER TABLE b ADD FOREIGN KEY (id) REFERENCES a (id);',
+        pg,
+      );
+      expect(
+        result.model!.entities.map((e) => e.data.attributes[0]!.type),
+      ).toEqual([{ base: 'integer' }, { base: 'integer' }]);
+    });
+
+    test('mysql: an auto-increment child of the same decimal type has one warning only (M36)', () => {
+      const text =
+        'CREATE TABLE p (id decimal(10, 2) PRIMARY KEY); CREATE TABLE c (a decimal(10, 2) AUTO_INCREMENT, UNIQUE KEY (a), FOREIGN KEY (a) REFERENCES p (id));';
+      expect(importDdl(text, my).issues).toEqual([
+        warning(
+          'auto-increment-removed',
+          text,
+          'a decimal',
+          'column "c"."a": the type "decimal(10, 2) AUTO_INCREMENT" generates values, but the column takes its value from a foreign key; imported as "decimal(10, 2)"',
+        ),
+      ]);
+    });
   });
 });

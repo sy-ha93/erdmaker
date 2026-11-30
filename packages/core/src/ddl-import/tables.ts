@@ -78,8 +78,11 @@ export const foreignKeyLabel = (fk: ForeignKeyDef, table: Table): string =>
 interface Named<T> {
   none?: T;
   schemas: Map<string, T>;
-  /** D-06 (fix recheck, FR-15): what the last search path found among `schemas`, and its place. */
-  found?: { path: readonly string[]; value: T | undefined; place: number };
+  /**
+   * D-06 (fix recheck, stage 6 review; FR-15): per search path (one array
+   * per content, `canonicalPath`), what it found among `schemas` and its place.
+   */
+  found?: Map<readonly string[], { value: T | undefined; place: number }>;
 }
 
 export class Catalog {
@@ -89,6 +92,12 @@ export class Catalog {
   private readonly ranks = new WeakMap<
     readonly string[],
     ReadonlyMap<string, number>
+  >();
+  /** One array per search path content, so the caches above see equal paths as one (stage 6 review). */
+  private readonly paths = new Map<string, readonly string[]>();
+  private readonly canonical = new WeakMap<
+    readonly string[],
+    readonly string[]
   >();
   private folds = 0;
   private looked = 0;
@@ -151,7 +160,8 @@ export class Catalog {
   /**
    * FR-03's lookup in `map`: a qualified name in its schema only; an
    * unqualified one in the first schema of the search path that has it,
-   * then with no schema. Costs the schemas that have the name, not the path.
+   * then with no schema. Once per (name, path content): the fewer of the
+   * schemas that have the name and the schemas of the path.
    */
   private lookup<T>(
     map: ReadonlyMap<string, Named<T>>,
@@ -163,35 +173,67 @@ export class Catalog {
     if (name.schema !== undefined) {
       return named.schemas.get(this.fold(name.schema));
     }
-    if (named.found?.path !== searchPath) {
-      // Again only when the path or a table of this name changes (D-06, fix recheck).
+    const path = this.canonicalPath(searchPath);
+    named.found ??= new Map();
+    let hit = named.found.get(path);
+    if (!hit) {
+      // Again only for a new path, or when a table of this name changes (D-06, fix recheck).
       let best: T | undefined;
       let place = Infinity;
       if (named.schemas.size > 0) {
-        const rank = this.rankOf(searchPath);
-        for (const [schema, value] of named.schemas) {
-          this.looked += 1;
-          const k = rank.get(schema);
-          if (k !== undefined && k < place) {
-            place = k;
-            best = value;
+        const rank = this.rankOf(path);
+        if (rank.size < named.schemas.size) {
+          for (const [schema, k] of rank) {
+            this.looked += 1;
+            if (named.schemas.has(schema)) {
+              best = named.schemas.get(schema);
+              place = k;
+              break;
+            }
+          }
+        } else {
+          for (const [schema, value] of named.schemas) {
+            this.looked += 1;
+            const k = rank.get(schema);
+            if (k !== undefined && k < place) {
+              place = k;
+              best = value;
+            }
           }
         }
       }
-      named.found = { path: searchPath, value: best, place };
+      hit = { value: best, place };
+      named.found.set(path, hit);
     }
-    return named.found.value ?? named.none;
+    return hit.value ?? named.none;
   }
 
-  /** Puts `value` in `schema` of `named`, keeping what the last path found. */
+  /** The one array of `path`'s content: a fresh array of a known path is the known one. */
+  private canonicalPath(path: readonly string[]): readonly string[] {
+    let known = this.canonical.get(path);
+    if (!known) {
+      const content = JSON.stringify(path);
+      known = this.paths.get(content);
+      if (!known) {
+        known = path;
+        this.paths.set(content, path);
+      }
+      this.canonical.set(path, known);
+    }
+    return known;
+  }
+
+  /** Puts `value` in `schema` of `named`, keeping what each path found. */
   private put<T>(named: Named<T>, schema: string, value: T): void {
     named.schemas.set(schema, value);
-    const found = named.found;
-    if (!found) return;
-    this.looked += 1;
-    const k = this.rankOf(found.path).get(schema);
-    if (k !== undefined && k < found.place) {
-      named.found = { path: found.path, value, place: k };
+    if (!named.found) return;
+    for (const [path, hit] of named.found) {
+      this.looked += 1;
+      const k = this.rankOf(path).get(schema);
+      if (k !== undefined && k < hit.place) {
+        hit.value = value;
+        hit.place = k;
+      }
     }
   }
 
@@ -272,7 +314,9 @@ export class Catalog {
           if (table.schema === undefined) delete named.none;
           else {
             named.schemas.delete(this.fold(table.schema));
-            if (named.found?.value === table) delete named.found;
+            for (const [path, hit] of named.found ?? []) {
+              if (hit.value === table) named.found!.delete(path);
+            }
           }
         }
         return;

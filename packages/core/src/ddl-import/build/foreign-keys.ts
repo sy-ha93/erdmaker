@@ -33,11 +33,37 @@ export interface Link {
   identifying: boolean;
 }
 
-const sameSet = (a: readonly Column[], b: readonly Column[]): boolean => {
-  if (a.length !== b.length) return false;
-  const set = new Set(a);
-  return b.every((column) => set.has(column));
-};
+/** Steps of the structural tests (FR-15, stage 6 review); `importDdl` counts nothing. */
+export interface ForeignKeyWork {
+  steps: number;
+}
+
+/**
+ * One text per set of columns, so that a key is found by its columns in a
+ * map (FR-15, stage 6 review). The lists have no column twice (keys that do
+ * are dropped, FKs that do are `foreign-key-invalid`).
+ */
+class ColumnSets {
+  private readonly ids = new Map<Column, number>();
+
+  of(columns: readonly Column[]): string {
+    const ids = columns.map((column) => {
+      let id = this.ids.get(column);
+      if (id === undefined) {
+        id = this.ids.size;
+        this.ids.set(column, id);
+      }
+      return id;
+    });
+    return ids.sort((a, b) => a - b).join(',');
+  }
+}
+
+/** A table's imported primary key, and per set of columns the key an FK refers to (PK first, then the first `alternate`). */
+interface KeyIndex {
+  primary?: ImportedKey;
+  bySet: Map<string, ImportedKey>;
+}
 
 /**
  * Step 6 of FR-01: each FK of the remaining tables, in the order of the
@@ -50,6 +76,7 @@ export function resolveForeignKeys(
   catalog: Catalog,
   dialect: DdlImportDialect,
   warn: Warn,
+  work: ForeignKeyWork = { steps: 0 },
 ): Link[] {
   const all = remaining.flatMap((child) =>
     child.foreignKeys.map((fk) => ({ fk, child })),
@@ -58,10 +85,28 @@ export function resolveForeignKeys(
   const links: Link[] = [];
   const column = (table: Table, name: string) =>
     table.columnIndex.get(catalog.columnKey(name));
-  const primaryOf = (table: Table) =>
-    keyed.get(table)!.find((key) => key.kind === 'primary');
+  const sets = new ColumnSets();
+  const indexes = new Map<Table, KeyIndex>();
+  const indexOf = (table: Table): KeyIndex => {
+    let index = indexes.get(table);
+    if (index) return index;
+    index = { bySet: new Map() };
+    for (const key of keyed.get(table)!) {
+      work.steps += 1;
+      if (key.kind === 'primary') index.primary ??= key;
+      if (key.kind === 'inversion') continue;
+      const set = sets.of(key.columns);
+      const before = index.bySet.get(set);
+      if (!before || (before.kind !== 'primary' && key.kind === 'primary'))
+        index.bySet.set(set, key);
+    }
+    indexes.set(table, index);
+    return index;
+  };
+  const primaryOf = (table: Table) => indexOf(table).primary;
 
   for (const { fk, child } of all) {
+    work.steps += 1;
     const at = fk.first.start;
     const label = foreignKeyLabel(fk, child);
     const parent = findParent(fk, child, catalog, dialect);
@@ -134,14 +179,7 @@ export function resolveForeignKeys(
       );
       continue;
     }
-    const candidates = keyed
-      .get(parent)!
-      .filter(
-        (key) => key.kind !== 'inversion' && sameSet(key.columns, parents),
-      );
-    const key =
-      candidates.find((k) => k.kind === 'primary') ??
-      candidates.find((k) => k.kind === 'alternate');
+    const key = indexOf(parent).bySet.get(sets.of(parents));
     if (!key) {
       warn(
         'foreign-key-no-key',
@@ -214,23 +252,36 @@ export function dropForeignKeyIndexes(
   links: readonly Link[],
   keyed: Map<Table, ImportedKey[]>,
   catalog: Catalog,
+  work: ForeignKeyWork = { steps: 0 },
 ): void {
+  // Per table, the columns of its named FKs by folded name (FR-15, stage 6 review).
+  const named = new Map<Table, Map<string, Column[][]>>();
   for (const { fk, child, children } of links) {
+    work.steps += 1;
     if (fk.name === undefined) continue;
+    let names = named.get(child);
+    if (!names) {
+      names = new Map();
+      named.set(child, names);
+    }
     const name = catalog.columnKey(fk.name);
-    const keys = keyed.get(child)!;
+    const list = names.get(name);
+    if (list) list.push(children);
+    else names.set(name, [children]);
+  }
+  for (const [child, names] of named) {
     keyed.set(
       child,
-      keys.filter(
-        (key) =>
-          !(
-            key.kind === 'inversion' &&
-            key.name !== undefined &&
-            catalog.columnKey(key.name) === name &&
+      keyed.get(child)!.filter((key) => {
+        work.steps += 1;
+        if (key.kind !== 'inversion' || key.name === undefined) return true;
+        const list = names.get(catalog.columnKey(key.name));
+        return !list?.some(
+          (children) =>
             key.columns.length === children.length &&
-            key.columns.every((c, k) => c === children[k])
-          ),
-      ),
+            key.columns.every((c, k) => c === children[k]),
+        );
+      }),
     );
   }
 }
@@ -278,8 +329,25 @@ export interface Migration {
 export function buildRelationships(
   { links, ids, entityOf, attributeOf, keyId, keysOf }: Migration,
   warn: Warn,
+  work: ForeignKeyWork = { steps: 0 },
 ): RelationshipData[] {
+  // Per child, the column sets of its keys that are not `inversion` (FR-15, stage 6 review).
+  const sets = new ColumnSets();
+  const keySets = new Map<Table, Set<string>>();
+  const keySetsOf = (table: Table): Set<string> => {
+    let found = keySets.get(table);
+    if (!found) {
+      found = new Set();
+      for (const other of keysOf(table)) {
+        work.steps += 1;
+        if (other.kind !== 'inversion') found.add(sets.of(other.columns));
+      }
+      keySets.set(table, found);
+    }
+    return found;
+  };
   const relationships = links.map((link, k): RelationshipData => {
+    work.steps += 1;
     const { fk, child, parent, children, key, identifying } = link;
     const data: RelationshipData = {
       id: ids[k]!.id,
@@ -290,12 +358,7 @@ export function buildRelationships(
     const cardinality: NonNullable<RelationshipData['cardinality']> = {};
     if (!identifying && children.some((c) => attributeOf(c).nullable !== false))
       cardinality.parent = 'zero-or-one';
-    if (
-      keysOf(child).some(
-        (other) =>
-          other.kind !== 'inversion' && sameSet(other.columns, children),
-      )
-    )
+    if (keySetsOf(child).has(sets.of(children)))
       cardinality.child = 'zero-or-one';
     if (cardinality.parent !== undefined || cardinality.child !== undefined)
       data.cardinality = cardinality;
@@ -343,17 +406,20 @@ export function buildRelationships(
     if (rolenamed) attribute.rolenamed = true;
   }
 
-  // FR-08: NOT NULL columns of zero-or-one relationships only.
+  // FR-08: NOT NULL columns of zero-or-one relationships only, each column's sources seen once.
+  const onlyZeroOrOne = new Map<Column, boolean>();
   links.forEach((link, k) => {
     if (relationships[k]!.cardinality?.parent !== 'zero-or-one') return;
     for (const column of link.children) {
       if (attributeOf(column).nullable !== false) continue;
-      const all = sources
-        .get(column)!
-        .every(
-          ({ k: other }) =>
-            relationships[other]!.cardinality?.parent === 'zero-or-one',
-        );
+      let all = onlyZeroOrOne.get(column);
+      if (all === undefined) {
+        all = sources.get(column)!.every(({ k: other }) => {
+          work.steps += 1;
+          return relationships[other]!.cardinality?.parent === 'zero-or-one';
+        });
+        onlyZeroOrOne.set(column, all);
+      }
       if (!all) continue;
       warn(
         'foreign-key-mixed-nullability',
