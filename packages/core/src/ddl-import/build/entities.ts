@@ -3,7 +3,7 @@ import { fitId, slugify } from '../../command/slug.js';
 import { asciiLower } from '../../ddl/dialects/raw-type.js';
 import type { AttributeData, EntityData } from '../../model/types.js';
 import { IdNamespace } from '../ids.js';
-import type { Table } from '../tables.js';
+import type { Column, Table } from '../tables.js';
 import type { DdlImportDialect } from '../types.js';
 import { logicalName } from './names.js';
 
@@ -16,12 +16,13 @@ export interface Built {
 /**
  * Steps 1, 8 and 12 of FR-01 for entities and attributes: the remaining
  * tables in the order of FR-04, MySQL's spelling of a schema (decision 54),
- * the ids of entities and attributes, the logical names and the written
- * `NOT NULL`.
+ * the ids of entities and attributes, the logical names and the
+ * `nullable: false` of step 4.
  */
 export function buildEntities(
   remaining: readonly Table[],
   dialect: DdlImportDialect,
+  required: (column: Column) => boolean,
 ): Built[] {
   const spelling = new Map<string, string>();
   const schemaOf = (table: Table): string | undefined => {
@@ -60,7 +61,7 @@ export function buildEntities(
         id: attributeIds.give(slugify(column.name) || 'attribute'),
         ...logicalName(column.comment, column.name),
       };
-      if (column.notNull) attribute.nullable = false;
+      if (required(column)) attribute.nullable = false;
       attribute.physical = { name: column.name };
       return attribute;
     });

@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/ddl-import.md](../analysis/ddl-import.md) · **결정 기록**: [docs/decisions/ddl-import.md](../decisions/ddl-import.md) (D-00~D-04)
 **브랜치**: `feature/ddl-import` · **기준 커밋**: `docs/handoff/ddl-import-base.txt`(`8a14657`)
 **기준선**: `docs/handoff/ddl-import-baseline.txt`(테스트 파일 146개, 3282 통과, 2 건너뜀, `pnpm test` 113.84초. 리드가 단계 0의 관문을 돌린 때는 같은 수에 108.06초였다. 7장)
-**상태**: 진행 중 (단계 2/12 완료)
+**상태**: 진행 중 (단계 3/12 완료)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 I1~I12와 S1~S30은 스펙에 이미 들어갔다(D-04, 결정 47~58). 그래서 분석 2장과 9장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(돌려 본 결과), 3장(코드의 사실), 4장(재사용과 자리), 5장(확인하지 못한 것), 6장(임시 파서의 자리)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F06 계획"은 [ddl-export.md](./ddl-export.md)다.
 
@@ -205,12 +205,12 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 ### 단계 3: 타입과 NULL 여부 (혼자인 컬럼)
 
-**목표**: FK에 들지 않은 컬럼의 `type`과 `physical.types`가 부록 B와 자기 글자 규칙대로 실리고, 선언에서 생기는 NOT NULL, MySQL `SERIAL`의 바꾸기, serial 되돌리기의 **타입 글자**가 된다. 기본값(`default`와 `sequence-not-imported`)은 단계 4, FK를 사이에 둔 철자 견주기는 단계 6이다(리뷰 1회차 1). · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-04(NULL 여부의 (다)), FR-05(혼자인 컬럼의 타입 글자·자기 타입·자기 글자 규칙, `SERIAL`의 바꾸기, serial 되돌리기의 조건과 타입, identity의 `ALTER`), 부록 B · **AC**: 없다(AC-05를 먼저) · **독립 리뷰 대상**
+**목표**: FK에 들지 않은 컬럼의 `type`과 `physical.types`가 부록 B와 자기 글자 규칙대로 실리고, 선언에서 생기는 NOT NULL, MySQL `SERIAL`의 바꾸기, serial 되돌리기의 **타입 글자**가 된다. 기본값(`default`와 `sequence-not-imported`)은 단계 4, FK를 사이에 둔 철자 견주기는 단계 6이다(리뷰 1회차 1). · **위험**: 중간 · **상태**: 완료 · **요구사항**: FR-04(NULL 여부의 (다)), FR-05(혼자인 컬럼의 타입 글자·자기 타입·자기 글자 규칙, `SERIAL`의 바꾸기, serial 되돌리기의 조건과 타입, identity의 `ALTER`), 부록 B · **AC**: 없다(AC-05를 먼저) · **독립 리뷰 대상**
 
-- [ ] 3.1 **테스트**: `ddl-import/types.test.ts` "타입". 이 단계의 테스트는 `type`, `physical.types`, `nullable`과 이 단계에서 나는 문제(`unsupported-alter`)만 단언한다. `default`와 `sequence-not-imported`는 단언하지 않는다(없다고도 하지 않는다. 2장 "제약"). 부록 B의 두 표를 테스트에 옮겨 적고 행의 이름마다 컬럼 하나(`type`, `physical.types`의 유무와 글자), 매개변수 칸의 여섯 꼴(받지 않는 매개변수, 1 미만, 안전한 정수가 아님), `tinyint(1)`, 표에 없는 이름들, 배열, 부가 절이 붙은 것, `mapType`이 `unsupported`인 매개변수(`varchar(70000)`). 타입 글자의 잇기 셋. AC-05의 시간대(내보낸 글에 그 글자가 그대로 있음 포함), **따옴표 안과 이스케이프가 든 따옴표의 날것**(`enum('a  b')`의 `physical.types`가 공백 둘 그대로, MySQL의 `enum('a\'B', 'c')`의 날것이 적힌 그대로. 부모와 자식의 철자를 견주는 문장들은 단계 6), 모르는 타입 넷, **serial 되돌리기의 타입**(좋은 셋이 `smallserial`·`serial`·`bigserial`, 조건을 하나씩 어긴 넷은 타입이 그대로, `id serial`은 그대로. 기본값과 경고는 단계 4), **선언의 NOT NULL** 문단 전부, **MySQL의 `SERIAL`**에서 타입과 `nullable`(키는 단계 5), identity의 `ALTER`(괄호 안 버림, 꼴이 틀리면 `unsupported-alter`의 표시 `ALTER COLUMN`), **생성 절**과 **값을 받는 속성 낱말**의 타입 글자(마지막 사례의 기본값 `3`은 단계 4), **`bpchar`**. `ALTER … SET NOT NULL`·`DROP NOT NULL`의 마지막 것이 이김과 (다)를 이기지 못함.
-- [ ] 3.2 **구현**: `type-table.ts`(철자의 정리는 렉서의 토큰으로), `build/types.ts`(자기 타입과 자기 글자 규칙. `mapType`은 컬럼마다 한 번), `build/nullability.ts`((가)와 (다)), `build/serial.ts`(걸음 3의 바꾸기와 걸음 5의 조건·타입 글자. 시퀀스의 주인은 단계 2의 중간 표현에서. 되돌린 컬럼의 기본값을 버렸다는 표시를 중간 표현에 남겨 단계 4가 쓴다).
-- [ ] 3.3 **깨뜨려 확인할 것**: (1) 철자의 정리를 글 전체에 정규식으로(따옴표 안이 바뀌어 `timestamp`·`enum`의 판정이 달라지는 사례로 본다. FK를 사이에 둔 확인은 단계 6) (2) `)` 뒤의 공백을 없앰 (3) 가장 긴 이름이 아니라 첫 이름(`character varying`이 `character`로) (4) `timestamp(3) with time zone`의 날것을 버림, `without`의 날것을 지킴 (5) 길이 없는 `bpchar`를 1로, `char`를 길이 없음으로 (6) `int(11)`의 너비를 `precision`으로 (7) 자기 글자 규칙을 언제나 날것으로, 언제나 버림 (8) serial 되돌리기: NULL 허용인 컬럼도, `OWNED BY` 없이도, 한쪽에만 스키마가 있어도 타입을 바꿈 (9) 낱말 `identity` 하나로 NOT NULL (10) (다)를 serial 되돌리기 뒤의 글자로 봄 (11) `ALTER … ADD GENERATED`의 괄호 안을 남김 (12) MySQL `SERIAL`의 뒤 토큰을 버림.
-- [ ] 3.4 **검증**: 단계 관문(`stage=3`), 증명. 커밋(`Map column types back to logical types`).
+- [x] 3.1 **테스트**: `ddl-import/types.test.ts` "타입". 이 단계의 테스트는 `type`, `physical.types`, `nullable`과 이 단계에서 나는 문제(`unsupported-alter`)만 단언한다. `default`와 `sequence-not-imported`는 단언하지 않는다(없다고도 하지 않는다. 2장 "제약"). 부록 B의 두 표를 테스트에 옮겨 적고 행의 이름마다 컬럼 하나(`type`, `physical.types`의 유무와 글자), 매개변수 칸의 여섯 꼴(받지 않는 매개변수, 1 미만, 안전한 정수가 아님), `tinyint(1)`, 표에 없는 이름들, 배열, 부가 절이 붙은 것, `mapType`이 `unsupported`인 매개변수(`varchar(70000)`). 타입 글자의 잇기 셋. AC-05의 시간대(내보낸 글에 그 글자가 그대로 있음 포함), **따옴표 안과 이스케이프가 든 따옴표의 날것**(`enum('a  b')`의 `physical.types`가 공백 둘 그대로, MySQL의 `enum('a\'B', 'c')`의 날것이 적힌 그대로. 부모와 자식의 철자를 견주는 문장들은 단계 6), 모르는 타입 넷, **serial 되돌리기의 타입**(좋은 셋이 `smallserial`·`serial`·`bigserial`, 조건을 하나씩 어긴 넷은 타입이 그대로, `id serial`은 그대로. 기본값과 경고는 단계 4), **선언의 NOT NULL** 문단 전부, **MySQL의 `SERIAL`**에서 타입과 `nullable`(키는 단계 5), identity의 `ALTER`(괄호 안 버림, 꼴이 틀리면 `unsupported-alter`의 표시 `ALTER COLUMN`), **생성 절**과 **값을 받는 속성 낱말**의 타입 글자(마지막 사례의 기본값 `3`은 단계 4), **`bpchar`**. `ALTER … SET NOT NULL`·`DROP NOT NULL`의 마지막 것이 이김과 (다)를 이기지 못함.
+- [x] 3.2 **구현**: `type-table.ts`(철자의 정리는 렉서의 토큰으로), `build/types.ts`(자기 타입과 자기 글자 규칙. `mapType`은 컬럼마다 한 번), `build/nullability.ts`((가)와 (다)), `build/serial.ts`(걸음 3의 바꾸기와 걸음 5의 조건·타입 글자. 시퀀스의 주인은 단계 2의 중간 표현에서. 되돌린 컬럼의 기본값을 버렸다는 표시를 중간 표현에 남겨 단계 4가 쓴다).
+- [x] 3.3 **깨뜨려 확인할 것**: (1) 철자의 정리를 글 전체에 정규식으로(따옴표 안이 바뀌어 `timestamp`·`enum`의 판정이 달라지는 사례로 본다. FK를 사이에 둔 확인은 단계 6) (2) `)` 뒤의 공백을 없앰 (3) 가장 긴 이름이 아니라 첫 이름(`character varying`이 `character`로) (4) `timestamp(3) with time zone`의 날것을 버림, `without`의 날것을 지킴 (5) 길이 없는 `bpchar`를 1로, `char`를 길이 없음으로 (6) `int(11)`의 너비를 `precision`으로 (7) 자기 글자 규칙을 언제나 날것으로, 언제나 버림 (8) serial 되돌리기: NULL 허용인 컬럼도, `OWNED BY` 없이도, 한쪽에만 스키마가 있어도 타입을 바꿈 (9) 낱말 `identity` 하나로 NOT NULL (10) (다)를 serial 되돌리기 뒤의 글자로 봄 (11) `ALTER … ADD GENERATED`의 괄호 안을 남김 (12) MySQL `SERIAL`의 뒤 토큰을 버림.
+- [x] 3.4 **검증**: 단계 관문(`stage=3`), 증명. 커밋(`Map column types back to logical types`).
 
 **관문**: `types.test.ts` 72개 이상. `-t '타입'`이 1개 이상 돈다. `pnpm test` 전체가 153파일 이상, 3537 통과 이상, 건너뜀 2. `pnpm lint` 통과.
 **위험**: 부록 B의 "규칙" 칸은 단계 11에서도 다 닿지 않는다(분석 1.3이 손으로 봤다).
@@ -605,6 +605,7 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 - **단계 1 (2026-11-30)**: 단계 관문(`stage=1`) **종료 0**, 증명(`changed=()`) **종료 0**. `pnpm test` 끝 줄: **149파일, 3650 통과, 2 건너뜀, 118.82초**(하한 149·3359·2). 새 파일의 테스트 수(JSON 보고서): `arguments.test.ts` **43**(하한 12), `lexer.test.ts` **271**(하한 45), `statements.test.ts` **54**(하한 20). 새 세 파일은 함께 약 0.6초다(한도 바로 아래의 64 Mi 글 둘이 0.25초씩). 108.06초에서 늘어난 10초 남짓은 시간 테스트의 흔들림이다(기준선 파일의 같은 나무가 113.84초였다). 처음 돌린 관문은 종료 1이었다: `lexer.test.ts`가 토큰을 `<kind>:<글>`로 보여 `symbol:\\`·`line:\\connect` 같은 줄이 경로 무늬 `[A-Za-z]:\\`에 걸렸다. 관문은 고치지 않고 테스트의 표시를 `<kind> <글>`로 바꿨다.
 
 - **단계 2 (2026-11-30)**: 단계 관문(`stage=2`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=2`로 바꿔 돌렸다. `pnpm test` 끝 줄: **152파일, 4100 통과, 2 건너뜀, 118.06초**(하한 152·3465·2. R2의 테스트를 더하기 전의 첫 실행은 4099 통과, 112.60초). 새 파일의 테스트 수(JSON 보고서): `grammar.test.ts` **272**(하한 60), `tables.test.ts` **72**(하한 30), `ids.test.ts` **82**(하한 6), `statements.test.ts` 54 → **78**(+24, 하한 +10). `-t '테이블과 이름'`이 154개 돈다(`tables.test.ts`와 `ids.test.ts`의 `describe`). `ddl-import/`의 테스트 여섯 파일은 함께 약 1.1초다.
+- **단계 3 (2026-12-01)**: 단계 관문(`stage=3`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=3`으로 바꿔 돌렸다. `pnpm test` 끝 줄: **153파일, 4368 통과, 2 건너뜀, 121.94초**(하한 153·3537·2). 새 파일의 테스트 수(JSON 보고서): `types.test.ts` **248**(하한 72). `-t '타입'`은 `types.test.ts`의 `describe`가 돈다. `ddl-import/`의 테스트 일곱 파일은 함께 1,086개다.
 
 ### 정한 세부
 
@@ -636,6 +637,18 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 - **`SET search_path = U&'a'`**: `U`는 받는 항목(낱말)이라 받지 못한 첫 토큰은 `&`다(리드가 받았다. 아래).
 - **모델**: 이 단계의 모델은 `model.yaml`(`formatVersion`, `id`, `name`, `targets`)과 엔터티뿐이다. 속성은 `id`, `name`, `nameSource`, 적힌 `NOT NULL`의 `nullable: false`, `physical.name`만 갖는다. 엔터티 목록은 엔터티 ID 순이다.
 - **테스트 글의 꼴**: 자리는 한 줄 글에서 표식 글자의 n번째 자리로 센다(`grammar.test.ts`의 `at`·`within`, `tables.test.ts`의 `at`은 표식 안의 `^`가 자리다). 뒤 단계가 채우는 필드(`type`, `default`, 키, 관계, 영역)는 단언하지 않는다: 문제 목록 전체를 견주는 사례는 키·FK·타입 경고가 날 수 없는 글만 쓰고, 그 밖은 `unparsed-statement`만 견준다.
+
+**단계 3**
+
+- **모듈**: 결정 1의 이름 그대로다. `type-table.ts`(부록 B의 두 표와 2~5: 정리한 글에서 논리 타입과 철자), `build/types.ts`(타입 글자의 조각 `TypePiece`: 토큰의 종류·원문·앞 토큰에 붙었는지. FR-05의 잇기, 부록 B.1의 정리, 걸음 10의 자기 글자 규칙), `build/nullability.ts`(FR-04의 (다)), `build/serial.ts`(걸음 3의 `SERIAL` 바꾸기와 걸음 5의 되돌리기). `tables.ts`의 `find`를 공개해 지금 스키마 목록을 받게 했고 시퀀스 이름의 키를 `sequenceKeyOf` 하나로 모았다.
+- **차례**: `import.ts`가 남은 테이블의 컬럼마다 입력의 타입 글자(타입토큰 뒤에 `ADD GENERATED`의 낱말)를 만들고, 걸음 3(MySQL)과 걸음 4((가)와 (다). (나)는 단계 5)를 한 뒤 걸음 5(PostgreSQL), 걸음 8(`buildEntities`가 (가)·(다)의 `nullable: false`를 적는다), 걸음 10(FK가 아직 없어 모든 컬럼이 자기 글자 규칙) 순서로 한다. 컬럼마다의 중간 값 `Typing`은 지금의 타입 조각, (가), `nullable: false`, 마지막 정의가 `SERIAL`인지(단계 5가 쓴다), 되돌렸는지(`restored`: 단계 4가 기본값을 버리는 표시)를 든다.
+- **정리는 컬럼의 토큰으로 한다**(D-06): 이은 글을 렉서로 다시 나누지 않고 그 컬럼의 토큰을 그대로 쓴다(붙어 있었는지는 토큰의 자리로 안다). `ADD GENERATED`의 낱말과 `SERIAL`을 바꾼 낱말은 앞과 떨어진 낱말 조각이다. 다시 나누면 MySQL의 타입 이름 `delimiter` 같은 글이 문장 첫 자리의 규칙을 탄다.
+- **이름 바로 뒤의 괄호가 매개변수 꼴이 아니면**(PostgreSQL `numeric(10,-2)` 등) 매개변수가 아니라 나머지다: 논리 타입은 이름의 것(매개변수 없음), 날것을 지킨다(D-06). 매개변수가 하나뿐인 칸(`n`, `n1`, `p`, `너비`)에 수 둘, `없음`에 수가 있으면 받지 않는 매개변수다. MySQL `double`은 수 없음이나 둘만 받는다. 안전한 정수인지는 `scale`에도 본다(아니면 형식이 받지 않는다).
+- **(다)의 "첫 낱말"**은 괄호 깊이 0의 첫 낱말 토큰이다(D-06). MySQL `SERIAL` 바꾸기는 스펙대로 첫 토큰이다.
+- **` with time zone`·` without time zone`**도 이름처럼 뒤에 낱말 글자가 붙으면 아니다(D-06. `timestamp with time zonex`는 `timestamp`와 나머지).
+- **타입 없는 컬럼의 `ADD GENERATED`**(D-06 Q1): 앞에 공백 없이 그 낱말들이 타입 글자다. **serial 되돌리기의 (4)**(D-06 Q2): 같은 시퀀스를 쓰는 컬럼은 남은 테이블의 컬럼의 마지막 기본값으로 센다(`DROP DEFAULT`·`SET DEFAULT`로 바뀐 것, 지운 테이블의 것은 세지 않는다). 둘 다 테스트가 있다.
+- **serial 되돌리기의 (2)**는 이 단계에서 (가)만 본다. (나)(가져온 PK)는 단계 5에서 더한다. 그래서 이 단계의 테스트는 `NOT NULL`이 적힌 컬럼만 쓴다.
+- **테스트 글의 꼴**: `types.test.ts`는 `type`, `physical.types`, `nullable`과 그 단계의 `unsupported-alter`만 본다. `default`와 키는 보지 않는다. 기대값은 부록 B의 표와 AC-05의 글에서 옮겼다.
 
 ### 깨뜨려 확인한 것
 
@@ -685,6 +698,25 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 살아남은 변이는 처음의 (11) 하나였고 테스트를 더해 잡았다.
 
+**단계 3** (3.3의 열둘(나눈 것은 따로)을 하나씩 넣고 `ddl-import/`의 테스트 1,086개를 돌린 뒤 되돌렸다. 괄호는 실패한 테스트 수)
+
+| # | 변이 | 실패한 테스트 |
+| --- | --- | --- |
+| 1 | 정리를 이은 글 전체에 정규식으로(소문자, 괄호·쉼표 옆 공백 없앰) | **없음** |
+| 2 | `)` 뒤의 공백을 없앰 | `time(3) without time zone`, `timestamp(3) without time zone` 둘(3) |
+| 3 | 가장 짧은 이름부터 | `character varying(10)`, `character varying`(2) |
+| 4 | `with time zone`의 행에 철자 `timestamp` / `without`을 읽지 않음 | `timestamp with time zone` 등(6) / `without` 셋(3) |
+| 5 | 길이 없는 `bpchar`를 1로 / `char`를 길이 없음으로 | `bpchar`(1) / `character`, `char`(2) |
+| 6 | `int(11)`의 너비를 `precision`으로 | `int(11)`, `INT(11)`, `int(10) unsigned` 등(6) |
+| 7 | 언제나 날것 / 언제나 버림 | (76) / (124) |
+| 8 | NULL 허용인 컬럼도 / 주인 없이도 / 한쪽에만 스키마가 있어도(없는 쪽을 `public`으로) | (1) / `OWNED BY` 없음·`NONE`·한쪽 스키마(3) / (5) |
+| 9 | 낱말 `identity` 하나로 NOT NULL | `identity`, `public.identity`(2) |
+| 10 | (다)를 serial 되돌리기 뒤의 글자로 | **없음** |
+| 11 | `ADD GENERATED`의 괄호 안을 남김 | "ADD GENERATED BY DEFAULT AS IDENTITY drops what is in brackets"(1) |
+| 12 | MySQL `SERIAL`의 뒤 토큰을 버림 | "the tokens after SERIAL stay"(1) |
+
+살아남은 변이는 둘이다. (1): 철자는 나머지가 빈 글자일 때만 표의 철자 칸과 견주어지고, 따옴표가 든 타입 글자는 언제나 나머지가 있어 이 단계에서 정리가 결과에 닿는 길이 없다. 단계 6의 FK 철자 견주기(`enum('a  b')`와 `enum('a b')`)가 잡는다(계획 3.1이 그 사례를 단계 6으로 옮겼다). (10): 되돌리기의 조건 (2)가 이미 NOT NULL을 요구하고 MySQL의 바꾼 글자도 `AUTO_INCREMENT`를 품어, 자동 증가를 떼는 걸음 9(단계 6) 전에는 답이 같다.
+
 ### 시간
 
 (단계 8, 10, 11, 12: 시간 테스트의 잰 값, 108.06초에 더한 `pnpm test`의 시간과 고쳐 적은 예산, `pnpm test:db`의 시간)
@@ -713,6 +745,11 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
   그리고 작은 것 넷(가장 바깥 `CASE`, MySQL `NOT DEFERRABLE`, 너그러운 꼬리, `SET NOT NULL foo`)과 D-06 3의 자리(위 "정한 세부")를 리드가 받았다. 그 뒤에 둘을 더 물었고 리드가 둘 다 받았다(D-06, 커밋 `c2f1319`): `SET search_path = U&'a'`의 자리는 `&`, MySQL의 읽을 때 경고의 `<t>`는 결정 54의 맞춘 철자가 아니라 테이블이 만들어질 때의 철자다(`tables.test.ts` "a warning while reading names the schema as its table was made…"가 `shop.b`와 모델의 `Shop`을 본다).
 - **단계 2의 테스트 먼저**: `ids.test.ts`는 구현 전에 실패를 봤다(파일 없음). 파서는 `grammar.test.ts`·`tables.test.ts`·`statements.test.ts`의 새 사례보다 먼저 짰다(계획과 다르다). 그 대신 새 세 파일을 단계 1의 `import.ts`(읽는 문장을 세기만 하는 판)로 돌려 실패를 봤다: 420개 가운데 350개 실패(통과한 70개는 단계 1의 54개와 읽는 문장이 아닌 것만 보는 사례다). 기대값은 스펙의 글에서 옮겼다.
 
+- **단계 3에서 멈추고 물은 것 (구현자 규칙 (2), 리드의 답은 결정 기록 D-06)**. 답마다 테스트를 넣었다(`types.test.ts` "a column with no type takes the words alone (D-06)", "only the final defaults of remaining tables share a sequence (D-06)" 셋).
+  1. 타입 토큰이 없는 PostgreSQL 컬럼의 `ADD GENERATED … AS IDENTITY`: 앞 공백 없이 그 낱말들(가).
+  2. serial 되돌리기의 (4) "입력 전체": 끝에 남은 테이블의 컬럼과 그 마지막 기본값만(가).
+  그리고 결과가 글로 정해지거나 바뀌지 않는다고 본 넷(정리를 컬럼의 토큰으로, 매개변수 꼴이 아닌 괄호는 나머지, (다)의 첫 낱말, 시간대 낱말 뒤의 경계)을 알렸고 리드가 받았다(위 "정한 세부").
+
 - **단계 1 리뷰 대응 (리뷰 FAIL, 결정은 D-06 커밋 `209abac`, 대응 커밋 "Address the stage 1 review")**.
   - 제품의 결함 하나: MySQL 끝 글의 견주기가 낱말 글자마다 `startsWith`라 O(글 × 끝 글)이었다(FR-15). `lexer.ts`의 `DelimiterMatcher`가 끝 글이 정해질 때부터 글을 한 번만 훑는 KMP로 끝 글이 시작하는 자리를 찾는다(렉서는 자리를 앞에서 뒤로만 묻는다. 앞 자리를 다시 물으면 바로 견준다). 견준 글자 수를 `delimiterSteps`로 세어 테스트가 글 길이의 두 배 이하를 본다. 끝 글 4,000자(마지막만 다름)와 2백만 자의 글은 선형일 때만 테스트 시간 안에 끝난다(시간을 단언하지는 않는다).
   - D-06의 셋: `CREATE TEMP|TEMPORARY <x>`의 표시는 `CREATE TEMPORARY <다음 낱말을 대문자로>`이고 낱말이 아니면 `CREATE TEMPORARY`다(단계 1의 테스트 "is CREATE TEMPORARY TABLE"을 이 표시로 고쳤다). 열 목록 뒤의 짝 없는 `)`가 깊이를 0 아래로 내리면 그 뒤에서 CTAS의 `AS`를 찾지 않고 읽는 문장이 되며, 테이블 옵션의 짝 없는 닫는 괄호를 문법이 거부한다(`CREATE TABLE: unexpected ")"`). `COPY`의 데이터는 첫 낱말이 `COPY`이고 괄호 깊이 0에서 낱말 `FROM` 바로 뒤에 낱말 `STDIN`이 있을 때 연다(단계 1의 테스트 "the statement after COPY … FROM stdin data is classified"의 `WITH (FORMAT csv)` 사례를 데이터가 있는 꼴로 고쳤다).
@@ -728,5 +765,5 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 ---
 
-마지막 수정: 2026-11-30 (단계 2 완료)
-상태: 진행 중 (단계 2/12 완료)
+마지막 수정: 2026-12-01 (단계 3 완료)
+상태: 진행 중 (단계 3/12 완료)

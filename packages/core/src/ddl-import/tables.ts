@@ -45,6 +45,13 @@ export interface SequenceOwner {
   column: NameRef;
 }
 
+/** The key of a sequence name (FR-03): schema and name as written; no schema is not any schema. */
+export const sequenceKeyOf = (name: {
+  schema?: string;
+  table: string;
+}): string =>
+  `${name.schema === undefined ? '' : `+${name.schema}`}\u0000${name.table}`;
+
 type Warn = (code: DdlImportIssueCode, at: number, message: string) => void;
 
 /** `<t>` of FR-10: `<schema>.<table>` or the table. */
@@ -91,16 +98,23 @@ export class Catalog {
   }
 
   /** The places an unqualified or qualified name is looked for, in order (FR-03). */
-  private places(name: { schema?: string; table: string }): string[] {
+  private places(
+    name: { schema?: string; table: string },
+    searchPath: readonly string[] = this.current,
+  ): string[] {
     if (name.schema !== undefined) return [this.key(name.schema, name.table)];
     return [
-      ...this.current.map((schema) => this.key(schema, name.table)),
+      ...searchPath.map((schema) => this.key(schema, name.table)),
       this.key(undefined, name.table),
     ];
   }
 
-  private find(name: { schema?: string; table: string }): Table | undefined {
-    for (const place of this.places(name)) {
+  /** The table of `name` found as FR-03 finds one, with the given current schemas. */
+  find(
+    name: { schema?: string; table: string },
+    searchPath: readonly string[] = this.current,
+  ): Table | undefined {
+    for (const place of this.places(name, searchPath)) {
       const table = this.tables.get(place);
       if (table) return table;
     }
@@ -155,7 +169,7 @@ export class Catalog {
         }
         return;
       case 'alter-sequence': {
-        const sequenceKey = `${statement.sequence.schema === undefined ? '' : `+${statement.sequence.schema}`}\u0000${statement.sequence.table}`;
+        const sequenceKey = sequenceKeyOf(statement.sequence);
         if (statement.owner) {
           this.sequences.set(sequenceKey, {
             table: statement.owner.table,

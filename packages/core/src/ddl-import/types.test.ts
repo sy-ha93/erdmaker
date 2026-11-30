@@ -1,0 +1,817 @@
+import { describe, expect, test } from 'vitest';
+import { ddlDialects } from '../ddl/dialects/index.js';
+import { exportDdl } from '../ddl/export.js';
+import type { AttributeData, DataType } from '../model/types.js';
+import { importDdl } from './import.js';
+import type { DdlImport, DdlImportDialect } from './types.js';
+
+const pg: DdlImportDialect = 'postgresql';
+const my: DdlImportDialect = 'mysql';
+
+/** The attribute of column `column` of the entity `entity`. */
+const attributeOf = (
+  result: DdlImport,
+  entity: string,
+  column: string,
+): AttributeData => {
+  const found = result
+    .model!.entities.find((e) => e.data.id === entity)!
+    .data.attributes.find((a) => a.physical?.name === column);
+  if (!found) throw new Error(`no column ${column} in ${entity}`);
+  return found;
+};
+
+/** What this stage fills: the logical type, the raw type and `nullable`. */
+const typed = (attribute: AttributeData) => ({
+  type: attribute.type,
+  types: attribute.physical?.types,
+  nullable: attribute.nullable,
+});
+
+/** The column `c` of `CREATE TABLE t (c <definition>)`. */
+const column = (dialect: DdlImportDialect, definition: string) => {
+  const result = importDdl(`CREATE TABLE t (c ${definition});`, dialect);
+  expect(result.model, JSON.stringify(result.issues)).toBeDefined();
+  return typed(attributeOf(result, 't', 'c'));
+};
+
+const raw = (dialect: DdlImportDialect, text: string) => ({ [dialect]: text });
+
+/** A row of appendix B: the column's type text, its `type`, and whether its raw text is kept. */
+type Row = [string, DataType | undefined, boolean];
+
+const integer: DataType = { base: 'integer' };
+const decimal = (precision?: number, scale?: number): DataType => ({
+  base: 'decimal',
+  ...(precision === undefined ? {} : { precision }),
+  ...(scale === undefined ? {} : { scale }),
+});
+const float = (precision?: number): DataType => ({
+  base: 'float',
+  ...(precision === undefined ? {} : { precision }),
+});
+const string = (length?: number): DataType => ({
+  base: 'string',
+  ...(length === undefined ? {} : { length }),
+});
+const binary = (length?: number): DataType => ({
+  base: 'binary',
+  ...(length === undefined ? {} : { length }),
+});
+const withPrecision = (
+  base: 'time' | 'datetime',
+  precision?: number,
+): DataType => ({
+  base,
+  ...(precision === undefined ? {} : { precision }),
+});
+
+/** Appendix B, `postgresql`: each name of each row. */
+const POSTGRESQL: Row[] = [
+  ['integer', integer, false],
+  ['int4', integer, false],
+  ['int', integer, false],
+  ['INTEGER', integer, false],
+  ['smallint', integer, true],
+  ['int2', integer, true],
+  ['bigint', integer, true],
+  ['int8', integer, true],
+  ['smallserial', integer, true],
+  ['serial2', integer, true],
+  ['serial', integer, true],
+  ['serial4', integer, true],
+  ['bigserial', integer, true],
+  ['serial8', integer, true],
+  ['numeric', decimal(), false],
+  ['decimal', decimal(), false],
+  ['numeric(10)', decimal(10), false],
+  ['numeric(10,2)', decimal(10, 2), false],
+  ['decimal(10, 2)', decimal(10, 2), false],
+  ['NUMERIC(10, 2)', decimal(10, 2), false],
+  ['numeric(5,0)', decimal(5, 0), false],
+  ['double precision', float(), false],
+  ['float8', float(), false],
+  ['float', float(), true],
+  ['float(10)', float(10), false],
+  ['real', float(), true],
+  ['float4', float(), true],
+  ['boolean', { base: 'boolean' }, false],
+  ['bool', { base: 'boolean' }, false],
+  ['character varying(10)', string(10), false],
+  ['character varying', string(), true],
+  ['varchar(10)', string(10), false],
+  ['VARCHAR (10)', string(10), false],
+  ['varchar', string(), true],
+  ['bpchar', string(), true],
+  ['bpchar(3)', string(3), true],
+  ['character', string(1), true],
+  ['character(5)', string(5), true],
+  ['char', string(1), true],
+  ['char(5)', string(5), true],
+  ['text', string(), false],
+  ['bytea', binary(), false],
+  ['date', { base: 'date' }, false],
+  ['time', withPrecision('time'), false],
+  ['time(3)', withPrecision('time', 3), false],
+  ['time without time zone', withPrecision('time'), false],
+  ['time(3) without time zone', withPrecision('time', 3), false],
+  ['time with time zone', withPrecision('time'), true],
+  ['timetz', withPrecision('time'), true],
+  ['time(3) with time zone', withPrecision('time', 3), true],
+  ['timestamp', withPrecision('datetime'), false],
+  ['timestamp(3)', withPrecision('datetime', 3), false],
+  ['timestamp without time zone', withPrecision('datetime'), false],
+  ['timestamp(3) without time zone', withPrecision('datetime', 3), false],
+  ['timestamp with time zone', withPrecision('datetime'), true],
+  ['timestamptz', withPrecision('datetime'), true],
+  ['timestamp(3) with time zone', withPrecision('datetime', 3), true],
+  ['json', { base: 'json' }, false],
+  ['jsonb', { base: 'json' }, true],
+  ['uuid', { base: 'uuid' }, false],
+];
+
+/** Appendix B, `mysql`: each name of each row. */
+const MYSQL: Row[] = [
+  ['tinyint(1)', { base: 'boolean' }, false],
+  ['TINYINT(1)', { base: 'boolean' }, false],
+  ['int', integer, false],
+  ['integer', integer, false],
+  ['int(11)', integer, false],
+  ['INT(11)', integer, false],
+  ['int unsigned', integer, true],
+  ['int(10) unsigned', integer, true],
+  ['tinyint', integer, true],
+  ['tinyint(4)', integer, true],
+  ['smallint', integer, true],
+  ['mediumint', integer, true],
+  ['bigint', integer, true],
+  ['bigint(20)', integer, true],
+  ['year', integer, true],
+  ['year(4)', integer, true],
+  ['decimal', decimal(), false],
+  ['decimal(10,2)', decimal(10, 2), false],
+  ['numeric(10, 2)', decimal(10, 2), false],
+  ['dec(5)', decimal(5), false],
+  ['fixed', decimal(), false],
+  ['double precision', float(), false],
+  ['double', float(), false],
+  ['real', float(), false],
+  ['double(10,2)', float(), true],
+  ['float', float(), true],
+  ['float(10)', float(10), false],
+  ['boolean', { base: 'boolean' }, false],
+  ['bool', { base: 'boolean' }, false],
+  ['varchar(255)', string(255), false],
+  ['char', string(1), true],
+  ['char(36)', string(36), true],
+  ['tinytext', string(), true],
+  ['text', string(), true],
+  ['mediumtext', string(), true],
+  ['longtext', string(), false],
+  ['varbinary(16)', binary(16), false],
+  ['binary', binary(1), true],
+  ['binary(16)', binary(16), true],
+  ['tinyblob', binary(), true],
+  ['blob', binary(), true],
+  ['mediumblob', binary(), true],
+  ['longblob', binary(), false],
+  ['date', { base: 'date' }, false],
+  ['time', withPrecision('time'), false],
+  ['time(3)', withPrecision('time', 3), false],
+  ['datetime', withPrecision('datetime'), false],
+  ['datetime(6)', withPrecision('datetime', 6), false],
+  ['timestamp', withPrecision('datetime'), true],
+  ['timestamp(3)', withPrecision('datetime', 3), true],
+  ['json', { base: 'json' }, false],
+];
+
+/** pg_dump's shape of a serial column: NOT NULL, OWNED BY, SET DEFAULT nextval. */
+const dumped = (type: string, owner = 'public.t.id', notNull = 'NOT NULL') =>
+  [
+    `CREATE TABLE public.t (id ${type} ${notNull}, x integer, y integer);`,
+    'CREATE SEQUENCE public.t_id_seq AS integer START WITH 1;',
+    `ALTER SEQUENCE public.t_id_seq OWNED BY ${owner};`,
+    "ALTER TABLE ONLY public.t ALTER COLUMN id SET DEFAULT nextval('public.t_id_seq'::regclass);",
+  ].join('\n');
+
+describe('타입', () => {
+  describe('부록 B: postgresql', () => {
+    test.each(POSTGRESQL)('%j', (text, type, kept) => {
+      expect(column(pg, text)).toEqual({
+        type,
+        types: kept ? raw(pg, text) : undefined,
+        nullable: text.includes('serial') ? false : undefined,
+      });
+    });
+  });
+
+  describe('부록 B: mysql', () => {
+    test.each(MYSQL)('%j', (text, type, kept) => {
+      expect(column(my, text)).toEqual({
+        type,
+        types: kept ? raw(my, text) : undefined,
+        nullable: undefined,
+      });
+    });
+  });
+
+  describe('부록 B: parameters that do not fit', () => {
+    test.each([
+      [pg, 'integer(5)'],
+      [pg, 'boolean(1)'],
+      [pg, 'varchar(0)'],
+      [pg, 'numeric(0)'],
+      [pg, 'float(0)'],
+      [pg, 'time(0)'],
+      [pg, 'varchar(9007199254740992)'],
+      [pg, 'numeric(10,9007199254740992)'],
+      [pg, 'varchar(10,2)'],
+      [my, 'json(5)'],
+      [my, 'varchar(0)'],
+      [my, 'datetime(9007199254740992)'],
+    ])('%s: %j has no logical type and keeps its text', (dialect, text) => {
+      expect(column(dialect, text)).toEqual({
+        type: undefined,
+        types: raw(dialect, text),
+        nullable: undefined,
+      });
+    });
+
+    test.each([
+      [pg, 'varchar(10485761)', string(10485761)],
+      [pg, 'numeric(1001,2)', decimal(1001, 2)],
+      [my, 'varchar(70000)', string(70000)],
+      [my, 'decimal(66,2)', decimal(66, 2)],
+    ])(
+      '%s: %j that mapType does not support keeps its text',
+      (dialect, text, type) => {
+        expect(column(dialect, text)).toEqual({
+          type,
+          types: raw(dialect, text),
+          nullable: undefined,
+        });
+      },
+    );
+  });
+
+  describe('부록 B: names not in the table, arrays, clauses', () => {
+    test.each([
+      [pg, "enum('a','b')"],
+      [pg, 'public.mood'],
+      [pg, '"char"'],
+      [pg, 'geometry(Point,4326)'],
+      [pg, 'interval'],
+      [pg, 'money'],
+      [pg, 'inet'],
+      [pg, 'xml'],
+      [pg, 'int4range'],
+      [pg, 'integer[]'],
+      [pg, 'varchar(10)[]'],
+      [pg, 'numeric(10, 2)[]'],
+      [my, "enum('a','b')"],
+      [my, "set('a','b')"],
+      [my, 'bit'],
+      [my, 'geometry'],
+      [my, 'national varchar(10)'],
+      [my, 'integerx'],
+    ])('%s: %j has no logical type', (dialect, text) => {
+      expect(column(dialect, text)).toEqual({
+        type: undefined,
+        types: raw(dialect, text),
+        nullable: undefined,
+      });
+    });
+
+    test.each([
+      [pg, 'text COLLATE "C"', string()],
+      [pg, 'varchar(10) COLLATE "C"', string(10)],
+      [my, 'varchar(10) CHARACTER SET latin1', string(10)],
+      [my, 'int ZEROFILL', integer],
+      [
+        my,
+        'datetime(3) ON UPDATE CURRENT_TIMESTAMP(3)',
+        withPrecision('datetime', 3),
+      ],
+    ])('%s: %j keeps its logical type and its text', (dialect, text, type) => {
+      expect(column(dialect, text)).toEqual({
+        type,
+        types: raw(dialect, text),
+        nullable: undefined,
+      });
+    });
+
+    test('a column with no type has no type', () => {
+      expect(column(pg, 'NOT NULL')).toEqual({
+        type: undefined,
+        types: undefined,
+        nullable: false,
+      });
+    });
+  });
+
+  describe('타입 글자의 잇기', () => {
+    test.each([
+      [my, 'int /* x */ unsigned', 'int unsigned'],
+      [my, 'bigint NOT NULL AUTO_INCREMENT', 'bigint AUTO_INCREMENT'],
+      [
+        my,
+        "varchar(10) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT 'x'",
+        'varchar(10) CHARACTER SET latin1 COLLATE latin1_bin',
+      ],
+      [my, 'bigint(\n   20 )', 'bigint( 20 )'],
+      [my, 'int(10)unsigned', 'int(10)unsigned'],
+      [pg, 'numeric(10, 2) []', 'numeric(10, 2) []'],
+      [pg, 'varchar(10)  COLLATE\t"C"', 'varchar(10) COLLATE "C"'],
+    ])('%s: %j is the text %j', (dialect, text, joined) => {
+      expect(column(dialect, text).types).toEqual(raw(dialect, joined));
+    });
+
+    test('numeric(10, 2) is decimal 10, 2 with no raw text', () => {
+      expect(column(pg, 'numeric(10, 2)')).toEqual({
+        type: decimal(10, 2),
+        types: undefined,
+        nullable: undefined,
+      });
+    });
+  });
+
+  describe('시간대', () => {
+    test.each([
+      ['timestamp(3) with time zone', withPrecision('datetime', 3)],
+      ['TIMESTAMP(3)  WITH TIME ZONE', withPrecision('datetime', 3)],
+      ['time(3) with time zone', withPrecision('time', 3)],
+    ])('%j has precision 3 and its text as written', (text, type) => {
+      expect(column(pg, text)).toEqual({
+        type,
+        types: raw(pg, text.replace('  ', ' ')),
+        nullable: undefined,
+      });
+    });
+
+    test('the exported text has the zone as written', () => {
+      const result = importDdl(
+        'CREATE TABLE t (a timestamp(3) with time zone, b time(3) with time zone);',
+        pg,
+      );
+      const text = exportDdl(result.model!, ddlDialects.postgresql).text;
+      expect(text).toContain('timestamp(3) with time zone');
+      expect(text).toContain('time(3) with time zone');
+    });
+
+    test('timestamp(3) without time zone is the type only', () => {
+      expect(column(pg, 'timestamp(3) without time zone')).toEqual({
+        type: withPrecision('datetime', 3),
+        types: undefined,
+        nullable: undefined,
+      });
+    });
+
+    test('with time zone needs the whole words', () => {
+      expect(column(pg, 'timestamp with time zonex')).toEqual({
+        type: withPrecision('datetime'),
+        types: raw(pg, 'timestamp with time zonex'),
+        nullable: undefined,
+      });
+    });
+  });
+
+  describe('따옴표 안', () => {
+    test.each([
+      [my, "enum('a  b')"],
+      [my, "ENUM('a  b', 'C')"],
+      [my, "enum('a\\'B', 'c')"],
+      [my, "enum('a\\'B' , 'c')"],
+      [pg, 'varchar(10) COLLATE "Timestamp"'],
+    ])('%s: the raw text of %j is as written', (dialect, text) => {
+      expect(column(dialect, text).types).toEqual(raw(dialect, text));
+    });
+
+    test('a quoted type name is not a name of the table', () => {
+      expect(column(pg, '"TIMESTAMP"')).toEqual({
+        type: undefined,
+        types: raw(pg, '"TIMESTAMP"'),
+        nullable: undefined,
+      });
+    });
+  });
+
+  describe('선언의 NOT NULL', () => {
+    test.each([
+      [pg, 'serial', integer, 'serial'],
+      [pg, 'BIGSERIAL', integer, 'BIGSERIAL'],
+      [pg, 'serial8', integer, 'serial8'],
+      [
+        pg,
+        'int GENERATED BY DEFAULT AS IDENTITY',
+        integer,
+        'int GENERATED BY DEFAULT AS IDENTITY',
+      ],
+      [
+        pg,
+        'int GENERATED BY DEFAULT AS IDENTITY (START WITH 5)',
+        integer,
+        'int GENERATED BY DEFAULT AS IDENTITY (START WITH 5)',
+      ],
+      [
+        pg,
+        'int4 generated always as identity',
+        integer,
+        'int4 generated always as identity',
+      ],
+      [
+        pg,
+        'int NOT NULL GENERATED BY DEFAULT AS IDENTITY',
+        integer,
+        'int GENERATED BY DEFAULT AS IDENTITY',
+      ],
+      [my, 'int AUTO_INCREMENT UNIQUE', integer, 'int AUTO_INCREMENT'],
+      [my, 'int auto_increment', integer, 'int auto_increment'],
+      [
+        my,
+        'bigint unsigned NOT NULL AUTO_INCREMENT',
+        integer,
+        'bigint unsigned AUTO_INCREMENT',
+      ],
+    ])('%s: %j is not nullable', (dialect, text, type, types) => {
+      expect(column(dialect, text)).toEqual({
+        type,
+        types: raw(dialect, types),
+        nullable: false,
+      });
+    });
+
+    test.each([
+      [pg, 'int GENERATED ALWAYS AS (a * 2) STORED', integer],
+      [pg, 'identity', undefined],
+      [pg, 'public.identity', undefined],
+      [pg, 'public.serial', undefined],
+      [pg, 'mytype(serial)', undefined],
+      [pg, 'int COLLATE serial', integer],
+      [my, 'mytype(auto_increment)', undefined],
+      [my, "enum('AUTO_INCREMENT')", undefined],
+      [my, 'int GENERATED ALWAYS AS (a * 2) STORED', integer],
+    ])('%s: %j stays nullable', (dialect, text, type) => {
+      expect(column(dialect, text)).toEqual({
+        type,
+        types: raw(dialect, text),
+        nullable: undefined,
+      });
+    });
+
+    const alter = (statements: string) =>
+      typed(
+        attributeOf(
+          importDdl(`CREATE TABLE t (c integer);\n${statements}`, pg),
+          't',
+          'c',
+        ),
+      );
+
+    test('ADD GENERATED ALWAYS AS IDENTITY is added to the type text', () => {
+      expect(
+        alter('ALTER TABLE t ALTER COLUMN c ADD GENERATED ALWAYS AS IDENTITY;'),
+      ).toEqual({
+        type: integer,
+        types: raw(pg, 'integer GENERATED ALWAYS AS IDENTITY'),
+        nullable: false,
+      });
+    });
+
+    test('ADD GENERATED BY DEFAULT AS IDENTITY drops what is in brackets', () => {
+      expect(
+        alter(
+          'ALTER TABLE ONLY t ALTER COLUMN c ADD GENERATED BY DEFAULT AS IDENTITY (\n  SEQUENCE NAME public.s\n  START WITH 1\n  CACHE 1\n);',
+        ),
+      ).toEqual({
+        type: integer,
+        types: raw(pg, 'integer GENERATED BY DEFAULT AS IDENTITY'),
+        nullable: false,
+      });
+    });
+
+    test('the words of ADD GENERATED keep their case', () => {
+      expect(
+        alter('ALTER TABLE t ALTER c add generated By Default as identity;')
+          .types,
+      ).toEqual(raw(pg, 'integer generated By Default as identity'));
+    });
+
+    test('a column with no type takes the words alone (D-06)', () => {
+      const result = importDdl(
+        'CREATE TABLE t (c NOT NULL);\nALTER TABLE t ALTER COLUMN c ADD GENERATED ALWAYS AS IDENTITY;',
+        pg,
+      );
+      expect(typed(attributeOf(result, 't', 'c'))).toEqual({
+        type: undefined,
+        types: raw(pg, 'GENERATED ALWAYS AS IDENTITY'),
+        nullable: false,
+      });
+    });
+
+    test('an identity ALTER of another form is unsupported-alter and changes nothing', () => {
+      const statement =
+        'ALTER TABLE t ALTER COLUMN c ADD GENERATED ALWAYS AS IDENTITY (START WITH 1) CACHE;';
+      const result = importDdl(`CREATE TABLE t (c integer);\n${statement}`, pg);
+      expect(typed(attributeOf(result, 't', 'c'))).toEqual({
+        type: integer,
+        types: undefined,
+        nullable: undefined,
+      });
+      expect(result.issues).toEqual([
+        {
+          code: 'unsupported-alter',
+          severity: 'warning',
+          line: 2,
+          column: statement.indexOf('ALTER COLUMN') + 1,
+          message: 'ALTER TABLE "t": ALTER COLUMN is not imported',
+        },
+      ]);
+    });
+
+    test('SET NOT NULL keeps the words of ADD GENERATED', () => {
+      expect(
+        alter(
+          'ALTER TABLE t ALTER COLUMN c ADD GENERATED ALWAYS AS IDENTITY;\nALTER TABLE t ALTER COLUMN c SET NOT NULL;',
+        ),
+      ).toEqual({
+        type: integer,
+        types: raw(pg, 'integer GENERATED ALWAYS AS IDENTITY'),
+        nullable: false,
+      });
+    });
+
+    test.each([
+      ['SET NOT NULL', 'DROP NOT NULL', undefined],
+      ['DROP NOT NULL', 'SET NOT NULL', false],
+    ])('%s then %s: the last one wins', (first, second, nullable) => {
+      expect(
+        alter(
+          `ALTER TABLE t ALTER COLUMN c ${first};\nALTER TABLE t ALTER COLUMN c ${second};`,
+        ).nullable,
+      ).toBe(nullable);
+    });
+
+    test.each([
+      [
+        pg,
+        'CREATE TABLE t (c serial);\nALTER TABLE t ALTER COLUMN c DROP NOT NULL;',
+      ],
+      [
+        pg,
+        'CREATE TABLE t (c int GENERATED ALWAYS AS IDENTITY NOT NULL);\nALTER TABLE t ALTER COLUMN c DROP NOT NULL;',
+      ],
+      [
+        my,
+        'CREATE TABLE t (c int NOT NULL AUTO_INCREMENT);\nALTER TABLE t MODIFY c int NULL AUTO_INCREMENT;',
+      ],
+    ])(
+      '%s: DROP NOT NULL does not win over the declaration',
+      (dialect, text) => {
+        expect(
+          typed(attributeOf(importDdl(text, dialect), 't', 'c')).nullable,
+        ).toBe(false);
+      },
+    );
+  });
+
+  describe('serial 되돌리기의 타입', () => {
+    test.each([
+      ['smallint', 'smallserial'],
+      ['int2', 'smallserial'],
+      ['integer', 'serial'],
+      ['int', 'serial'],
+      ['INT4', 'serial'],
+      ['bigint', 'bigserial'],
+      ['int8', 'bigserial'],
+    ])('%s in the shape of pg_dump becomes %s', (type, serial) => {
+      const result = importDdl(dumped(type), pg);
+      expect(typed(attributeOf(result, 't', 'id'))).toEqual({
+        type: integer,
+        types: raw(pg, serial),
+        nullable: false,
+      });
+    });
+
+    test('NOT NULL set by ALTER counts', () => {
+      const text = [
+        'CREATE TABLE public.t (id bigint);',
+        'ALTER TABLE public.t ALTER COLUMN id SET NOT NULL;',
+        'ALTER SEQUENCE public.t_id_seq OWNED BY public.t.id;',
+        "ALTER TABLE public.t ALTER COLUMN id SET DEFAULT nextval('public.t_id_seq'::regclass);",
+      ].join('\n');
+      expect(typed(attributeOf(importDdl(text, pg), 't', 'id')).types).toEqual(
+        raw(pg, 'bigserial'),
+      );
+    });
+
+    test('the owner is found with the search path of ALTER SEQUENCE', () => {
+      const text = [
+        'CREATE TABLE public.t (id integer NOT NULL);',
+        'SET search_path = public;',
+        'ALTER SEQUENCE t_id_seq OWNED BY t.id;',
+        'SET search_path = other;',
+        "ALTER TABLE public.t ALTER COLUMN id SET DEFAULT nextval('t_id_seq'::regclass);",
+      ].join('\n');
+      expect(typed(attributeOf(importDdl(text, pg), 't', 'id')).types).toEqual(
+        raw(pg, 'serial'),
+      );
+    });
+
+    test('a quoted sequence name is read as a name', () => {
+      const text = [
+        'CREATE TABLE t (id integer NOT NULL);',
+        'ALTER SEQUENCE "T_seq" OWNED BY t.id;',
+        `ALTER TABLE t ALTER COLUMN id SET DEFAULT nextval('"T_seq"'::regclass);`,
+      ].join('\n');
+      expect(typed(attributeOf(importDdl(text, pg), 't', 'id')).types).toEqual(
+        raw(pg, 'serial'),
+      );
+    });
+
+    test('an unquoted sequence name is folded', () => {
+      const text = [
+        'CREATE TABLE t (id integer NOT NULL);',
+        'ALTER SEQUENCE t_seq OWNED BY t.id;',
+        `ALTER TABLE t ALTER COLUMN id SET DEFAULT nextval('T_SEQ'::regclass);`,
+      ].join('\n');
+      expect(typed(attributeOf(importDdl(text, pg), 't', 'id')).types).toEqual(
+        raw(pg, 'serial'),
+      );
+    });
+
+    test('a default written in the column definition counts', () => {
+      const text = [
+        "CREATE TABLE t (id bigint DEFAULT nextval('s'::regclass) NOT NULL);",
+        'ALTER SEQUENCE s OWNED BY t.id;',
+      ].join('\n');
+      expect(typed(attributeOf(importDdl(text, pg), 't', 'id')).types).toEqual(
+        raw(pg, 'bigserial'),
+      );
+    });
+
+    test.each([
+      ['a nullable column', dumped('integer', 'public.t.id', '')],
+      ['no OWNED BY', dumped('integer').replace(/ALTER SEQUENCE .*\n/, '')],
+      ['OWNED BY another column', dumped('integer', 'public.t.x')],
+      ['OWNED BY NONE', dumped('integer', 'NONE')],
+      ['OWNED BY a table of another schema', dumped('integer', 'other.t.id')],
+      [
+        'a schema on one side only',
+        dumped('integer').replace("'public.t_id_seq'", "'t_id_seq'"),
+      ],
+      [
+        'a name that is not a qualified name',
+        dumped('integer').replace("'public.t_id_seq'", "'a.b.c.d'"),
+      ],
+      ['a type that is not one of the three', dumped('numeric')],
+      [
+        'NEXTVAL in capitals',
+        dumped('integer').replace('nextval(', 'NEXTVAL('),
+      ],
+      ['a cast to text', dumped('integer').replace('::regclass', '::text')],
+    ])('%s keeps the type', (_, text) => {
+      const attribute = attributeOf(importDdl(text, pg), 't', 'id');
+      expect(attribute.physical?.types).toBeUndefined();
+    });
+
+    test('a sequence two columns use keeps both types', () => {
+      const text = [
+        dumped('integer'),
+        "ALTER TABLE ONLY public.t ALTER COLUMN x SET DEFAULT nextval('public.t_id_seq'::regclass);",
+      ].join('\n');
+      const result = importDdl(text, pg);
+      expect(typed(attributeOf(result, 't', 'id')).types).toBeUndefined();
+      expect(typed(attributeOf(result, 't', 'x')).types).toBeUndefined();
+    });
+
+    test('a sequence of two tables keeps both types', () => {
+      const text = [
+        dumped('integer'),
+        "CREATE TABLE public.u (id integer NOT NULL DEFAULT nextval('public.t_id_seq'::regclass));",
+      ].join('\n');
+      const result = importDdl(text, pg);
+      expect(typed(attributeOf(result, 't', 'id')).types).toBeUndefined();
+    });
+
+    test.each([
+      [
+        'a default dropped later',
+        "ALTER TABLE ONLY public.t ALTER COLUMN x SET DEFAULT nextval('public.t_id_seq'::regclass);\nALTER TABLE public.t ALTER COLUMN x DROP DEFAULT;",
+      ],
+      [
+        'a default replaced later',
+        "ALTER TABLE ONLY public.t ALTER COLUMN x SET DEFAULT nextval('public.t_id_seq'::regclass);\nALTER TABLE public.t ALTER COLUMN x SET DEFAULT 0;",
+      ],
+      [
+        'a table dropped later',
+        "CREATE TABLE public.u (id integer NOT NULL DEFAULT nextval('public.t_id_seq'::regclass));\nDROP TABLE public.u;",
+      ],
+    ])(
+      'only the final defaults of remaining tables share a sequence (D-06): %s',
+      (_, more) => {
+        const result = importDdl(`${dumped('integer')}\n${more}`, pg);
+        expect(typed(attributeOf(result, 't', 'id')).types).toEqual(
+          raw(pg, 'serial'),
+        );
+      },
+    );
+
+    test('id serial stays serial', () => {
+      expect(column(pg, 'serial')).toEqual({
+        type: integer,
+        types: raw(pg, 'serial'),
+        nullable: false,
+      });
+    });
+
+    test('mysql does not restore serials', () => {
+      const text =
+        "CREATE TABLE t (id int NOT NULL DEFAULT nextval('s'::regclass));";
+      expect(typed(attributeOf(importDdl(text, my), 't', 'id'))).toEqual({
+        type: integer,
+        types: undefined,
+        nullable: false,
+      });
+    });
+  });
+
+  describe('MySQL의 SERIAL', () => {
+    const unfolded = {
+      type: integer,
+      types: raw(my, 'bigint unsigned AUTO_INCREMENT'),
+      nullable: false,
+    };
+
+    test.each([
+      'SERIAL',
+      'serial',
+      'Serial',
+      'SERIAL PRIMARY KEY',
+      'SERIAL UNIQUE',
+    ])('%j is bigint unsigned AUTO_INCREMENT', (text) => {
+      expect(column(my, text)).toEqual(unfolded);
+    });
+
+    test('CREATE TABLE p (id SERIAL, x int)', () => {
+      const result = importDdl('CREATE TABLE p (id SERIAL, x int);', my);
+      expect(typed(attributeOf(result, 'p', 'id'))).toEqual(unfolded);
+      expect(typed(attributeOf(result, 'p', 'x'))).toEqual({
+        type: integer,
+        types: undefined,
+        nullable: undefined,
+      });
+    });
+
+    test('the tokens after SERIAL stay', () => {
+      expect(column(my, "SERIAL COMMENT 'x' INVISIBLE")).toEqual({
+        ...unfolded,
+        types: raw(my, 'bigint unsigned AUTO_INCREMENT INVISIBLE'),
+      });
+    });
+
+    test.each([
+      ['MODIFY', 'CREATE TABLE t (c int);\nALTER TABLE t MODIFY c SERIAL;'],
+      [
+        'ADD COLUMN',
+        'CREATE TABLE t (a int);\nALTER TABLE t ADD COLUMN c SERIAL;',
+      ],
+    ])('%s … SERIAL', (_, text) => {
+      expect(typed(attributeOf(importDdl(text, my), 't', 'c'))).toEqual(
+        unfolded,
+      );
+    });
+
+    test('MODIFY … SERIAL then MODIFY … bigint', () => {
+      const text =
+        'CREATE TABLE t (c SERIAL);\nALTER TABLE t MODIFY c SERIAL;\nALTER TABLE t MODIFY c bigint;';
+      expect(typed(attributeOf(importDdl(text, my), 't', 'c'))).toEqual({
+        type: integer,
+        types: raw(my, 'bigint'),
+        nullable: undefined,
+      });
+    });
+
+    test('postgresql keeps serial', () => {
+      expect(column(pg, 'SERIAL').types).toEqual(raw(pg, 'SERIAL'));
+    });
+  });
+
+  describe('생성 절과 값을 받는 속성 낱말', () => {
+    test.each([
+      [pg, 'int GENERATED ALWAYS AS (id * 2) STORED', integer, undefined],
+      [pg, 'generated', undefined, undefined],
+      [pg, 'text STORAGE DEFAULT', string(), undefined],
+      [pg, 'text COMPRESSION default NOT NULL', string(), false],
+      [my, 'int GENERATED ALWAYS AS (t + 1) VIRTUAL NOT NULL', integer, false],
+      [my, 'int AS (t * 2) STORED', integer, undefined],
+      [my, 'int NOT NULL COLUMN_FORMAT DEFAULT DEFAULT 3', integer, false],
+    ])('%s: %j', (dialect, text, type, nullable) => {
+      const joined = text.replace(' NOT NULL', '').replace(' DEFAULT 3', '');
+      expect(column(dialect, text)).toEqual({
+        type,
+        types: raw(dialect, joined),
+        nullable,
+      });
+    });
+  });
+});

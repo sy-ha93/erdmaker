@@ -2,11 +2,14 @@ import { compareCodeUnits } from '../compare.js';
 import type { Model } from '../model/types.js';
 import { validateModel } from '../validate/index.js';
 import { buildEntities } from './build/entities.js';
+import { declaresAutoIncrement } from './build/nullability.js';
+import { restoreSerials, unfoldSerial, type Typing } from './build/serial.js';
+import { applyType, inputTypeOf } from './build/types.js';
 import { Unparsed } from './cursor.js';
 import { compareImportIssues, LineIndex } from './issues.js';
 import { parseStatement, STATEMENT_LABELS } from './parser.js';
 import { splitStatements } from './statements.js';
-import { Catalog } from './tables.js';
+import { Catalog, type Column } from './tables.js';
 import type {
   DdlImport,
   DdlImportCounts,
@@ -173,7 +176,37 @@ export function importDdl(
     return { issues: issues.sort(compareImportIssues), counts };
   }
 
-  const built = buildEntities(remaining, dialect);
+  // Steps 3 to 5 of FR-01, then 8, then 10.
+  const typings = new Map<Column, Typing>();
+  for (const table of remaining) {
+    for (const column of table.columns) {
+      const input = inputTypeOf(column);
+      const unfolded =
+        dialect === 'mysql'
+          ? unfoldSerial(input)
+          : { pieces: input, serial: false };
+      typings.set(column, {
+        table,
+        column,
+        pieces: unfolded.pieces,
+        serial: unfolded.serial,
+        notNull: column.notNull,
+        required: column.notNull || declaresAutoIncrement(input, dialect),
+        restored: false,
+      });
+    }
+  }
+  if (dialect === 'postgresql') restoreSerials([...typings.values()], catalog);
+  const built = buildEntities(
+    remaining,
+    dialect,
+    (column) => typings.get(column)!.required,
+  );
+  for (const { table, entity } of built) {
+    table.columns.forEach((column, k) => {
+      applyType(entity.attributes[k]!, typings.get(column)!.pieces, dialect);
+    });
+  }
   const model: Model = {
     dir: '',
     manifest: {
