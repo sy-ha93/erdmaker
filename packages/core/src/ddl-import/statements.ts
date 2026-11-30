@@ -141,7 +141,10 @@ class StatementTokens {
   private previous: Token | undefined;
   private depth = 0;
 
-  constructor(private readonly lexer: Lexer) {}
+  constructor(
+    private readonly lexer: Lexer,
+    private readonly work?: { kept: number },
+  ) {}
 
   at(index: number): Token | undefined {
     while (this.kept.length <= index && this.pull(true));
@@ -174,7 +177,10 @@ class StatementTokens {
       this.fromStdin = true;
     }
     this.previous = token;
-    if (keep) this.kept.push(token);
+    if (keep) {
+      this.kept.push(token);
+      if (this.work) this.work.kept += 1;
+    }
     return true;
   }
 }
@@ -183,15 +189,17 @@ class StatementTokens {
  * The statements of `text` (without its byte order mark) one at a time,
  * classified by appendix A.2 (FR-02, FR-03). Statements with no token are
  * not statements; an unclosed thing makes the statement it ends in
- * `unparsed` and ends the text.
+ * `unparsed` and ends the text. `work.kept` counts the tokens kept
+ * (FR-15, D-06 stage 8 review).
  */
 export function* splitStatements(
   text: string,
   dialect: DdlImportDialect,
+  work?: { kept: number },
 ): Generator<SplitStatement> {
   const lexer = new Lexer(text, dialect);
   for (;;) {
-    const tokens = new StatementTokens(lexer);
+    const tokens = new StatementTokens(lexer, work);
     const first = tokens.at(0);
     let statement: SplitStatement | undefined;
     if (first) {

@@ -751,3 +751,50 @@ describe('대체 스키마', () => {
     );
   });
 });
+
+describe('대체 스키마: 단계 8 리뷰', () => {
+  // D-06 (stage 8 review): the dump shape is what the dump tools write.
+  /** The column lines of each table's CREATE TABLE in `text`, by table. */
+  const columnLines = (text: string, dialect: DdlImportDialect) =>
+    one.tables.map((table) => {
+      const head =
+        dialect === 'mysql'
+          ? `CREATE TABLE \`${table.name}\` (\n`
+          : `CREATE TABLE ${table.name} (\n`;
+      const at = text.indexOf(head) + head.length;
+      const body = text.slice(at, text.indexOf('\n)', at)).split('\n');
+      return table.columns.map((column) => {
+        const start =
+          dialect === 'mysql' ? `  \`${column.name}\` ` : `    ${column.name} `;
+        const line = body.find((l) => l.startsWith(start));
+        expect(line, `${table.name}.${column.name}`).toBeDefined();
+        return { column, line: line! };
+      });
+    });
+
+  test('mysql: a column is NOT NULL or has a DEFAULT, DEFAULT NULL when nullable without one (G1)', () => {
+    const tables = columnLines(textOf('mysql', 1), 'mysql');
+    let nulls = 0;
+    for (const { column, line } of tables.flat()) {
+      expect(line).toMatch(/ NOT NULL| DEFAULT /);
+      if (!column.notNull && column.default === undefined) {
+        expect(line).toContain(' DEFAULT NULL ');
+        nulls += 1;
+      }
+    }
+    expect(nulls).toBeGreaterThan(0);
+  });
+
+  test("postgresql: a text default carries its cast, 'x'::bpchar or 'x'::character varying (G3)", () => {
+    const tables = columnLines(textOf('postgresql', 1), 'postgresql');
+    const kinds = new Set<string>();
+    for (const { column, line } of tables.flat()) {
+      if (column.default?.kind !== 'text') continue;
+      expect(['char', 'varchar']).toContain(column.type.name);
+      const cast = column.type.name === 'char' ? 'bpchar' : 'character varying';
+      expect(line).toContain(` DEFAULT '${column.default.value}'::${cast}`);
+      kinds.add(cast);
+    }
+    expect([...kinds].sort()).toEqual(['bpchar', 'character varying']);
+  });
+});

@@ -82,7 +82,23 @@ interface Named<T> {
    * D-06 (fix recheck, stage 6 review; FR-15): per search path (one array
    * per content, `canonicalPath`), what it found among `schemas` and its place.
    */
-  found?: Map<readonly string[], { value: T | undefined; place: number }>;
+  found?: Map<readonly string[], Found<T>>;
+  /**
+   * D-06 (stage 8 review; FR-15): the schemas put since the last drop, in
+   * order. A cached path catches up on its next lookup, so a put does not
+   * walk the cached paths.
+   */
+  puts?: string[];
+  /** Bumped by every drop: the paths cached before it look again. */
+  drops: number;
+}
+
+/** What one search path found: `puts` and `drops` say how far it has seen. */
+interface Found<T> {
+  value: T | undefined;
+  place: number;
+  puts: number;
+  drops: number;
 }
 
 export class Catalog {
@@ -176,6 +192,19 @@ export class Catalog {
     const path = this.canonicalPath(searchPath);
     named.found ??= new Map();
     let hit = named.found.get(path);
+    if (hit && hit.drops !== named.drops) hit = undefined;
+    if (hit && named.puts && hit.puts < named.puts.length) {
+      const rank = this.rankOf(path);
+      for (; hit.puts < named.puts.length; hit.puts += 1) {
+        this.looked += 1;
+        const schema = named.puts[hit.puts]!;
+        const k = rank.get(schema);
+        if (k !== undefined && k < hit.place) {
+          hit.value = named.schemas.get(schema);
+          hit.place = k;
+        }
+      }
+    }
     if (!hit) {
       // Again only for a new path, or when a table of this name changes (D-06, fix recheck).
       let best: T | undefined;
@@ -202,7 +231,12 @@ export class Catalog {
           }
         }
       }
-      hit = { value: best, place };
+      hit = {
+        value: best,
+        place,
+        puts: named.puts?.length ?? 0,
+        drops: named.drops,
+      };
       named.found.set(path, hit);
     }
     return hit.value ?? named.none;
@@ -223,18 +257,10 @@ export class Catalog {
     return known;
   }
 
-  /** Puts `value` in `schema` of `named`, keeping what each path found. */
+  /** Puts `value` in `schema` of `named`; the cached paths see it on their next lookup. */
   private put<T>(named: Named<T>, schema: string, value: T): void {
     named.schemas.set(schema, value);
-    if (!named.found) return;
-    for (const [path, hit] of named.found) {
-      this.looked += 1;
-      const k = this.rankOf(path).get(schema);
-      if (k !== undefined && k < hit.place) {
-        hit.value = value;
-        hit.place = k;
-      }
-    }
+    if (named.found) (named.puts ??= []).push(schema);
   }
 
   private named<T>(
@@ -245,7 +271,7 @@ export class Catalog {
     const key = this.fold(table);
     let named = map.get(key);
     if (!named) {
-      named = { schemas: new Map() };
+      named = { schemas: new Map(), drops: 0 };
       map.set(key, named);
     }
     return schema === undefined
@@ -314,9 +340,8 @@ export class Catalog {
           if (table.schema === undefined) delete named.none;
           else {
             named.schemas.delete(this.fold(table.schema));
-            for (const [path, hit] of named.found ?? []) {
-              if (hit.value === table) named.found!.delete(path);
-            }
+            named.drops += 1;
+            delete named.puts;
           }
         }
         return;

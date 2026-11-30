@@ -1295,3 +1295,34 @@ describe('렉서와 문장: 단계 9 메모리', () => {
     },
   );
 });
+
+describe('렉서와 문장: 단계 8 리뷰', () => {
+  // FR-02, FR-15 (D-06, stage 8 review): only read statements keep all
+  // their tokens; a skipped or noticed statement keeps the few the
+  // classifier asks for.
+  test.each(['postgresql', 'mysql'] as const)(
+    '%s: the tokens kept are few per statement besides those of read statements (R2)',
+    (dialect) => {
+      const values = Array.from({ length: 50 }, (_, k) => `${k}`).join(', ');
+      const lines = ['CREATE TABLE t (a int, b int);'];
+      for (let k = 0; k < 10_000; k += 1) {
+        lines.push(`INSERT INTO t VALUES (${values}), (${values});`);
+      }
+      lines.push('CREATE VIEW v AS SELECT 1;');
+      const work = { kept: 0 };
+      let statements = 0;
+      let readTokens = 0;
+      for (const statement of splitStatements(
+        lines.join('\n'),
+        dialect,
+        work,
+      )) {
+        statements += 1;
+        if (statement.type === 'read') readTokens += statement.tokens.length;
+      }
+      expect(statements).toBe(10_002);
+      expect(readTokens).toBe(10);
+      expect(work.kept).toBeLessThanOrEqual(8 * statements + readTokens);
+    },
+  );
+});

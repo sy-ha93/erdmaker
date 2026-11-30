@@ -1129,3 +1129,72 @@ describe('테이블과 이름: 단계 5 리뷰', () => {
     expect(reads).toBeLessThanOrEqual(10 * N);
   });
 });
+
+describe('테이블과 이름: 단계 8 리뷰', () => {
+  const N = 1000;
+
+  test.each([
+    [pg, (s: string) => `SET search_path = ${s};`],
+    [my, (s: string) => `USE ${s};`],
+  ] as const)(
+    '%s: tables made after many cached search paths do not walk them (R1)',
+    (d, select) => {
+      const lines = ['CREATE TABLE z.t (id int PRIMARY KEY);'];
+      for (let k = 0; k < N; k += 1) {
+        lines.push(select(`s${k}`), 'DROP TABLE IF EXISTS t;');
+      }
+      for (let k = 0; k < N; k += 1) {
+        lines.push(`CREATE TABLE s${k}.t (id int PRIMARY KEY);`);
+      }
+      const catalog = catalogOf(lines.join('\n'), d);
+      expect(catalog.remaining()).toHaveLength(N + 1);
+      expect(catalog.schemasLookedAt).toBeLessThanOrEqual(10 * lines.length);
+    },
+  );
+
+  test('postgresql: the same search path again and again is one cached path (F7)', () => {
+    const lines: string[] = [];
+    for (let k = 0; k < N; k += 1) {
+      lines.push('SET search_path = s0;', 'DROP TABLE IF EXISTS t;');
+    }
+    for (let k = 0; k < N; k += 1) lines.push(`CREATE TABLE s${k}.t (a int);`);
+    const catalog = catalogOf(lines.join('\n'), pg);
+    expect(catalog.remaining()).toHaveLength(N);
+    expect(catalog.schemasLookedAt).toBeLessThanOrEqual(10 * lines.length);
+  });
+
+  test('postgresql: a path shorter than the schemas of a name finds its first schema (F6)', () => {
+    const result = importDdl(
+      'CREATE TABLE a.t (id int PRIMARY KEY); CREATE TABLE b.t (id int PRIMARY KEY); CREATE TABLE c.t (id int PRIMARY KEY); SET search_path = a, b; CREATE TABLE x.k (id int REFERENCES t (id));',
+      pg,
+    );
+    expect(result.issues).toEqual([]);
+    const parent = result.model!.relationships[0]!.data.parent;
+    expect(
+      entitiesOf(result).find((e) => e.id === parent)!.physical?.schema,
+    ).toBe('a');
+  });
+
+  test('postgresql: a table made after a path was cached is seen by it, and one dropped is not', () => {
+    const text = [
+      'CREATE TABLE c.t (a int);',
+      'SET search_path = a, b, c;',
+      'ALTER TABLE t ADD x int;',
+      'CREATE TABLE b.t (a int);',
+      'CREATE TABLE a.t (a int);',
+      'ALTER TABLE t ADD y int;',
+      'DROP TABLE t;',
+      'ALTER TABLE t ADD z int;',
+      'CREATE TABLE a.t (a int);',
+      'ALTER TABLE t ADD w int;',
+    ].join('\n');
+    const catalog = catalogOf(text, pg);
+    expect(
+      catalog.remaining().map((t) => [t.schema, t.columns.map((c) => c.name)]),
+    ).toEqual([
+      ['c', ['a', 'x']],
+      ['b', ['a', 'z']],
+      ['a', ['a', 'w']],
+    ]);
+  });
+});

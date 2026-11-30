@@ -1364,3 +1364,33 @@ describe('FK와 관계: 단계 6 리뷰', () => {
     });
   });
 });
+
+describe('FK와 관계: 단계 8 리뷰', () => {
+  test('mysql: two foreign keys of one name drop the index named so on the columns of either (F3)', () => {
+    const result = imported(
+      'CREATE TABLE p (id int PRIMARY KEY); CREATE TABLE c (a int, b int, KEY f (b), CONSTRAINT f FOREIGN KEY (a) REFERENCES p (id), CONSTRAINT f FOREIGN KEY (b) REFERENCES p (id));',
+      my,
+    );
+    expect(result.counts.inversionKeys).toBe(0);
+  });
+
+  test('postgresql: a NOT NULL column in a zero-or-one foreign key and in another that is not gets no warning (F4)', () => {
+    const text =
+      'CREATE TABLE p (a int, b int, PRIMARY KEY (a, b)); CREATE TABLE r (a int, b int, c int, PRIMARY KEY (a, b, c)); CREATE TABLE q (id int PRIMARY KEY); CREATE TABLE c (x int NOT NULL, y int NOT NULL, n1 int, n2 int, FOREIGN KEY (x, n1) REFERENCES p (a, b), FOREIGN KEY (x, y, n2) REFERENCES r (a, b, c), FOREIGN KEY (y) REFERENCES q (id));';
+    const result = imported(text, pg);
+    const message = (column: string) =>
+      `a foreign key of table "c": column "${column}" is NOT NULL but another column of the foreign key allows NULL; editing the relationship makes "${column}" nullable`;
+    expect(
+      result.issues.filter((i) => i.code === 'foreign-key-mixed-nullability'),
+    ).toEqual([
+      warning('foreign-key-mixed-nullability', text, 'FOREIGN', message('x')),
+      warning(
+        'foreign-key-mixed-nullability',
+        text,
+        'FOREIGN',
+        message('x'),
+        2,
+      ),
+    ]);
+  });
+});

@@ -39,18 +39,23 @@ function insert(
   return `INSERT INTO \`${table.name}\` VALUES (${n},'row ${n}: it\\'s a \\\\ and a ; in a text'),(${n + 1},NULL);\n`;
 }
 
-/** The text of 363 tables and then `INSERT` statements up to 16 MiB of UTF-8. */
-function large(dialect: DdlImportDialect): string {
+/** The text of 363 tables and then `INSERT` statements up to 16 MiB of UTF-8, and the head and the count of `INSERT`s. */
+function large(dialect: DdlImportDialect): {
+  text: string;
+  head: string;
+  inserts: number;
+} {
   const schema = syntheticSchema(SYNTHETIC_SEED);
   const head = syntheticDdl(schema, dialect);
   const parts = [head];
   let bytes = new TextEncoder().encode(head).length;
-  for (let n = 0; bytes < SIZE; n += 1) {
+  let n = 0;
+  for (; bytes < SIZE; n += 1) {
     const line = insert(schema, dialect, n);
     parts.push(line);
     bytes += line.length;
   }
-  return parts.join('');
+  return { text: parts.join(''), head, inserts: n };
 }
 
 /** Best of `RUNS` timed runs after one warm-up; each answer checked untimed. */
@@ -59,6 +64,7 @@ async function gate(
   dialect: DdlImportDialect,
   entities: number,
   annotate: (message: string) => Promise<unknown>,
+  ignored?: number,
 ): Promise<void> {
   const once = (): number => {
     const start = performance.now();
@@ -66,6 +72,9 @@ async function gate(
     const elapsed = performance.now() - start;
     expect(result.issues).toEqual([]);
     expect(result.counts.entities).toBe(entities);
+    if (ignored !== undefined) {
+      expect(result.counts.statements.ignored).toBe(ignored);
+    }
     return elapsed;
   };
   once();
@@ -92,11 +101,15 @@ describe('DDL 가져오기 일의 양: 큰 입력의 시간', () => {
     '%s: importDdl of 363 tables and INSERT statements up to 16 MiB takes under 5,000 ms',
     { timeout: 120_000 },
     async (dialect, { annotate }) => {
-      const text = large(dialect);
+      const { text, head, inserts } = large(dialect);
       expect(new TextEncoder().encode(text).length).toBeGreaterThanOrEqual(
         SIZE,
       );
-      await gate(text, dialect, SYNTHETIC_TABLES, annotate);
+      // D-06 (stage 8 review): every INSERT is read as a skipped statement.
+      const ignored =
+        importDdl(head, dialect).counts.statements.ignored + inserts;
+      expect(inserts).toBeGreaterThan(10_000);
+      await gate(text, dialect, SYNTHETIC_TABLES, annotate, ignored);
     },
   );
 });

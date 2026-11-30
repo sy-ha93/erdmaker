@@ -149,3 +149,16 @@ describe('테이블과 이름: 단계 7 리뷰', () => {
     expect(ids.give('p_c')).toBe(`p_c_${N + 1}`);
   });
 });
+
+describe('테이블과 이름: 단계 8 리뷰', () => {
+  test('a base whose one-digit tails are all blocked moves on without scanning them again (F13)', () => {
+    const ids = new IdNamespace(false);
+    const blocked = new Set(Array.from({ length: 8 }, (_, k) => `ak_${k + 2}`));
+    const N = 10_000;
+    const given: string[] = [];
+    for (let k = 0; k < N; k += 1) given.push(ids.give('ak', blocked));
+    expect(given.slice(0, 3)).toEqual(['ak', 'ak_10', 'ak_11']);
+    expect(new Set(given).size).toBe(N);
+    expect(ids.candidatesTried).toBeLessThanOrEqual(5 * N);
+  });
+});
