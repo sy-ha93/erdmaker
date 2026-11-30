@@ -107,7 +107,7 @@ export interface Typing {
   column: Column;
   /** The type text now: after step 3 and step 5. */
   pieces: TypePiece[];
-  /** FR-04 (가) for now; (나) joins in stage 5. */
+  /** FR-04 (가) or (나): the condition (2) of step 5. */
   notNull: boolean;
   /** FR-04: `nullable: false` by (가), (나) or (다). */
   required: boolean;

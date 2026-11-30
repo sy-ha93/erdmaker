@@ -1,4 +1,5 @@
-import { fitId, MAX_ID_LENGTH } from '../command/slug.js';
+import { compareCodeUnits } from '../compare.js';
+import { fitId, MAX_ID_LENGTH, slugify } from '../command/slug.js';
 
 /**
  * The reserved file names on Windows (F03 FR-05). The same 24 names as
@@ -17,10 +18,10 @@ export const WINDOWS_RESERVED: ReadonlySet<string> = (() => {
  */
 export class IdNamespace {
   private readonly used = new Set<string>();
-  /** Per base, the suffix to try next: the used set only grows. */
+  /** Per base, the suffix to try next: every suffix below it is used, and the used set only grows. */
   private readonly next = new Map<string, number>();
 
-  constructor(private readonly files: boolean) {}
+  constructor(readonly files: boolean) {}
 
   has(id: string): boolean {
     return this.used.has(id);
@@ -31,20 +32,31 @@ export class IdNamespace {
     this.used.add(id);
   }
 
-  /** The first usable of `base`, `base_2`, `base_3`, … (FR-04), now given. */
-  give(base: string): string {
-    if (this.usable(base)) return this.add(base);
+  /**
+   * The first usable of `base`, `base_2`, `base_3`, … (FR-04), now given.
+   * `blocked` ids are not usable for this call only (FR-07's second group).
+   */
+  give(base: string, blocked?: ReadonlySet<string>): string {
+    if (this.usable(base, blocked)) return this.add(base);
+    let firstBlocked: number | undefined;
     for (let n = this.next.get(base) ?? 2; ; n += 1) {
       const candidate = suffixed(base, n);
       if (this.usable(candidate)) {
-        this.next.set(base, n + 1);
-        return this.add(candidate);
+        if (!blocked?.has(candidate)) {
+          this.next.set(base, firstBlocked ?? n + 1);
+          return this.add(candidate);
+        }
+        firstBlocked ??= n;
       }
     }
   }
 
-  private usable(id: string): boolean {
-    return !this.used.has(id) && !(this.files && WINDOWS_RESERVED.has(id));
+  private usable(id: string, blocked?: ReadonlySet<string>): boolean {
+    return (
+      !this.used.has(id) &&
+      !(this.files && WINDOWS_RESERVED.has(id)) &&
+      !blocked?.has(id)
+    );
   }
 
   private add(id: string): string {
@@ -60,4 +72,86 @@ function suffixed(base: string, n: number): string {
   return base.length <= room
     ? `${base}${suffix}`
     : `${fitId(base.slice(0, room))}${suffix}`;
+}
+
+const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+
+/** A key or a relationship to give an id (FR-07). */
+export interface Named {
+  /** The table name (of the child, for a relationship) as the model has it. */
+  table: string;
+  schema?: string;
+  name?: string;
+  /** The base when there is no name: `pk`, `ak`, `ie`, or `<parent>_<child>` cut to 63. */
+  unnamed: string;
+  /** The base when the slug of the name is empty: `key` or `relationship`. */
+  empty: string;
+}
+
+/** An id of FR-07 and the `physical.name` to write, if any. */
+export interface NamedId {
+  id: string;
+  physicalName?: string;
+}
+
+/**
+ * FR-07's three groups (decision 23), in `ids`. (1) A name `<table>_R`
+ * whose rest `R` is an id (and, for files, not a Windows name) is a made
+ * name. (2) The first group: a rest no other made name has is the id, with
+ * no `physical.name`; a rest two have sends both to the third group, and
+ * the second group cannot use it. (3) The second group: the unnamed, in the
+ * order given. (4) The third group: the rest, by schema, table and name
+ * (then the order given), from the slug of the name, with `physical.name`.
+ */
+export function giveNamedIds(
+  items: readonly Named[],
+  ids: IdNamespace,
+): NamedId[] {
+  const out: NamedId[] = new Array<NamedId>(items.length);
+  const rests = new Map<string, number[]>();
+  items.forEach((item, k) => {
+    const prefix = `${item.table}_`;
+    if (item.name === undefined || !item.name.startsWith(prefix)) return;
+    const rest = item.name.slice(prefix.length);
+    if (!ID_PATTERN.test(rest)) return;
+    if (ids.files && WINDOWS_RESERVED.has(rest)) return;
+    const list = rests.get(rest);
+    if (list) list.push(k);
+    else rests.set(rest, [k]);
+  });
+  const repeated = new Set<string>();
+  for (const [rest, list] of rests) {
+    if (list.length === 1) {
+      ids.take(rest);
+      out[list[0]!] = { id: rest };
+    } else {
+      repeated.add(rest);
+    }
+  }
+  const third: number[] = [];
+  items.forEach((item, k) => {
+    if (out[k] !== undefined) return;
+    if (item.name === undefined)
+      out[k] = { id: ids.give(item.unnamed, repeated) };
+    else third.push(k);
+  });
+  third.sort((a, b) => {
+    const x = items[a]!;
+    const y = items[b]!;
+    return (
+      Number(x.schema !== undefined) - Number(y.schema !== undefined) ||
+      compareCodeUnits(x.schema ?? '', y.schema ?? '') ||
+      compareCodeUnits(x.table, y.table) ||
+      compareCodeUnits(x.name!, y.name!) ||
+      a - b
+    );
+  });
+  for (const k of third) {
+    const name = items[k]!.name!;
+    out[k] = {
+      id: ids.give(slugify(name) || items[k]!.empty),
+      physicalName: name,
+    };
+  }
+  return out;
 }

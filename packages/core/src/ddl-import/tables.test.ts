@@ -505,6 +505,49 @@ describe('테이블과 이름', () => {
     });
   });
 
+  describe('NULL 여부 (나)', () => {
+    const nullables = (result: DdlImport) =>
+      result.model!.entities[0]!.data.attributes.map((a) => a.nullable);
+
+    test.each(both)(
+      '%s: a column of the primary key is not nullable without NOT NULL',
+      (d) => {
+        const result = importDdl(
+          'CREATE TABLE t (a int, b int, c int UNIQUE, d int PRIMARY KEY); CREATE TABLE u (a int, b int, c int, PRIMARY KEY (b, a));',
+          d,
+        );
+        expect(nullables(result)).toEqual([
+          undefined,
+          undefined,
+          undefined,
+          false,
+        ]);
+        expect(
+          result.model!.entities[1]!.data.attributes.map((a) => a.nullable),
+        ).toEqual([false, false, undefined]);
+      },
+    );
+
+    test.each(both)('%s: DROP NOT NULL does not win over (나)', (d) => {
+      const result = importDdl(
+        'CREATE TABLE t (a int NOT NULL, b int, PRIMARY KEY (a)); ALTER TABLE t ALTER COLUMN a DROP NOT NULL;',
+        d,
+      );
+      expect(nullables(result)).toEqual([false, undefined]);
+    });
+
+    test.each(both)(
+      '%s: a primary key that is not imported does not make its columns NOT NULL',
+      (d) => {
+        const result = importDdl(
+          'CREATE TABLE t (a int, b int, c int, PRIMARY KEY (c, nope), PRIMARY KEY (a), PRIMARY KEY (b));',
+          d,
+        );
+        expect(nullables(result)).toEqual([false, undefined, undefined]);
+      },
+    );
+  });
+
   describe('지금 스키마와 테이블 찾기', () => {
     test('mysql: USE sets the schema of the tables after it', () => {
       const result = importDdl(

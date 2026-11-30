@@ -2,6 +2,13 @@ import { compareCodeUnits } from '../compare.js';
 import type { Model } from '../model/types.js';
 import { validateModel } from '../validate/index.js';
 import { defaultOf } from './build/defaults.js';
+import {
+  addSerialKeys,
+  buildKeys,
+  resolveKeys,
+  warnKeyOptions,
+  type ImportedKey,
+} from './build/keys.js';
 import { buildEntities } from './build/entities.js';
 import { declaresAutoIncrement } from './build/nullability.js';
 import {
@@ -15,7 +22,7 @@ import { Unparsed } from './cursor.js';
 import { compareImportIssues, LineIndex, quote } from './issues.js';
 import { parseStatement, STATEMENT_LABELS } from './parser.js';
 import { splitStatements } from './statements.js';
-import { Catalog, labelOf, type Column } from './tables.js';
+import { Catalog, labelOf, type Column, type Table } from './tables.js';
 import type {
   DdlImport,
   DdlImportCounts,
@@ -182,7 +189,23 @@ export function importDdl(
     return { issues: issues.sort(compareImportIssues), counts };
   }
 
-  // Steps 3 to 5 of FR-01, then 8, then 10, then 11.
+  // Step 2: the keys, with the columns at the end of the text.
+  const keyed = new Map<Table, ImportedKey[]>();
+  const inPrimaryKey = new Set<Column>();
+  for (const table of remaining) {
+    const imported = resolveKeys(
+      table,
+      (name) => table.columnIndex.get(catalog.columnKey(name)),
+      warn,
+    );
+    for (const key of imported) {
+      if (key.kind === 'primary') {
+        for (const column of key.columns) inPrimaryKey.add(column);
+      }
+    }
+    keyed.set(table, imported);
+  }
+  // Steps 3 to 5, then 7 and 8, then 10, then 11.
   const typings = new Map<Column, Typing>();
   for (const table of remaining) {
     for (const column of table.columns) {
@@ -191,23 +214,41 @@ export function importDdl(
         dialect === 'mysql'
           ? unfoldSerial(input)
           : { pieces: input, serial: false };
+      const notNull = column.notNull || inPrimaryKey.has(column);
       typings.set(column, {
         table,
         column,
         pieces: unfolded.pieces,
         serial: unfolded.serial,
-        notNull: column.notNull,
-        required: column.notNull || declaresAutoIncrement(input, dialect),
+        notNull,
+        required: notNull || declaresAutoIncrement(input, dialect),
         restored: false,
       });
     }
+    addSerialKeys(
+      table,
+      keyed.get(table)!,
+      (column) => typings.get(column)!.serial,
+      (a, b) => catalog.columnKey(a) === catalog.columnKey(b),
+    );
   }
   if (dialect === 'postgresql') restoreSerials([...typings.values()], catalog);
+  for (const table of remaining) warnKeyOptions(table, keyed.get(table)!, warn);
   const built = buildEntities(
     remaining,
     dialect,
     (column) => typings.get(column)!.required,
   );
+  for (const { table, entity } of built) {
+    const attributeIds = new Map<Column, string>();
+    table.columns.forEach((column, k) => {
+      attributeIds.set(column, entity.attributes[k]!.id);
+    });
+    const keys = buildKeys(table, keyed.get(table)!, (column) =>
+      attributeIds.get(column)!,
+    );
+    if (keys.length > 0) entity.keys = keys;
+  }
   for (const { table, entity } of built) {
     table.columns.forEach((column, k) => {
       applyType(entity.attributes[k]!, typings.get(column)!.pieces, dialect);
@@ -272,6 +313,11 @@ export function importDdl(
   counts.entities = model.entities.length;
   for (const { data } of model.entities) {
     counts.attributes += data.attributes.length;
+    for (const key of data.keys ?? []) {
+      if (key.kind === 'primary') counts.primaryKeys += 1;
+      else if (key.kind === 'alternate') counts.alternateKeys += 1;
+      else counts.inversionKeys += 1;
+    }
   }
   return { model, issues: issues.sort(compareImportIssues), counts };
 }

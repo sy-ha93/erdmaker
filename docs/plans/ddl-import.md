@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/ddl-import.md](../analysis/ddl-import.md) · **결정 기록**: [docs/decisions/ddl-import.md](../decisions/ddl-import.md) (D-00~D-04)
 **브랜치**: `feature/ddl-import` · **기준 커밋**: `docs/handoff/ddl-import-base.txt`(`8a14657`)
 **기준선**: `docs/handoff/ddl-import-baseline.txt`(테스트 파일 146개, 3282 통과, 2 건너뜀, `pnpm test` 113.84초. 리드가 단계 0의 관문을 돌린 때는 같은 수에 108.06초였다. 7장)
-**상태**: 진행 중 (단계 4/12 완료)
+**상태**: 진행 중 (단계 5/12 완료)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 I1~I12와 S1~S30은 스펙에 이미 들어갔다(D-04, 결정 47~58). 그래서 분석 2장과 9장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(돌려 본 결과), 3장(코드의 사실), 4장(재사용과 자리), 5장(확인하지 못한 것), 6장(임시 파서의 자리)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F06 계획"은 [ddl-export.md](./ddl-export.md)다.
 
@@ -229,12 +229,12 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 ### 단계 5: 키와 ID
 
-**목표**: 키가 FR-07대로 가져와지거나 문제 하나로 버려지고, ID와 `physical.name`이 세 무리로 정해진다. PK 컬럼이 `nullable: false`다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-07(FK의 인덱스와 관계의 ID를 뺀 전부), FR-04((나)), FR-05(`SERIAL`이 품은 키), FR-01(걸음 2, 3, 4, 7의 옵션 경고, 8의 키), FR-10(`index-skipped`, `duplicate-primary-key`, 키의 `unknown-column`·`option-ignored`, "첫 토큰" 표) · **AC**: AC-04를 닫는다(AC-05, AC-07을 먼저) · **독립 리뷰 대상**
+**목표**: 키가 FR-07대로 가져와지거나 문제 하나로 버려지고, ID와 `physical.name`이 세 무리로 정해진다. PK 컬럼이 `nullable: false`다. · **위험**: 중간 · **상태**: 완료 · **요구사항**: FR-07(FK의 인덱스와 관계의 ID를 뺀 전부), FR-04((나)), FR-05(`SERIAL`이 품은 키), FR-01(걸음 2, 3, 4, 7의 옵션 경고, 8의 키), FR-10(`index-skipped`, `duplicate-primary-key`, 키의 `unknown-column`·`option-ignored`, "첫 토큰" 표) · **AC**: AC-04를 닫는다(AC-05, AC-07을 먼저) · **독립 리뷰 대상**
 
-- [ ] 5.1 **테스트**: `ddl-import/keys.test.ts` "키와 ID". AC-07에서 **MySQL이 만든 인덱스**와 FK의 63자 둘만 뺀 전부: 종류와 순서, MySQL의 PK 이름, 버리는 이유 여섯의 문구, 옵션 표의 (행, 자리)마다, 컬럼절 넷, 한정이름의 콜레이션과 연산자 클래스, 둘째 PK, 세 무리(FR-07의 예 가운데 키의 것, `T_pk`·이름 없는 UNIQUE·`PK`), 겹친 뒷글(둘째 무리는 못 쓰고 셋째 무리는 쓴다), 63자, 결정 48의 셋, "버리는 키는 문제 하나"의 다섯 쌍과 "버려진 PK는 세지 않는다", 뒤의 `ADD COLUMN`으로 생긴 컬럼, 자리("첫 토큰" 표의 키 행마다), 이름 없는 키의 세 문구, **이름이 `con`인 인덱스의 키 ID가 `con`**(키는 파일이 아니다. 결정 4). `tables.test.ts`에 PK 컬럼의 `nullable: false`와 `DROP NOT NULL`이 (나)를 이기지 못함을 더한다. `types.test.ts`에 AC-05의 **MySQL의 `SERIAL`**의 키와 **겹치지 않는다** 문단을 더한다(FK의 한 문장은 단계 6).
-- [ ] 5.2 **구현**: `build/keys.ts`(걸음 2, 3의 품은 키, 7의 옵션 경고, 8의 키. 뒷글과 이름은 맵으로), `build/nullability.ts`의 (나), `counts`의 키 셋.
-- [ ] 5.3 **깨뜨려 확인할 것**: (1) 버리는 이유의 순서를 바꿈(없는 컬럼을 FULLTEXT보다 먼저) (2) 버린 키의 `DESC` 경고를 냄 (3) 버려진 첫 PK 뒤의 PK를 둘째로 침 (4) 키의 컬럼을 그 문장 때의 컬럼에서 찾음 (5) `USING hash`를 적힌 대로 문구에, `USING BTREE`에 경고 (6) `USING INDEX TABLESPACE`를 `USING INDEX`로 경고 (7) MySQL의 `CONSTRAINT c UNIQUE KEY i`를 `c`로, FK처럼 (8) PostgreSQL에서 PK 이름을 버림, MySQL에서 지킴 (9) 만든 이름: `<테이블명>_`을 접어서 견줌, 뒷글이 겹쳐도 첫 무리로 (10) 둘째 무리를 테이블 순서가 아닌 맵의 순서로 (11) 셋째 무리의 정렬에서 스키마를 뺌 (12) `SERIAL PRIMARY KEY`에 품은 키를 더함, `MODIFY … SERIAL` 때마다 더함, `MODIFY id bigint` 뒤에도 더함 (13) 컬럼절의 `CONSTRAINT n UNIQUE`의 자리를 `CONSTRAINT`로 (14) 키의 이름 공간에 예약 이름을 적용(`con`이 `con_2`가 된다).
-- [ ] 5.4 **검증**: 단계 관문(`stage=5`), 증명. 커밋(`Import keys and indexes and give them ids`).
+- [x] 5.1 **테스트**: `ddl-import/keys.test.ts` "키와 ID". AC-07에서 **MySQL이 만든 인덱스**와 FK의 63자 둘만 뺀 전부: 종류와 순서, MySQL의 PK 이름, 버리는 이유 여섯의 문구, 옵션 표의 (행, 자리)마다, 컬럼절 넷, 한정이름의 콜레이션과 연산자 클래스, 둘째 PK, 세 무리(FR-07의 예 가운데 키의 것, `T_pk`·이름 없는 UNIQUE·`PK`), 겹친 뒷글(둘째 무리는 못 쓰고 셋째 무리는 쓴다), 63자, 결정 48의 셋, "버리는 키는 문제 하나"의 다섯 쌍과 "버려진 PK는 세지 않는다", 뒤의 `ADD COLUMN`으로 생긴 컬럼, 자리("첫 토큰" 표의 키 행마다), 이름 없는 키의 세 문구, **이름이 `con`인 인덱스의 키 ID가 `con`**(키는 파일이 아니다. 결정 4). `tables.test.ts`에 PK 컬럼의 `nullable: false`와 `DROP NOT NULL`이 (나)를 이기지 못함을 더한다. `types.test.ts`에 AC-05의 **MySQL의 `SERIAL`**의 키와 **겹치지 않는다** 문단을 더한다(FK의 한 문장은 단계 6).
+- [x] 5.2 **구현**: `build/keys.ts`(걸음 2, 3의 품은 키, 7의 옵션 경고, 8의 키. 뒷글과 이름은 맵으로), `build/nullability.ts`의 (나), `counts`의 키 셋.
+- [x] 5.3 **깨뜨려 확인할 것**: (1) 버리는 이유의 순서를 바꿈(없는 컬럼을 FULLTEXT보다 먼저) (2) 버린 키의 `DESC` 경고를 냄 (3) 버려진 첫 PK 뒤의 PK를 둘째로 침 (4) 키의 컬럼을 그 문장 때의 컬럼에서 찾음 (5) `USING hash`를 적힌 대로 문구에, `USING BTREE`에 경고 (6) `USING INDEX TABLESPACE`를 `USING INDEX`로 경고 (7) MySQL의 `CONSTRAINT c UNIQUE KEY i`를 `c`로, FK처럼 (8) PostgreSQL에서 PK 이름을 버림, MySQL에서 지킴 (9) 만든 이름: `<테이블명>_`을 접어서 견줌, 뒷글이 겹쳐도 첫 무리로 (10) 둘째 무리를 테이블 순서가 아닌 맵의 순서로 (11) 셋째 무리의 정렬에서 스키마를 뺌 (12) `SERIAL PRIMARY KEY`에 품은 키를 더함, `MODIFY … SERIAL` 때마다 더함, `MODIFY id bigint` 뒤에도 더함 (13) 컬럼절의 `CONSTRAINT n UNIQUE`의 자리를 `CONSTRAINT`로 (14) 키의 이름 공간에 예약 이름을 적용(`con`이 `con_2`가 된다).
+- [x] 5.4 **검증**: 단계 관문(`stage=5`), 증명. 커밋(`Import keys and indexes and give them ids`).
 
 **관문**: `keys.test.ts` 55개 이상, `tables.test.ts` +2, `types.test.ts` +6(78 → 84). `-t '키와 ID'`와 `-t '테이블과 이름'`이 각각 1개 이상 돈다. `pnpm test` 전체가 155파일 이상, 3662 통과 이상, 건너뜀 2. `pnpm lint` 통과.
 **위험**: 결정 53(버리는 키의 순서)과 "첫 토큰" 표는 임시 파서에 없다. 리뷰어의 판정기가 첫 확인이다.
@@ -607,6 +607,7 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 - **단계 2 (2026-11-30)**: 단계 관문(`stage=2`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=2`로 바꿔 돌렸다. `pnpm test` 끝 줄: **152파일, 4100 통과, 2 건너뜀, 118.06초**(하한 152·3465·2. R2의 테스트를 더하기 전의 첫 실행은 4099 통과, 112.60초). 새 파일의 테스트 수(JSON 보고서): `grammar.test.ts` **272**(하한 60), `tables.test.ts` **72**(하한 30), `ids.test.ts` **82**(하한 6), `statements.test.ts` 54 → **78**(+24, 하한 +10). `-t '테이블과 이름'`이 154개 돈다(`tables.test.ts`와 `ids.test.ts`의 `describe`). `ddl-import/`의 테스트 여섯 파일은 함께 약 1.1초다.
 - **단계 3 (2026-12-01)**: 단계 관문(`stage=3`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=3`으로 바꿔 돌렸다. `pnpm test` 끝 줄: **153파일, 4368 통과, 2 건너뜀, 121.94초**(하한 153·3537·2). 새 파일의 테스트 수(JSON 보고서): `types.test.ts` **248**(하한 72). `-t '타입'`은 `types.test.ts`의 `describe`가 돈다. `ddl-import/`의 테스트 일곱 파일은 함께 1,086개다.
 - **단계 4 (2026-12-01)**: 단계 관문(`stage=4`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=4`로 바꿔 돌렸다. `pnpm test` 끝 줄: **154파일, 4569 통과, 2 건너뜀, 107.07초**(하한 154·3599·2). 새 파일과 늘어난 수(JSON 보고서): `defaults.test.ts` **188**(하한 55), `statements.test.ts` 78 → **79**(+1, 하한 +1), `types.test.ts` 248 → **260**(+12, 하한 +6). `-t '기본값'`이 222개, `-t '렉서와 문장'`이 642개 돈다. `ddl-import/`의 테스트 여덟 파일은 함께 1,287개다.
+- **단계 5 (2026-12-01)**: 단계 관문(`stage=5`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=5`로 바꿔 돌렸다. `pnpm test` 끝 줄: **155파일, 4842 통과, 2 건너뜀, 115.59초**(하한 155·3662·2). 새 파일과 늘어난 수(JSON 보고서): `keys.test.ts` **130**(하한 55), `tables.test.ts` 79 → **85**(+6, 하한 +2), `types.test.ts` 297 → **312**(+15, 하한 +6). `ddl-import/`의 테스트 아홉 파일은 함께 1,560개다.
 
 ### 정한 세부
 
@@ -659,6 +660,16 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 - **TEXT 계열의 "첫 낱말"**: 끝난 `physical.types.mysql`의 맨 앞에서 `[A-Za-z0-9_$]`가 이어진 글을 ASCII 소문자로 한 것이다(그 글을 렉서로 다시 나누지 않는다. 단계 3의 D-06과 같다).
 - **`sequence-not-imported`**: 되돌리지 않은 컬럼의 기본값이 식이고 그 글이 ASCII 대소문자를 무시해 `nextval(`로 시작하면 낸다. PostgreSQL은 괄호를 벗기지 않으므로 식의 글이 FR-05의 이은 글이다. 자리는 그 컬럼 정의의 이름 토큰, `<t>`는 테이블이 만들어질 때의 철자(D-06), `<c>`는 정의된 철자다.
 - **테스트 글의 꼴**: `defaults.test.ts`는 키·FK가 없는 테이블 하나로 `default`(와 사례에 따라 `type`, `physical.types`, `nullable`)와 문제 목록 전체를 본다. TEXT 계열 18개는 `<낱말> INVISIBLE`로 날것을 남겨 본다(`longtext`·`longblob`·`json`은 그대로 적으면 날것이 없다). 왕복은 AC-06의 예를 모은 테이블 하나를 방언마다 가져오고, 내보내고(`default-type`과 오류 없음), 다시 가져와 `serializeModel`을 견준다.
+
+**단계 5**
+
+- **모듈**: `build/keys.ts`(걸음 2의 `resolveKeys`, 걸음 3의 키 쪽 `addSerialKeys`, 걸음 7의 `warnKeyOptions`, 걸음 8의 키 `buildKeys`). FR-07의 세 무리는 `ids.ts`의 `giveNamedIds`(항목마다 테이블명, 스키마, 이름, 이름 없을 때의 바탕, 슬러그가 빌 때의 바탕)다. 단계 6의 관계가 같은 함수를 쓴다. `IdNamespace.give`가 둘째 무리를 위해 "이번에만 쓸 수 없는 ID"(겹친 뒷글)를 받는다. 그 ID를 건너뛴 때는 다음 꼬리 수의 기억을 그 자리 앞에 둔다(셋째 무리가 그 ID를 쓸 수 있어야 한다).
+- **차례**(`import.ts`): 걸음 2(테이블마다, 글이 끝났을 때의 컬럼 색인으로 찾는다) → 컬럼마다 걸음 3의 타입과 걸음 4((가)·(나)·(다)) → 테이블마다 걸음 3의 품은 키 → 걸음 5 → 걸음 7의 옵션 경고(FK 인덱스 버리기는 단계 6에서 그 앞에 든다) → 걸음 8(엔터티·속성, 그다음 키) → 10 → 11. `Typing.notNull`이 (가) 또는 (나)라 serial 되돌리기의 조건 (2)가 가져온 PK를 본다.
+- **옵션 경고**: 요소의 옵션(요소 순)과 키의 옵션을 모아 같은 글은 하나로 낸다(FR-10의 "(객체, 옵션)마다 1"). 같은 자리의 경고 여럿의 차례는 문제의 정렬(`message`)이 정한다.
+- **같은 컬럼 두 번**은 찾은 컬럼 객체가 같은지로 본다(그래서 MySQL의 `a`와 `A`가 같다). 없는 컬럼의 `<c>`는 요소의 이름을 접은 것이다(단계 2의 정한 세부와 같다).
+- **키 목록과 둘째 무리의 순서**: 가져온 키를 종류(`primary`, `alternate`, `inversion`)로 안정 정렬한 차례가 키 목록이고 둘째 무리가 ID를 받는 차례다. 바탕(`pk`, `ak`, `ie`)이 종류마다 달라 종류 사이의 차례는 결과에 닿지 않는다. `SERIAL`이 품은 키는 적힌 키들 뒤다(D-06. 아래 "멈추고 물은 것").
+- **키가 없는 엔터티**는 `keys`를 적지 않는다.
+- **테스트 글의 꼴**: `keys.test.ts`는 엔터티의 `keys` 전체와 문제 목록 전체를 견준다(FK가 없는 글만 쓴다). 자리는 `tables.test.ts`의 `at`과 같은 표식이다. 기대값은 FR-07, FR-10, AC-04, AC-05, AC-07의 글에서 옮겼다.
 
 ### 깨뜨려 확인한 것
 
@@ -747,6 +758,27 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 살아남은 변이는 없다.
 
+**단계 5** (5.3의 열넷(나눈 것은 따로)을 하나씩 넣고 `ddl-import/`의 테스트 1,560개를 돌린 뒤 되돌렸다. 괄호는 실패한 테스트 수)
+
+| # | 변이 | 실패한 테스트 |
+| --- | --- | --- |
+| 1 | 없는 컬럼을 FULLTEXT보다 먼저 | "FULLTEXT with a missing column is FULLTEXT only"(1) |
+| 2 | 버린 키의 옵션 경고도 냄 | "a key that is not imported gives no option warning"(1) |
+| 3 | 버려진 PK도 첫 PK로 셈 | 버려진 PK 뒤의 PK 넷과 (나)의 두 방언(6) |
+| 4 | 키의 컬럼을 그 문장 때의 컬럼에서 찾음(정의가 키보다 앞인 컬럼만) | 뒤의 `ADD COLUMN` 둘, `MODIFY`의 키 둘(4) |
+| 5 | `USING` 방법을 적힌 대로 문구에(괄호 뒤 / 괄호 앞) / `USING BTREE`에 경고(괄호 뒤 / 괄호 앞) | (2) / (4) / (2) / (4) |
+| 6 | `USING INDEX TABLESPACE`를 `USING INDEX`로 경고 | (1) |
+| 7 | MySQL `CONSTRAINT c UNIQUE KEY i`를 `c`로 / 인덱스 이름을 버림(FK처럼) | 결정 48과 자리(2) / (8) |
+| 8 | PostgreSQL에서 PK 이름을 버림 / MySQL에서 지킴 | (4) / (2) |
+| 9 | `<테이블명>_`을 접어서 견줌 / 뒷글이 겹쳐도 첫 무리로 | (2) / (2) |
+| 10 | 둘째 무리를 거꾸로(입력의 순서가 아니게) | (7) |
+| 11 | 셋째 무리의 정렬에서 스키마를 뺌 | **없음** |
+| 12 | `SERIAL PRIMARY KEY`에 품은 키를 더함 / 품은 키를 하나 더 더함 / `MODIFY id bigint` 뒤에도 더함 | (3) / (6) / (1) |
+| 13 | 컬럼절 `CONSTRAINT n UNIQUE`의 자리를 `CONSTRAINT`로 | "postgresql: each place of a key"(1) |
+| 14 | 키의 이름 공간에 예약 이름을 적용 | `con`의 두 방언과 24개(3) |
+
+살아남은 변이는 (11) 하나다. 키의 이름 공간은 테이블 하나이고 항목에 스키마가 없어 이 단계에서 닿는 길이 없다. 같은 함수를 쓰는 단계 6의 관계(모델 전체의 이름 공간)에서 잡는다. (12)의 "`MODIFY` 때마다 더함"은 품은 키를 글이 끝난 뒤에 컬럼마다 한 번 보는 구조라 그대로 넣을 수 없어 "하나 더 더함"으로 넣었다(되풀이한 `MODIFY` 사례는 테스트가 있다).
+
 ### 시간
 
 (단계 8, 10, 11, 12: 시간 테스트의 잰 값, 108.06초에 더한 `pnpm test`의 시간과 고쳐 적은 예산, `pnpm test:db`의 시간)
@@ -773,6 +805,8 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
   5. `SET search_path = ""`는 `an empty quoted identifier`.
   6. `duplicate-column`으로 버린 컬럼의 절(키, FK, `CHECK`의 경고)도 함께 버린다.
   그리고 작은 것 넷(가장 바깥 `CASE`, MySQL `NOT DEFERRABLE`, 너그러운 꼬리, `SET NOT NULL foo`)과 D-06 3의 자리(위 "정한 세부")를 리드가 받았다. 그 뒤에 둘을 더 물었고 리드가 둘 다 받았다(D-06, 커밋 `c2f1319`): `SET search_path = U&'a'`의 자리는 `&`, MySQL의 읽을 때 경고의 `<t>`는 결정 54의 맞춘 철자가 아니라 테이블이 만들어질 때의 철자다(`tables.test.ts` "a warning while reading names the schema as its table was made…"가 `shop.b`와 모델의 `Shop`을 본다).
+- **단계 5에서 멈추고 물은 것 (구현자 규칙 (2), 리드의 답은 결정 기록 D-06)**: 이름 없는 `SERIAL`의 품은 키가 FR-07 둘째 무리의 "입력에 나온 순서"에서 어디인가. 답은 (가) 적힌 키들 뒤(FR-05 "`alternate`들의 끝에")다: `CREATE TABLE t (id SERIAL, b int, KEY id (b), UNIQUE (b))`에서 `UNIQUE (b)`가 `ak`, 품은 키가 `ak_2`다. 테스트: `types.test.ts` "an unnamed serial key comes after the written unnamed keys (D-06)".
+- **단계 5의 테스트 먼저**: 새 테스트와 늘린 테스트를 담은 세 파일을 구현 전에 돌려 144개가 실패했다(통과한 것은 키가 결과에 닿지 않는 사례다). 구현 뒤 실패한 하나는 테스트의 잘못이었다(PostgreSQL에서 인용하지 않은 `t_AK`는 `t_ak`로 접힌다. 인용으로 고쳤다).
 - **단계 2의 테스트 먼저**: `ids.test.ts`는 구현 전에 실패를 봤다(파일 없음). 파서는 `grammar.test.ts`·`tables.test.ts`·`statements.test.ts`의 새 사례보다 먼저 짰다(계획과 다르다). 그 대신 새 세 파일을 단계 1의 `import.ts`(읽는 문장을 세기만 하는 판)로 돌려 실패를 봤다: 420개 가운데 350개 실패(통과한 70개는 단계 1의 54개와 읽는 문장이 아닌 것만 보는 사례다). 기대값은 스펙의 글에서 옮겼다.
 
 - **단계 3에서 멈추고 물은 것 (구현자 규칙 (2), 리드의 답은 결정 기록 D-06)**. 답마다 테스트를 넣었다(`types.test.ts` "a column with no type takes the words alone (D-06)", "only the final defaults of remaining tables share a sequence (D-06)" 셋).
@@ -822,5 +856,5 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 ---
 
-마지막 수정: 2026-12-01 (단계 4 완료)
-상태: 진행 중 (단계 4/12 완료)
+마지막 수정: 2026-12-01 (단계 5 완료)
+상태: 진행 중 (단계 5/12 완료)

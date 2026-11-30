@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { ddlDialects } from '../ddl/dialects/index.js';
 import { exportDdl } from '../ddl/export.js';
+import { serializeModel } from '../model/serialize.js';
 import type { AttributeData, DataType } from '../model/types.js';
 import { importDdl } from './import.js';
 import type { DdlImport, DdlImportDialect, DdlImportIssue } from './types.js';
@@ -897,6 +898,200 @@ describe('타입', () => {
 
     test('postgresql keeps serial', () => {
       expect(column(pg, 'SERIAL').types).toEqual(raw(pg, 'SERIAL'));
+    });
+  });
+
+  describe('MySQL의 SERIAL이 품은 키', () => {
+    const keysOf = (result: DdlImport, entity = 't') =>
+      result.model!.entities.find((e) => e.data.id === entity)!.data.keys;
+
+    test('CREATE TABLE p (id SERIAL, x int): one alternate key id', () => {
+      const result = importDdl('CREATE TABLE p (id SERIAL, x int);', my);
+      expect(keysOf(result, 'p')).toEqual([
+        {
+          id: 'id',
+          kind: 'alternate',
+          attributes: ['id'],
+          physical: { name: 'id' },
+        },
+      ]);
+      expect(result.issues).toEqual([]);
+    });
+
+    test('it is the model of what mysqldump writes for it', () => {
+      const serial = importDdl('CREATE TABLE p (id SERIAL, x int);', my);
+      const dumpedSerial = importDdl(
+        'CREATE TABLE p (id bigint unsigned NOT NULL AUTO_INCREMENT, x int, UNIQUE KEY id (id));',
+        my,
+      );
+      expect(serializeModel(serial.model!)).toEqual(
+        serializeModel(dumpedSerial.model!),
+      );
+    });
+
+    test('the exported text has no serial and one UNIQUE', () => {
+      const exported = exportDdl(
+        importDdl('CREATE TABLE p (id SERIAL, x int);', my).model!,
+        ddlDialects.mysql,
+      );
+      expect(exported.text).not.toMatch(/serial/i);
+      expect(exported.text.match(/UNIQUE/g)).toHaveLength(1);
+    });
+
+    test.each([
+      ['SERIAL PRIMARY KEY', { id: 'pk', kind: 'primary', attributes: ['id'] }],
+      ['SERIAL UNIQUE', { id: 'ak', kind: 'alternate', attributes: ['id'] }],
+    ])('id %s has that key only', (definition, expected) => {
+      const result = importDdl(`CREATE TABLE t (id ${definition}, x int);`, my);
+      expect(keysOf(result)).toEqual([expected]);
+    });
+
+    test('MODIFY … SERIAL again and again: one key, exported with no duplicate-name', () => {
+      const result = importDdl(
+        'CREATE TABLE t (id SERIAL); ALTER TABLE t MODIFY id SERIAL; ALTER TABLE t MODIFY id SERIAL;',
+        my,
+      );
+      expect(keysOf(result)).toEqual([
+        {
+          id: 'id',
+          kind: 'alternate',
+          attributes: ['id'],
+          physical: { name: 'id' },
+        },
+      ]);
+      const exported = exportDdl(result.model!, ddlDialects.mysql);
+      expect(
+        exported.issues.filter((issue) => issue.code === 'duplicate-name'),
+      ).toEqual([]);
+    });
+
+    test('a key named like the column leaves the serial key unnamed', () => {
+      for (const text of [
+        'CREATE TABLE u (a int, id int, KEY id (a)); ALTER TABLE u MODIFY id SERIAL;',
+        'CREATE TABLE u (a int, Id int, KEY iD (a)); ALTER TABLE u MODIFY ID SERIAL;',
+      ]) {
+        const result = importDdl(text, my);
+        const keys = keysOf(result, 'u')!;
+        expect(keys[0]).toEqual({
+          id: 'ak',
+          kind: 'alternate',
+          attributes: ['id'],
+        });
+        expect(keys).toHaveLength(2);
+        expect(keys[1]!.kind).toBe('inversion');
+      }
+    });
+
+    test('ALTER TABLE v ADD COLUMN x SERIAL is the key x', () => {
+      const result = importDdl(
+        'CREATE TABLE v (a int); ALTER TABLE v ADD COLUMN x SERIAL;',
+        my,
+      );
+      expect(keysOf(result, 'v')).toEqual([
+        {
+          id: 'x',
+          kind: 'alternate',
+          attributes: ['x'],
+          physical: { name: 'x' },
+        },
+      ]);
+    });
+
+    test('MODIFY … SERIAL then MODIFY … bigint has no key', () => {
+      const result = importDdl(
+        'CREATE TABLE t (id int); ALTER TABLE t MODIFY id SERIAL; ALTER TABLE t MODIFY id bigint;',
+        my,
+      );
+      expect(keysOf(result)).toBeUndefined();
+    });
+
+    test('keys of more columns, an index and a key on another column do not count', () => {
+      const result = importDdl(
+        'CREATE TABLE t (id SERIAL, b int, PRIMARY KEY (id, b), UNIQUE (b), KEY k (id));',
+        my,
+      );
+      expect(keysOf(result)).toEqual([
+        { id: 'pk', kind: 'primary', attributes: ['id', 'b'] },
+        { id: 'ak', kind: 'alternate', attributes: ['b'] },
+        {
+          id: 'id',
+          kind: 'alternate',
+          attributes: ['id'],
+          physical: { name: 'id' },
+        },
+        {
+          id: 'k',
+          kind: 'inversion',
+          attributes: ['id'],
+          physical: { name: 'k' },
+        },
+      ]);
+    });
+
+    test('a key that is not imported does not count, the serial key is at the end of the alternates', () => {
+      const result = importDdl(
+        'CREATE TABLE t (a int, id SERIAL, UNIQUE KEY u (id, id), UNIQUE KEY v (a)); ALTER TABLE t ADD UNIQUE KEY w (a);',
+        my,
+      );
+      expect(keysOf(result)!.map((k) => k.id)).toEqual(['v', 'w', 'id']);
+    });
+
+    test('an unnamed serial key comes after the written unnamed keys (D-06)', () => {
+      const result = importDdl(
+        'CREATE TABLE t (id SERIAL, b int, KEY id (b), UNIQUE (b));',
+        my,
+      );
+      expect(keysOf(result)).toEqual([
+        { id: 'ak', kind: 'alternate', attributes: ['b'] },
+        { id: 'ak_2', kind: 'alternate', attributes: ['id'] },
+        {
+          id: 'id',
+          kind: 'inversion',
+          attributes: ['b'],
+          physical: { name: 'id' },
+        },
+      ]);
+    });
+
+    test('two serial columns, in the order of the columns', () => {
+      const result = importDdl(
+        'CREATE TABLE t (b SERIAL, a SERIAL, UNIQUE KEY z (a));',
+        my,
+      );
+      expect(keysOf(result)!.map((k) => [k.id, k.attributes])).toEqual([
+        ['z', ['a']],
+        ['b', ['b']],
+      ]);
+    });
+  });
+
+  describe('serial 되돌리기의 (2): 가져온 PK (나)', () => {
+    test('a column of the primary key without NOT NULL is restored', () => {
+      const result = importDdl(
+        dumped('integer', 'public.t.id', 'PRIMARY KEY'),
+        pg,
+      );
+      const id = attributeOf(result, 't', 'id');
+      expect(typed(id)).toEqual({
+        type: integer,
+        types: raw(pg, 'serial'),
+        nullable: false,
+      });
+      expect(id.default).toBeUndefined();
+      expect(result.issues).toEqual([]);
+    });
+
+    test('a primary key that is not imported does not count', () => {
+      const text = [
+        'CREATE TABLE public.t (id bigint, x integer, PRIMARY KEY (x), PRIMARY KEY (id));',
+        'ALTER SEQUENCE public.t_id_seq OWNED BY public.t.id;',
+        "ALTER TABLE ONLY public.t ALTER COLUMN id SET DEFAULT nextval('public.t_id_seq'::regclass);",
+      ].join('\n');
+      expect(typed(attributeOf(importDdl(text, pg), 't', 'id'))).toEqual({
+        type: integer,
+        types: raw(pg, 'bigint'),
+        nullable: undefined,
+      });
     });
   });
 
