@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/ddl-import.md](../analysis/ddl-import.md) · **결정 기록**: [docs/decisions/ddl-import.md](../decisions/ddl-import.md) (D-00~D-04)
 **브랜치**: `feature/ddl-import` · **기준 커밋**: `docs/handoff/ddl-import-base.txt`(`8a14657`)
 **기준선**: `docs/handoff/ddl-import-baseline.txt`(테스트 파일 146개, 3282 통과, 2 건너뜀, `pnpm test` 113.84초. 리드가 단계 0의 관문을 돌린 때는 같은 수에 108.06초였다. 7장)
-**상태**: 진행 중 (단계 10/12 완료)
+**상태**: 진행 중 (단계 11/12 완료)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 I1~I12와 S1~S30은 스펙에 이미 들어갔다(D-04, 결정 47~58). 그래서 분석 2장과 9장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(돌려 본 결과), 3장(코드의 사실), 4장(재사용과 자리), 5장(확인하지 못한 것), 6장(임시 파서의 자리)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F06 계획"은 [ddl-export.md](./ddl-export.md)다.
 
@@ -308,13 +308,13 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 ### 단계 11: 실제 DB 테스트
 
-**목표**: `pnpm test:db`가 두 DB에서 FR-14의 1~4를 통과하고 F06의 DB 테스트가 그대로 통과한다. 설정, compose, CI는 고치지 않는다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-14(실제 DB 테스트) · **AC**: AC-12를 닫는다
+**목표**: `pnpm test:db`가 두 DB에서 FR-14의 1~4를 통과하고 F06의 DB 테스트가 그대로 통과한다. 설정, compose, CI는 고치지 않는다. · **위험**: 중간 · **상태**: 완료 · **요구사항**: FR-14(실제 DB 테스트) · **AC**: AC-12를 닫는다
 
-- [ ] 11.1 **도우미**: `testing/ddl-import/catalog.ts`(방언마다 그 데이터베이스의 테이블·컬럼·PK·UNIQUE·FK 수와 컬럼의 NOT NULL, FK의 `DELETE_RULE`을 묻는 질의). `testing/ddl/connect.ts`는 가져다 쓰기만 한다(MySQL의 `_linked` 데이터베이스는 만들어지지만 쓰지 않는다).
-- [ ] 11.2 **테스트**: `testing/ddl-import/postgresql.dbtest.ts`, `mysql.dbtest.ts`. FR-14의 1(대체 스키마: 가져와 내보낸 글이 한 번에 들어가고 카탈로그의 다섯 수가 가져오기의 `counts`와 내보내기의 `counts` 둘 다와 같다), 2(손으로 쓴 글. FR-14가 방언마다 적은 것을 `samples.ts`에 두고, 넣은 뒤 PK가 아닌 serial·identity·`AUTO_INCREMENT` 컬럼이 NOT NULL, MySQL의 `DELETE_RULE`이 `CASCADE`, 내보낸 글에 그 컬럼의 UNIQUE가 한 번), 3(덤프 표본: 테이블 10, 컬럼 35, FK 12. PostgreSQL은 스키마 `public`), 4(대체 스키마의 원래 글, 스키마 하나 변형). 넣기는 테스트마다 새 스키마나 테이블을 지운 뒤에 하거나 파일 안에서 데이터베이스를 걸음마다 비운다(방법을 7장에 적는다). PostgreSQL의 여러 문장은 `client.query(글)` 한 번으로 넣는다(단순 질의 프로토콜).
-- [ ] 11.3 **DB가 거부할 때**: 먼저 테스트의 글이 FR-14가 적은 것인지 본다. 스펙의 규칙대로 가져와 낸 글을 DB가 거부하거나 카탈로그의 수가 다르면 구현자 규칙 (3)이다: 멈추고 알린다. 글을 줄여 통과시키지 않는다. 생성기의 원래 글(4)이 거부되면 생성기를 고치고 단계 8의 상수를 8.3의 절차로 다시 정한다(7장에 적는다).
-- [ ] 11.4 **깨뜨려 확인할 것**: (1) 컨테이너를 내린 채 `pnpm test:db`: 실패하고 건너뛰지 않으며 문구가 도우미의 것 (2) MySQL `text`의 식 기본값을 리터럴로 가져옴: 2가 오류 1101로 실패 (3) `SERIAL`의 품은 키를 `MODIFY`마다 더함: 2가 실패 (4) `MATCH SIMPLE`의 동작을 버림: `DELETE_RULE` 단언이 실패 (5) serial 되돌리기를 끔: 내보낸 글이 없는 시퀀스 때문에 실패 (6) 생성기의 PostgreSQL 글에 `search_path`를 비우는 줄을 넣음: 4가 실패 (7) 카탈로그의 FK 수 질의를 다른 데이터베이스까지 셈(수가 어긋나는지).
-- [ ] 11.5 **검증**: 컨테이너를 띄우고 `pnpm test:db`를 세 번 잇달아(각 실행의 장부에 적힌 데이터베이스가 남지 않았음을 끝에 본다). 단계 관문(`stage=11`. 컨테이너와 상관없이 통과해야 한다), 증명. 끝나면 `docker compose -f docker-compose.test.yml down -v`. 커밋(`Test the imported and re-exported DDL against PostgreSQL and MySQL`). CI의 작업 `db`는 PR에서 리드가 본다(걸린 시간을 7장에 적는다).
+- [x] 11.1 **도우미**: `testing/ddl-import/catalog.ts`(방언마다 그 데이터베이스의 테이블·컬럼·PK·UNIQUE·FK 수와 컬럼의 NOT NULL, FK의 `DELETE_RULE`을 묻는 질의). `testing/ddl/connect.ts`는 가져다 쓰기만 한다(MySQL의 `_linked` 데이터베이스는 만들어지지만 쓰지 않는다).
+- [x] 11.2 **테스트**: `testing/ddl-import/postgresql.dbtest.ts`, `mysql.dbtest.ts`. FR-14의 1(대체 스키마: 가져와 내보낸 글이 한 번에 들어가고 카탈로그의 다섯 수가 가져오기의 `counts`와 내보내기의 `counts` 둘 다와 같다), 2(손으로 쓴 글. FR-14가 방언마다 적은 것을 `samples.ts`에 두고, 넣은 뒤 PK가 아닌 serial·identity·`AUTO_INCREMENT` 컬럼이 NOT NULL, MySQL의 `DELETE_RULE`이 `CASCADE`, 내보낸 글에 그 컬럼의 UNIQUE가 한 번), 3(덤프 표본: 테이블 10, 컬럼 35, FK 12. PostgreSQL은 스키마 `public`), 4(대체 스키마의 원래 글, 스키마 하나 변형). 넣기는 테스트마다 새 스키마나 테이블을 지운 뒤에 하거나 파일 안에서 데이터베이스를 걸음마다 비운다(방법을 7장에 적는다). PostgreSQL의 여러 문장은 `client.query(글)` 한 번으로 넣는다(단순 질의 프로토콜).
+- [x] 11.3 **DB가 거부할 때**: 먼저 테스트의 글이 FR-14가 적은 것인지 본다. 스펙의 규칙대로 가져와 낸 글을 DB가 거부하거나 카탈로그의 수가 다르면 구현자 규칙 (3)이다: 멈추고 알린다. 글을 줄여 통과시키지 않는다. 생성기의 원래 글(4)이 거부되면 생성기를 고치고 단계 8의 상수를 8.3의 절차로 다시 정한다(7장에 적는다).
+- [x] 11.4 **깨뜨려 확인할 것**: (1) 컨테이너를 내린 채 `pnpm test:db`: 실패하고 건너뛰지 않으며 문구가 도우미의 것 (2) MySQL `text`의 식 기본값을 리터럴로 가져옴: 2가 오류 1101로 실패 (3) `SERIAL`의 품은 키를 `MODIFY`마다 더함: 2가 실패 (4) `MATCH SIMPLE`의 동작을 버림: `DELETE_RULE` 단언이 실패 (5) serial 되돌리기를 끔: 내보낸 글이 없는 시퀀스 때문에 실패 (6) 생성기의 PostgreSQL 글에 `search_path`를 비우는 줄을 넣음: 4가 실패 (7) 카탈로그의 FK 수 질의를 다른 데이터베이스까지 셈(수가 어긋나는지).
+- [x] 11.5 **검증**: 컨테이너를 띄우고 `pnpm test:db`를 세 번 잇달아(각 실행의 장부에 적힌 데이터베이스가 남지 않았음을 끝에 본다). 단계 관문(`stage=11`. 컨테이너와 상관없이 통과해야 한다), 증명. 끝나면 `docker compose -f docker-compose.test.yml down -v`. 커밋(`Test the imported and re-exported DDL against PostgreSQL and MySQL`). CI의 작업 `db`는 PR에서 리드가 본다(걸린 시간을 7장에 적는다).
 
 **관문**: `pnpm test:db`가 종료 0이고 파일 4개(F06의 둘 포함), 새 테스트 8개 이상이 통과하며 F06의 테스트 수가 전과 같다. 컨테이너를 내리면 0이 아니다. `pnpm test`는 단계 10과 같은 수이고 돈 파일에 `.dbtest.ts`가 없다. `pnpm lint` 통과(`*.dbtest.ts`의 타입 검사 포함).
 **위험**: 363 테이블의 글을 한 번에 넣는 시간(`testTimeout` 60초 안인지)을 재지 않았다. 넘으면 설정을 고치지 말고 알린다(FR-16이 `vitest.db.config.ts`를 그대로 두라고 했다). `pnpm test:db`가 약 5초에서 얼마로 느는지 7장에 적는다(`CLAUDE.md`의 값을 단계 12에서 고친다).
@@ -617,6 +617,8 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 - **단계 10 (2026-12-01)**: 단계 관문(`stage=10`) **종료 0**, 증명(`changed`에 5장 표의 다섯 파일) **종료 0**, "단계 10부터 더 보는 것" **종료 0**. 세 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`을 `stage=10`으로, `changed=()`를 다섯 경로로만 바꿔 돌렸다. `pnpm test` 끝 줄: **165파일 통과·1 건너뜀(166), 5496 통과, 3 건너뜀, 141.53초**(하한 166·3942·3). 테스트 수(JSON 보고서): `import-ddl.test.ts` **60**(하한 35), `core-entry.test.ts` 6 → **7**(+1, 하한 +1), `bundle.test.ts` 4(있던 테스트에 단계를 더했다), `validate.test.ts` 22·`check-naming.test.ts` 24·`export-ddl.test.ts` 59(상수 한 줄씩만 바꿨다), `main.test.ts` 25(고치지 않았다). `-t 'import ddl'`이 60개 돈다. 테스트를 먼저 써서 구현 전에 돌렸다: `cli`의 205개 가운데 67개 실패(새 파일의 60개 가운데 59개. 통과한 하나는 `validate`의 인자 수 사용법이다. 그리고 사용법 줄 여섯, `core-entry`의 새 테스트, 번들).
 
+- **단계 11 (2026-12-01)**: 단계 관문(`stage=11`) **종료 0**, 증명(`changed`에 5장 표의 다섯 파일) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`을 `stage=11`로, `changed=()`를 다섯 경로로만 바꿔 돌렸다. `pnpm test` 끝 줄: **165파일 통과·1 건너뜀(166), 5496 통과, 3 건너뜀, 142.17초**(하한 166·3942·3. 단계 10과 같은 수이고 관문의 출력에 `.dbtest`가 없다). `pnpm test:db`: **4파일, 34 통과**(F06의 둘 24개 그대로 + `postgresql.dbtest.ts` 4 + `mysql.dbtest.ts` 6, 하한 새 8), 잇달아 세 번 종료 0. 세 실행의 장부가 만든 데이터베이스 18개(실행마다 PostgreSQL 2, MySQL 4)가 끝에 하나도 남지 않았다. 카탈로그의 수(= 가져오기의 `counts` = 내보내기의 `counts`, 두 방언 같음): 대체 스키마 테이블 363·컬럼 4,041·PK 363·UNIQUE 42·FK 478, 덤프 표본 10·35·10·3·12, 손으로 쓴 글 PostgreSQL 2·7·2·1·1, MySQL 5·14·3·3·2. DB가 거부한 글은 없다. 컨테이너는 다른 리뷰어가 쓰고 있어 내리지 않았다(`down -v`를 하지 않았다).
+
 ### 정한 세부
 
 (중간 표현의 모양, 파일 이름이 결정 1과 달라진 곳, 단계 1의 임시 동작, `test:db`에서 데이터베이스를 비우는 법, 손으로 쓴 글의 목록, 단계 9.4에서 F06 스펙에서 옮긴 `code`)
@@ -731,6 +733,14 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 - **디코딩**(D-06 단계 10, 리드의 고침): `new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })`. BOM을 CLI에서 떼지 않아 `importDdl`이 FR-01의 (3)대로 하나만 뗀다. 그래서 같은 글이면 CLI와 API의 문제와 자리가 같다(테스트: BOM 둘로 시작하는 파일).
 - **`modelName`·`modelId`**: `basename(resolve(<dir>))`, 비면 `model`. `slugify(modelName)`, 비면 `model`.
 - **테스트 글의 꼴**: `import-ddl.test.ts`는 `bin`을 자식 프로세스로 돌려 stdout·stderr 전체와 종료 코드를 본다. 쓴 파일은 같은 글을 `importDdl`(`@erdmaker/core`)로 가져와 `serializeModel`한 것과 견준다. 쓰기 실패만 `main`을 테스트 안에서 부르고 `open`에 쓰기가 실패하는 어댑터를 준다. 권한으로 만드는 두 사례(읽을 수 없는 파일, 목록을 볼 수 없는 폴더)는 root면 건너뛴다(`test.skipIf`. 이 컴퓨터는 root가 아니라 돌았다). 닫힌 출력은 문제가 4만 줄인 글에서 stderr를 첫 조각 뒤에 닫는다(stdout은 두 줄뿐이라).
+
+**단계 11**
+
+- **파일**: `testing/ddl-import/catalog.ts`(방언마다 다섯 수 `postgresCounts`·`mysqlCounts`, 스키마 하나의 테이블 수 `postgresTables`, NOT NULL `postgresNotNull`·`mysqlNotNull`, 테이블의 FK마다 `DELETE_RULE` `mysqlDeleteRules`, 비우기 `resetPostgres`·`resetMysql`, 가져오기·내보내기의 `counts`를 카탈로그의 이름으로 옮기는 `importedCounts`·`exportedCounts`), `testing/ddl-import/{postgresql,mysql}.dbtest.ts`. 손으로 쓴 글 둘(FR-14의 2)은 `samples.ts`의 `DB_SAMPLES`에 더했다(`DDL_SAMPLES`는 그대로). `testing/ddl/connect.ts`의 `openPostgres`·`openMysql`·`Ledger`는 가져다 쓰기만 했다.
+- **다섯 수의 뜻**: 테이블(PostgreSQL `relkind` `r`·`p`, MySQL `BASE TABLE`), 컬럼(그 테이블의 것), `PRIMARY KEY`·`UNIQUE`·`FOREIGN KEY` 제약. 인덱스는 세지 않는다(FR-14가 다섯만 적었다. MySQL은 FK에 인덱스를 만든다). 가져오기 쪽은 `entities`·`attributes`·`primaryKeys`·`alternateKeys`·`relationships`, 내보내기 쪽은 `tables`·`columns`·`primaryKeys`·`uniqueKeys`·`foreignKeys`. PostgreSQL은 연결한 데이터베이스의 시스템이 아닌 스키마 전부(`pg_catalog`, `information_schema`, `pg_toast*`, `pg_temp_*` 밖), MySQL은 주어진 데이터베이스 하나를 센다.
+- **데이터베이스를 비우는 법**: 파일마다 데이터베이스 하나(장부)이고 테스트마다 `afterEach`로 비운다. PostgreSQL은 시스템이 아닌 스키마를 모두 `DROP SCHEMA … CASCADE`하고 `CREATE SCHEMA public`(F06의 예제 테스트와 같은 꼴), MySQL은 같은 이름으로 `DROP DATABASE`·`CREATE DATABASE`·`USE`(장부가 끝에 그 이름을 지운다). MySQL의 `_linked` 데이터베이스는 비어 있는 채로 두고 테스트 3에서 다섯 수가 모두 0인 것만 읽는다(변이 (7)을 잡으려고. 아래).
+- **테스트(PostgreSQL 4, MySQL 6)**: 방언마다 FR-14의 1~4. 1은 대체 스키마(스키마 하나 변형)를 가져와 내보낸 글을 `query` 한 번으로 넣고 카탈로그의 다섯 수가 가져오기·내보내기 둘의 `counts`와 같음. 2는 손으로 쓴 글(PostgreSQL: `pg_dump` 꼴 serial과 시퀀스 문장, identity의 `ALTER … ADD GENERATED`, PK가 아닌 `serial`, `GENERATED ALWAYS AS IDENTITY`, 컬럼 절 `UNIQUE NULLS NOT DISTINCT`와 `PRIMARY KEY DEFERRABLE INITIALLY DEFERRED`. 내보낸 글에 `DEFERRABLE`·`NULLS NOT DISTINCT`가 없고 넣은 뒤 `n`·`ident`·`g`가 NOT NULL. MySQL: 세 테스트로 나눴다. 기본값(넣은 뒤 `text`·`blob`의 기본값이 식 `'x'`, `json`이 리터럴 `{}`이고 내보낸 글이 셋 다 괄호 안), `SERIAL`(`MODIFY id SERIAL`을 한 번 더 받은 `ms`의 내보낸 `CREATE TABLE`에 ``UNIQUE (`id`)``가 한 번이고 카탈로그의 UNIQUE도 하나, `sp.id`·`ms.id`·PK가 아닌 `AUTO_INCREMENT` `ac.seq`가 NOT NULL), FK(`MATCH SIMPLE ON DELETE CASCADE`인 `ac`의 `DELETE_RULE`이 `CASCADE`, `SERIAL` 부모를 가리키는 `sc`의 FK가 들어감)). 3은 덤프 표본(`{ modelId: 'shop' }`, 테이블 10·컬럼 35·FK 12, PostgreSQL은 `public`의 테이블 10). 4는 생성기의 원래 글을 그대로 넣고 카탈로그의 수가 그 글의 가져오기 `counts`와 같음(PostgreSQL은 글에 `CREATE SEQUENCE`가 있음).
+- **MySQL의 큰 넣기 (D-06 "단계 11" 행, 리드의 답)**: 363 테이블을 넣는 두 테스트(1, 4)에만 테스트별 한도 `LARGE_LOAD_MS = 240_000`을 준다. `vitest.db.config.ts`(60초)는 그대로다. 테스트 연결에서만 `SET SESSION sql_log_bin = 0`(재어 보니 약 15% 빨라 남겼다. `SET GLOBAL`은 하지 않는다). 잰 값은 "시간".
 
 ### 깨뜨려 확인한 것
 
@@ -945,6 +955,20 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 살아남은 변이는 없다.
 
+**단계 11** (11.4의 일곱을 하나씩 넣고 해당 `.dbtest.ts`를 `-t`로 골라 돌린 뒤 되돌렸다. 괄호는 실패한 테스트 수)
+
+| # | 넣은 것 | 실패한 것 |
+| --- | --- | --- |
+| 1 | 서버가 없음: 두 주소를 `127.0.0.1:1`로(`ERDMAKER_TEST_POSTGRES_URL`, `ERDMAKER_TEST_MYSQL_URL`. 컨테이너는 다른 리뷰어가 쓰고 있어 내리지 않았다) | 두 파일 모두 실패(종료 1). 문구는 도우미의 것: `Cannot connect to postgres://postgres:***@127.0.0.1:1/postgres in 32 s: timeout expired`, `Cannot connect to mysql://root:***@127.0.0.1:1/ in 32 s: connect ETIMEDOUT`. `beforeAll`이 실패해 Vitest는 그 파일의 테스트 10개를 "skipped"로 보이지만 실행은 실패다(F06의 테스트와 같은 꼴) |
+| 2 | MySQL `text`의 식 기본값을 리터럴로(`takesNoLiteral`의 줄을 지움) | MySQL 2의 셋(3). 서버가 `ER_BLOB_CANT_HAVE_DEFAULT`, errno **1101**로 거부 |
+| 3 | `SERIAL`의 품은 키를 하나 더 넣음(`addSerialKeys`가 키를 두 번 넣는다. `MODIFY`가 한 번 더인 것과 같은 결과) | MySQL 2의 `SERIAL`(1): ``UNIQUE (`id`)``가 2번 |
+| 4 | `MATCH SIMPLE` 뒤의 `ON DELETE`를 버림(`column.ts`) | MySQL 2의 FK(1): `NO ACTION` ≠ `CASCADE` |
+| 5 | serial 되돌리기를 끔(`restoreSerials`가 바로 돌아감) | PostgreSQL 1·2(2): 서버가 없는 시퀀스로 거부(`42P01`) |
+| 6 | 생성기의 PostgreSQL 글(스키마 하나)에 `SELECT pg_catalog.set_config('search_path', '', false);` | PostgreSQL 4(1): `3F000`(no schema has been selected to create in) |
+| 7 | MySQL 카탈로그의 FK 수 질의가 다른 데이터베이스의 FK도 셈 | 처음에는 **살아남았다**(서버에 FK가 있는 다른 데이터베이스가 없었다). 테스트 3에 비어 있는 `_linked`의 다섯 수가 0이라는 단언을 더한 뒤 MySQL 3(1)이 실패한다 |
+
+살아남은 변이는 없다(7은 단언을 더해 잡았다). PostgreSQL은 카탈로그가 데이터베이스마다라 (7)의 꼴이 없다.
+
 ### 시간
 
 (단계 8, 10, 11, 12: 시간 테스트의 잰 값, 108.06초에 더한 `pnpm test`의 시간과 고쳐 적은 예산, `pnpm test:db`의 시간)
@@ -952,6 +976,7 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 - **단계 8 (2026-12-01, WSL2)**: `pnpm test` 137.24초(관문 안. 108.06초에 +29.2초, 단계 7의 113.10초에 +24.1초). 예산 +55초 안이고 단계 10에 약 26초가 남는다. 되풀이(5장 명령, 혼자): `import.perf.test.ts` 15번 모두 통과, 가장 빠른 값의 범위 363 테이블 PostgreSQL 140.4~155.2 ms·MySQL 114.7~123.8 ms(한도 1,000 ms의 16% 아래), 비 PostgreSQL 2.06~2.19·MySQL 2.04~2.21. `import-large.perf.test.ts` 5번 모두 통과, 2,000 테이블 PostgreSQL 819.2~848.9 ms·MySQL 650.5~663.3 ms, 16 MiB PostgreSQL 590.8~615.7 ms·MySQL 799.2~854.6 ms(한도 5,000 ms의 17% 아래). 70%를 넘은 것은 없다. 파일 하나를 혼자 돌리면 `import.perf.test.ts` 약 9.2초, `import-large.perf.test.ts` 약 20.5초다. `synthetic.test.ts`는 약 3초(가져오기 넷과 검증·내보내기), `areas.test.ts`의 새 여덟은 약 2초다(둘 다 `unit`이라 다른 파일과 함께 돈다).
 - **단계 9 (2026-12-01, WSL2)**: `pnpm test` 143.47초(108.06초에 +35.4초, 단계 8에 +6.2초). 예산(약 163초) 안이고 단계 10에 약 19.5초가 남는다. 앞서 변이 실행 바로 뒤에 돈 관문에서는 같은 수에 166.76초였다(되풀이해 잰 값이 아니다). 새 파일을 혼자 돌린 테스트 시간의 합: `roundtrip.test.ts` 약 6.1초(대체 스키마 넷이 약 5.3초), `issues.test.ts` 약 3.7초(괄호·`CASE` 10만 개 약 2.8초), `editor.test.ts` 약 3.7초(대체 스키마 둘의 `resync`). `unit`이라 다른 파일과 함께 돈다.
 - **단계 10 (2026-12-01, WSL2)**: `pnpm test` 141.53초(관문 안. 108.06초에 +33.5초. 단계 9의 143.47초와 흔들림 안에서 같다). `import-ddl.test.ts`는 혼자 11.67~11.80초(테스트 시간 합 약 11.4초, 사례 60개. 어림 6~8초보다 길다: 사례가 35개 남짓이 아니라 60개다). 다른 파일과 함께 돌아 전체 시간에 그만큼 더해지지 않았다. 예산(약 163초) 안이고 약 21.5초가 남는다. F7 정리 커밋의 관문은 시간 테스트 되풀이 20번 바로 뒤라 165.94초였다(되풀이해 잰 값이 아니다).
+- **단계 11 (2026-12-01, WSL2)**: `pnpm test:db`(4파일, 34테스트: F06 24 + 새 10)를 잇달아 세 번: 120.49초, 200.82초, 201.01초(전에는 약 5초). 거의 모두 MySQL에 363 테이블을 넣는 두 테스트다: 1(가져와 내보낸 글)은 52.97초·133.18초·133.24초, 4(원래 글)는 48.56초·48.54초·47.69초. PostgreSQL의 같은 넣기는 1.0~1.24초다. MySQL 서버(compose 그대로)는 `innodb_flush_log_at_trx_commit=1`, `sync_binlog=1`, `log_bin` ON이라 DDL마다 디스크에 쓴다. `sql_log_bin = 0`의 견주기(같은 날 차례로, `mysql.dbtest.ts` 혼자): 없이 1이 64.75초·4가 57.23초(파일 129.44초), 있으며 55.23초·47.89초(파일 109.33초). 처음(테스트별 한도 없이) 1은 60초 한도에서 끊겼다(정리까지 84.67초). 둘째·셋째 실행의 1이 133초로 는 까닭은 확인하지 못했다(같은 서버를 다른 리뷰어가 쓰고 있었다). 240초 한도 안이다. CI의 작업 `db`의 시간은 PR에서 리드가 본다.
 
 ### 덤프 표본과 생성기의 상수
 
@@ -978,6 +1003,7 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
   - **F7을 정리함 (D-06의 마지막 행, 커밋 "Settle the search-path canonicalisation")**: 단계 6 리뷰의 L6 입력(스키마 `s0`·`s1`에 `p`가 있고 `SET search_path = s<k % 2>`와 `REFERENCES p`의 테이블을 n번)으로 걸음 6(`resolveForeignKeys`)의 일을 셌다. `canonicalPath`가 있을 때 n = 5,000·10,000·20,000·40,000에서 `schemasLookedAt` 2, `foldedNames` 2n + 2, 캐시 항목 2였고, 지운 판(경로를 그대로 키로)에서는 `schemasLookedAt` n, `foldedNames` 3n, 캐시 항목 n이었다(부모는 모두 `s<k % 2>`로 같다). 처음 찾기 한 번은 그 경로의 스키마 수(`SET` 문장의 길이)보다 많이 보지 않으므로 지운 판도 글의 길이에 선형이다. 그래서 D-06대로 `canonicalPath`(와 `paths`·`canonical` 두 맵)를 지웠다. MySQL은 FK마다 새 `[]`를 주지만 경로가 비어 찾기 한 번에 보는 스키마가 0이다. 결과는 바뀌지 않는다: `ddl-import/`의 테스트가 모두 통과한다(F7이 살아남았던 것과 같다). 시간 테스트 되풀이: `import.perf.test.ts` 15번, `import-large.perf.test.ts` 5번 모두 통과. 관문(`stage=9`) **종료 0**, 증명(`changed=()`) **종료 0**. `pnpm test` 끝 줄: **164파일 통과·1 건너뜀(165), 5435 통과, 3 건너뜀, 165.94초**(수는 단계 8 리뷰 대응 뒤와 같다. 시간은 바로 앞에 시간 테스트 되풀이 20번을 돌린 뒤라 단계 9의 139.42~143.47초보다 길다. 단계 10에서 다시 잰다).
 
 - **단계 10에서 멈추고 물은 것 (구현자 규칙 (2), 리드의 답은 결정 기록 D-06)**: (Q1) FR-13의 `modelId`는 "그 슬러그"인데 `slugify`가 `@erdmaker/core`의 공개 이름이 아니다 → `index.ts`에서 내보내고 `core-entry.test.ts`에 테스트를 더한다. (Q2) `--out`의 경로 중간이 파일(`ENOTDIR`)이면 → 표 그대로 없는 폴더로 보고 가져온 뒤 `Cannot write <dir>: …`(종료 2), 가져오기 오류가 있으면 종료 1. (Q3) `<dir>`의 `stat`·`readdir`가 다른 까닭으로 실패하면 → `importDdl` 전에 `Cannot write <dir>: <describeError>`(종료 2). 리드가 더 고친 것: 디코딩은 `ignoreBOM: true`로 BOM을 남겨 `importDdl`이 하나만 떼게 하고, BOM 둘로 시작하는 파일의 테스트를 둔다(내가 적은 "BOM 하나를 뗀다"는 스펙의 `TextDecoder` 기본값이 떼는 것을 말한 것이었고, 그러면 `importDdl`이 하나를 더 떼어 CLI와 API가 달라진다). 답마다 테스트가 있다.
+- **단계 11에서 멈추고 물은 것 (계획 단계 11의 "위험", 리드의 답은 결정 기록 D-06)**: MySQL에 363 테이블을 넣는 것이 `vitest.db.config.ts`의 `testTimeout` 60초를 넘었다(원래 글 66.3초, 가져와 내보낸 글은 60초에서 끊김). 답: (가) 그 두 테스트에만 테스트 파일 안의 한도(240초), 설정은 그대로. (나) 테스트 연결에서만 `SET SESSION sql_log_bin = 0`을 재어 보고 도우면 남긴다(남겼다. "시간"). 글을 줄이거나 설정·compose를 고치지 않는다. 그 밖에 손으로 쓴 MySQL 기본값 테스트의 기대값 하나를 스펙을 다시 읽고 고쳤다: 괄호를 벗긴 식은 `'x'`다(FR-06의 MySQL 괄호), 처음 적은 `('x')`가 틀렸다.
 - **단계 1에서 멈추고 물은 것 넷 (구현자 규칙 (2), 리드의 답은 결정 기록 D-06, 커밋 `9697270`)**. 스펙 글은 문서 단계 전에 리드가 고친다. 답마다 테스트를 넣었다.
   1. MySQL 조건부 주석이 글 끝까지 닫히지 않음(부록 A.1의 조건부 주석 행과 FR-02의 "닫히지 않은 것"): 닫히지 않은 주석이다. `unparsed-statement` 하나, 자리는 그 `/*!`(`/*M!`), 이유 `unterminated comment`. 앞의 끝난 문장은 그대로이고, 남은 문장에 토큰이 없어도 내며, 남은 문장은 읽지 않는다. 열린 조건부 주석 안의 `/*!숫자`는 겹쳐 세지 않고 공백이며 첫 `*/`가 닫는다. 안의 보통 `/* … */`는 자기 `*/`로 닫힌다. 테스트: `lexer.test.ts` "렉서와 문장: 주석"의 겹침과 보통 주석, "닫히지 않은 것"의 조건부 주석, `statements.test.ts`의 조건부 주석 세 글.
   2. "대문자로"(부록 A.2의 `CREATE <다음 낱말을 대문자로>`, FR-10의 `unsupported-alter`의 `<표시>`): ASCII `a`~`z`만 바꾼다(`statements.ts`의 `asciiUpper`). 테스트: `CREATE straße_é x`가 `CREATE STRAßE_é`.
