@@ -1,6 +1,12 @@
 import { compareCodeUnits } from '../compare.js';
-import type { AttributeData, EntityData, Model } from '../model/types.js';
+import type {
+  AttributeData,
+  EntityData,
+  ManifestData,
+  Model,
+} from '../model/types.js';
 import { validateModel } from '../validate/index.js';
+import { draftAreas } from './build/areas.js';
 import { defaultOf } from './build/defaults.js';
 import {
   addSerialKeys,
@@ -345,17 +351,22 @@ export function importDdl(
     },
     warn,
   );
+  // Step 13.
+  const drafted = draftAreas(
+    built.map(({ entity }) => entity),
+    settings.subjectAreas,
+  );
+  const manifest: ManifestData = {
+    formatVersion: '0.1',
+    id: settings.modelId,
+    name: settings.modelName,
+    targets: [{ dbms: dialect }],
+  };
+  if (drafted.schemas) manifest.schemas = drafted.schemas;
+  if (drafted.areaGroups) manifest.areaGroups = drafted.areaGroups;
   const model: Model = {
     dir: '',
-    manifest: {
-      file: 'model.yaml',
-      data: {
-        formatVersion: '0.1',
-        id: settings.modelId,
-        name: settings.modelName,
-        targets: [{ dbms: dialect }],
-      },
-    },
+    manifest: { file: 'model.yaml', data: manifest },
     entities: built
       .map(({ entity }) => ({
         file: `entities/${entity.id}.yaml`,
@@ -366,8 +377,14 @@ export function importDdl(
       .map((data) => ({ file: `relationships/${data.id}.yaml`, data }))
       .sort((a, b) => compareCodeUnits(a.data.id, b.data.id)),
     subtypes: [],
-    subjectAreas: [],
-    layouts: [],
+    subjectAreas: drafted.areas.map((data) => ({
+      file: `subject-areas/${data.id}.yaml`,
+      data,
+    })),
+    layouts: drafted.layouts.map((data) => ({
+      file: `layouts/${data.subjectArea!}.json`,
+      data,
+    })),
     dictionaries: [],
   };
   const invalid = validateModel(model).filter(
@@ -383,6 +400,7 @@ export function importDdl(
   }
   counts.entities = model.entities.length;
   counts.relationships = model.relationships.length;
+  counts.subjectAreas = model.subjectAreas.length;
   for (const { data } of model.entities) {
     counts.attributes += data.attributes.length;
     for (const key of data.keys ?? []) {
