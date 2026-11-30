@@ -10,6 +10,7 @@ import { Ledger, openPostgres, type PostgresSession } from '../ddl/connect.js';
 import {
   exportedCounts,
   importedCounts,
+  postgresCatalog,
   postgresCounts,
   postgresNotNull,
   postgresTables,
@@ -60,6 +61,19 @@ function exported(result: DdlImport): DdlExport {
   return out;
 }
 
+/**
+ * The lines starting with a backslash are psql's own commands (`pg_dump`
+ * 17.11 writes `\restrict` and `\unrestrict`); psql runs the rest.
+ */
+const withoutPsqlCommands = (text: string): string =>
+  text
+    .split('\n')
+    .filter((line) => !line.startsWith('\\'))
+    .join('\n');
+
+const read = (path: string): string =>
+  readFileSync(new URL(path, import.meta.url), 'utf8');
+
 const synthetic = (): string =>
   syntheticDdl(
     syntheticSchema(SYNTHETIC_SEED, SYNTHETIC_TABLES, 1),
@@ -90,15 +104,20 @@ describe('실제 DB 가져오기: PostgreSQL', () => {
         column,
       ).toBe(true);
     }
+    // The control: a column the text leaves nullable reads as nullable.
+    expect(await postgresNotNull(db(), 'public', 'parent', 'code')).toBe(false);
+    // The text's keys: parent_pkey and child's column PRIMARY KEY, and
+    // parent.code's column UNIQUE.
+    expect(await postgresCounts(db())).toMatchObject({
+      primaryKeys: 2,
+      uniqueKeys: 1,
+    });
     expect(await postgresCounts(db())).toEqual(importedCounts(result));
     expect(await postgresCounts(db())).toEqual(exportedCounts(out));
   });
 
   test('3: the export of the pg_dump fixture loads into the existing schema public', async () => {
-    const text = readFileSync(
-      new URL('../../ddl-import/fixtures/shop.pg_dump.sql', import.meta.url),
-      'utf8',
-    );
+    const text = read('../../ddl-import/fixtures/shop.pg_dump.sql');
     const result = imported(text, { modelId: 'shop' });
     const out = exported(result);
     await db().query(out.text);
@@ -117,4 +136,25 @@ describe('실제 DB 가져오기: PostgreSQL', () => {
     expect(await postgresTables(db(), 'public')).toBe(SYNTHETIC_TABLES);
     expect(catalog).toEqual(importedCounts(imported(text)));
   });
+
+  test.each([
+    ['the golden DDL', '../../ddl/golden/shop.postgresql.sql'],
+    ['the pg_dump fixture', '../../ddl-import/fixtures/shop.pg_dump.sql'],
+  ])(
+    '5: %s and its import→export leave the same columns and keys in the catalog',
+    async (_name, path) => {
+      const text = read(path);
+      await db().query(withoutPsqlCommands(text));
+      // A pg_dump text empties search_path; both loads are read under the
+      // default one.
+      await db().query('RESET ALL');
+      const original = await postgresCatalog(db());
+      await resetPostgres(db());
+      await db().query(exported(imported(text, { modelId: 'shop' })).text);
+      const again = await postgresCatalog(db());
+      expect(original.columns).toHaveLength(35);
+      expect(original.constraints.length).toBeGreaterThan(12);
+      expect(again).toEqual(original);
+    },
+  );
 });

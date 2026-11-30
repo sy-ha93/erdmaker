@@ -6,7 +6,8 @@ import type { DdlImport } from '../../ddl-import/types.js';
 /**
  * What the DB tests of F07 ask a database's catalog (FR-14): the five
  * counts that `importDdl` and `exportDdl` also give, whether a column is
- * NOT NULL, and a foreign key's `DELETE_RULE`. PostgreSQL counts every
+ * NOT NULL, a foreign key's `DELETE_RULE`, and the lines that compare two
+ * loads column by column and key by key. PostgreSQL counts every
  * schema of the connected database but the system ones; MySQL counts the
  * one database it is given.
  */
@@ -110,8 +111,61 @@ export async function postgresNotNull(
 }
 
 /**
+ * What a load leaves in a database's catalog, in lines without the
+ * constraint names: each column with its type, nullability, default and
+ * identity or generation, and each primary, unique and foreign key with its
+ * columns, the referenced ones and the actions. Sorted, so that two loads
+ * compare with `toEqual` and a difference shows as lines.
+ */
+export interface CatalogLines {
+  columns: string[];
+  constraints: string[];
+}
+
+const sorted = (lines: string[]): string[] =>
+  lines.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+/**
+ * The catalog lines of the connected PostgreSQL database (every schema but
+ * the system ones). Types and constraint definitions are written for the
+ * session's `search_path`; both loads read them under the same one.
+ */
+export async function postgresCatalog(
+  client: pg.Client,
+): Promise<CatalogLines> {
+  const columns = await client.query<{ line: string }>(
+    `SELECT concat_ws(' | ', format('%I.%I.%I', n.nspname, r.relname, a.attname),
+       format_type(a.atttypid, a.atttypmod),
+       CASE WHEN a.attnotnull THEN 'NOT NULL' ELSE 'NULL' END,
+       'default ' || coalesce(pg_get_expr(d.adbin, d.adrelid), '-'),
+       'identity ' || a.attidentity::text,
+       'generated ' || a.attgenerated::text) AS line
+     FROM pg_attribute a
+     JOIN pg_class r ON r.oid = a.attrelid
+     JOIN pg_namespace n ON n.oid = r.relnamespace
+     LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+     WHERE r.relkind IN ('r', 'p') AND ${USER_SCHEMAS}
+       AND a.attnum > 0 AND NOT a.attisdropped`,
+  );
+  const constraints = await client.query<{ line: string }>(
+    `SELECT format('%I.%I', n.nspname, r.relname) || ' | '
+       || pg_get_constraintdef(c.oid) AS line
+     FROM pg_constraint c
+     JOIN pg_class r ON r.oid = c.conrelid
+     JOIN pg_namespace n ON n.oid = r.relnamespace
+     WHERE c.contype IN ('p', 'u', 'f') AND r.relkind IN ('r', 'p')
+       AND ${USER_SCHEMAS}`,
+  );
+  return {
+    columns: sorted(columns.rows.map((row) => row.line)),
+    constraints: sorted(constraints.rows.map((row) => row.line)),
+  };
+}
+
+/**
  * Drops every schema of the connected PostgreSQL database but the system
- * ones and makes `public` again: an empty database for the next step.
+ * ones and makes `public` again: an empty database for the next step. A
+ * `pg_dump` text empties `search_path`; `RESET ALL` gives it back.
  */
 export async function resetPostgres(client: pg.Client): Promise<void> {
   const { rows } = await client.query<{ name: string }>(
@@ -120,7 +174,7 @@ export async function resetPostgres(client: pg.Client): Promise<void> {
   const drops = rows.map(
     (row) => `DROP SCHEMA "${row.name.replaceAll('"', '""')}" CASCADE;`,
   );
-  await client.query(`${drops.join('\n')}\nCREATE SCHEMA public;`);
+  await client.query(`RESET ALL;\n${drops.join('\n')}\nCREATE SCHEMA public;`);
 }
 
 const one = async (
@@ -196,6 +250,54 @@ export async function mysqlDeleteRules(
   return Object.fromEntries(
     rows.map((row) => [String(row.name), String(row.rule)]),
   );
+}
+
+/** The catalog lines of the MySQL database `database`. */
+export async function mysqlCatalog(
+  client: mysql.Connection,
+  database: string,
+): Promise<CatalogLines> {
+  const [columns] = await client.query<mysql.RowDataPacket[]>(
+    `SELECT concat_ws(' | ', concat(c.TABLE_NAME, '.', c.COLUMN_NAME),
+       c.COLUMN_TYPE,
+       IF(c.IS_NULLABLE = 'NO', 'NOT NULL', 'NULL'),
+       concat('default ', coalesce(c.COLUMN_DEFAULT, '-')),
+       concat('extra ', c.EXTRA)) AS line
+     FROM information_schema.COLUMNS c
+     JOIN information_schema.TABLES t
+       ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+     WHERE c.TABLE_SCHEMA = ? AND t.TABLE_TYPE = 'BASE TABLE'`,
+    [database],
+  );
+  const [constraints] = await client.query<mysql.RowDataPacket[]>(
+    `SELECT concat_ws(' | ', tc.TABLE_NAME, tc.CONSTRAINT_TYPE,
+       (SELECT group_concat(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION)
+        FROM information_schema.KEY_COLUMN_USAGE k
+        WHERE k.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA
+          AND k.TABLE_NAME = tc.TABLE_NAME
+          AND k.CONSTRAINT_NAME = tc.CONSTRAINT_NAME),
+       (SELECT concat('references ', k.REFERENCED_TABLE_NAME, ' (',
+          group_concat(k.REFERENCED_COLUMN_NAME ORDER BY k.ORDINAL_POSITION), ')')
+        FROM information_schema.KEY_COLUMN_USAGE k
+        WHERE k.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA
+          AND k.TABLE_NAME = tc.TABLE_NAME
+          AND k.CONSTRAINT_NAME = tc.CONSTRAINT_NAME
+          AND k.REFERENCED_TABLE_NAME IS NOT NULL
+        GROUP BY k.REFERENCED_TABLE_NAME),
+       (SELECT concat('on update ', rc.UPDATE_RULE, ' on delete ', rc.DELETE_RULE)
+        FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+        WHERE rc.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA
+          AND rc.TABLE_NAME = tc.TABLE_NAME
+          AND rc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME)) AS line
+     FROM information_schema.TABLE_CONSTRAINTS tc
+     WHERE tc.CONSTRAINT_SCHEMA = ?
+       AND tc.CONSTRAINT_TYPE IN ('PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY')`,
+    [database],
+  );
+  return {
+    columns: sorted(columns.map((row) => String(row.line))),
+    constraints: sorted(constraints.map((row) => String(row.line))),
+  };
 }
 
 /**

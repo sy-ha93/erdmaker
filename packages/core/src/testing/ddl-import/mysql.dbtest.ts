@@ -10,6 +10,7 @@ import { Ledger, type MysqlSession, openMysql } from '../ddl/connect.js';
 import {
   exportedCounts,
   importedCounts,
+  mysqlCatalog,
   mysqlCounts,
   mysqlDeleteRules,
   mysqlNotNull,
@@ -35,8 +36,14 @@ let session: MysqlSession | undefined;
 beforeAll(async () => {
   session = await openMysql(ledger);
   // This connection's statements skip the binary log: the 363-table loads
-  // are about 15 % faster. Session only; the server stays as it is.
-  await session.client.query('SET SESSION sql_log_bin = 0');
+  // are about 15 % faster. Session only; the server stays as it is. A user
+  // without the privilege (ER_SPECIFIC_ACCESS_DENIED_ERROR, 1227) runs the
+  // tests with the log, only slower.
+  try {
+    await session.client.query('SET SESSION sql_log_bin = 0');
+  } catch (error) {
+    if ((error as { errno?: unknown }).errno !== 1227) throw error;
+  }
 });
 afterAll(() => ledger.clean());
 // Every step starts from an empty database.
@@ -71,6 +78,9 @@ function exported(result: DdlImport): DdlExport {
   expect(out.text).not.toBe('');
   return out;
 }
+
+const read = (path: string): string =>
+  readFileSync(new URL(path, import.meta.url), 'utf8');
 
 const synthetic = (): string =>
   syntheticDdl(syntheticSchema(SYNTHETIC_SEED, SYNTHETIC_TABLES, 1), 'mysql');
@@ -141,6 +151,8 @@ describe('실제 DB 가져오기: MySQL', () => {
         `${table}.${column}`,
       ).toBe(true);
     }
+    // The control: a column the text leaves nullable reads as nullable.
+    expect(await mysqlNotNull(db(), database(), 'sc', 'sp_id')).toBe(false);
   });
 
   test('2: MATCH SIMPLE ON DELETE CASCADE keeps its DELETE_RULE, and the other foreign keys load', async () => {
@@ -155,10 +167,7 @@ describe('실제 DB 가져오기: MySQL', () => {
   });
 
   test('3: the export of the mysqldump fixture loads', async () => {
-    const text = readFileSync(
-      new URL('../../ddl-import/fixtures/shop.mysqldump.sql', import.meta.url),
-      'utf8',
-    );
+    const text = read('../../ddl-import/fixtures/shop.mysqldump.sql');
     const result = imported(text, { modelId: 'shop' });
     const out = exported(result);
     await db().query(out.text);
@@ -186,5 +195,23 @@ describe('실제 DB 가져오기: MySQL', () => {
       expect(catalog).toEqual(importedCounts(imported(text)));
     },
     LARGE_LOAD_MS,
+  );
+
+  test.each([
+    ['the golden DDL', '../../ddl/golden/shop.mysql.sql'],
+    ['the mysqldump fixture', '../../ddl-import/fixtures/shop.mysqldump.sql'],
+  ])(
+    '5: %s and its import→export leave the same columns and keys in the catalog',
+    async (_name, path) => {
+      const text = read(path);
+      await db().query(text);
+      const original = await mysqlCatalog(db(), database());
+      await resetMysql(db(), database());
+      await db().query(exported(imported(text, { modelId: 'shop' })).text);
+      const again = await mysqlCatalog(db(), database());
+      expect(original.columns).toHaveLength(35);
+      expect(original.constraints.length).toBeGreaterThan(12);
+      expect(again).toEqual(original);
+    },
   );
 });
