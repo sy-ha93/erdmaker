@@ -958,6 +958,7 @@ export function tableOptions(c: Cursor, notes: Note[]): string | undefined {
       c.bracket();
       continue;
     }
+    if (closes(token)) throw unexpected(token);
     c.i += 1;
     const word = keyword(token);
     if (word === 'comment' && !c.reading.postgresql) {

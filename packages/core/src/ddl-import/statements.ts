@@ -122,6 +122,12 @@ const isName = (token: Token | undefined): token is Token =>
 const isSymbol = (token: Token | undefined, symbol: string): boolean =>
   token?.kind === 'symbol' && token.text === symbol;
 
+/** `(` and `[` open, `)` and `]` close a bracket level (D-06). */
+const isOpener = (token: Token | undefined): boolean =>
+  isSymbol(token, '(') || isSymbol(token, '[');
+const isCloser = (token: Token | undefined): boolean =>
+  isSymbol(token, ')') || isSymbol(token, ']');
+
 /**
  * The tokens of one statement as the classifier asks for them: kept only as
  * far as asked (`at`, `all`), and the rest read and dropped (`finish`).
@@ -129,9 +135,10 @@ const isSymbol = (token: Token | undefined, symbol: string): boolean =>
 class StatementTokens {
   private readonly kept: Token[] = [];
   private done = false;
-  /** The last two tokens of the statement, for `COPY … FROM stdin`. */
-  last: Token | undefined;
-  beforeLast: Token | undefined;
+  /** A word `FROM` then a word `STDIN` at bracket level 0 (D-06), for `COPY`. */
+  fromStdin = false;
+  private previous: Token | undefined;
+  private depth = 0;
 
   constructor(private readonly lexer: Lexer) {}
 
@@ -156,8 +163,16 @@ class StatementTokens {
       this.done = true;
       return false;
     }
-    this.beforeLast = this.last;
-    this.last = token;
+    if (isOpener(token)) this.depth += 1;
+    else if (isCloser(token)) this.depth -= 1;
+    else if (
+      this.depth === 0 &&
+      keyword(this.previous) === 'from' &&
+      keyword(token) === 'stdin'
+    ) {
+      this.fromStdin = true;
+    }
+    this.previous = token;
     if (keep) this.kept.push(token);
     return true;
   }
@@ -197,8 +212,7 @@ export function* splitStatements(
     if (
       dialect === 'postgresql' &&
       keyword(first) === 'copy' &&
-      keyword(tokens.beforeLast) === 'from' &&
-      keyword(tokens.last) === 'stdin'
+      tokens.fromStdin
     ) {
       lexer.skipCopyData();
     }
@@ -274,7 +288,12 @@ class Classifier {
     let j = i;
     if (this.word(j) === 'global' || this.word(j) === 'local') j += 1;
     if (this.word(j) === 'temporary' || this.word(j) === 'temp') {
-      return unsupported('CREATE TEMPORARY TABLE');
+      const next = this.tokens.at(j + 1);
+      return unsupported(
+        next?.kind === 'word'
+          ? `CREATE TEMPORARY ${asciiUpper(next.text)}`
+          : 'CREATE TEMPORARY',
+      );
     }
     j = i;
     const kind = this.word(j);
@@ -337,8 +356,8 @@ class Classifier {
       let depth = 0;
       let close = -1;
       for (let k = next; k < all.length; k += 1) {
-        if (isSymbol(all[k], '(')) depth += 1;
-        else if (isSymbol(all[k], ')')) {
+        if (isOpener(all[k])) depth += 1;
+        else if (isCloser(all[k])) {
           depth -= 1;
           if (depth === 0) {
             close = k;
@@ -350,9 +369,12 @@ class Classifier {
         depth = 0;
         for (let k = close + 1; k < all.length; k += 1) {
           const token = all[k];
-          if (isSymbol(token, '(')) depth += 1;
-          else if (isSymbol(token, ')')) depth -= 1;
-          else if (depth === 0) {
+          if (isOpener(token)) depth += 1;
+          else if (isCloser(token)) {
+            depth -= 1;
+            // D-06: below level 0 there is no level 0 any more; the grammar refuses that `)`.
+            if (depth < 0) break;
+          } else if (depth === 0) {
             const word = keyword(token);
             if (word === 'as' || (!this.postgresql && word === 'select')) {
               return unsupported('CREATE TABLE … AS', name);
@@ -416,8 +438,8 @@ class Classifier {
       if (k === all.length || (depth === 0 && isSymbol(token, ','))) {
         if (!silentAction(all, start, k)) return false;
         start = k + 1;
-      } else if (isSymbol(token, '(')) depth += 1;
-      else if (isSymbol(token, ')')) depth -= 1;
+      } else if (isOpener(token)) depth += 1;
+      else if (isCloser(token)) depth -= 1;
     }
     return true;
   }

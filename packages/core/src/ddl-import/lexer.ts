@@ -84,8 +84,9 @@ export class Lexer {
   private first = true;
   /** The current statement is over after the line token just given. */
   private lineDone = false;
-  /** The end text of mysql (`DELIMITER`). */
+  /** The end text of mysql (`DELIMITER`) and where it occurs. */
   private delimiter = ';';
+  private matcher: DelimiterMatcher;
   /** Where the open mysql conditional comment starts, or -1. */
   private conditional = -1;
   private stopped: LexStop = { kind: 'end' };
@@ -96,6 +97,12 @@ export class Lexer {
     dialect: DdlImportDialect,
   ) {
     this.mysql = dialect === 'mysql';
+    this.matcher = new DelimiterMatcher(text, ';', 0);
+  }
+
+  /** The characters the delimiter matcher has compared so far: at most about twice the text (FR-15). */
+  get delimiterSteps(): number {
+    return this.matcher.steps;
   }
 
   /** Why the last `next` gave no token. */
@@ -141,7 +148,15 @@ export class Lexer {
     ) {
       const line = this.lineToken(token.start);
       const next = trimSpaces(text.slice(token.end, line.end));
-      if (next !== '') this.delimiter = next;
+      if (next !== '') {
+        this.delimiter = next;
+        this.matcher = new DelimiterMatcher(
+          text,
+          next,
+          line.end,
+          this.matcher.steps,
+        );
+      }
       return line;
     }
     this.first = false;
@@ -192,7 +207,7 @@ export class Lexer {
   }
 
   private atDelimiter(at: number): boolean {
-    return this.text.startsWith(this.delimiter, at);
+    return this.matcher.at(at);
   }
 
   /** Whether `at` can continue a word or a number (mysql's end text stops it). */
@@ -526,3 +541,70 @@ export class Lexer {
 /** The character of an octal or hexadecimal escape: only 1 to 127. */
 const asciiOf = (code: number): string | undefined =>
   code >= 1 && code <= 127 ? String.fromCharCode(code) : undefined;
+
+/**
+ * Where a mysql end text occurs in the text, found by one Knuth-Morris-Pratt
+ * pass from `from` (FR-15: linear, whatever the length of the end text). The
+ * lexer asks about places in order; a place before one asked already is
+ * compared directly.
+ */
+class DelimiterMatcher {
+  /** The longest proper prefix of the end text that is also a suffix, per prefix length. */
+  private readonly failure: number[];
+  /** The next text index to feed. */
+  private scan: number;
+  /** The length of the end text matched so far. */
+  private matched = 0;
+  /** Where the end text starts, from the last place asked on. */
+  private readonly starts: number[] = [];
+  private head = 0;
+  private floor: number;
+
+  constructor(
+    private readonly text: string,
+    private readonly pattern: string,
+    from: number,
+    /** The characters compared: counts on from the matcher before. */
+    public steps = 0,
+  ) {
+    this.scan = from;
+    this.floor = from;
+    const failure = [0];
+    let k = 0;
+    for (let i = 1; i < pattern.length; i += 1) {
+      while (k > 0 && pattern[i] !== pattern[k]) k = failure[k - 1]!;
+      if (pattern[i] === pattern[k]) k += 1;
+      failure.push(k);
+    }
+    this.failure = failure;
+  }
+
+  /** Whether the end text starts at `at`. */
+  at(at: number): boolean {
+    if (at < this.floor) return this.text.startsWith(this.pattern, at);
+    this.floor = at;
+    const { text, pattern, failure } = this;
+    const need = Math.min(at + pattern.length, text.length);
+    while (this.scan < need) {
+      const c = text[this.scan];
+      while (this.matched > 0 && pattern[this.matched] !== c) {
+        this.matched = failure[this.matched - 1]!;
+        this.steps += 1;
+      }
+      this.steps += 1;
+      if (pattern[this.matched] === c) this.matched += 1;
+      this.scan += 1;
+      if (this.matched === pattern.length) {
+        this.starts.push(this.scan - pattern.length);
+        this.matched = failure[this.matched - 1]!;
+      }
+    }
+    const starts = this.starts;
+    while (this.head < starts.length && starts[this.head]! < at) this.head += 1;
+    if (this.head > 1024 && this.head * 2 > starts.length) {
+      starts.splice(0, this.head);
+      this.head = 0;
+    }
+    return starts[this.head] === at;
+  }
+}

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { quote } from './issues.js';
+import { importDdl } from './import.js';
+import { compareImportIssues, quote } from './issues.js';
 import { Lexer, type LexStop, type Token } from './lexer.js';
 import { splitStatements, type SplitStatement } from './statements.js';
 import type { DdlImportDialect } from './types.js';
@@ -581,19 +582,28 @@ describe('렉서와 문장: 분류', () => {
   });
 
   test.each([
-    ['CREATE TEMPORARY TABLE t (a int)', both],
-    ['CREATE GLOBAL TEMP TABLE t (a int)', both],
-    ['CREATE OR REPLACE LOCAL TEMPORARY VIEW v AS SELECT 1', [pg]],
-    ['CREATE TEMP SEQUENCE s', [pg]],
-  ] as const)('%s is CREATE TEMPORARY TABLE and keeps no name', (text, ds) => {
-    for (const d of ds) {
-      expect(classified(text, d)).toEqual({
-        type: 'unsupported',
-        label: 'CREATE TEMPORARY TABLE',
-        at: 0,
-      });
-    }
-  });
+    ['CREATE TEMPORARY TABLE t (a int)', both, 'CREATE TEMPORARY TABLE'],
+    ['CREATE GLOBAL TEMP table t (a int)', both, 'CREATE TEMPORARY TABLE'],
+    [
+      'CREATE OR REPLACE LOCAL TEMPORARY VIEW v AS SELECT 1',
+      [pg],
+      'CREATE TEMPORARY VIEW',
+    ],
+    ['CREATE TEMP sequence s', [pg], 'CREATE TEMPORARY SEQUENCE'],
+    ['CREATE TEMP "t" (a int)', [pg], 'CREATE TEMPORARY'],
+    ['CREATE TEMPORARY', both, 'CREATE TEMPORARY'],
+  ] as const)(
+    '%s is a notice %j and keeps no name (D-06)',
+    (text, ds, label) => {
+      for (const d of ds) {
+        expect(classified(text, d)).toEqual({
+          type: 'unsupported',
+          label,
+          at: 0,
+        });
+      }
+    },
+  );
 
   test.each([
     ['CREATE TABLE t (a) AS SELECT 1', pg, 'CREATE TABLE … AS', { table: 't' }],
@@ -1072,9 +1082,11 @@ describe('렉서와 문장: 분류', () => {
       { type: 'ignored' },
       { type: 'unparsed', reason: 'not a statement the import reads', at: 33 },
     ]);
-    expect(split('COPY t FROM stdin WITH (FORMAT csv);\nhello;', pg)).toEqual([
+    expect(
+      split('COPY t FROM stdin WITH (FORMAT csv);\nhello;\n\\.\nhello;', pg),
+    ).toEqual([
       { type: 'ignored' },
-      { type: 'unparsed', reason: 'not a statement the import reads', at: 37 },
+      { type: 'unparsed', reason: 'not a statement the import reads', at: 47 },
     ]);
     expect(split('COPY t FROM stdin;\nhello;', my)).toEqual([
       { type: 'ignored' },
@@ -1089,5 +1101,142 @@ describe('렉서와 문장: 인용', () => {
     expect(quote(face.repeat(50))).toBe(`"${face.repeat(50)}"`);
     expect(quote(face.repeat(51))).toBe(`"${face.repeat(50)}…"`);
     expect(quote('a'.repeat(51))).toBe(`"${'a'.repeat(50)}…"`);
+  });
+});
+
+describe('렉서와 문장: 단계 1 리뷰', () => {
+  test('mysql: a long end text that fails late is matched in linear steps (FR-15)', () => {
+    const end = `${'a'.repeat(3999)}b`;
+    const body = 'a'.repeat(2_000_000);
+    const text = `DELIMITER ${end}\n${body}${end}x`;
+    const lexer = new Lexer(text, my);
+    expect(lexer.next()?.kind).toBe('line');
+    expect(lexer.next()).toBeUndefined();
+    const word = lexer.next()!;
+    expect([word.kind, word.text.length]).toEqual(['word', body.length]);
+    expect(lexer.next()).toBeUndefined();
+    expect(lexer.stop).toEqual({ kind: 'end' });
+    expect(lexer.delimiterSteps).toBeLessThanOrEqual(2 * text.length);
+  });
+
+  test('mysql: an end text found again after a DELIMITER back to ;', () => {
+    expect(shown('DELIMITER $$\nx $$ y; z $$\nDELIMITER ;\na; b', my)).toEqual([
+      'line DELIMITER $$',
+      '|',
+      'word x',
+      '|',
+      'word y',
+      'symbol ;',
+      'word z',
+      '|',
+      'line DELIMITER ;',
+      '|',
+      'word a',
+      '|',
+      'word b',
+    ]);
+  });
+
+  test('postgresql: CREATE TABLE t (a int)) AS SELECT 1 is read and refused at the unmatched ) (D-06)', () => {
+    const text = 'CREATE TABLE t (a int)) AS SELECT 1';
+    expect(classified(text, pg).type).toBe('read');
+    expect(importDdl(text, pg).issues).toContainEqual({
+      code: 'unparsed-statement',
+      severity: 'warning',
+      line: 1,
+      column: 23,
+      message: 'CREATE TABLE: unexpected ")"',
+    });
+  });
+
+  test('postgresql: after an unmatched ) no later AS makes CTAS, even back at level 0 (D-06)', () => {
+    expect(classified('CREATE TABLE t (a int)) ( AS SELECT 1', pg).type).toBe(
+      'read',
+    );
+  });
+
+  test.each([
+    ['COPY c FROM stdin WITH (FORMAT text);\n1\t;\n\\.\nhello;', 45],
+    ['copy c (a) from STDIN;  x\n1\n\\.\nhello;', 31],
+  ])('postgresql: %j opens data lines (D-06)', (text, at) => {
+    expect(split(text, pg)).toEqual([
+      { type: 'ignored' },
+      { type: 'unparsed', reason: 'not a statement the import reads', at },
+    ]);
+  });
+
+  test.each([
+    ['COPY (SELECT 1 FROM stdin) TO stdout;\nhello;'],
+    ['COPY c FROM "stdin";\nhello;'],
+    ['COPY c FROM x stdin;\nhello;'],
+  ])('postgresql: %j does not open data lines', (text) => {
+    expect(split(text, pg).map((s) => s.type)).toEqual(['ignored', 'unparsed']);
+  });
+
+  test('postgresql: U+0080 starts a word', () => {
+    expect(only('\u0080a', pg).kind).toBe('word');
+  });
+
+  test('mysql: -- then U+001F is a comment', () => {
+    expect(lex('x --\u001f; y', my)).toEqual({
+      statements: [[expect.objectContaining({ kind: 'word', text: 'x' })]],
+      stop: { kind: 'eof' },
+    });
+  });
+
+  test("postgresql: E'\\uDFFF' cannot be read", () => {
+    const token = only("E'\\uDFFF'", pg);
+    expect([token.kind, token.value]).toEqual(['string', undefined]);
+  });
+
+  test('postgresql: a dollar tag cannot start with a digit', () => {
+    expect(lex('$1$x$1$', pg).statements[0]![0]).toMatchObject({
+      kind: 'symbol',
+      text: '$',
+    });
+  });
+
+  test('mysql: an unclosed conditional comment is at its first mark', () => {
+    expect(split('/*!1 SELECT /*!2 x', my)).toEqual([
+      { type: 'unparsed', reason: 'unterminated comment', at: 0 },
+    ]);
+  });
+
+  test('postgresql: AS inside a bracket after the list does not make CTAS', () => {
+    expect(
+      classified(
+        'CREATE TABLE t (a int) PARTITION BY LIST (a) (PARTITION p VALUES IN ((SELECT 1 AS x)))',
+        pg,
+      ).type,
+    ).toBe('read');
+  });
+
+  test('RESET without ( is not a silent ALTER COLUMN action', () => {
+    expect(classified('ALTER TABLE t ALTER a RESET x', pg).type).toBe('read');
+  });
+
+  test('issues at the same place are ordered by code', () => {
+    const issue = (code: 'unknown-table' | 'option-ignored') => ({
+      code,
+      severity: 'warning' as const,
+      line: 1,
+      column: 1,
+      message: 'm',
+    });
+    expect(
+      compareImportIssues(issue('option-ignored'), issue('unknown-table')),
+    ).toBeLessThan(0);
+    expect(
+      compareImportIssues(issue('unknown-table'), issue('option-ignored')),
+    ).toBeGreaterThan(0);
+  });
+
+  test('only one byte order mark is removed', () => {
+    expect(importDdl('﻿﻿SELECT 1', pg).counts.statements).toEqual({
+      imported: 0,
+      ignored: 0,
+      unsupported: 0,
+      unparsed: 1,
+    });
   });
 });

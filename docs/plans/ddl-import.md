@@ -713,6 +713,13 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
   그리고 작은 것 넷(가장 바깥 `CASE`, MySQL `NOT DEFERRABLE`, 너그러운 꼬리, `SET NOT NULL foo`)과 D-06 3의 자리(위 "정한 세부")를 리드가 받았다. 그 뒤에 둘을 더 물었고 리드가 둘 다 받았다(D-06, 커밋 `c2f1319`): `SET search_path = U&'a'`의 자리는 `&`, MySQL의 읽을 때 경고의 `<t>`는 결정 54의 맞춘 철자가 아니라 테이블이 만들어질 때의 철자다(`tables.test.ts` "a warning while reading names the schema as its table was made…"가 `shop.b`와 모델의 `Shop`을 본다).
 - **단계 2의 테스트 먼저**: `ids.test.ts`는 구현 전에 실패를 봤다(파일 없음). 파서는 `grammar.test.ts`·`tables.test.ts`·`statements.test.ts`의 새 사례보다 먼저 짰다(계획과 다르다). 그 대신 새 세 파일을 단계 1의 `import.ts`(읽는 문장을 세기만 하는 판)로 돌려 실패를 봤다: 420개 가운데 350개 실패(통과한 70개는 단계 1의 54개와 읽는 문장이 아닌 것만 보는 사례다). 기대값은 스펙의 글에서 옮겼다.
 
+- **단계 1 리뷰 대응 (리뷰 FAIL, 결정은 D-06 커밋 `209abac`, 대응 커밋 "Address the stage 1 review")**.
+  - 제품의 결함 하나: MySQL 끝 글의 견주기가 낱말 글자마다 `startsWith`라 O(글 × 끝 글)이었다(FR-15). `lexer.ts`의 `DelimiterMatcher`가 끝 글이 정해질 때부터 글을 한 번만 훑는 KMP로 끝 글이 시작하는 자리를 찾는다(렉서는 자리를 앞에서 뒤로만 묻는다. 앞 자리를 다시 물으면 바로 견준다). 견준 글자 수를 `delimiterSteps`로 세어 테스트가 글 길이의 두 배 이하를 본다. 끝 글 4,000자(마지막만 다름)와 2백만 자의 글은 선형일 때만 테스트 시간 안에 끝난다(시간을 단언하지는 않는다).
+  - D-06의 셋: `CREATE TEMP|TEMPORARY <x>`의 표시는 `CREATE TEMPORARY <다음 낱말을 대문자로>`이고 낱말이 아니면 `CREATE TEMPORARY`다(단계 1의 테스트 "is CREATE TEMPORARY TABLE"을 이 표시로 고쳤다). 열 목록 뒤의 짝 없는 `)`가 깊이를 0 아래로 내리면 그 뒤에서 CTAS의 `AS`를 찾지 않고 읽는 문장이 되며, 테이블 옵션의 짝 없는 닫는 괄호를 문법이 거부한다(`CREATE TABLE: unexpected ")"`). `COPY`의 데이터는 첫 낱말이 `COPY`이고 괄호 깊이 0에서 낱말 `FROM` 바로 뒤에 낱말 `STDIN`이 있을 때 연다(단계 1의 테스트 "the statement after COPY … FROM stdin data is classified"의 `WITH (FORMAT csv)` 사례를 데이터가 있는 꼴로 고쳤다).
+  - D-06 Q1(괄호 깊이에 `[`·`]`)을 분류기에도 맞췄다: CTAS를 찾는 깊이와 `ALTER TABLE`의 동작을 나누는 깊이.
+  - 살아남은 변이 아홉(0x80, `--` 뒤 U+001F, `\uDFFF`, 달러 꼬리표의 첫 글자, 조건부 주석의 첫 자리, CTAS 검사의 깊이 0, `RESET` 뒤 `(`, 문제 정렬의 `code`, BOM 하나)마다 `lexer.test.ts` "렉서와 문장: 단계 1 리뷰"에 테스트를 더하고 그 변이를 넣어 실패를 봤다(각 1개 실패). 고친 것의 변이도 넣어 봤다: `startsWith`로 되돌림(긴 끝 글 테스트가 시간 초과로 실패), 깊이 0 아래에서 멈추지 않음과 테이블 옵션의 짝 없는 `)`를 받음(각 1), `COPY`를 끝 두 낱말로(6), 깊이를 보지 않음(1).
+  - 관문(`stage=2`) **종료 0**, 증명(`changed=()`) **종료 0**. `pnpm test` 끝 줄: **152파일, 4120 통과, 2 건너뜀, 109.31초**. `lexer.test.ts`는 271 → 291이다.
+
 - **계획 리뷰 1회차 (Codex, REVISE. 2026-11-30)**: 주요 넷과 경미 둘을 모두 반영했다. (1) 단계 3을 혼자인 컬럼의 타입과 NULL 여부로 좁혔다: serial 되돌리기의 기본값과 `sequence-not-imported`는 단계 4로, FK를 사이에 둔 철자 견주기는 단계 6으로 옮기고 하한을 다시 나눴다(단계 6까지의 합은 같다). (2) Windows 예약 이름을 22개에서 24개로 고치고 세 파일 이름 공간과 속성·키의 사례를 더했다(결정 4, 단계 2·5·6·7). (3) 관문: 추적되지 않는 파일, `git grep --untracked`, 경로 정규식과 자기 시험. (4) 결정 33: 내보내기가 거부하는 모델의 정해진 사례(9.4)와 왕복 도우미의 "내보내기에 오류 없음" 단언. (5) 시간 예산을 108초 기준으로 다시 셈했다(어림 43.6~45.6초, 예산 +55초). (6) AC-16의 마지막 확인을 환경 변수 셋(`ERDMAKER_PRIVATE_DDL_TABLES=363`)을 준 `pnpm test` 전체로 고쳤다.
 
 ### 단계 12: AC별 확인과 앞 스펙 대조표
