@@ -177,3 +177,5 @@ Codex 리뷰를 세 번 받았다. 1회차 차단 1·주요 9·경미 2, 2회차
 | 단계 4 리뷰: 짝 없는 `END` | (가) 식으로 받는다 (나) 열린 `CASE`가 없는 괄호 깊이 0의 `END`는 그 토큰에서 문법 오류 | **(나)**. 짝 없는 `)`와 같은 처리다 |
 | 단계 3 리뷰 대응: 매개변수가 있는 타입의 배열 | — | 타입 이름과 그 매개변수(PostgreSQL은 `with/without time zone`까지) 다음 토큰이 `[`이거나 낱말 `ARRAY`이면 배열이다(`numeric(10,2)[]`, `varchar(10) ARRAY`) |
 | 단계 3 리뷰 대응: 시퀀스를 쓰는 기본값의 범위 | (가) 기본값 전체가 `nextval` 호출 하나 (나) 기본값 어디든 낱말 `nextval`(앞의 `pg_catalog.` 허용, 대소문자 무시) 바로 뒤 `(`, 그 뒤 바로 같은 시퀀스 이름으로 읽히는 글 리터럴 | **(나)**. 넓게 셀수록 되돌리기가 줄어드는 쪽이라 안전하다(`coalesce(nextval('s'), 0)`도 시퀀스를 쓴다). 리터럴이 아닌 인자(`nextval(x)`)는 세지 않는다 |
+| 단계 4 리뷰 대응: `SET DEFAULT`와 멈춤 낱말 (다시) | — | **위 단계 4 리뷰의 (나)를 거둬들이고 스펙(FR-06: 동작의 끝까지, 멈춤 낱말을 보지 않는다)대로 둔다.** PostgreSQL 17.11에서 `SET DEFAULT 'b' COLLATE "C"`와 `SET DEFAULT 1 IS NOT NULL`은 받히는 식이고 `SET DEFAULT 1 NOT NULL`·`CHECK`·`UNIQUE`·`PRIMARY KEY`·`REFERENCES`·`GENERATED`·`CONSTRAINT`만 문법 오류다(리드가 봤다). 멈춤 낱말 목록으로 거르면 받히는 글을 거부한다. 서버가 거부할 글이 식이 되는 것은 한계로 적는다. 끊긴 식, 닫히지 않은 `CASE`와 괄호, 짝 없는 `END`의 검사는 그대로 `SET DEFAULT`에도 한다 |
+| 단계 4 리뷰 대응: `sequence-not-imported`의 자리 | — | 기본값 어디든 `nextval` 호출이 있으면 낸다(단계 3 대응의 같은 찾기). 컬럼마다 하나 |
