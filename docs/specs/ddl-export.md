@@ -400,7 +400,7 @@ interface DdlForeignKey {
 
   | 경우 | stderr |
   | --- | --- |
-  | 명령이 없다 | `Usage: erdmaker <validate\|check-naming> <dir> \| erdmaker export ddl <dir> --dialect <mysql\|postgresql>` |
+  | 명령이 없다 | `Usage: erdmaker <validate\|check-naming> <dir> \| erdmaker export ddl <dir> --dialect <mysql\|postgresql> \| erdmaker import ddl <file> --dialect <mysql\|postgresql> --out <dir> [--no-subject-areas]`([F07 스펙](./ddl-import.md) FR-13이 `import ddl`과 함께 바꾼 줄이다) |
   | 모르는 명령 | `Unknown command: <명령>. ` 뒤에 위의 줄 |
   | `export` 뒤가 없거나 `ddl`이 아니다. `<dir>`이 없거나 둘 이상이다. `--dialect`가 없거나 둘 이상이거나 값이 없다(`--dialect`가 마지막, `--dialect=`). `-`로 시작하는 다른 인자가 있다 | `Usage: erdmaker export ddl <dir> --dialect <mysql\|postgresql>` |
   | 모르는 방언 이름 | `Unknown dialect: <이름>. Usage: erdmaker export ddl <dir> --dialect <mysql\|postgresql>` |
@@ -536,7 +536,7 @@ interface DdlForeignKey {
 - MySQL 8.4.13의 `SET DEFAULT`: 리뷰는 문서가 "InnoDB가 거부한다"고 적었다고 지적했다. 컨테이너에서는 `CREATE TABLE … ON DELETE SET DEFAULT`가 받아들여져 `referential_constraints.delete_rule`이 `SET DEFAULT`였고, 부모 행의 삭제가 그 FK의 오류 1451로 거부됐다. 어느 쪽이든 모델의 뜻대로 동작하지 않으므로 방언은 `undefined`를 돌려준다. AC-12에 넣지 않는다(낼 수 없는 문장이다).
 - `main.ts`의 `Output`은 한 줄씩 `oneLine`을 거쳐 쓴다. DDL은 `Output`의 모양을 바꾸지 않고(필수 멤버를 더하면 `main.test.ts`가 타입 검사에서 깨진다) 줄로 나눠 `oneLine` 없이 `output.out`에 넘긴다. 닫힌 출력의 처리(`cli`의 `stopped`)는 그 길에서 그대로 거친다.
 - 색인에는 `domainSources`를 따로 둔다(FR-04). F05의 색인 테스트는 바뀌지 않는다. 고치는 `command/dictionary/dictionary-index.ts`는 `command/source-guard.test.ts`의 검사를 받는다. CI의 작업 `db`가 실제로 걸리는 시간은 첫 PR에서 본다.
-- F07(가져오기)이 기대는 것: 이름은 인용돼 글자 그대로다. 주석이 논리명이다. MySQL의 PK에는 이름이 없다. `none`은 `NO ACTION`으로 적히고 절이 없는 것과 다르다. MySQL의 식 기본값은 괄호 안에 있다. 이주된 컬럼의 `bigserial`·`AUTO_INCREMENT`는 자동 증가를 뗀 타입으로 나간다.
+- F07(가져오기)이 기대는 것: 이름은 인용돼 글자 그대로다. 주석이 논리명이다. MySQL의 PK에는 이름이 없다. `none`은 `NO ACTION`으로 적히고 절이 없는 것과 다르다. MySQL의 식 기본값은 괄호 안에 있다. 이주된 컬럼의 `bigserial`·`AUTO_INCREMENT`는 자동 증가를 뗀 타입으로 나간다. F07은 이것을 받아 [F07 스펙](./ddl-import.md)(2장, FR-11의 왕복과 기준 DDL)에 적었다.
 - 스펙의 모순을 보면 구현을 멈추고 보고한다(결정 기록 D-00).
 
 ## 8. 알려진 한계
@@ -561,7 +561,7 @@ interface DdlForeignKey {
 범위 밖이라 넣지 않았다. 답이 필요하면 따로 정한다.
 
 1. **형식에 자동 증가와 시간대를 적을 자리.** 형식을 바꾼다면 속성에 `identity: true` 같은 키와 `datetime`의 `timeZone: true`가 필요하고 F04의 이주가 `identity`를 옮기지 않아야 한다. 그러면 부록 B의 글자 고치기가 필요 없어진다. 형식의 `default`에 `null`을 적을 자리도 없다. 이 스펙은 형식을 바꾸지 않는 쪽으로 적었다.
-2. **`CHECK` 제약**(유효값, 구분자). F07이 가져온 `CHECK`를 모델에 담을 수 있게 된 뒤에 낼지, 속성마다 고를지.
+2. **`CHECK` 제약**(유효값, 구분자). F07이 가져온 `CHECK`를 모델에 담을 수 있게 된 뒤에 낼지, 속성마다 고를지. F07은 `CHECK`를 가져오지 않고 경고한다(`constraint-ignored`). `CHECK`에서 `validValues`를 만드는 것은 [F07 스펙](./ddl-import.md) 9장의 2다.
 3. **`--dialect`가 없을 때 `targets`의 첫 항목 쓰기**와 `targets`에 없는 방언의 경고.
 4. **`--out <file>`과 여러 모델의 내보내기.**
 5. **MySQL의 엔진·문자 집합·콜레이션.** 형식에 적을 자리가 생기면 행 크기와 키 길이도 볼 수 있다.

@@ -258,7 +258,7 @@ interface NamingViolation {
 - **stdout**: 그 모델마다 한 줄. `Naming: <compliant> of <checked> attributes comply (<rate>%), <u> not assessable, <n> violation(s)`. `<rate>`는 `rate.toFixed(1)`, `<u>`는 `unassessable`, `<n>`은 `unassessable`이 아닌 위반의 수다(용어의 것 포함). `checked`가 0이면 앞부분이 `Naming: no attributes to check, <u> not assessable, <n> violation(s)`다. `<dir>`이 모델 폴더가 아니면 줄 앞에 `<모델 폴더>: `가 붙는다. 검증 오류가 있는 모델은 줄이 없다.
 - 검증 오류가 하나라도 있으면 끝에 빈 줄과 `<n> error(s)`를 stderr에 찍는다(`validate`와 같다. 위반은 세지 않는다).
 - **종료 코드**: 0은 찾은 모델이 모두 검증 오류 없음(위반과 경고는 상관없다), 1은 검증 오류가 하나 이상, 2는 검사를 하지 못함(`validate`의 경우 그대로: 사용법, 폴더가 아님, 모델 없음, 읽기 실패, 예기치 못한 오류). 2일 때 stdout은 비어 있다.
-- **사용법 문구**: 명령이 없거나 모르는 명령이면 `Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql>`(모르는 명령은 앞에 `Unknown command: <명령>. `. `export ddl`과 함께 [F06 스펙](./ddl-export.md) FR-11이 바꾼 문구다). 명령은 맞고 인자 수가 틀리면 `Usage: erdmaker validate <dir>`, `Usage: erdmaker check-naming <dir>`다.
+- **사용법 문구**: 명령이 없거나 모르는 명령이면 `Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql> | erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]`(모르는 명령은 앞에 `Unknown command: <명령>. `. `export ddl`과 함께 [F06 스펙](./ddl-export.md) FR-11이, `import ddl`과 함께 [F07 스펙](./ddl-import.md) FR-13이 바꾼 문구다). 명령은 맞고 인자 수가 틀리면 `Usage: erdmaker validate <dir>`, `Usage: erdmaker check-naming <dir>`다.
 - 한 줄 규칙(`oneLine`), 출력이 닫혔을 때, `Cannot read <dir>: …`는 F02 FR-11 그대로이고 같은 코드를 쓴다.
 
 ### FR-09 이미 오류가 있는 사전과 모델

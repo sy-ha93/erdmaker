@@ -199,6 +199,26 @@ describe('브라우저 번들', () => {
           foreignKeys: 12,
         },
       });
+
+      // F07 FR-15: the import runs in the bundle, and its model exports the golden DDL again.
+      context.goldenJson = JSON.stringify(
+        await readFile(GOLDEN_POSTGRESQL, 'utf8'),
+      );
+      const imported = (await vm.runInContext(
+        `(async () => {
+          const result = erdcore.importDdl(JSON.parse(goldenJson), 'postgresql', { modelId: 'shop' });
+          const again = erdcore.exportDdl(result.model, erdcore.ddlDialects.postgresql);
+          return JSON.stringify({ issues: result.issues, entities: result.counts.entities, again });
+        })()`,
+        context,
+      )) as string;
+      const reimported = JSON.parse(imported);
+      expect(reimported.issues).toEqual([]);
+      expect(reimported.entities).toBe(10);
+      expect(reimported.again.issues).toEqual([]);
+      expect(reimported.again.text).toBe(
+        await readFile(GOLDEN_POSTGRESQL, 'utf8'),
+      );
     },
   );
 

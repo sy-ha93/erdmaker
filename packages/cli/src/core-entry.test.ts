@@ -11,6 +11,11 @@ import {
   ddlDialects,
   type DdlExport,
   type DdlForeignKey,
+  type DdlImport,
+  type DdlImportDialect,
+  type DdlImportIssue,
+  type DdlImportIssueCode,
+  type DdlImportOptions,
   type DdlIssue,
   type DdlIssueCode,
   type DdlKey,
@@ -24,6 +29,7 @@ import {
   exportDdlProject,
   type Editor,
   findModels,
+  importDdl,
   listReservedFiles,
   loadModel,
   type Naming,
@@ -38,6 +44,7 @@ import {
   type RolenameNeed,
   rolenameNeeds,
   serializeModel,
+  slugify,
   validateModel,
   validateProject,
   writeChanges,
@@ -291,5 +298,36 @@ describe('명령 직렬화: 공개 이름', () => {
       },
     ]);
     expect(result.models[2]!.ddl!.text).toBe('');
+  });
+
+  test('the built @erdmaker/core gives importDdl with its five types, and slugify (F07 FR-01, FR-13)', () => {
+    expect(typeof importDdl).toBe('function');
+    const dialect: DdlImportDialect = 'postgresql';
+    const options: DdlImportOptions = { modelId: 'm', modelName: 'M' };
+    const result: DdlImport = importDdl(
+      'CREATE TABLE t (id int PRIMARY KEY);\nhello;\n',
+      dialect,
+      options,
+    );
+    expect(result.model?.manifest?.data).toMatchObject({ id: 'm', name: 'M' });
+    expect(result.counts.entities).toBe(1);
+    const issue: DdlImportIssue | undefined = result.issues[0];
+    const code: DdlImportIssueCode | undefined = issue?.code;
+    expect(code).toBe('unparsed-statement');
+    expect(result.issues).toEqual([
+      {
+        code: 'unparsed-statement',
+        severity: 'warning',
+        line: 2,
+        column: 1,
+        message: 'statement: not a statement the import reads',
+      },
+    ]);
+    expect(() => importDdl('', 'oracle' as DdlImportDialect)).toThrow(
+      new TypeError('Cannot import: unknown dialect'),
+    );
+    expect(typeof slugify).toBe('function');
+    expect(slugify('My Shop')).toBe('my_shop');
+    expect(slugify('--')).toBe('');
   });
 });

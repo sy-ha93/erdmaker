@@ -26,9 +26,18 @@ export type {
   DdlTable,
   DdlTypeMapping,
 } from './ddl/types.js';
+export { importDdl } from './ddl-import/import.js';
+export type {
+  DdlImport,
+  DdlImportDialect,
+  DdlImportIssue,
+  DdlImportIssueCode,
+  DdlImportOptions,
+} from './ddl-import/types.js';
 export { listReservedFiles } from './command/paths.js';
 export { commandSchemas } from './command/schemas.js';
 export { rolenameNeeds } from './command/sync/needs.js';
+export { slugify } from './command/slug.js';
 export type {
   Command,
   CommandResult,

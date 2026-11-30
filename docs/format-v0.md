@@ -69,12 +69,12 @@
 
 - `id`, `name`(논리명), `definition`, `note`, `scope`, `physical.name`(테이블명), `physical.schema`.
   - `physical.name`이 없으면 DDL에서는 엔터티 `id`가 테이블명이 된다(속성도 같다. 경고 `physical-name-missing`). 이름은 글자를 바꾸지 않고 인용해 나간다(PostgreSQL에서도 대문자 그대로다). 규칙은 `docs/specs/ddl-export.md`의 FR-03, FR-09다.
-  - 이름에서 만든 ID가 이미 있고, 그 엔터티와 테이블명이 같고 스키마가 다르면 ID 앞에 스키마 이름을 붙인다(`dormant_member`). 그 밖에 겹치면 `_2`, `_3`을 붙인다. ID는 물리명, 없으면 논리명에서 만들고 한글은 로마자로 옮긴다. 자세한 규칙은 `docs/specs/core-commands.md`의 FR-05다.
+  - 이름에서 만든 ID가 이미 있고, 그 엔터티와 테이블명이 같고 스키마가 다르면 ID 앞에 스키마 이름을 붙인다(`dormant_member`). 그 밖에 겹치면 `_2`, `_3`을 붙인다. ID는 물리명, 없으면 논리명에서 만들고 한글은 로마자로 옮긴다. 자세한 규칙은 `docs/specs/core-commands.md`의 FR-05다. DDL 가져오기는 같은 테이블명이 여러 스키마에 있으면 스키마가 적힌 테이블 모두에 스키마 이름을 붙인다(`docs/specs/ddl-import.md`의 FR-04).
 - `attributes`: 순서가 있는 목록이고 이 순서가 컬럼 순서다.
   - `id`는 엔터티 안에서만 유일하면 된다.
   - 타입은 `domain`(사전 도메인 ID) 또는 `type`(`base`, `length`, `precision`, `scale`) 중 하나다. 초기 ERD 단계에서는 둘 다 비워 둘 수 있다.
   - `nullable`(기본 true), `default`(리터럴 또는 `{expression: ...}`), `validValues`, `term`(따르는 표준용어), `physical.name`, `physical.types`.
-  - `nameSource`: 논리명의 출처(`manual`, `comment`, `dictionary`, `inferred`).
+  - `nameSource`: 논리명의 출처(`manual`, `comment`, `dictionary`, `inferred`). 가져오기는 주석에서 온 이름에 `comment`, 물리명을 그대로 쓴 이름에 `inferred`를 적는다(`docs/specs/ddl-import.md`의 FR-04).
   - `migratedFrom`: FK 속성에만 있다. `{relationship, attribute}` 목록으로 어느 관계의 어느 부모 속성에서 왔는지 적는다. 항목이 둘 이상이면 단일화(unification)된 속성이다.
   - `rolenamed: true`: `name`이 롤네임이다. 부모 속성 이름이 바뀌어도 따라가지 않는다.
 - `keys`: 키 그룹 목록. `kind`는 `primary`(PK), `alternate`(AK, 유일 인덱스), `inversion`(IE, 비유일 인덱스). 속성 순서가 인덱스 컬럼 순서다. 물리 전용 인덱스는 `scope: physical`로 둔다.

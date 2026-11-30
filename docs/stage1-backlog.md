@@ -66,7 +66,7 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 - [x] **P2 `CLAUDE.md`**: 기술 스택(기획 5.3절), 스펙 위치(`docs/specs/`), 빌드·테스트·린트 명령, `## Design System`(기획 6장의 배치·색·글꼴), `## Test Environment`(로그인 없음, 개발 서버 실행 방법과 포트).
 - [ ] **P3 브라우저 실행 환경**: `agent-browser`가 `libasound.so.2`가 없어 Chrome을 띄우지 못한다. `sudo apt install libasound2t64`로 해결하고 `agent-browser open about:blank`로 확인한다.
 - [ ] **P4 캔버스 스파이크 판정** (1일): 중단한 `spikes/canvas-perf`를 마친다. 점선 관계선의 비용(프레임당 93 ms)을 피할 방법과 전체 보기 성능을 재고, React Flow를 쓸지 판정한다. F09 전에 끝나야 한다.
-- [ ] **P5 시험 스키마**: 완료 기준의 363개 테이블 스키마를 공개 저장소에 넣을 수 있는지 확인한다. 못 넣으면 비공개 경로에 두고, 공개용으로 `src/gen.js` 생성기의 스키마를 쓴다. (결정 D3)
+- [ ] **P5 시험 스키마**: 완료 기준의 363개 테이블 스키마를 공개 저장소에 넣을 수 있는지 확인한다. 못 넣으면 비공개 경로에 두고, 공개용으로 `packages/core/src/testing/ddl-import/synthetic.ts` 생성기의 스키마를 쓴다. (결정 D3)
 
 ## 3. 먼저 정할 것
 
@@ -157,7 +157,8 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 
 ### F07 `ddl-import` (5일)
 
-- **범위**: MySQL·PostgreSQL DDL을 모델로 변환. 테이블·컬럼·키·FK·인덱스·주석. 주석은 논리명 후보로 쓴다. FK는 관계와 `migratedFrom`으로 바꾼다. 격자 초기 배치. 주제영역 초안 자동 생성: 스키마별로 나누고, 그 안에서 테이블 이름 접두어로 묶고, 작은 묶음은 "기타"로 모은다. CLI `erdmaker import ddl`.
+- **상태**: 구현 완료, 병합 전 (2026-12-01). AC-16(비공개 363 테이블 스키마)은 병합 전에 리드와 사용자가 한 번 돌린다. 스펙·분석·계획·결정 기록은 `docs/specs`, `docs/analysis`, `docs/plans`, `docs/decisions`의 `ddl-import.md`(스펙의 부록은 `docs/specs/ddl-import-appendix.md`).
+- **범위**: MySQL·PostgreSQL DDL을 모델로 변환. 테이블·컬럼·키·FK·인덱스·주석. 주석은 논리명 후보로 쓴다. FK는 관계와 `migratedFrom`으로 바꾼다. 격자 초기 배치. 주제영역 초안 자동 생성: 스키마별로 나누고, 그 안에서 테이블 이름 접두어로 묶고, 작은 묶음은 "기타"로 모은다. CLI `erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]`(새 모델 폴더에 쓴다).
 - **제외**: FK 제약이 없는 스키마의 관계 추정(2단계), 뷰·트리거·프로시저.
 - **수용 기준**:
   - 363개 테이블 스키마를 가져와 `validate`를 통과한다(D3에 따라 대체 스키마 포함).
