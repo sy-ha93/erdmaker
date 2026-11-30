@@ -62,11 +62,22 @@ export class Brackets {
   }
 }
 
-/** The first closer in `tokens` that does not close the bracket open before it. */
-export function firstMismatch(tokens: readonly Token[]): Token | undefined {
+/**
+ * The first closer in `tokens` that does not close the bracket open before
+ * it, and the opener of that bracket.
+ */
+export function firstMismatch(
+  tokens: readonly Token[],
+): { closer: Token; opener: Token } | undefined {
   const brackets = new Brackets();
+  const openers: Token[] = [];
   for (const token of tokens) {
-    if (brackets.step(token) === 'mismatch') return token;
+    const step = brackets.step(token);
+    if (step === 'open') openers.push(token);
+    else if (step === 'close') openers.pop();
+    else if (step === 'mismatch') {
+      return { closer: token, opener: openers[openers.length - 1]! };
+    }
   }
   return undefined;
 }

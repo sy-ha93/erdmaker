@@ -161,7 +161,10 @@ export function logicalTypeOf(
   }
   const rest = normalized.slice(at);
   const type = typeOf(found, numbers);
-  if (type === undefined || isArray(rest)) return { spelling: normalized };
+  // D-06 (fix recheck): mysql has no arrays.
+  if (type === undefined || (dialect === 'postgresql' && isArray(rest))) {
+    return { spelling: normalized };
+  }
   if (found.parameters === 'pairs' && numbers.length > 0) {
     return { type, spelling: normalized };
   }

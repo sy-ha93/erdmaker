@@ -78,6 +78,8 @@ export const foreignKeyLabel = (fk: ForeignKeyDef, table: Table): string =>
 interface Named<T> {
   none?: T;
   schemas: Map<string, T>;
+  /** D-06 (fix recheck, FR-15): what the last search path found among `schemas`, and its place. */
+  found?: { path: readonly string[]; value: T | undefined; place: number };
 }
 
 export class Catalog {
@@ -89,6 +91,7 @@ export class Catalog {
     ReadonlyMap<string, number>
   >();
   private folds = 0;
+  private looked = 0;
   /** MySQL's `USE` or PostgreSQL's `search_path`. */
   private current: readonly string[] = [];
   private created = 0;
@@ -110,6 +113,11 @@ export class Catalog {
   /** How many names were folded: about linear in the statements (FR-15). */
   get foldedNames(): number {
     return this.folds;
+  }
+
+  /** How many schemas lookups looked at: about linear in the statements (FR-15). */
+  get schemasLookedAt(): number {
+    return this.looked;
   }
 
   /** The tables left at the end, in the order they were created. */
@@ -155,19 +163,36 @@ export class Catalog {
     if (name.schema !== undefined) {
       return named.schemas.get(this.fold(name.schema));
     }
-    let best: T | undefined;
-    let place = Infinity;
-    if (named.schemas.size > 0) {
-      const rank = this.rankOf(searchPath);
-      for (const [schema, value] of named.schemas) {
-        const k = rank.get(schema);
-        if (k !== undefined && k < place) {
-          place = k;
-          best = value;
+    if (named.found?.path !== searchPath) {
+      // Again only when the path or a table of this name changes (D-06, fix recheck).
+      let best: T | undefined;
+      let place = Infinity;
+      if (named.schemas.size > 0) {
+        const rank = this.rankOf(searchPath);
+        for (const [schema, value] of named.schemas) {
+          this.looked += 1;
+          const k = rank.get(schema);
+          if (k !== undefined && k < place) {
+            place = k;
+            best = value;
+          }
         }
       }
+      named.found = { path: searchPath, value: best, place };
     }
-    return best ?? named.none;
+    return named.found.value ?? named.none;
+  }
+
+  /** Puts `value` in `schema` of `named`, keeping what the last path found. */
+  private put<T>(named: Named<T>, schema: string, value: T): void {
+    named.schemas.set(schema, value);
+    const found = named.found;
+    if (!found) return;
+    this.looked += 1;
+    const k = this.rankOf(found.path).get(schema);
+    if (k !== undefined && k < found.place) {
+      named.found = { path: found.path, value, place: k };
+    }
   }
 
   private named<T>(
@@ -207,7 +232,7 @@ export class Catalog {
       name.table,
     );
     if (schema === undefined) named.none = true;
-    else named.schemas.set(schema, true);
+    else this.put(named, schema, true);
   }
 
   /** The table of a statement, or `undefined` after its issue or for a name not imported. */
@@ -245,7 +270,10 @@ export class Catalog {
           if (!table) continue;
           const named = this.tables.get(this.fold(table.name))!;
           if (table.schema === undefined) delete named.none;
-          else named.schemas.delete(this.fold(table.schema));
+          else {
+            named.schemas.delete(this.fold(table.schema));
+            if (named.found?.value === table) delete named.found;
+          }
         }
         return;
       case 'alter-sequence': {
@@ -303,7 +331,7 @@ export class Catalog {
     if (statement.comment !== undefined) table.comment = statement.comment;
     this.notes(table, statement.notes);
     if (schemaKey === undefined) named.none = table;
-    else named.schemas.set(schemaKey, table);
+    else this.put(named, schemaKey, table);
   }
 
   private notes(table: Table, notes: readonly Note[], column?: string): void {

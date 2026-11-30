@@ -1258,7 +1258,7 @@ describe('렉서와 문장: 단계 2 리뷰', () => {
       ['"x" column', '"x"'],
       ['`x` column', '`x`'],
     ])(
-      '%s: a first token that is not a word is shown as written',
+      '%s: a first token that is not a word is shown as written, and COLUMN still joins it (D-06)',
       (action, label) => {
         const d = action.startsWith('"') ? pg : my;
         const text = `CREATE TABLE t (a int); ALTER TABLE t ${action};`;
@@ -1267,11 +1267,30 @@ describe('렉서와 문장: 단계 2 리뷰', () => {
             'unsupported-alter',
             text,
             label,
-            `ALTER TABLE "t": ${label} is not imported`,
+            `ALTER TABLE "t": ${label} COLUMN is not imported`,
           ),
         ]);
       },
     );
+
+    test('postgresql: "x" COLUMN and "x" "COLUMN" (fix recheck F1)', () => {
+      const text =
+        'CREATE TABLE t (a int); ALTER TABLE t "x" COLUMN; ALTER TABLE t "x" "COLUMN";';
+      expect(importDdl(text, pg).issues).toEqual([
+        warning(
+          'unsupported-alter',
+          text,
+          '"x" COLUMN',
+          'ALTER TABLE "t": "x" COLUMN is not imported',
+        ),
+        warning(
+          'unsupported-alter',
+          text,
+          '"x" "COLUMN"',
+          'ALTER TABLE "t": "x" is not imported',
+        ),
+      ]);
+    });
   });
 
   describe('살아남은 변이', () => {
@@ -1318,5 +1337,71 @@ describe('렉서와 문장: 단계 2 리뷰', () => {
         'a character that cannot be stored',
       );
     });
+  });
+});
+
+describe('렉서와 문장: 수정분 재리뷰', () => {
+  describe('짝이 다른 닫는 괄호와 다른 오류 (D-06 (나))', () => {
+    test.each([
+      ['CREATE TABLE t (a int DEFAULT f(1 +]);', ']'],
+      ['CREATE TABLE t (a int DEFAULT ARRAY[1,)]);', ')'],
+      ['CREATE TABLE t (a int DEFAULT ([));', ')'],
+    ])('postgresql: %s is not read at the closer', (text, marker) => {
+      expectUnparsed(text, pg, marker, unexpected(marker));
+    });
+
+    test('the place of f(1 +] is 1:36', () => {
+      const result = importDdl('CREATE TABLE t (a int DEFAULT f(1 +]);', pg);
+      expect(unparsedOf(result).map((i) => [i.line, i.column])).toEqual([
+        [1, 36],
+      ]);
+    });
+
+    test.each([
+      ['ALTER TABLE t ADD b int DEFAULT f(1 +];', ']'],
+      ['ALTER TABLE t ADD b int DEFAULT ARRAY[1,)];', ')'],
+      ['ALTER TABLE t ADD b int DEFAULT ([);', ')'],
+    ])('postgresql: %s gives the same answer', (alter, marker) => {
+      const text = `${T}${alter}`;
+      // The first ")" of the text closes the table of T.
+      const nth = marker === ')' ? 2 : 1;
+      expectUnparsed(text, pg, marker, unexpected(marker), 'ALTER TABLE', nth);
+    });
+
+    test('an error before the opener beats the mismatch', () => {
+      expectUnparsed(
+        'CREATE TABLE t ("" int, b int DEFAULT (1]);',
+        pg,
+        '""',
+        'an empty quoted identifier',
+      );
+    });
+
+    test('ALTER … SET DEFAULT ([) is not read at ) (surviving mutant 1)', () => {
+      const text = `${T}ALTER TABLE t ALTER a SET DEFAULT ([);`;
+      const result = expectUnparsed(
+        text,
+        pg,
+        ')',
+        unexpected(')'),
+        'ALTER TABLE',
+        2,
+      );
+      expect(result.issues[0]!.column).toBe(61);
+    });
+  });
+});
+
+describe('렉서와 문장: 수정분 재리뷰의 살아남은 변이', () => {
+  test('mysql: ADD COLUMN text first is a column text of type first (mutant 2)', () => {
+    const result = expectRead(
+      'CREATE TABLE t (a int); ALTER TABLE t ADD COLUMN text first;',
+      my,
+      { t: ['a', 'text'] },
+    );
+    expect(result.issues).toEqual([]);
+    expect(
+      result.model!.entities[0]!.data.attributes[1]!.physical?.types,
+    ).toEqual({ mysql: 'first' });
   });
 });

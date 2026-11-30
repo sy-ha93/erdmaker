@@ -1049,3 +1049,46 @@ describe('테이블과 이름: 단계 2 리뷰', () => {
     });
   });
 });
+
+describe('테이블과 이름: 수정분 재리뷰', () => {
+  const N = 1000;
+
+  test('postgresql: an unqualified name in many schemas is not looked for in each of them per statement (F3)', () => {
+    const schemas = Array.from({ length: N }, (_, k) => `s${k}`);
+    const lines = schemas.map((s) => `CREATE TABLE ${s}.t (a int);`);
+    lines.push(`SET search_path = ${[...schemas].reverse().join(', ')};`);
+    for (let k = 0; k < N; k += 1) lines.push(`ALTER TABLE t ADD c${k} int;`);
+    const catalog = catalogOf(lines.join('\n'), pg);
+    const found = catalog.remaining().find((t) => t.schema === `s${N - 1}`)!;
+    expect(found.columns).toHaveLength(N + 1);
+    expect(catalog.schemasLookedAt).toBeLessThanOrEqual(10 * lines.length);
+  });
+
+  test('postgresql: a table made or dropped later is seen by the next lookup', () => {
+    const text = [
+      'CREATE TABLE b.t (a int);',
+      'SET search_path = a, b;',
+      'ALTER TABLE t ADD x int;',
+      'CREATE TABLE a.t (a int);',
+      'ALTER TABLE t ADD y int;',
+      'DROP TABLE a.t;',
+      'ALTER TABLE t ADD z int;',
+    ].join('\n');
+    const catalog = catalogOf(text, pg);
+    expect(
+      catalog.remaining().map((t) => t.columns.map((c) => c.name)),
+    ).toEqual([['a', 'x', 'z']]);
+  });
+
+  test('postgresql: SET search_path TO r, s, r finds r.t (surviving mutant 3)', () => {
+    const text =
+      'CREATE TABLE s.t (a int); CREATE TABLE r.t (a int); SET search_path TO r, s, r; ALTER TABLE t ADD c int;';
+    const catalog = catalogOf(text, pg);
+    expect(
+      catalog.remaining().map((t) => [t.schema, t.columns.map((c) => c.name)]),
+    ).toEqual([
+      ['s', ['a']],
+      ['r', ['a', 'c']],
+    ]);
+  });
+});

@@ -230,15 +230,15 @@ function defaultValue(
   if (value.length === 2 && opens(value[0]) && isSymbol(value[1], ')')) {
     errors.push(unexpected(value[1]!));
   }
-  // D-06 (stage 4 review): MySQL's `(())` is `()` once its brackets are off.
+  // D-06 (stage 4 review, fix recheck): MySQL's `(())` and `((()))` are
+  // brackets only once their brackets are off: empty, refused at the first closer.
   const inner = unwrapDefault(value, reading.postgresql);
   if (
     inner !== value &&
-    inner.length === 2 &&
-    opens(inner[0]) &&
-    isSymbol(inner[1], ')')
+    inner.length > 0 &&
+    inner.every((token) => opens(token) || closes(token))
   ) {
-    errors.push(unexpected(inner[1]!));
+    errors.push(unexpected(inner.find((token) => closes(token))!));
   }
   const last = value[value.length - 1]!;
   const lastWord = keyword(last);

@@ -103,14 +103,26 @@ export function parseStatement(
     if (!(thrown instanceof Unparsed)) throw thrown;
     error = thrown;
   }
-  // D-06 (stage 2 review): a closer of the other kind is a grammar error at it, wherever it is.
-  const mismatch = firstMismatch(tokens);
-  if (mismatch && (error === undefined || mismatch.start <= error.at)) {
-    error = unexpected(mismatch);
-  }
   let first = error;
   for (const problem of reading.problems) {
     if (first === undefined || problem.at < first.at) first = problem;
+  }
+  // D-06 (stage 2 review, fix recheck): a closer of the other kind is a
+  // grammar error at it. Only an error before the opener of the bracket it
+  // tried to close beats it: the errors from that bracket on come of
+  // cutting the bracket there.
+  const mismatch = firstMismatch(tokens);
+  if (mismatch) {
+    const before = [error, ...reading.problems].filter(
+      (found): found is Unparsed =>
+        found !== undefined && found.at < mismatch.opener.start,
+    );
+    first = before.reduce<Unparsed | undefined>(
+      (best, found) =>
+        best === undefined || found.at < best.at ? found : best,
+      undefined,
+    );
+    return first ?? unexpected(mismatch.closer);
   }
   return first ?? parsed!;
 }
@@ -234,9 +246,10 @@ function unsupported(c: Cursor, label?: string): AlterAction {
   if (label === undefined) {
     // D-06 (stage 2 review): only words are upper-cased; another token is shown as written.
     label = first.kind === 'word' ? asciiUpper(first.text) : first.text;
+    // D-06 (fix recheck): the second word joins whatever the first token is.
     const second = c.peek(1);
     const word = keyword(second);
-    if (first.kind === 'word' && word !== undefined && LABEL_SECOND.has(word)) {
+    if (word !== undefined && LABEL_SECOND.has(word)) {
       label += ` ${asciiUpper(second!.text)}`;
     }
   }

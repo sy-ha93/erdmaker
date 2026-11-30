@@ -1534,6 +1534,17 @@ describe('타입: 단계 3 리뷰', () => {
     test('postgresql: integer arrayx is not an array', () => {
       expect(column(pg, 'integer arrayx').type).toEqual(integer);
     });
+
+    test.each(['integer ARRAY', 'varchar(10) array'])(
+      'mysql: %s is not an array: mysql has none (D-06, fix recheck)',
+      (type) => {
+        expect(column(my, type)).toEqual({
+          type: type.startsWith('integer') ? integer : string(10),
+          types: raw(my, type),
+          nullable: undefined,
+        });
+      },
+    );
   });
 
   describe('시퀀스 이름 (살아남은 변이)', () => {
@@ -1548,6 +1559,15 @@ describe('타입: 단계 3 리뷰', () => {
           attributeOf(importDdl(text, pg), 't', 'c').physical?.types,
         ).toBeUndefined();
       },
+    );
+  });
+});
+
+describe('타입: 수정분 재리뷰의 살아남은 변이', () => {
+  test('nextval("s") with a quoted identifier does not use the sequence s (mutant 4)', () => {
+    const text = `CREATE SEQUENCE s; CREATE TABLE t (a integer NOT NULL DEFAULT nextval('s'::regclass), b int DEFAULT nextval("s")); ALTER SEQUENCE s OWNED BY t.a;`;
+    expect(typed(attributeOf(importDdl(text, pg), 't', 'a')).types).toEqual(
+      raw(pg, 'serial'),
     );
   });
 });

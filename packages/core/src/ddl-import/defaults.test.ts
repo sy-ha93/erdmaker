@@ -737,6 +737,23 @@ describe('기본값: 단계 4 리뷰', () => {
       ]);
     });
 
+    test.each([
+      ['CREATE TABLE t (c int DEFAULT ((())));', 1],
+      ['CREATE TABLE t (c int DEFAULT (((()))));', 1],
+      [
+        'CREATE TABLE t (c int); ALTER TABLE t ALTER COLUMN c SET DEFAULT ((()));',
+        2,
+      ],
+    ])(
+      '%s: brackets only are empty, at the first closer (D-06, fix recheck)',
+      (text, nth) => {
+        const kind = text.includes('ALTER') ? 'ALTER TABLE' : 'CREATE TABLE';
+        expect(unparsedOf(importDdl(text, my))).toEqual([
+          unparsedOne(text, ')', 'unexpected ")"', kind, nth),
+        ]);
+      },
+    );
+
     test('SET DEFAULT (()) too', () => {
       const text =
         'CREATE TABLE t (c int); ALTER TABLE t ALTER COLUMN c SET DEFAULT (());';
