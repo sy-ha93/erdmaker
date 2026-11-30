@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { serializeModel } from '../model/serialize.js';
+import {
+  SYNTHETIC_SEED,
+  SYNTHETIC_TABLES,
+  syntheticDdl,
+  syntheticSchema,
+} from '../testing/ddl-import/synthetic.js';
 import { validateModel } from '../validate/index.js';
 import { importDdl } from './import.js';
 import type { DdlImport, DdlImportDialect } from './types.js';
@@ -253,6 +259,49 @@ describe('스키마와 주제영역', () => {
       exactlyOne(result);
       expect(areasOf(result).map((a) => a.id)).toEqual(['all']);
     });
+
+    // AC-09: the two variants of the synthetic schema (appendix E).
+    const synthetic = new Map<string, string>();
+    const syntheticText = (dialect: DdlImportDialect, schemas: 1 | 2) => {
+      const key = `${dialect}${schemas}`;
+      if (!synthetic.has(key)) {
+        const schema = syntheticSchema(
+          SYNTHETIC_SEED,
+          SYNTHETIC_TABLES,
+          schemas,
+        );
+        synthetic.set(key, syntheticDdl(schema, dialect));
+      }
+      return synthetic.get(key)!;
+    };
+    test.each([
+      [pg, 1, true],
+      [pg, 1, false],
+      [pg, 2, true],
+      [pg, 2, false],
+      [my, 1, true],
+      [my, 1, false],
+      [my, 2, true],
+      [my, 2, false],
+    ] as const)(
+      '%s, the synthetic schema of %i schema(s), subject areas %s',
+      (dialect, schemas, on) => {
+        const result = run(syntheticText(dialect, schemas), dialect, on);
+        expect(result.issues).toEqual([]);
+        expect(result.model!.entities).toHaveLength(363);
+        exactlyOne(result);
+        const ids = areasOf(result).map((a) => a.id);
+        if (on) {
+          expect(ids.length).toBeGreaterThan(1);
+        } else {
+          expect(ids).toEqual(['all']);
+        }
+        const groups = result.model!.manifest!.data.areaGroups;
+        expect(groups?.map((g) => g.id)).toEqual(
+          on && schemas === 2 ? ['app', 'ref'] : undefined,
+        );
+      },
+    );
   });
 
   describe('prefixes (decision 28)', () => {
