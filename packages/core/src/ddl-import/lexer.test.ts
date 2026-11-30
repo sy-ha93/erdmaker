@@ -1411,3 +1411,43 @@ describe('렉서와 문장: 최종 리뷰', () => {
     expect(lexer.delimiterSteps).toBeLessThanOrEqual(2 * text.length);
   });
 });
+
+describe('렉서와 문장: 최종 리뷰 재확인', () => {
+  test('mysql: numbers cut by an end text are read once, not again per statement (FR-15)', () => {
+    const N = 8000;
+    const text = `DELIMITER 2\n${'12'.repeat(N)}\nCREATE TABLE ok(x int)2`;
+    const lexer = new Lexer(text, my);
+    let statements = 0;
+    let tokens = 0;
+    for (;;) {
+      if (lexer.next()) {
+        tokens += 1;
+        continue;
+      }
+      if (lexer.stop.kind !== 'end') break;
+      statements += 1;
+    }
+    expect(lexer.stop).toEqual({ kind: 'eof' });
+    expect(statements).toBe(N + 2);
+    expect(tokens).toBeGreaterThan(N);
+    expect(lexer.numberSteps).toBeGreaterThan(0);
+    expect(lexer.numberSteps).toBeLessThanOrEqual(2 * text.length);
+    expect(lexer.delimiterSteps).toBeLessThanOrEqual(2 * text.length);
+  });
+
+  test('mysql: the import of that text keeps its result', () => {
+    const N = 2000;
+    const result = importDdl(
+      `DELIMITER 2\n${'12'.repeat(N)}\nCREATE TABLE ok(x int)2`,
+      my,
+      { subjectAreas: false },
+    );
+    expect(result.model!.entities.map((e) => e.data.id)).toEqual(['ok']);
+    expect(result.counts.statements).toEqual({
+      imported: 1,
+      ignored: 1,
+      unsupported: 0,
+      unparsed: N,
+    });
+  });
+});
