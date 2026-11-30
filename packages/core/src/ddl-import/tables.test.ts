@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
+import { Unparsed } from './cursor.js';
 import { importDdl } from './import.js';
+import { parseStatement } from './parser.js';
+import { splitStatements } from './statements.js';
+import { Catalog } from './tables.js';
 import type { DdlImport, DdlImportDialect, DdlImportIssue } from './types.js';
 
 const pg: DdlImportDialect = 'postgresql';
@@ -896,6 +900,109 @@ describe('테이블과 이름', () => {
         name: 'imported',
         targets: [{ dbms: 'mysql' }],
       });
+    });
+  });
+});
+
+/** The catalog a text leaves, read as `importDdl` reads it. */
+function catalogOf(text: string, d: DdlImportDialect): Catalog {
+  const catalog = new Catalog(d, () => {});
+  for (const statement of splitStatements(text, d)) {
+    if (statement.type !== 'read') continue;
+    const parsed = parseStatement(statement.read, statement.tokens, d);
+    if (!(parsed instanceof Unparsed)) catalog.apply(parsed);
+  }
+  return catalog;
+}
+
+describe('테이블과 이름: 단계 2 리뷰', () => {
+  describe('찾기는 맵으로 (FR-15)', () => {
+    const N = 1000;
+
+    test('mysql: a column is found without a scan of the columns', () => {
+      const lines = ['CREATE TABLE t (c0 int);'];
+      for (let k = 1; k <= N; k += 1) {
+        lines.push(`ALTER TABLE t ADD COLUMN C${k} int;`);
+      }
+      for (let k = 1; k <= N; k += 1) {
+        lines.push(`ALTER TABLE t MODIFY c${k} bigint;`);
+      }
+      const catalog = catalogOf(lines.join('\n'), my);
+      expect(catalog.remaining()[0]!.columns).toHaveLength(N + 1);
+      expect(catalog.foldedNames).toBeLessThanOrEqual(10 * lines.length);
+    });
+
+    test('postgresql: a long search path is not walked for each lookup', () => {
+      const path = Array.from({ length: N }, (_, k) => `s${k}`);
+      const lines = [
+        `SET search_path = ${path.join(', ')};`,
+        'CREATE TABLE t (a int);',
+      ];
+      for (let k = 0; k < N; k += 1) lines.push("COMMENT ON TABLE t IS 'x';");
+      const catalog = catalogOf(lines.join('\n'), pg);
+      expect(catalog.remaining()[0]!.schema).toBe('s0');
+      expect(catalog.foldedNames).toBeLessThanOrEqual(10 * (lines.length + N));
+    });
+
+    test('postgresql: the first schema of the path that has the table wins, whatever order they were made in', () => {
+      const result = importDdl(
+        "CREATE TABLE c.t (a int); CREATE TABLE b.t (a int); CREATE TABLE t (a int); SET search_path = a, b, c; COMMENT ON TABLE t IS 'x';",
+        pg,
+      );
+      expect(
+        entitiesOf(result).map((e) => [e.physical?.schema, e.nameSource]),
+      ).toEqual([
+        ['b', 'comment'],
+        ['c', 'inferred'],
+        [undefined, 'inferred'],
+      ]);
+    });
+  });
+
+  describe('살아남은 변이', () => {
+    test('postgresql: a table with no schema is ordered first (M04)', () => {
+      const result = importDdl(
+        'CREATE TABLE crm.member (a int); CREATE TABLE member (a int); CREATE TABLE crm_member (a int);',
+        pg,
+      );
+      expect(
+        entitiesOf(result).map((e) => [e.id, e.physical?.schema ?? null]),
+      ).toEqual([
+        ['crm_member', null],
+        ['crm_member_2', 'crm'],
+        ['member', null],
+      ]);
+    });
+
+    test('mysql: a comment of U+3000 alone is a name (M06)', () => {
+      const result = importDdl("CREATE TABLE t (a int COMMENT '　');", my);
+      expect(attributesOf(result, 't')).toEqual([
+        { id: 'a', name: '　', nameSource: 'comment', column: 'a' },
+      ]);
+    });
+
+    test('postgresql: DROP TABLE drops the first table found only (M07)', () => {
+      const result = importDdl(
+        'CREATE TABLE t (x int); CREATE TABLE s.t (y int); SET search_path = s; DROP TABLE t;',
+        pg,
+      );
+      expect(entitiesOf(result).map((e) => e.physical)).toEqual([
+        { name: 't' },
+      ]);
+      expect(attributeIds(result, 't')).toEqual(['x']);
+    });
+
+    test('postgresql: a name not imported is found through the search path (M09)', () => {
+      const text =
+        'CREATE TABLE t (a int); SET search_path = s; CREATE VIEW v AS SELECT 1; ALTER TABLE v ADD y int;';
+      expect(importDdl(text, pg).issues).toEqual([
+        warning(
+          'unsupported-statement',
+          text,
+          'CREATE VIEW',
+          'CREATE VIEW is not imported',
+        ),
+      ]);
     });
   });
 });

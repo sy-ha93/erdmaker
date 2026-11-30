@@ -1,4 +1,5 @@
 import { asciiLower } from '../ddl/dialects/raw-type.js';
+import { Brackets } from './cursor.js';
 import { Lexer, type Token } from './lexer.js';
 import type { DdlImportDialect } from './types.js';
 
@@ -353,28 +354,25 @@ class Classifier {
     const after = this.tokens.at(next);
     if (isSymbol(after, '(')) {
       const all = this.tokens.all();
-      let depth = 0;
+      let brackets = new Brackets();
       let close = -1;
       for (let k = next; k < all.length; k += 1) {
-        if (isOpener(all[k])) depth += 1;
-        else if (isCloser(all[k])) {
-          depth -= 1;
-          if (depth === 0) {
-            close = k;
-            break;
-          }
+        const step = brackets.step(all[k]);
+        // D-06 (stage 2 review): a closer of the other kind; the grammar refuses it.
+        if (step === 'mismatch') break;
+        if (step === 'close' && brackets.depth === 0) {
+          close = k;
+          break;
         }
       }
       if (close >= 0) {
-        depth = 0;
+        brackets = new Brackets();
         for (let k = close + 1; k < all.length; k += 1) {
           const token = all[k];
-          if (isOpener(token)) depth += 1;
-          else if (isCloser(token)) {
-            depth -= 1;
-            // D-06: below level 0 there is no level 0 any more; the grammar refuses that `)`.
-            if (depth < 0) break;
-          } else if (depth === 0) {
+          const step = brackets.step(token);
+          // D-06: below level 0 or a closer of the other kind, there is no level 0 any more; the grammar refuses that closer.
+          if (step === 'below' || step === 'mismatch') break;
+          if (step === 'other' && brackets.depth === 0) {
             const word = keyword(token);
             if (word === 'as' || (!this.postgresql && word === 'select')) {
               return unsupported('CREATE TABLE … AS', name);
@@ -431,6 +429,7 @@ class Classifier {
     if (!qualified) return false;
     at = qualified.next;
     if (isSymbol(all[at], '*')) at += 1;
+    const brackets = new Brackets();
     let depth = 0;
     let start = at;
     for (let k = at; k <= all.length; k += 1) {
@@ -438,7 +437,11 @@ class Classifier {
       if (k === all.length || (depth === 0 && isSymbol(token, ','))) {
         if (!silentAction(all, start, k)) return false;
         start = k + 1;
-      } else if (isOpener(token)) depth += 1;
+        continue;
+      }
+      // D-06 (stage 2 review): a closer of the other kind is read, and the grammar refuses it.
+      if (brackets.step(token) === 'mismatch') return false;
+      if (isOpener(token)) depth += 1;
       else if (isCloser(token)) depth -= 1;
     }
     return true;

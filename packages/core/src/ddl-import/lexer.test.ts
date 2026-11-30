@@ -1240,3 +1240,14 @@ describe('렉서와 문장: 단계 1 리뷰', () => {
     });
   });
 });
+
+describe('렉서와 문장: 단계 2 리뷰', () => {
+  test('mysql: an end text found again right after a full match (M18)', () => {
+    const result = importDdl(
+      'DELIMITER a*/a\nCREATE TABLE t (x int)/* a*/a*/a CREATE TABLE u (y int)a*/a',
+      my,
+    );
+    expect(result.issues).toEqual([]);
+    expect(result.model!.entities.map((e) => e.data.id)).toEqual(['t', 'u']);
+  });
+});

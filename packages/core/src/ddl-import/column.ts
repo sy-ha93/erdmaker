@@ -782,6 +782,9 @@ export function columnDefinition(c: Cursor): ColumnDef {
         break;
       }
       case 'null':
+        // D-06 (stage 2 review): of NULL and NOT NULL, the later one wins.
+        column.notNull = false;
+        break;
       case 'enforced':
         break;
       case 'default':

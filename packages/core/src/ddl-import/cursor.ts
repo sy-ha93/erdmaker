@@ -33,6 +33,44 @@ export const opens = (token: Token | undefined): boolean =>
 export const closes = (token: Token | undefined): boolean =>
   isSymbol(token, ')') || isSymbol(token, ']');
 
+/** What a token does to the brackets open before it. */
+export type BracketStep = 'open' | 'close' | 'mismatch' | 'below' | 'other';
+
+/**
+ * The brackets open so far (D-06, stage 2 review): `(` closes only with `)`
+ * and `[` only with `]`. A closer of the other kind is a `mismatch` and
+ * closes nothing; a closer with nothing open is `below`.
+ */
+export class Brackets {
+  private readonly open: string[] = [];
+
+  get depth(): number {
+    return this.open.length;
+  }
+
+  step(token: Token | undefined): BracketStep {
+    if (opens(token)) {
+      this.open.push(token!.text === '(' ? ')' : ']');
+      return 'open';
+    }
+    if (!closes(token)) return 'other';
+    const want = this.open[this.open.length - 1];
+    if (want === undefined) return 'below';
+    if (want !== token!.text) return 'mismatch';
+    this.open.pop();
+    return 'close';
+  }
+}
+
+/** The first closer in `tokens` that does not close the bracket open before it. */
+export function firstMismatch(tokens: readonly Token[]): Token | undefined {
+  const brackets = new Brackets();
+  for (const token of tokens) {
+    if (brackets.step(token) === 'mismatch') return token;
+  }
+  return undefined;
+}
+
 /** Whether `text` has U+0000 or a lone surrogate: a character the model cannot store (FR-02). */
 export function unstorable(text: string): boolean {
   for (let k = 0; k < text.length; k += 1) {
@@ -298,16 +336,15 @@ export class Cursor {
 
   private rest(): { from: number; to: number; close: Token } {
     const from = this.i;
-    let depth = 0;
+    const brackets = new Brackets();
+    brackets.step(this.reading.tokens[from - 1]);
     for (let k = from; k < this.to; k += 1) {
       const token = this.reading.tokens[k];
-      if (opens(token)) depth += 1;
-      else if (closes(token)) {
-        if (depth === 0) {
-          this.i = k + 1;
-          return { from, to: k, close: token! };
-        }
-        depth -= 1;
+      const step = brackets.step(token);
+      // A closer of the other kind ends the group here; `parseStatement` refuses it (D-06).
+      if (step === 'mismatch' || (step === 'close' && brackets.depth === 0)) {
+        this.i = k + 1;
+        return { from, to: k, close: token! };
       }
     }
     this.i = this.to;

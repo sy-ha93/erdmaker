@@ -1082,3 +1082,238 @@ describe('렉서와 문장: 읽는 문장의 문법', () => {
     });
   });
 });
+
+describe('렉서와 문장: 단계 2 리뷰', () => {
+  describe('짝이 다른 괄호 (D-06)', () => {
+    test.each([
+      ['CREATE TABLE t (a int];', ']', 'CREATE TABLE'],
+      ['CREATE TABLE t (a int, b numeric(10,2]);', ']', 'CREATE TABLE'],
+      ['CREATE TABLE t (a int, CHECK (a > 0]);', ']', 'CREATE TABLE'],
+      ['CREATE TABLE t (a int[)];', ')', 'CREATE TABLE'],
+      ['CREATE TABLE t (a int DEFAULT (1]);', ']', 'CREATE TABLE'],
+      ['CREATE TABLE t (a int DEFAULT ARRAY[1));', ')', 'CREATE TABLE'],
+      ['CREATE TABLE t (a int] AS SELECT 1;', ']', 'CREATE TABLE'],
+      ['CREATE TABLE t (a int]) AS SELECT 1;', ']', 'CREATE TABLE'],
+      ['CREATE TABLE t (a int) x(]) AS SELECT 1;', ']', 'CREATE TABLE'],
+    ])('postgresql: %s is not read at the closer', (text, marker, kind) => {
+      expectUnparsed(text, pg, marker, `unexpected "${marker}"`, kind);
+    });
+
+    test.each([
+      ['CREATE TABLE u (b int); CREATE INDEX i ON u (b];', ']', 'CREATE INDEX'],
+      [
+        'CREATE TABLE u (b int); ALTER TABLE u ADD CHECK (b > 0];',
+        ']',
+        'ALTER TABLE',
+      ],
+      [
+        'CREATE TABLE u (b int); ALTER TABLE u OWNER TO x(];',
+        ']',
+        'ALTER TABLE',
+      ],
+    ])(
+      'postgresql: %s is not read at the closer, and u stays',
+      (text, marker, kind) => {
+        const result = expectUnparsed(
+          text,
+          pg,
+          marker,
+          `unexpected "${marker}"`,
+          kind,
+        );
+        expect(tablesOf(result)).toEqual({ u: ['b'] });
+      },
+    );
+
+    test('mysql: a closer of the other kind in a key is not read', () => {
+      expectUnparsed(
+        'CREATE TABLE t (a int, KEY k (a]);',
+        my,
+        ']',
+        'unexpected "]"',
+      );
+    });
+
+    test('the closer of the other kind is the place of CREATE TABLE t (a int]', () => {
+      expect(unparsedOf(importDdl('CREATE TABLE t (a int];', pg))).toEqual([
+        {
+          code: 'unparsed-statement',
+          severity: 'warning',
+          line: 1,
+          column: 22,
+          message: 'CREATE TABLE: unexpected "]"',
+        },
+      ]);
+    });
+
+    test('an earlier grammar error comes first', () => {
+      expectUnparsed(
+        'CREATE TABLE t (a int,, b numeric(1]);',
+        pg,
+        ',',
+        'unexpected ","',
+        'CREATE TABLE',
+        2,
+      );
+    });
+
+    test.each([
+      [
+        'CREATE TABLE t (a int[], b int DEFAULT (ARRAY[(1), 2])[1]);',
+        ['a', 'b'],
+      ],
+      ['CREATE TABLE t (a int, CHECK ((a) > ARRAY[1][1]));', ['a']],
+    ])('postgresql: %s with matched brackets is read', (text, columns) => {
+      expectRead(text, pg, { t: columns });
+    });
+  });
+
+  describe('SET search_path TO DEFAULT (D-06)', () => {
+    const schemaOf = (result: DdlImport) =>
+      result.model!.entities[0]!.data.physical!.schema;
+
+    test.each([
+      'SET search_path TO DEFAULT',
+      'SET search_path = DEFAULT',
+      'SET search_path = default',
+    ])('%s goes back to no schema', (set) => {
+      const result = expectRead(
+        `SET search_path = s; ${set}; CREATE TABLE t (a int);`,
+        pg,
+        { t: ['a'] },
+      );
+      expect(schemaOf(result)).toBeUndefined();
+    });
+
+    test('a quoted "default" is a schema', () => {
+      const result = expectRead(
+        'SET search_path = "default"; CREATE TABLE t (a int);',
+        pg,
+        { t: ['a'] },
+      );
+      expect(schemaOf(result)).toBe('default');
+    });
+
+    test.each([
+      'SET search_path = DEFAULT, a;',
+      'SET search_path = a, DEFAULT;',
+    ])('%s is not read and the path stays', (set) => {
+      const text = `SET search_path = s; ${set} CREATE TABLE t (a int);`;
+      const result = expectUnparsed(
+        text,
+        pg,
+        'DEFAULT',
+        'unexpected "DEFAULT"',
+        'SET search_path',
+      );
+      expect(schemaOf(result)).toBe('s');
+    });
+  });
+
+  describe('MySQL ADD COLUMN after int (D-06)', () => {
+    test.each([
+      ['ADD COLUMN after int', ['x', 'after']],
+      ['ADD COLUMN first int', ['x', 'first']],
+      ['ADD after int', ['x', 'after']],
+    ])('%s adds the column', (action, columns) => {
+      const result = expectRead(
+        `CREATE TABLE m (x int); ALTER TABLE m ${action};`,
+        my,
+        { m: columns },
+      );
+      expect(result.issues).toEqual([]);
+    });
+
+    test('ADD COLUMN after int AFTER x: the trailing AFTER is option-ignored', () => {
+      const text =
+        'CREATE TABLE m (x int); ALTER TABLE m ADD COLUMN after int AFTER x;';
+      const result = expectRead(text, my, { m: ['x', 'after'] });
+      expect(result.issues).toEqual([
+        warning(
+          'option-ignored',
+          text,
+          'AFTER',
+          'column "m"."after": AFTER is not imported',
+        ),
+      ]);
+    });
+  });
+
+  describe('NULL와 NOT NULL이 어긋남 (D-06)', () => {
+    test.each(both)('%s: the later clause wins', (d) => {
+      const result = expectRead(
+        'CREATE TABLE t (a int NOT NULL NULL, b int NULL NOT NULL, c int CONSTRAINT n NOT NULL NULL);',
+        d,
+        { t: ['a', 'b', 'c'] },
+      );
+      expect(nullableOf(result, 't')).toEqual([undefined, false, undefined]);
+    });
+  });
+
+  describe('unsupported-alter의 표시 (D-06)', () => {
+    test.each([
+      ['"x" column', '"x"'],
+      ['`x` column', '`x`'],
+    ])(
+      '%s: a first token that is not a word is shown as written',
+      (action, label) => {
+        const d = action.startsWith('"') ? pg : my;
+        const text = `CREATE TABLE t (a int); ALTER TABLE t ${action};`;
+        expect(importDdl(text, d).issues).toEqual([
+          warning(
+            'unsupported-alter',
+            text,
+            label,
+            `ALTER TABLE "t": ${label} is not imported`,
+          ),
+        ]);
+      },
+    );
+  });
+
+  describe('살아남은 변이', () => {
+    test('postgresql: CONSTRAINT c NULL is read (M13)', () => {
+      const result = expectRead(
+        'CREATE TABLE t (a int CONSTRAINT c NULL);',
+        pg,
+        {
+          t: ['a'],
+        },
+      );
+      expect(result.issues).toEqual([]);
+    });
+
+    test('postgresql: INHERITS twice is one option-ignored (M14)', () => {
+      const text = 'CREATE TABLE t (a int) INHERITS (p) INHERITS (p);';
+      const result = expectRead(text, pg, { t: ['a'] });
+      expect(result.issues).toEqual([
+        warning(
+          'option-ignored',
+          text,
+          'INHERITS',
+          'table "t": INHERITS is not imported',
+        ),
+      ]);
+    });
+
+    test.each(both)('%s: NOT NULL ENFORCED has no issue (M22)', (d) => {
+      const result = expectRead(
+        'CREATE TABLE t (a int NOT NULL ENFORCED);',
+        d,
+        {
+          t: ['a'],
+        },
+      );
+      expect(result.issues).toEqual([]);
+    });
+
+    test('postgresql: a lone low surrogate in a name is not stored (M26)', () => {
+      expectUnparsed(
+        'CREATE TABLE "a\uDC00" (x int);',
+        pg,
+        '"a',
+        'a character that cannot be stored',
+      );
+    });
+  });
+});

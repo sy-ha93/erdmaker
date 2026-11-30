@@ -13,8 +13,10 @@ import {
   tableOptions,
 } from './column.js';
 import {
+  Brackets,
   closes,
   type Cursor,
+  firstMismatch,
   isName,
   isSymbol,
   keyword,
@@ -103,6 +105,11 @@ export function parseStatement(
     if (!(thrown instanceof Unparsed)) throw thrown;
     error = thrown;
   }
+  // D-06 (stage 2 review): a closer of the other kind is a grammar error at it, wherever it is.
+  const mismatch = firstMismatch(tokens);
+  if (mismatch && (error === undefined || mismatch.start <= error.at)) {
+    error = unexpected(mismatch);
+  }
   let first = error;
   for (const problem of reading.problems) {
     if (first === undefined || problem.at < first.at) first = problem;
@@ -139,17 +146,16 @@ function createTable(c: Cursor): CreateTable {
   const name = c.qualified();
   c.expectSymbol('(');
   const open = c.i;
-  let depth = 0;
+  const brackets = new Brackets();
+  brackets.step(reading.tokens[open - 1]);
   let close = -1;
   for (let k = open; k < c.to; k += 1) {
     const token = reading.tokens[k];
-    if (opens(token)) depth += 1;
-    else if (closes(token)) {
-      if (depth === 0) {
-        close = k;
-        break;
-      }
-      depth -= 1;
+    const step = brackets.step(token);
+    // A closer of the other kind ends the list here; the check below refuses it (D-06).
+    if (step === 'mismatch' || (step === 'close' && brackets.depth === 0)) {
+      close = k;
+      break;
     }
   }
   const end = close < 0 ? c.to : close;
@@ -228,10 +234,11 @@ function alterTable(c: Cursor): ParsedStatement {
 function unsupported(c: Cursor, label?: string): AlterAction {
   const first = c.peek()!;
   if (label === undefined) {
-    label = asciiUpper(first.text);
+    // D-06 (stage 2 review): only words are upper-cased; another token is shown as written.
+    label = first.kind === 'word' ? asciiUpper(first.text) : first.text;
     const second = c.peek(1);
     const word = keyword(second);
-    if (word !== undefined && LABEL_SECOND.has(word)) {
+    if (first.kind === 'word' && word !== undefined && LABEL_SECOND.has(word)) {
       label += ` ${asciiUpper(second!.text)}`;
     }
   }
@@ -244,9 +251,11 @@ function placement(c: Cursor, notes: Note[]): Cursor {
   const last = c.to - 1;
   const tokens = c.reading.tokens;
   let cut = -1;
-  if (last >= c.i && keyword(tokens[last]) === 'first') cut = last;
+  // D-06 (stage 2 review): only after the column name and its type.
+  const earliest = c.i + 2;
+  if (last >= earliest && keyword(tokens[last]) === 'first') cut = last;
   else if (
-    last - 1 >= c.i &&
+    last - 1 >= earliest &&
     keyword(tokens[last - 1]) === 'after' &&
     isName(tokens[last])
   ) {
@@ -449,8 +458,14 @@ function searchPath(c: Cursor): ParsedStatement {
   c.expect('search_path');
   if (!c.takeSymbol('=')) c.expect('to');
   const schemas: string[] = [];
+  // D-06 (stage 2 review): an unquoted DEFAULT as the whole value goes back to the state the text began in; in a list it is refused.
+  if (c.word() === 'default' && c.i + 1 === c.to) {
+    c.i += 1;
+    return { kind: 'search-path', schemas };
+  }
   for (;;) {
     const token = c.peek();
+    if (keyword(token) === 'default') throw unexpected(token!);
     let value: string;
     if (token?.kind === 'string') {
       c.i += 1;

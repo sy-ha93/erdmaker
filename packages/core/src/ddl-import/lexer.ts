@@ -545,8 +545,8 @@ const asciiOf = (code: number): string | undefined =>
 /**
  * Where a mysql end text occurs in the text, found by one Knuth-Morris-Pratt
  * pass from `from` (FR-15: linear, whatever the length of the end text). The
- * lexer asks about places in order; a place before one asked already is
- * compared directly.
+ * lexer asks about places in order and never about a place before one it
+ * asked already.
  */
 class DelimiterMatcher {
   /** The longest proper prefix of the end text that is also a suffix, per prefix length. */
@@ -558,7 +558,6 @@ class DelimiterMatcher {
   /** Where the end text starts, from the last place asked on. */
   private readonly starts: number[] = [];
   private head = 0;
-  private floor: number;
 
   constructor(
     private readonly text: string,
@@ -568,7 +567,6 @@ class DelimiterMatcher {
     public steps = 0,
   ) {
     this.scan = from;
-    this.floor = from;
     const failure = [0];
     let k = 0;
     for (let i = 1; i < pattern.length; i += 1) {
@@ -581,8 +579,6 @@ class DelimiterMatcher {
 
   /** Whether the end text starts at `at`. */
   at(at: number): boolean {
-    if (at < this.floor) return this.text.startsWith(this.pattern, at);
-    this.floor = at;
     const { text, pattern, failure } = this;
     const need = Math.min(at + pattern.length, text.length);
     while (this.scan < need) {

@@ -33,6 +33,8 @@ export interface Table {
   /** The order the tables were created in. */
   created: number;
   columns: Column[];
+  /** The columns by their name folded as FR-03 compares names (FR-15: no scan per lookup). */
+  columnIndex: Map<string, Column>;
   comment?: string;
   keys: KeyDef[];
   foreignKeys: ForeignKeyDef[];
@@ -68,9 +70,21 @@ export const labelOf = (name: {
  * The tables as the statements read so far leave them (FR-03, FR-04): what
  * a read statement changes, applied once it is read whole.
  */
+/** The tables (or names) of one folded table name: the one with no schema, and by folded schema. */
+interface Named<T> {
+  none?: T;
+  schemas: Map<string, T>;
+}
+
 export class Catalog {
-  private readonly tables = new Map<string, Table>();
-  private readonly notImported = new Set<string>();
+  private readonly tables = new Map<string, Named<Table>>();
+  private readonly notImported = new Map<string, Named<true>>();
+  /** Each search path's folded schemas and their first place, made once per path (FR-15). */
+  private readonly ranks = new WeakMap<
+    readonly string[],
+    ReadonlyMap<string, number>
+  >();
+  private folds = 0;
   /** MySQL's `USE` or PostgreSQL's `search_path`. */
   private current: readonly string[] = [];
   private created = 0;
@@ -81,32 +95,90 @@ export class Catalog {
     dialect: DdlImportDialect,
     private readonly warn: Warn,
   ) {
-    this.fold = dialect === 'mysql' ? asciiLower : (name) => name;
+    const fold = dialect === 'mysql' ? asciiLower : (name: string) => name;
+    this.fold = (name) => {
+      this.folds += 1;
+      return fold(name);
+    };
+  }
+
+  /** How many names were folded: about linear in the statements (FR-15). */
+  get foldedNames(): number {
+    return this.folds;
   }
 
   /** The tables left at the end, in the order they were created. */
   remaining(): Table[] {
-    return [...this.tables.values()].sort((a, b) => a.created - b.created);
+    const tables: Table[] = [];
+    for (const named of this.tables.values()) {
+      if (named.none) tables.push(named.none);
+      tables.push(...named.schemas.values());
+    }
+    return tables.sort((a, b) => a.created - b.created);
   }
 
   columnKey(name: string): string {
     return this.fold(name);
   }
 
-  private key(schema: string | undefined, table: string): string {
-    return `${schema === undefined ? '' : `+${this.fold(schema)}`}\u0000${this.fold(table)}`;
+  private rankOf(searchPath: readonly string[]): ReadonlyMap<string, number> {
+    let rank = this.ranks.get(searchPath);
+    if (!rank) {
+      const made = new Map<string, number>();
+      searchPath.forEach((schema, k) => {
+        const key = this.fold(schema);
+        if (!made.has(key)) made.set(key, k);
+      });
+      rank = made;
+      this.ranks.set(searchPath, rank);
+    }
+    return rank;
   }
 
-  /** The places an unqualified or qualified name is looked for, in order (FR-03). */
-  private places(
+  /**
+   * FR-03's lookup in `map`: a qualified name in its schema only; an
+   * unqualified one in the first schema of the search path that has it,
+   * then with no schema. Costs the schemas that have the name, not the path.
+   */
+  private lookup<T>(
+    map: ReadonlyMap<string, Named<T>>,
     name: { schema?: string; table: string },
-    searchPath: readonly string[] = this.current,
-  ): string[] {
-    if (name.schema !== undefined) return [this.key(name.schema, name.table)];
-    return [
-      ...searchPath.map((schema) => this.key(schema, name.table)),
-      this.key(undefined, name.table),
-    ];
+    searchPath: readonly string[],
+  ): T | undefined {
+    const named = map.get(this.fold(name.table));
+    if (!named) return undefined;
+    if (name.schema !== undefined) {
+      return named.schemas.get(this.fold(name.schema));
+    }
+    let best: T | undefined;
+    let place = Infinity;
+    if (named.schemas.size > 0) {
+      const rank = this.rankOf(searchPath);
+      for (const [schema, value] of named.schemas) {
+        const k = rank.get(schema);
+        if (k !== undefined && k < place) {
+          place = k;
+          best = value;
+        }
+      }
+    }
+    return best ?? named.none;
+  }
+
+  private named<T>(
+    map: Map<string, Named<T>>,
+    schema: string | undefined,
+    table: string,
+  ): { named: Named<T>; schema?: string } {
+    const key = this.fold(table);
+    let named = map.get(key);
+    if (!named) {
+      named = { schemas: new Map() };
+      map.set(key, named);
+    }
+    return schema === undefined
+      ? { named }
+      : { named, schema: this.fold(schema) };
   }
 
   /** The table of `name` found as FR-03 finds one, with the given current schemas. */
@@ -114,11 +186,7 @@ export class Catalog {
     name: { schema?: string; table: string },
     searchPath: readonly string[] = this.current,
   ): Table | undefined {
-    for (const place of this.places(name, searchPath)) {
-      const table = this.tables.get(place);
-      if (table) return table;
-    }
-    return undefined;
+    return this.lookup(this.tables, name, searchPath);
   }
 
   /** The schema a new name goes to: as written, else the first current schema. */
@@ -128,15 +196,20 @@ export class Catalog {
 
   /** Decision 51: a name of an unsupported statement. */
   remember(name: QualifiedName): void {
-    this.notImported.add(this.key(this.schemaOf(name), name.table));
+    const { named, schema } = this.named(
+      this.notImported,
+      this.schemaOf(name),
+      name.table,
+    );
+    if (schema === undefined) named.none = true;
+    else named.schemas.set(schema, true);
   }
 
   /** The table of a statement, or `undefined` after its issue or for a name not imported. */
   private target(name: QualifiedRef, kind: string): Table | undefined {
     const table = this.find(name);
     if (table) return table;
-    if (this.places(name).some((place) => this.notImported.has(place)))
-      return undefined;
+    if (this.lookup(this.notImported, name, this.current)) return undefined;
     this.warn(
       'unknown-table',
       name.first.start,
@@ -163,9 +236,11 @@ export class Catalog {
         return;
       case 'drop-table':
         for (const name of statement.tables) {
-          for (const place of this.places(name)) {
-            if (this.tables.delete(place)) break;
-          }
+          const table = this.find(name);
+          if (!table) continue;
+          const named = this.tables.get(this.fold(table.name))!;
+          if (table.schema === undefined) delete named.none;
+          else named.schemas.delete(this.fold(table.schema));
         }
         return;
       case 'alter-sequence': {
@@ -194,8 +269,13 @@ export class Catalog {
     statement: Extract<ParsedStatement, { kind: 'create-table' }>,
   ): void {
     const schema = this.schemaOf(statement.name);
-    const key = this.key(schema, statement.name.table);
-    const existing = this.tables.get(key);
+    const { named, schema: schemaKey } = this.named(
+      this.tables,
+      schema,
+      statement.name.table,
+    );
+    const existing =
+      schemaKey === undefined ? named.none : named.schemas.get(schemaKey);
     if (existing) {
       this.warn(
         'duplicate-table',
@@ -208,6 +288,7 @@ export class Catalog {
       name: statement.name.table,
       created: this.created,
       columns: [],
+      columnIndex: new Map(),
       keys: [],
       foreignKeys: [],
     };
@@ -216,7 +297,8 @@ export class Catalog {
     for (const element of statement.elements) this.define(table, element, []);
     if (statement.comment !== undefined) table.comment = statement.comment;
     this.notes(table, statement.notes);
-    this.tables.set(key, table);
+    if (schemaKey === undefined) named.none = table;
+    else named.schemas.set(schemaKey, table);
   }
 
   private notes(table: Table, notes: readonly Note[], column?: string): void {
@@ -251,6 +333,7 @@ export class Catalog {
       if (def.default) column.default = def.default;
       if (def.comment !== undefined) column.comment = def.comment;
       table.columns.push(column);
+      table.columnIndex.set(this.fold(column.name), column);
       this.addConstraints(table, def.keys, def.foreignKeys);
       this.notes(table, def.notes, column.name);
       this.notes(table, placement, column.name);
@@ -272,8 +355,7 @@ export class Catalog {
   }
 
   private column(table: Table, name: string): Column | undefined {
-    const key = this.fold(name);
-    return table.columns.find((column) => this.fold(column.name) === key);
+    return table.columnIndex.get(this.fold(name));
   }
 
   /** The column of a statement, or `undefined` after `unknown-column`. */
