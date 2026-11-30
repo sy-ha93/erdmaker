@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/ddl-import.md](../analysis/ddl-import.md) · **결정 기록**: [docs/decisions/ddl-import.md](../decisions/ddl-import.md) (D-00~D-04)
 **브랜치**: `feature/ddl-import` · **기준 커밋**: `docs/handoff/ddl-import-base.txt`(`8a14657`)
 **기준선**: `docs/handoff/ddl-import-baseline.txt`(테스트 파일 146개, 3282 통과, 2 건너뜀, `pnpm test` 113.84초. 리드가 단계 0의 관문을 돌린 때는 같은 수에 108.06초였다. 7장)
-**상태**: 진행 중 (단계 9/12 완료)
+**상태**: 진행 중 (단계 10/12 완료)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 I1~I12와 S1~S30은 스펙에 이미 들어갔다(D-04, 결정 47~58). 그래서 분석 2장과 9장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(돌려 본 결과), 3장(코드의 사실), 4장(재사용과 자리), 5장(확인하지 못한 것), 6장(임시 파서의 자리)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F06 계획"은 [ddl-export.md](./ddl-export.md)다.
 
@@ -98,7 +98,7 @@ AC 하나는 단계 하나에서만 닫는다. "먼저"는 그 단계에 있는 
 | 9 | 생성기의 상수 | — | 부록 E의 조건 테스트가 **먼저** 통과한 뒤에 방언마다 SHA-256과 `counts`를 상수로 적는다(구현의 출력에서 오는 유일한 기대값. 절차는 단계 8.3) | FR-14 "생성기의 고정" |
 | 10 | CLI의 차례와 출력 | — | 종료 2의 검사(FR-13의 표, 위에서 아래)를 **모두 `importDdl` 앞에** 한다: 비어 있지 않은 `<dir>`에 테이블 없는 글을 주면 종료 2다. stdout의 두 줄도 `oneLine`을 거친다. 쓰기는 `main`이 받는 `open(<dir>)`의 어댑터와 `writeModel`이다. `Output`의 모양은 그대로다 | FR-13 "검사의 차례는 표의 위에서 아래다". `CLAUDE.md`의 "찍는 줄은 모두 한 줄이다". 테스트가 `open`을 바꿔 쓰기 실패를 만든다 |
 | 11 | `private.test.ts`의 모양 | — | 테스트 **하나**다. `ERDMAKER_PRIVATE_DDL`이 없으면 `test.skipIf`로 건너뛴다. 그래서 `pnpm test`의 건너뜀이 단계 9부터 **3**이다 | FR-14. 관문의 수가 정해진다 |
-| 12 | `pnpm test`에 더하는 시간 (리뷰 1회차 5) | — | 지금의 약 108초(단계 0에서 잰 값)에 **55초까지**다. **단계 8에서 잰 값**: `pnpm test`가 137.24초로 108.06초보다 29.2초 늘었다(단계 1~8 전부. 시간 테스트 두 파일이 혼자 돌 때 약 30초). 남은 몫은 약 26초이고 CLI(단계 10)의 어림 6~8초가 들어간다 | 큰 관문은 잰 값으로 약 20.5초다(방언 2 × 6번 × (2,000 테이블 0.65~0.85초 + 16 MiB 0.6~0.85초)와 글 만들기). 관문 셋을 방언마다 두는 값이다(결정 7) |
+| 12 | `pnpm test`에 더하는 시간 (리뷰 1회차 5) | — | 지금의 약 108초(단계 0에서 잰 값)에 **55초까지**다. **단계 8에서 잰 값**: `pnpm test`가 137.24초로 108.06초보다 29.2초 늘었다(단계 1~8 전부. 시간 테스트 두 파일이 혼자 돌 때 약 30초). 남은 몫은 약 26초이고 CLI(단계 10)의 어림 6~8초가 들어간다. **단계 10에서 잰 값**: `import-ddl.test.ts`가 혼자 약 11.4초(사례 60개, 자식 프로세스 하나씩 차례로)이고 다른 파일과 함께 돌아 `pnpm test`는 141.53초였다(108.06초에 +33.5초. 단계 9의 143.47초와 흔들림 안에서 같다). 남은 몫은 약 21.5초다 | 큰 관문은 잰 값으로 약 20.5초다(방언 2 × 6번 × (2,000 테이블 0.65~0.85초 + 16 MiB 0.6~0.85초)와 글 만들기). 관문 셋을 방언마다 두는 값이다(결정 7) |
 | 13 | 내부 모듈의 테스트 | (가) 모두 `importDdl`을 거쳐 (나) 렉서와 분류만 내부 함수로도 | **(나)** `lexer.test.ts`만 토큰과 문장의 경계·분류를 내부 함수로 본다(`ids.test.ts`는 ID 주기 함수를 직접 부른다). 나머지는 `importDdl`의 결과(`serializeModel`의 글, `issues`, `counts`)로 본다 | 단계 1에는 읽는 문장의 파서가 없다. 중간 표현의 모양을 테스트가 굳히지 않는다 |
 | 14 | 임시 파서(`docs/handoff/ddl-import-analyze/imp/`) | — | 읽어도 되지만 옮겨 붙이지 않는다. 결정 50·51·53·54·55·57과 FR-10의 문구·자리는 거기 없다(스펙 7장). 리뷰어가 견주기에 쓴다 | 테스트의 기대값은 스펙에서 온다. 그 폴더는 올리지 않는 곳이라 없을 수 있다 |
 
@@ -296,12 +296,12 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 ### 단계 10: CLI `import ddl`, 공개 이름, 번들
 
-**목표**: `erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]`가 FR-13대로 쓰고 끝난다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-13, FR-15(브라우저), FR-16(테스트 다섯, 공개 이름) · **AC**: AC-11을 닫는다(AC-15를 먼저)
+**목표**: `erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]`가 FR-13대로 쓰고 끝난다. · **위험**: 중간 · **상태**: 완료 · **요구사항**: FR-13, FR-15(브라우저), FR-16(테스트 다섯, 공개 이름) · **AC**: AC-11을 닫는다(AC-15를 먼저)
 
-- [ ] 10.1 **테스트**: `cli`의 `core-entry.test.ts`에 새 테스트(값 `importDdl`과 타입 다섯이 `@erdmaker/core`에서 가져와짐. 있던 단언은 그대로). `bundle.test.ts`에 번들 안에서 `importDdl(기준 DDL, 'postgresql', { modelId: 'shop' })`을 부르고 그것을 내보낸 글이 기준 DDL과 같은 단계를 더한다(있던 단언은 그대로). **구현**: `packages/core/src/index.ts`.
-- [ ] 10.2 **테스트**: `cli`의 `import-ddl.test.ts` "import ddl"(`bin`을 자식 프로세스로. AC-11의 문장마다 사례 하나: stdout·stderr 전체와 종료 코드). 기준 DDL 둘(쓴 폴더의 파일 25개가 `serializeModel`과 바이트까지 같음, `validate` 종료 0, stdout의 두 줄), `--dialect=mysql`·`--out=<dir>`·다른 순서, `--no-subject-areas`, 경고가 나는 글(자리가 있는 줄), 테이블 없는 글(자리 없는 줄, 빈 줄, `1 error(s)`, `<dir>`이 생기지 않음), 종료 2 표의 행마다(AC-11이 든 사용법 사례 아홉과 `--dialect oracle`, 없는 파일, 폴더를 준 것, `0xff`, 비어 있지 않은 `<dir>`(점 파일 하나), 파일인 `<dir>`), 비어 있는 있는 폴더, `--dialect`와 `--out` 바로 뒤의 `-x`는 값(`--out -x`가 폴더 `-x`, `--dialect -x`는 `Unknown dialect: -x. …`), `--no-subject-areas` 둘, `--out=`, 차례(모르는 방언이 없는 파일보다 먼저, 비어 있지 않은 `<dir>`이 테이블 없는 글보다 먼저. 결정 10), 쓰기 실패(`main`에 `open`을 주어: `Cannot write <dir>: …`, 종료 2), 닫힌 출력(문제가 수만 줄인 글. `validate.test.ts`의 "closed output"과 같은 방법), `<file>`과 `<dir>`의 줄바꿈이 `oneLine`으로 한 줄, `modelName`이 `basename(resolve(<dir>))`(`--out .`과 끝의 `/`), `validate`·`check-naming`·`export ddl`의 예제 출력이 전과 같음. `validate.test.ts`의 `COMMANDS_USAGE`, `check-naming.test.ts`의 `USAGE`, `export-ddl.test.ts`의 `COMMANDS_USAGE`를 FR-13의 첫 줄로(그것을 쓰는 두 테스트씩만 달라진다). **구현**: `main.ts`. `cli/src/main.test.ts`는 고치지 않고 통과해야 한다.
-- [ ] 10.3 **깨뜨려 확인할 것**: (1) 경고가 있으면 종료 1, 읽지 못한 문장이 있으면 종료 1 (2) 오류가 있는데 폴더를 만듦, 씀 (3) 비어 있지 않은 폴더에 씀, 점 파일을 빈 것으로 봄 (4) `<n> error(s)`에 경고를 셈 (5) 자리 없는 문제에 `:undefined:undefined` (6) `modelId`를 `imported`로 둠(쓴 `model.yaml`의 `id`) (7) UTF-8이 아닌 바이트를 대체 문자로 읽음 (8) `--dialect toString`을 받음 (9) `import` 뒤가 `ddl`이 아닐 때 모르는 명령의 문구 (10) `validate`의 인자 수가 틀릴 때의 문구를 새 사용법으로 (11) stdout의 요약을 쓰기 전에 찍음(쓰기 실패 때 stdout이 비어야 한다) (12) 종료 2의 차례를 바꿈(폴더 검사를 파일보다 먼저) (13) `Statements:` 줄의 `not read`에 `unsupported`를 더함.
-- [ ] 10.4 **검증**: 단계 관문(`stage=10`), 증명(`changed`에 5장 표의 다섯 파일), 5장의 "단계 10부터 더 보는 것". **`pnpm test`의 시간을 재어 CLI 테스트의 몫을 7장에 적고 결정 12와 5장의 어림을 잰 값으로 고쳐 적는다.** 커밋(`Add erdmaker import ddl`).
+- [x] 10.1 **테스트**: `cli`의 `core-entry.test.ts`에 새 테스트(값 `importDdl`과 타입 다섯이 `@erdmaker/core`에서 가져와짐. 있던 단언은 그대로). `bundle.test.ts`에 번들 안에서 `importDdl(기준 DDL, 'postgresql', { modelId: 'shop' })`을 부르고 그것을 내보낸 글이 기준 DDL과 같은 단계를 더한다(있던 단언은 그대로). **구현**: `packages/core/src/index.ts`.
+- [x] 10.2 **테스트**: `cli`의 `import-ddl.test.ts` "import ddl"(`bin`을 자식 프로세스로. AC-11의 문장마다 사례 하나: stdout·stderr 전체와 종료 코드). 기준 DDL 둘(쓴 폴더의 파일 25개가 `serializeModel`과 바이트까지 같음, `validate` 종료 0, stdout의 두 줄), `--dialect=mysql`·`--out=<dir>`·다른 순서, `--no-subject-areas`, 경고가 나는 글(자리가 있는 줄), 테이블 없는 글(자리 없는 줄, 빈 줄, `1 error(s)`, `<dir>`이 생기지 않음), 종료 2 표의 행마다(AC-11이 든 사용법 사례 아홉과 `--dialect oracle`, 없는 파일, 폴더를 준 것, `0xff`, 비어 있지 않은 `<dir>`(점 파일 하나), 파일인 `<dir>`), 비어 있는 있는 폴더, `--dialect`와 `--out` 바로 뒤의 `-x`는 값(`--out -x`가 폴더 `-x`, `--dialect -x`는 `Unknown dialect: -x. …`), `--no-subject-areas` 둘, `--out=`, 차례(모르는 방언이 없는 파일보다 먼저, 비어 있지 않은 `<dir>`이 테이블 없는 글보다 먼저. 결정 10), 쓰기 실패(`main`에 `open`을 주어: `Cannot write <dir>: …`, 종료 2), 닫힌 출력(문제가 수만 줄인 글. `validate.test.ts`의 "closed output"과 같은 방법), `<file>`과 `<dir>`의 줄바꿈이 `oneLine`으로 한 줄, `modelName`이 `basename(resolve(<dir>))`(`--out .`과 끝의 `/`), `validate`·`check-naming`·`export ddl`의 예제 출력이 전과 같음. `validate.test.ts`의 `COMMANDS_USAGE`, `check-naming.test.ts`의 `USAGE`, `export-ddl.test.ts`의 `COMMANDS_USAGE`를 FR-13의 첫 줄로(그것을 쓰는 두 테스트씩만 달라진다). **구현**: `main.ts`. `cli/src/main.test.ts`는 고치지 않고 통과해야 한다.
+- [x] 10.3 **깨뜨려 확인할 것**: (1) 경고가 있으면 종료 1, 읽지 못한 문장이 있으면 종료 1 (2) 오류가 있는데 폴더를 만듦, 씀 (3) 비어 있지 않은 폴더에 씀, 점 파일을 빈 것으로 봄 (4) `<n> error(s)`에 경고를 셈 (5) 자리 없는 문제에 `:undefined:undefined` (6) `modelId`를 `imported`로 둠(쓴 `model.yaml`의 `id`) (7) UTF-8이 아닌 바이트를 대체 문자로 읽음 (8) `--dialect toString`을 받음 (9) `import` 뒤가 `ddl`이 아닐 때 모르는 명령의 문구 (10) `validate`의 인자 수가 틀릴 때의 문구를 새 사용법으로 (11) stdout의 요약을 쓰기 전에 찍음(쓰기 실패 때 stdout이 비어야 한다) (12) 종료 2의 차례를 바꿈(폴더 검사를 파일보다 먼저) (13) `Statements:` 줄의 `not read`에 `unsupported`를 더함.
+- [x] 10.4 **검증**: 단계 관문(`stage=10`), 증명(`changed`에 5장 표의 다섯 파일), 5장의 "단계 10부터 더 보는 것". **`pnpm test`의 시간을 재어 CLI 테스트의 몫을 7장에 적고 결정 12와 5장의 어림을 잰 값으로 고쳐 적는다.** 커밋(`Add erdmaker import ddl`).
 
 **관문**: `import-ddl.test.ts` 35개 이상, `core-entry.test.ts`에 새 테스트 1개 이상. `-t 'import ddl'`이 1개 이상 돈다. 5장의 "단계 10부터 더 보는 것"이 종료 0. `pnpm test` 전체가 166파일 이상, 3942 통과 이상, 건너뜀 3. `pnpm lint` 통과.
 **위험**: 자식 프로세스 테스트가 `pnpm test`의 시간을 늘린다(사례마다 프로세스 하나, 약 6~8초). 사용법 사례는 한 테스트 안의 표로 묶지 않는다.
@@ -514,7 +514,7 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 | `packages/core/src/ddl-import/import-large.perf.test.ts` | 2,000 테이블, 16 MiB, 방언마다 | 5,000 ms씩 | 어림 27.6초. **단계 8에서 잰 값 약 20.5초**(파일 혼자. 가장 빠른 값: 2,000 테이블 PostgreSQL 약 0.82~0.85초·MySQL 약 0.65~0.66초, 16 MiB PostgreSQL 약 0.59~0.62초·MySQL 약 0.80~0.85초. 글 만들기 포함) |
 | `packages/core/src/ddl-import/import.perf.test.ts` | 363 테이블, 방언마다. 500과 1,000 테이블의 비, 방언마다 | 1,000 ms씩. 비 3 이하 | 어림 6초. **단계 8에서 잰 값 약 9.2초**(파일 혼자. 363 테이블 PostgreSQL 약 140~155 ms·MySQL 약 115~124 ms, 비 2.04~2.21. 글 만들기 포함) |
 | `unit`의 새 테스트(임의 바이트 1,000개, 문장 1,001개, 대체 스키마의 왕복 넷과 `resync`) | 시간 단언 없음 | — | 약 4초 |
-| `cli`의 자식 프로세스 테스트(`import-ddl`) | 시간 단언 없음 | — | 약 6~8초(사례 35개 남짓. 다른 파일과 함께 돈다) |
+| `cli`의 자식 프로세스 테스트(`import-ddl`) | 시간 단언 없음 | — | 약 6~8초(사례 35개 남짓. 다른 파일과 함께 돈다). **단계 10에서 잰 값**: 파일 혼자 약 11.4초(사례 60개). 다른 파일과 함께 돌아 `pnpm test`가 141.53초(+33.5초)였다 |
 
 합은 약 **43.6초**(CLI를 6초로 보면)에서 **45.6초**(8초로 보면)다: 27.6 + 6 + 4 + 6 = 43.6, 27.6 + 6 + 4 + 8 = 45.6. 그래서 `pnpm test`는 약 108초에서 약 152~154초가 된다. **단계 8에서 잰 값**: `pnpm test` 137.24초(108.06초에 +29.2초, 단계 7의 113.10초에 +24.1초). CLI를 6~8초로 보면 약 143~145초로 예산(약 163초) 안이다. **예산은 108초에 더해 55초까지다**(결정 12. 약 163초). 관문 셋을 방언마다 두고 준비 1회 뒤 5회를 재는 것은 그대로다(결정 7). 예산을 넘으면 겹치는 사례와 글을 만드는 준비를 줄이고(한도, 방언, 횟수는 낮추지 않는다) 그래도 넘으면 멈추고 알린다.
 
@@ -614,6 +614,8 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 - **단계 8 (2026-12-01)**: 단계 관문(`stage=8`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=8`로 바꿔 돌렸다. `pnpm test` 끝 줄: **161파일, 5171 통과, 2 건너뜀, 137.24초**(하한 161·3800·2). 새 파일의 테스트 수: `synthetic.test.ts` **66**(하한 24), `import.perf.test.ts` **4**, `import-large.perf.test.ts` **4**, `areas.test.ts` 40 → **48**(+8, 하한 +2). `-t '대체 스키마'`가 66개, `-t '스키마와 주제영역'`이 48개 돈다. 시간 테스트 되풀이(5장): `import.perf.test.ts` 15번, `import-large.perf.test.ts` 5번 모두 통과(잰 값은 "시간").
 
 - **단계 9 (2026-12-01)**: 단계 관문(`stage=9`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=9`로 바꿔 돌렸다. `pnpm test` 끝 줄: **164파일 통과·1 건너뜀(165), 5423 통과, 3 건너뜀, 143.47초**(하한 165·3906·3. 건너뛴 파일과 셋째 건너뜀은 `ERDMAKER_PRIVATE_DDL` 없이 도는 `private.test.ts`). 첫 관문은 `roundtrip.test.ts`의 쓰지 않는 구조 분해 변수 둘(`_schemas`, `_schema`)로 `pnpm lint`에서 종료 1이었고(그때 `pnpm test`는 같은 수에 166.76초. 바로 앞에 변이 실행을 돌린 뒤였다), 복사 뒤 `delete`로 고쳐 다시 돌린 것이 위의 값이다. 새 파일의 테스트 수(JSON 보고서): `issues.test.ts` **194**(하한 80), `roundtrip.test.ts` **27**(하한 20. "내보내기가 거부하는 모델" **7**, 하한 5), `editor.test.ts` **11**(하한 6), `private.test.ts` **1**(건너뜀). `lexer.test.ts` 292 → 294(아래 "멈추고 물은 것"의 구조 테스트). `-t '문제와 낯선 입력'`, `-t '왕복'`, `-t '편집기와의 맞음'`이 각각 돈다(194, 27, 11). 제품 코드(`ddl-import/` 아래의 `.ts`)는 고치지 않아 시간 테스트의 되풀이는 돌리지 않았다(관문의 `pnpm test` 안에서 두 파일이 통과했다).
+
+- **단계 10 (2026-12-01)**: 단계 관문(`stage=10`) **종료 0**, 증명(`changed`에 5장 표의 다섯 파일) **종료 0**, "단계 10부터 더 보는 것" **종료 0**. 세 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`을 `stage=10`으로, `changed=()`를 다섯 경로로만 바꿔 돌렸다. `pnpm test` 끝 줄: **165파일 통과·1 건너뜀(166), 5496 통과, 3 건너뜀, 141.53초**(하한 166·3942·3). 테스트 수(JSON 보고서): `import-ddl.test.ts` **60**(하한 35), `core-entry.test.ts` 6 → **7**(+1, 하한 +1), `bundle.test.ts` 4(있던 테스트에 단계를 더했다), `validate.test.ts` 22·`check-naming.test.ts` 24·`export-ddl.test.ts` 59(상수 한 줄씩만 바꿨다), `main.test.ts` 25(고치지 않았다). `-t 'import ddl'`이 60개 돈다. 테스트를 먼저 써서 구현 전에 돌렸다: `cli`의 205개 가운데 67개 실패(새 파일의 60개 가운데 59개. 통과한 하나는 `validate`의 인자 수 사용법이다. 그리고 사용법 줄 여섯, `core-entry`의 새 테스트, 번들).
 
 ### 정한 세부
 
@@ -721,6 +723,14 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 - **`private.test.ts`**: 단언은 수만 견준다(`expect(수).toBe(…)`, 같은지는 불린). 실패 문구에도 이름·경로·문구가 나오지 않게 했고, 파일을 읽지 못하면 경로 없이 `ERDMAKER_PRIVATE_DDL cannot be read`로 던진다. `ERDMAKER_PRIVATE_DDL_TABLES`는 `/^[0-9]+$/`이고 1 이상이다. 찍는 것은 `counts`, `code`마다의 수, 내보내기 오류의 수다. 확인(공개 글로): 셋 다 없으면 건너뜀, `ERDMAKER_PRIVATE_DDL`만 주면 실패(방언 단언), 기준 DDL(MySQL)과 `TABLES=10`이면 통과, `TABLES=11`이면 `entities`에서 실패, 없는 경로면 경로 없는 문구로 실패.
 - **9.4의 `code`**(F06 스펙에서 옮긴 것): `identifier-too-long`, `unsupported-action`, `duplicate-name`(MySQL 한 테이블의 같은 인덱스 이름, PostgreSQL 한 스키마의 두 테이블의 같은 인덱스 이름, MySQL의 FK와 이름이 같고 컬럼이 다른 인덱스), `set-null-not-null`(두 방언). 일곱 모두 가져오기 오류 없음, `validateModel` 오류 없음, 내보내기 오류가 적은 `code` 하나이고 `text`가 `''`였다. 구현자 규칙 (1)에 걸린 것은 없다.
 - **테스트를 고친 것**(제품 출력이 아니라 스펙을 다시 읽고): "ALTER TABLE을 읽지 못하면 앞 동작을 반쯤 적용하지 않는다"의 글을 `…, ADD COLUMN c int,, ;`로 썼다가 통과하지 않았다. 부록 A.2의 표가 **빈 동작을 조용히** 건너뛰라고 하므로 그 글은 읽히는 것이 맞다. 글을 `ADD COLUMN c int NOT NULL foo`로 바꿨다. 기본값의 기대를 `{ value: … }`로 썼다가 형식의 `DefaultValue`(값 그대로, 식은 `{ expression }`)로 고쳤다.
+
+**단계 10**
+
+- **공개 이름**(`packages/core/src/index.ts`): 값 `importDdl`, 타입 `DdlImport`, `DdlImportDialect`, `DdlImportIssue`, `DdlImportIssueCode`, `DdlImportOptions`(FR-01), 그리고 값 `slugify`(D-06 단계 10의 Q1. CLI의 `modelId`가 쓴다. FR-01의 목록은 리드가 문서 단계에서 고친다). `DdlImportCounts`는 내보내지 않았다(FR-01의 목록에 없다).
+- **CLI**(`packages/cli/src/main.ts`): `importDdlMain`이 `import` 뒤의 인자를 받는다. 차례는 사용법(`importArgs`: `exportArgs`의 꼴에 `--out`·`--out=`과 `--no-subject-areas`를 더했다. `--dialect`·`--out` 바로 뒤의 토큰은 빈 글이 아니면 값이다) → 모르는 방언(`Object.hasOwn`) → `<file>`(`stat`이 `ENOENT`·`ENOTDIR`이거나 파일이 아니면 `Not a file`, 그 밖의 `stat` 실패와 읽기 실패는 `Cannot read <file>: <describeError>`) → UTF-8 → `<dir>`(`stat`이 폴더가 아니면 `Not a folder`, node `readdir`의 항목이 하나라도 있으면 `Output folder is not empty`, `ENOENT`·`ENOTDIR`이면 없는 것, 그 밖의 `stat`·`readdir` 실패는 `Cannot write <dir>: <describeError>`) → `importDdl` → 문제 줄 → 오류면 빈 줄과 `<n> error(s)`, 1 → `writeModel(open(<dir>), model)`(실패하면 `Cannot write <dir>: …`, 2) → stdout 두 줄, 0. 모든 줄이 `oneLine`을 거친다. `USAGE`는 `EXPORT_USAGE`와 `IMPORT_USAGE`에서 `Usage: `를 떼어 잇는다. `Output`과 `main`의 서명은 그대로다.
+- **디코딩**(D-06 단계 10, 리드의 고침): `new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })`. BOM을 CLI에서 떼지 않아 `importDdl`이 FR-01의 (3)대로 하나만 뗀다. 그래서 같은 글이면 CLI와 API의 문제와 자리가 같다(테스트: BOM 둘로 시작하는 파일).
+- **`modelName`·`modelId`**: `basename(resolve(<dir>))`, 비면 `model`. `slugify(modelName)`, 비면 `model`.
+- **테스트 글의 꼴**: `import-ddl.test.ts`는 `bin`을 자식 프로세스로 돌려 stdout·stderr 전체와 종료 코드를 본다. 쓴 파일은 같은 글을 `importDdl`(`@erdmaker/core`)로 가져와 `serializeModel`한 것과 견준다. 쓰기 실패만 `main`을 테스트 안에서 부르고 `open`에 쓰기가 실패하는 어댑터를 준다. 권한으로 만드는 두 사례(읽을 수 없는 파일, 목록을 볼 수 없는 폴더)는 root면 건너뛴다(`test.skipIf`. 이 컴퓨터는 root가 아니라 돌았다). 닫힌 출력은 문제가 4만 줄인 글에서 stderr를 첫 조각 뒤에 닫는다(stdout은 두 줄뿐이라).
 
 ### 깨뜨려 확인한 것
 
@@ -914,12 +924,34 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 살아남은 변이는 없다. 15는 테이블 안의 꼴만 넣었다(PostgreSQL의 스키마 안 두 테이블 꼴은 넣지 않았다). 7의 둘째는 왕복이 아니라 다른 테스트가 잡는다.
 
+**단계 10** (10.3의 열셋(나눈 것은 따로)과 리드가 고친 디코딩을 하나씩 `main.ts`에 넣고 `cli`를 다시 빌드해 `cli`의 테스트 205개를 돌린 뒤 되돌렸다. 괄호는 실패한 테스트 수)
+
+| # | 변이 | 실패한 테스트 |
+| --- | --- | --- |
+| 1 | 경고가 있으면 종료 1 / 읽지 못한 문장이 있으면 종료 1 | 경고가 나는 글, 읽지 못한 문장, BOM 하나(3) / 읽지 못한 문장, BOM 하나(2) |
+| 2 | 오류가 있는데 폴더를 만듦 / 문제 줄과 오류 검사 전에 모델을 씀 | 테이블 없는 글 둘, 파일 아래의 `<dir>`과 테이블 없는 글(3) / 쓰기 실패 둘(2) |
+| 3 | 비어 있지 않은 폴더에 씀 / 점 파일을 빈 것으로 봄 | 점 파일 하나, 차례(2) / 점 파일 하나(1) |
+| 4 | `<n> error(s)`에 경고를 셈 | 경고·읽지 못한 문장·테이블 없는 글과 경고·BOM 둘·BOM 하나(5) |
+| 5 | 자리 없는 문제에 `:undefined:undefined` | 테이블 없는 글 셋, BOM 둘, 한 줄(5) |
+| 6 | `modelId`를 넘기지 않음(`imported`) | 기준 DDL 둘, 다른 순서, 옵션 먼저, `--no-subject-areas`, 모델 이름 셋(8) |
+| 7 | UTF-8이 아닌 바이트를 대체 문자로 읽음 | `0xff`(1) |
+| 8 | `--dialect toString`을 받음(`in`) | `export ddl`의 셋과 `import ddl`의 `toString`(4) |
+| 9 | `import` 뒤가 `ddl`이 아닐 때 모르는 명령의 문구 | `import`, `import sql f`(2) |
+| 10 | `validate`의 인자 수가 틀릴 때 새 사용법 | `check-naming`·`export-ddl`·`validate`·`import-ddl`의 그 사례들(8) |
+| 11 | stdout의 요약을 쓰기 전에 찍음 | 기준 DDL 둘, 경고 등(10) |
+| 12 | 종료 2의 차례를 바꿈(폴더 검사를 파일보다 먼저) | "a missing file comes before a folder that is not empty"(1) |
+| 13 | `Statements:`의 `not read`에 `unsupported`를 더함 | 경고가 나는 글, 읽지 못한 문장(2) |
+| 14 | 디코딩의 `ignoreBOM: true`를 뺌(기본값은 BOM 하나를 뗀다) | BOM 둘(1) |
+
+살아남은 변이는 없다.
+
 ### 시간
 
 (단계 8, 10, 11, 12: 시간 테스트의 잰 값, 108.06초에 더한 `pnpm test`의 시간과 고쳐 적은 예산, `pnpm test:db`의 시간)
 
 - **단계 8 (2026-12-01, WSL2)**: `pnpm test` 137.24초(관문 안. 108.06초에 +29.2초, 단계 7의 113.10초에 +24.1초). 예산 +55초 안이고 단계 10에 약 26초가 남는다. 되풀이(5장 명령, 혼자): `import.perf.test.ts` 15번 모두 통과, 가장 빠른 값의 범위 363 테이블 PostgreSQL 140.4~155.2 ms·MySQL 114.7~123.8 ms(한도 1,000 ms의 16% 아래), 비 PostgreSQL 2.06~2.19·MySQL 2.04~2.21. `import-large.perf.test.ts` 5번 모두 통과, 2,000 테이블 PostgreSQL 819.2~848.9 ms·MySQL 650.5~663.3 ms, 16 MiB PostgreSQL 590.8~615.7 ms·MySQL 799.2~854.6 ms(한도 5,000 ms의 17% 아래). 70%를 넘은 것은 없다. 파일 하나를 혼자 돌리면 `import.perf.test.ts` 약 9.2초, `import-large.perf.test.ts` 약 20.5초다. `synthetic.test.ts`는 약 3초(가져오기 넷과 검증·내보내기), `areas.test.ts`의 새 여덟은 약 2초다(둘 다 `unit`이라 다른 파일과 함께 돈다).
 - **단계 9 (2026-12-01, WSL2)**: `pnpm test` 143.47초(108.06초에 +35.4초, 단계 8에 +6.2초). 예산(약 163초) 안이고 단계 10에 약 19.5초가 남는다. 앞서 변이 실행 바로 뒤에 돈 관문에서는 같은 수에 166.76초였다(되풀이해 잰 값이 아니다). 새 파일을 혼자 돌린 테스트 시간의 합: `roundtrip.test.ts` 약 6.1초(대체 스키마 넷이 약 5.3초), `issues.test.ts` 약 3.7초(괄호·`CASE` 10만 개 약 2.8초), `editor.test.ts` 약 3.7초(대체 스키마 둘의 `resync`). `unit`이라 다른 파일과 함께 돈다.
+- **단계 10 (2026-12-01, WSL2)**: `pnpm test` 141.53초(관문 안. 108.06초에 +33.5초. 단계 9의 143.47초와 흔들림 안에서 같다). `import-ddl.test.ts`는 혼자 11.67~11.80초(테스트 시간 합 약 11.4초, 사례 60개. 어림 6~8초보다 길다: 사례가 35개 남짓이 아니라 60개다). 다른 파일과 함께 돌아 전체 시간에 그만큼 더해지지 않았다. 예산(약 163초) 안이고 약 21.5초가 남는다. F7 정리 커밋의 관문은 시간 테스트 되풀이 20번 바로 뒤라 165.94초였다(되풀이해 잰 값이 아니다).
 
 ### 덤프 표본과 생성기의 상수
 
@@ -945,6 +977,7 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
   - 시간 테스트 되풀이(5장 명령): `import.perf.test.ts` 15번, `import-large.perf.test.ts` 5번 모두 통과. 관문(`stage=9`) **종료 0**, 증명(`changed=()`) **종료 0**. `pnpm test` 끝 줄: **164파일 통과·1 건너뜀(165), 5435 통과, 3 건너뜀, 139.42초**. `tables.test.ts` 89 → 94, `lexer.test.ts` 294 → 296, `ids.test.ts` 85 → 86, `foreign-keys.test.ts` 133 → 135, `synthetic.test.ts` 66 → 68.
   - **F7을 정리함 (D-06의 마지막 행, 커밋 "Settle the search-path canonicalisation")**: 단계 6 리뷰의 L6 입력(스키마 `s0`·`s1`에 `p`가 있고 `SET search_path = s<k % 2>`와 `REFERENCES p`의 테이블을 n번)으로 걸음 6(`resolveForeignKeys`)의 일을 셌다. `canonicalPath`가 있을 때 n = 5,000·10,000·20,000·40,000에서 `schemasLookedAt` 2, `foldedNames` 2n + 2, 캐시 항목 2였고, 지운 판(경로를 그대로 키로)에서는 `schemasLookedAt` n, `foldedNames` 3n, 캐시 항목 n이었다(부모는 모두 `s<k % 2>`로 같다). 처음 찾기 한 번은 그 경로의 스키마 수(`SET` 문장의 길이)보다 많이 보지 않으므로 지운 판도 글의 길이에 선형이다. 그래서 D-06대로 `canonicalPath`(와 `paths`·`canonical` 두 맵)를 지웠다. MySQL은 FK마다 새 `[]`를 주지만 경로가 비어 찾기 한 번에 보는 스키마가 0이다. 결과는 바뀌지 않는다: `ddl-import/`의 테스트가 모두 통과한다(F7이 살아남았던 것과 같다). 시간 테스트 되풀이: `import.perf.test.ts` 15번, `import-large.perf.test.ts` 5번 모두 통과. 관문(`stage=9`) **종료 0**, 증명(`changed=()`) **종료 0**. `pnpm test` 끝 줄: **164파일 통과·1 건너뜀(165), 5435 통과, 3 건너뜀, 165.94초**(수는 단계 8 리뷰 대응 뒤와 같다. 시간은 바로 앞에 시간 테스트 되풀이 20번을 돌린 뒤라 단계 9의 139.42~143.47초보다 길다. 단계 10에서 다시 잰다).
 
+- **단계 10에서 멈추고 물은 것 (구현자 규칙 (2), 리드의 답은 결정 기록 D-06)**: (Q1) FR-13의 `modelId`는 "그 슬러그"인데 `slugify`가 `@erdmaker/core`의 공개 이름이 아니다 → `index.ts`에서 내보내고 `core-entry.test.ts`에 테스트를 더한다. (Q2) `--out`의 경로 중간이 파일(`ENOTDIR`)이면 → 표 그대로 없는 폴더로 보고 가져온 뒤 `Cannot write <dir>: …`(종료 2), 가져오기 오류가 있으면 종료 1. (Q3) `<dir>`의 `stat`·`readdir`가 다른 까닭으로 실패하면 → `importDdl` 전에 `Cannot write <dir>: <describeError>`(종료 2). 리드가 더 고친 것: 디코딩은 `ignoreBOM: true`로 BOM을 남겨 `importDdl`이 하나만 떼게 하고, BOM 둘로 시작하는 파일의 테스트를 둔다(내가 적은 "BOM 하나를 뗀다"는 스펙의 `TextDecoder` 기본값이 떼는 것을 말한 것이었고, 그러면 `importDdl`이 하나를 더 떼어 CLI와 API가 달라진다). 답마다 테스트가 있다.
 - **단계 1에서 멈추고 물은 것 넷 (구현자 규칙 (2), 리드의 답은 결정 기록 D-06, 커밋 `9697270`)**. 스펙 글은 문서 단계 전에 리드가 고친다. 답마다 테스트를 넣었다.
   1. MySQL 조건부 주석이 글 끝까지 닫히지 않음(부록 A.1의 조건부 주석 행과 FR-02의 "닫히지 않은 것"): 닫히지 않은 주석이다. `unparsed-statement` 하나, 자리는 그 `/*!`(`/*M!`), 이유 `unterminated comment`. 앞의 끝난 문장은 그대로이고, 남은 문장에 토큰이 없어도 내며, 남은 문장은 읽지 않는다. 열린 조건부 주석 안의 `/*!숫자`는 겹쳐 세지 않고 공백이며 첫 `*/`가 닫는다. 안의 보통 `/* … */`는 자기 `*/`로 닫힌다. 테스트: `lexer.test.ts` "렉서와 문장: 주석"의 겹침과 보통 주석, "닫히지 않은 것"의 조건부 주석, `statements.test.ts`의 조건부 주석 세 글.
   2. "대문자로"(부록 A.2의 `CREATE <다음 낱말을 대문자로>`, FR-10의 `unsupported-alter`의 `<표시>`): ASCII `a`~`z`만 바꾼다(`statements.ts`의 `asciiUpper`). 테스트: `CREATE straße_é x`가 `CREATE STRAßE_é`.
@@ -1043,5 +1076,5 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 ---
 
-마지막 수정: 2026-12-01 (단계 9 완료)
-상태: 진행 중 (단계 9/12 완료)
+마지막 수정: 2026-12-01 (단계 10 완료)
+상태: 진행 중 (단계 10/12 완료)

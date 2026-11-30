@@ -1,18 +1,23 @@
-import { stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { basename, resolve } from 'node:path';
 import {
   checkNamingProject,
+  type DdlImportIssue,
   type DdlIssue,
   type DdlProjectResult,
   ddlDialects,
   exportDdlProject,
   type FileSystemAdapter,
+  importDdl,
   type Issue,
   type ModelResult,
   type NamingProjectResult,
   type NamingReport,
   type NamingViolation,
   type ProjectResult,
+  slugify,
   validateProject,
+  writeModel,
 } from '@erdmaker/core';
 import { createNodeFileSystem } from '@erdmaker/core/node';
 
@@ -25,8 +30,12 @@ export interface Output {
 /** The usage of `export ddl` (F06 FR-11). */
 const EXPORT_USAGE =
   'Usage: erdmaker export ddl <dir> --dialect <mysql|postgresql>';
-/** The usage without a command, or with one it does not know (F06 FR-11). */
-const USAGE = `Usage: erdmaker <validate|check-naming> <dir> | ${EXPORT_USAGE.slice('Usage: '.length)}`;
+/** The usage of `import ddl` (F07 FR-13). */
+const IMPORT_USAGE =
+  'Usage: erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]';
+const withoutUsage = (line: string) => line.slice('Usage: '.length);
+/** The usage without a command, or with one it does not know (F07 FR-13). */
+const USAGE = `Usage: erdmaker <validate|check-naming> <dir> | ${withoutUsage(EXPORT_USAGE)} | ${withoutUsage(IMPORT_USAGE)}`;
 const COMMAND_USAGE = {
   validate: 'Usage: erdmaker validate <dir>',
   'check-naming': 'Usage: erdmaker check-naming <dir>',
@@ -317,6 +326,188 @@ async function exportDdlMain(
   return 0;
 }
 
+const OUT_OPTION = '--out';
+const OUT_PREFIX = `${OUT_OPTION}=`;
+const NO_AREAS = '--no-subject-areas';
+
+/**
+ * The file, dialect name, folder and area switch of `import ddl <file>
+ * --dialect <name> --out <dir> [--no-subject-areas]` (F07 FR-13), from the
+ * arguments after `import`; `undefined` for a usage error. The token right
+ * after `--dialect` or `--out` is always its value, even when it starts
+ * with `-`; any other argument starting with `-` is an error.
+ */
+function importArgs(
+  args: readonly string[],
+):
+  | { file: string; dialect: string; dir: string; subjectAreas: boolean }
+  | undefined {
+  if (args[0] !== 'ddl') return undefined;
+  const files: string[] = [];
+  const dialects: string[] = [];
+  const dirs: string[] = [];
+  let noAreas = 0;
+  for (let at = 1; at < args.length; at += 1) {
+    const arg = args[at]!;
+    if (arg === DIALECT_OPTION || arg === OUT_OPTION) {
+      at += 1;
+      const value = args[at];
+      if (value === undefined || value === '') return undefined;
+      (arg === OUT_OPTION ? dirs : dialects).push(value);
+    } else if (arg.startsWith(DIALECT_PREFIX) || arg.startsWith(OUT_PREFIX)) {
+      const out = arg.startsWith(OUT_PREFIX);
+      const value = arg.slice((out ? OUT_PREFIX : DIALECT_PREFIX).length);
+      if (value === '') return undefined;
+      (out ? dirs : dialects).push(value);
+    } else if (arg === NO_AREAS) {
+      noAreas += 1;
+    } else if (arg.startsWith('-')) {
+      return undefined;
+    } else {
+      files.push(arg);
+    }
+  }
+  return files.length === 1 &&
+    dialects.length === 1 &&
+    dirs.length === 1 &&
+    noAreas <= 1
+    ? {
+        file: files[0]!,
+        dialect: dialects[0]!,
+        dir: dirs[0]!,
+        subjectAreas: noAreas === 0,
+      }
+    : undefined;
+}
+
+const codeOf = (error: unknown): unknown =>
+  (error as { code?: unknown } | null)?.code;
+
+/** The text of `path`, or the exit-2 line of FR-13 when it cannot be had. */
+async function readInput(
+  path: string,
+): Promise<{ text: string } | { problem: string }> {
+  try {
+    if (!(await stat(path)).isFile()) return { problem: `Not a file: ${path}` };
+  } catch (error) {
+    const code = codeOf(error);
+    return code === 'ENOENT' || code === 'ENOTDIR'
+      ? { problem: `Not a file: ${path}` }
+      : { problem: `Cannot read ${path}: ${describeError(error)}` };
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = await readFile(path);
+  } catch (error) {
+    return { problem: `Cannot read ${path}: ${describeError(error)}` };
+  }
+  try {
+    // A BOM is left in: `importDdl` drops one itself (FR-01 step 3), so the
+    // CLI and the API see the same text and give the same places.
+    return {
+      text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+        bytes,
+      ),
+    };
+  } catch {
+    return { problem: `Cannot read ${path}: it is not UTF-8 text` };
+  }
+}
+
+/**
+ * Why the model cannot go to `dir` (FR-13): a folder with any entry, dot
+ * files included, or something else there. A path that is not there, a
+ * folder under a file included, is no problem: the write finds out.
+ */
+async function outputProblem(dir: string): Promise<string | undefined> {
+  try {
+    if (!(await stat(dir)).isDirectory()) return `Not a folder: ${dir}`;
+    if ((await readdir(dir)).length > 0) {
+      return `Output folder is not empty: ${dir}`;
+    }
+  } catch (error) {
+    const code = codeOf(error);
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+    return `Cannot write ${dir}: ${describeError(error)}`;
+  }
+  return undefined;
+}
+
+/** `<file>:<line>:<column>: <message> [<code>]`, or `<file>: …` without a place (FR-13). */
+function importIssueLine(file: string, issue: DdlImportIssue): string {
+  const warning = issue.severity === 'warning' ? 'warning: ' : '';
+  return `${file}${placeOf(issue.line, issue.column)}: ${warning}${issue.message} [${issue.code}]`;
+}
+
+/**
+ * `erdmaker import ddl` (F07 FR-13), `args` being what follows `import`.
+ * Every exit-2 check comes before `importDdl`, in the order of FR-13's
+ * table, save a failed write (D-05). With an import error: the issue
+ * lines, an empty line, `<n> error(s)` and 1, nothing made. Otherwise the
+ * model goes to `open(<dir>)` by `writeModel`, then the two lines on
+ * stdout and 0.
+ */
+async function importDdlMain(
+  args: readonly string[],
+  output: Output,
+  open: (dir: string) => FileSystemAdapter,
+): Promise<number> {
+  const out = (line: string) => output.out(oneLine(line));
+  const err = (line: string) => output.err(oneLine(line));
+  const parsed = importArgs(args);
+  if (parsed === undefined) {
+    err(IMPORT_USAGE);
+    return 2;
+  }
+  const { file, dialect, dir, subjectAreas } = parsed;
+  if (!isDialect(dialect)) {
+    err(`Unknown dialect: ${dialect}. ${IMPORT_USAGE}`);
+    return 2;
+  }
+  const input = await readInput(file);
+  if ('problem' in input) {
+    err(input.problem);
+    return 2;
+  }
+  const problem = await outputProblem(dir);
+  if (problem !== undefined) {
+    err(problem);
+    return 2;
+  }
+  const modelName = basename(resolve(dir)) || 'model';
+  const modelId = slugify(modelName) || 'model';
+  const result = importDdl(input.text, dialect, {
+    modelId,
+    modelName,
+    subjectAreas,
+  });
+  let errors = 0;
+  for (const issue of result.issues) {
+    if (issue.severity === 'error') errors += 1;
+    err(importIssueLine(file, issue));
+  }
+  if (errors > 0 || result.model === undefined) {
+    err('');
+    err(`${errors} error(s)`);
+    return 1;
+  }
+  try {
+    await writeModel(open(dir), result.model);
+  } catch (error) {
+    err(`Cannot write ${dir}: ${describeError(error)}`);
+    return 2;
+  }
+  const c = result.counts;
+  const s = c.statements;
+  out(
+    `Imported: ${c.entities} entities, ${c.attributes} attributes, ${c.relationships} relationships, ${c.subjectAreas} subject area(s) into ${dir}`,
+  );
+  out(
+    `Statements: ${s.imported} imported, ${s.ignored} ignored, ${s.unsupported} unsupported, ${s.unparsed} not read`,
+  );
+  return 0;
+}
+
 /**
  * Writes the lines of the project issues and of each model's issues, in
  * that order, and returns the number of errors among them.
@@ -340,7 +531,8 @@ function reportIssues(
 /**
  * `erdmaker validate <dir>` and `erdmaker check-naming <dir>`: check the
  * models in `dir`, a model folder or a project folder (spec FR-11, F05
- * FR-08); `erdmaker export ddl` is `exportDdlMain` (F06 FR-11). Returns the exit code: 0 when no model has an error (warnings
+ * FR-08); `erdmaker export ddl` is `exportDdlMain` (F06 FR-11) and
+ * `erdmaker import ddl` is `importDdlMain` (F07 FR-13). Returns the exit code: 0 when no model has an error (warnings
  * and naming violations do not count), 1 when a model has an error, 2 when
  * the check could not run: a usage error (no or unknown command, a wrong
  * number of arguments), `dir` not a folder, no model found, or a failure
@@ -366,6 +558,7 @@ export async function main(
     return 2;
   }
   if (command === 'export') return exportDdlMain(args.slice(1), output, open);
+  if (command === 'import') return importDdlMain(args.slice(1), output, open);
   if (!isCommand(command)) {
     err(`Unknown command: ${command}. ${USAGE}`);
     return 2;

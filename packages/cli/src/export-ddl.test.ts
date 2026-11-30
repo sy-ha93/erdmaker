@@ -26,7 +26,7 @@ const GOLDEN_DIR = join(REPO_DIR, 'packages/core/src/ddl/golden');
 
 const USAGE = 'Usage: erdmaker export ddl <dir> --dialect <mysql|postgresql>';
 const COMMANDS_USAGE =
-  'Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql>';
+  'Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql> | erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]';
 const MANIFEST = 'formatVersion: "0.1"\nid: m\nname: M\n';
 
 let bin = '';
