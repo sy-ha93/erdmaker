@@ -194,3 +194,7 @@ Codex 리뷰를 세 번 받았다. 1회차 차단 1·주요 9·경미 2, 2회차
 | 단계 8 리뷰: 결함 | — | 받는다. 단계 6 대응(`592a1a3`)이 검색 경로 캐시를 고치며 이름마다 캐시된 경로 전체를 `CREATE`·`DROP` 때마다 훑게 만들었다(새 제곱 시간). 이름의 캐시를 지울 때 경로 수에 비례하지 않게 고친다(예: 이름마다 세대 번호). FR-15의 메모리 규칙은 구조 테스트(문장이 남긴 토큰 수를 세는 작업 카운터)로 지킨다 |
 | 단계 8 리뷰: 덤프 꼴 | — | 부록 E의 "덤프 꼴"은 실제 덤프가 내는 글이다: MySQL의 기본값 없는 NULL 허용 컬럼은 `DEFAULT NULL`을 적고(`mysqldump`가 그렇게 낸다), PostgreSQL의 글 기본값은 캐스트를 붙인다(`'x'::character varying`, `pg_dump`가 그렇게 낸다). 조건 테스트로 고정한다. 16 MiB 관문은 `counts.statements.ignored`도 단언한다 |
 | 단계 8 리뷰 대응: 살아남은 F7(`canonicalPath`) | (가) 캐시된 경로 수를 드러내 테스트한다 (나) 결과와 일의 양에 닿지 않으면 `canonicalPath`를 지운다 | **(나)**, 조건부. 먼저 단계 6 리뷰의 L6 입력(경로 둘을 번갈아 `SET`하며 FK 2만 개)으로 지운 판의 일의 양을 센다. 선형이면 지우고, 아니면 그 입력을 구조 테스트로 넣어 F7을 잡는다. 쓰지 않는 코드를 남기지 않는다 |
+| CLI의 `modelId` 슬러그 (10) | (가) 코어가 `slugify`를 공개한다 (나) CLI에 같은 알고리즘을 옮겨 적는다 | **(가)**. 두 벌의 슬러그가 어긋날 길을 만들지 않는다. 공개 이름이 하나 는다: 문서 단계에서 FR-01의 목록과 계획 3장에 더한다 |
+| CLI 입력의 BOM (10) | (가) `TextDecoder`가 하나 떼고 손으로 또 뗀다 (나) `ignoreBOM: true`로 글을 그대로 넘겨 `importDdl`(FR-01 (3))이 하나만 뗀다 | **(나)**. 같은 글이 API와 CLI에서 같은 결과와 자리를 낸다. 기본 `TextDecoder`는 BOM을 하나 떼므로 BOM 둘인 파일에서 둘이 갈린다. UTF-8 검사는 그대로 `fatal: true` |
+| `--out` 경로 중간이 파일(ENOTDIR) (10) | (가) 글 그대로: `<dir>`이 없는 것, 쓰다가 `Cannot write`(종료 2) (나) 미리 `Not a folder` | **(가)**. 표의 "`<dir>`이 있고 폴더가 아니다"에 들지 않는다 |
+| `<dir>`의 그 밖의 stat·readdir 실패 (10) | (가) `importDdl` 전에 `Cannot write <dir>: <describeError>` 종료 2 (나) `Cannot read <dir>` | **(가)**. 쓰는 쪽의 폴더다. `<file>`은 ENOENT·ENOTDIR·파일 아님이 `Not a file`, 그 밖이 `Cannot read <file>` |
