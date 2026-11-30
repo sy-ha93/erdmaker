@@ -339,4 +339,131 @@ describe('렉서와 문장', () => {
     const { statements: counted } = importDdl(text, pg).counts;
     expect(counted).toEqual(statements(0, 3, 2, 1));
   });
+
+  describe('읽는 문장', () => {
+    const nameOf = (text: string, d: DdlImportDialect) =>
+      importDdl(text, d).model!.entities[0]!.data.name;
+
+    test.each([
+      ['CREATE TABLE t (a int)', both],
+      ['CREATE TABLE t (a int); CREATE INDEX i ON t (a)', both],
+      ['CREATE TABLE t (a int); ALTER TABLE t ADD COLUMN b int', both],
+      ["CREATE TABLE t (a int); COMMENT ON TABLE t IS 'x'", [pg]],
+      ["CREATE TABLE t (a int); COMMENT ON COLUMN t.a IS 'x'", [pg]],
+      ['CREATE TABLE t (a int); DROP TABLE u', both],
+      ['USE s; CREATE TABLE t (a int)', [my]],
+      ['SET search_path = s; CREATE TABLE t (a int)', [pg]],
+      ['CREATE TABLE t (a int); ALTER SEQUENCE q OWNED BY t.a', [pg]],
+    ] as const)('%j: each read statement is imported', (text, ds) => {
+      const count = text.split(';').length;
+      for (const d of ds) {
+        expect(importDdl(text, d).counts.statements).toEqual(
+          statements(count, 0, 0, 0),
+        );
+      }
+    });
+
+    test("postgresql: COMMENT ON … IS E'\\x41\\101\\u0041' is AAA", () => {
+      expect(
+        nameOf(
+          "CREATE TABLE t (a int); COMMENT ON TABLE t IS E'\\x41\\101\\u0041'",
+          pg,
+        ),
+      ).toBe('AAA');
+    });
+
+    test.each([["E'\\xEA'"], ["E'\\u00'"]])(
+      'postgresql: IS %s is not read and the statements around it are',
+      (literal) => {
+        const text = `CREATE TABLE t (a int);\nCOMMENT ON TABLE t IS ${literal};\nCOMMENT ON TABLE t IS 'b';`;
+        const result = importDdl(text, pg);
+        expect(result.issues).toEqual([
+          unparsed(2, 23, 'an escape that cannot be read', 'COMMENT ON'),
+        ]);
+        expect(result.model!.entities[0]!.data.name).toBe('b');
+        expect(result.counts.statements).toEqual(statements(2, 0, 0, 1));
+      },
+    );
+
+    test.each([
+      ["$$a'b$$", "a'b"],
+      ['$tag$a;b$tag$', 'a;b'],
+    ])('postgresql: IS %s gives %j', (literal, name) => {
+      expect(
+        nameOf(`CREATE TABLE t (a int); COMMENT ON TABLE t IS ${literal}`, pg),
+      ).toBe(name);
+    });
+
+    test("postgresql: SET search_path = E'\\xEA' is not read; the table goes to the schema before", () => {
+      const result = importDdl(
+        "SET search_path = s;\nSET search_path = E'\\xEA';\nCREATE TABLE t (a int);",
+        pg,
+      );
+      expect(result.issues).toEqual([
+        unparsed(2, 19, 'an escape that cannot be read', 'SET search_path'),
+      ]);
+      expect(result.model!.entities[0]!.data.physical).toEqual({
+        name: 't',
+        schema: 's',
+      });
+    });
+
+    test.each([
+      ["CREATE TABLE t (a int COMMENT 'a'\n  'b');", my, 'CREATE TABLE'],
+      [
+        "CREATE TABLE t (a int);\nCOMMENT ON TABLE t IS 'a'\n  'b';",
+        pg,
+        'COMMENT ON',
+      ],
+    ] as const)(
+      '%j: literals written one after another are not read, at the second',
+      (text, d, kind) => {
+        const lines = text.split('\n').length;
+        expect(importDdl(text, d).issues).toEqual([
+          ...(lines === 2 ? [noTables] : []),
+          unparsed(lines, 3, 'unexpected "\'b\'"', kind),
+        ]);
+      },
+    );
+
+    test.each(both)(
+      '%s: CREATE TABLE t (a int,, b int) is not read at the second comma',
+      (d) => {
+        expect(importDdl('CREATE TABLE t (a int,, b int)', d).issues).toEqual([
+          noTables,
+          unparsed(1, 23, 'unexpected ","', 'CREATE TABLE'),
+        ]);
+      },
+    );
+
+    test('mysql: a CREATE TABLE inside a conditional comment is read', () => {
+      const result = importDdl('/*!40101 CREATE TABLE t (a int) */;', my);
+      expect(result.issues).toEqual([]);
+      expect(result.model!.entities.map((e) => e.data.id)).toEqual(['t']);
+    });
+
+    test.each([
+      ['CREATE TABLE t ( -- c\n a int /* b */, # d\n b int)', my],
+      ['CREATE TABLE t ( -- c\n a int /* b /* c */ */, b int)', pg],
+    ] as const)('%j: comments inside a read statement', (text, d) => {
+      const result = importDdl(text, d);
+      expect(result.issues).toEqual([]);
+      expect(
+        result.model!.entities[0]!.data.attributes.map((a) => a.id),
+      ).toEqual(['a', 'b']);
+    });
+
+    test.each(both)(
+      '%s: a byte order mark and CRLF: the place of a read statement',
+      (d) => {
+        const result = importDdl(
+          '\uFEFFCREATE TABLE a (x int);\r\nCREATE TABLE b (x int,, y int);\r\n',
+          d,
+        );
+        expect(result.issues).toEqual([
+          unparsed(2, 23, 'unexpected ","', 'CREATE TABLE'),
+        ]);
+      },
+    );
+  });
 });

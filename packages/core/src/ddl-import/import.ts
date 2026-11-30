@@ -1,5 +1,12 @@
+import { compareCodeUnits } from '../compare.js';
+import type { Model } from '../model/types.js';
+import { validateModel } from '../validate/index.js';
+import { buildEntities } from './build/entities.js';
+import { Unparsed } from './cursor.js';
 import { compareImportIssues, LineIndex } from './issues.js';
-import { splitStatements, type SplitStatement } from './statements.js';
+import { parseStatement, STATEMENT_LABELS } from './parser.js';
+import { splitStatements } from './statements.js';
+import { Catalog } from './tables.js';
 import type {
   DdlImport,
   DdlImportCounts,
@@ -84,7 +91,7 @@ export function importDdl(
   dialect: DdlImportDialect,
   options?: DdlImportOptions,
 ): DdlImport {
-  settingsOf(text, dialect, options);
+  const settings = settingsOf(text, dialect, options);
   const counts = emptyCounts();
   if (text.length > INPUT_LIMIT) {
     return {
@@ -109,6 +116,8 @@ export function importDdl(
     issues.push({ code, severity: 'warning', ...lines.at(offset), message });
   };
 
+  const catalog = new Catalog(dialect, warn);
+
   for (const statement of splitStatements(body, dialect)) {
     switch (statement.type) {
       case 'ignored':
@@ -121,6 +130,7 @@ export function importDdl(
           statement.at,
           `${statement.label} is not imported`,
         );
+        if (statement.remember) catalog.remember(statement.remember);
         break;
       case 'unparsed':
         counts.statements.unparsed += 1;
@@ -130,28 +140,77 @@ export function importDdl(
           `statement: ${statement.reason}`,
         );
         break;
-      case 'read':
-        readStatement(statement, counts);
+      case 'read': {
+        const parsed = parseStatement(
+          statement.read,
+          statement.tokens,
+          dialect,
+        );
+        if (parsed instanceof Unparsed) {
+          counts.statements.unparsed += 1;
+          warn(
+            'unparsed-statement',
+            parsed.at,
+            `${STATEMENT_LABELS[statement.read]}: ${parsed.reason}`,
+          );
+        } else {
+          counts.statements.imported += 1;
+          catalog.apply(parsed);
+        }
         break;
+      }
     }
   }
 
-  issues.push({
-    code: 'no-tables',
-    severity: 'error',
-    message:
-      'no table was imported: the input has no CREATE TABLE statement the import could read',
-  });
-  return { issues: issues.sort(compareImportIssues), counts };
-}
+  const remaining = catalog.remaining();
+  if (remaining.length === 0) {
+    issues.push({
+      code: 'no-tables',
+      severity: 'error',
+      message:
+        'no table was imported: the input has no CREATE TABLE statement the import could read',
+    });
+    return { issues: issues.sort(compareImportIssues), counts };
+  }
 
-/**
- * The one place the parser of the statements the import reads will take
- * (stage 2). Until then a read statement is counted and changes nothing.
- */
-function readStatement(
-  _statement: Extract<SplitStatement, { type: 'read' }>,
-  counts: DdlImportCounts,
-): void {
-  counts.statements.imported += 1;
+  const built = buildEntities(remaining, dialect);
+  const model: Model = {
+    dir: '',
+    manifest: {
+      file: 'model.yaml',
+      data: {
+        formatVersion: '0.1',
+        id: settings.modelId,
+        name: settings.modelName,
+        targets: [{ dbms: dialect }],
+      },
+    },
+    entities: built
+      .map(({ entity }) => ({
+        file: `entities/${entity.id}.yaml`,
+        data: entity,
+      }))
+      .sort((a, b) => compareCodeUnits(a.data.id, b.data.id)),
+    relationships: [],
+    subtypes: [],
+    subjectAreas: [],
+    layouts: [],
+    dictionaries: [],
+  };
+  const invalid = validateModel(model).filter(
+    (issue) => issue.severity === 'error',
+  ).length;
+  if (invalid > 0) {
+    issues.push({
+      code: 'internal',
+      severity: 'error',
+      message: `DDL import failed: the result has ${invalid} validation error(s)`,
+    });
+    return { issues: issues.sort(compareImportIssues), counts };
+  }
+  counts.entities = model.entities.length;
+  for (const { data } of model.entities) {
+    counts.attributes += data.attributes.length;
+  }
+  return { model, issues: issues.sort(compareImportIssues), counts };
 }
