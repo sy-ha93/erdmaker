@@ -1,0 +1,596 @@
+# F07 `ddl-import` 구현 계획
+
+**작성일**: 2026-11-30
+**스펙**: [docs/specs/ddl-import.md](../specs/ddl-import.md) (FR-01~FR-16, AC-01~AC-16, 결정 1~58), [부록](../specs/ddl-import-appendix.md) A~E. 고정한 커밋은 `docs/handoff/ddl-import-spec.txt`(`8374972`)
+**분석 보고서**: [docs/analysis/ddl-import.md](../analysis/ddl-import.md) · **결정 기록**: [docs/decisions/ddl-import.md](../decisions/ddl-import.md) (D-00~D-04)
+**브랜치**: `feature/ddl-import` · **기준 커밋**: `docs/handoff/ddl-import-base.txt`(`8a14657`)
+**기준선**: `docs/handoff/ddl-import-baseline.txt`(테스트 파일 146개, 3282 통과, 2 건너뜀, `pnpm test` 113.84초)
+**상태**: 대기 (단계 0/12)
+
+스펙과 분석이 다르면 스펙을 따른다. 분석의 I1~I12와 S1~S30은 스펙에 이미 들어갔다(D-04, 결정 47~58). 그래서 분석 2장과 9장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(돌려 본 결과), 3장(코드의 사실), 4장(재사용과 자리), 5장(확인하지 못한 것), 6장(임시 파서의 자리)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F06 계획"은 [ddl-export.md](./ddl-export.md)다.
+
+**구현자 규칙(D-00). 다음을 만나면 한쪽을 골라 구현하지 않고 멈추고 리드에게 알린다**: (1) 스펙의 두 글이, 또는 글과 AC가, 또는 본문과 부록이 서로 맞지 않는다 (2) 결과(`serializeModel`의 경로와 바이트, `counts`, 문제의 `code`·심각도·수·`line`·`column`·`message`, CLI의 stdout·stderr·종료 코드·쓴 파일)가 달라지는 경우를 스펙이 정하지 않았다 (3) 규칙대로 했더니 `validateModel`이 거부하는 모델이 나오거나(`internal`), 오류 없는 왕복(FR-11)이 깨지거나, 내보낸 글을 DB가 거부한다 (4) FR-16의 표에 없는 앞 기능의 테스트나 `ddl-import/` 밖의 제품 코드(`index.ts`, `cli/src/main.ts` 제외)를 고쳐야 통과한다 (5) 구현의 출력이 스펙 2장의 수, 부록 C의 글, 기준 DDL의 바이트와 다르다 (6) F04의 맞추기(AC-13)가 스펙이 말한 것과 다르게 바뀌거나 거부한다. 스펙이 열어 둔 **결과를 바꾸지 않는 세부**(내부 모듈의 나눔, 중간 표현의 모양, 테스트 글의 이름)는 구현자가 한 가지로 정해 7장 "정한 세부"에 적는다. 이 계획이 미리 정한 것은 2장의 표다.
+
+## 1. 요구사항 요약
+
+| 요구사항 | 내용 | 단계 |
+| --- | --- | --- |
+| FR-01 | `importDdl`, 인자와 `TypeError`, 차례, 모델을 만드는 차례(13걸음), `counts`, 자리, 문제의 순서, 순수함 | 1(인자, 한도, BOM, 자리, 순서), 2~7(걸음마다), 9(독립성, `internal`), 10(공개 이름) |
+| FR-02 | 렉서, 문장의 끝, 닫히지 않은 것, 쓸 수 없는 글자, 빈 이름 | 1(렉서, 나누기), 2(읽는 문장 안의 검사) |
+| FR-03 | 분류, 이름 접기와 견주기, 지금 스키마, 테이블 찾기, 가져오지 않은 이름, 시퀀스의 주인, 같은 테이블 두 번 | 1(분류), 2 |
+| FR-04 | 엔터티, 테이블의 순서, 속성, 논리명, NULL 여부, ID 주기 | 2((가)), 3((다)), 5((나)) |
+| FR-05 | 타입 글자, 생성 절, MySQL `SERIAL`, serial 되돌리기, identity의 `ALTER`, 부록 B, 묶음의 논리 타입, `physical.types` | 2(타입 글자의 문법), 3(혼자인 컬럼), 5(`SERIAL`이 품은 키), 6(이주된 컬럼, 묶음) |
+| FR-06 | 기본값의 글, 빈 기본값, MySQL의 괄호, 값의 종류, 수 읽기 | 2(글과 문법), 4 |
+| FR-07 | 키가 되는 것, 버리는 키, 옵션, PK 둘, MySQL이 FK에 만든 인덱스, ID 세 무리 | 5, 6(FK의 인덱스, 관계의 ID) |
+| FR-08 | FK의 출처, 풀기, 관계, 카디널리티, 참조 동작, 이주, 롤네임, NULL 허용이 섞인 FK | 6 |
+| FR-09 | `schemas`, 단위, 접두, 영역, 끄기, 배치 | 7 |
+| FR-10 | 문제 22종, "첫 토큰" 표, 문구 | 1~7(조건이 생기는 단계에서 행마다), 9(행 전부의 대조) |
+| FR-11 | 왕복, 기준 DDL, 결정성, F04와의 맞음 | 7(기준 DDL), 9 |
+| FR-12 | 잘못되거나 낯선 입력 | 1~7(행이 닿는 단계), 9(행 전부) |
+| FR-13 | CLI `import ddl` | 10 |
+| FR-14 | 생성기, 덤프 표본, 비공개 스키마 테스트, 실제 DB 테스트 | 8(생성기), 9(표본, 비공개), 11(DB) |
+| FR-15 | 일의 양, 메모리, 시간 관문, 브라우저 | 1(렉서의 선형), 8(시간), 10(번들) |
+| FR-16 | 앞 스펙·테스트·문서에서 바뀌는 것 | 10(테스트 다섯), 12(문서) |
+
+DB 스키마, HTTP API, 화면 요구사항은 없다.
+
+### 수용 기준과 단계
+
+AC 하나는 단계 하나에서만 닫는다. "먼저"는 그 단계에 있는 것만으로 되는 사례를 미리 쓰는 단계다. 경로는 `packages/core/src/` 아래이고(`cli`는 `packages/cli/src/`) `describe` 이름은 스펙 6장의 이름으로 시작한다(`-t '<이름>'`이 찾는다). `describe`는 한국어, `test`는 영어다.
+
+| AC | 테스트 파일 · `describe` | 먼저 | 닫는 단계 |
+| --- | --- | --- | --- |
+| AC-01 | `ddl-import/golden.test.ts` "기준 DDL 가져오기", `ddl-import/arguments.test.ts` "기준 DDL 가져오기: 인자" | 1(인자) | 7 |
+| AC-02 | `ddl-import/roundtrip.test.ts` "왕복" | 7(기준 DDL의 바이트) | 9 |
+| AC-03 | `ddl-import/statements.test.ts` "렉서와 문장" | 1(읽는 문장이 아닌 것), 2(주석, `search_path`, 자리) | 4(`DEFAULT E'\xEA'`의 식) |
+| AC-04 | `ddl-import/tables.test.ts` "테이블과 이름" | 2(PK 컬럼의 NULL을 뺀 전부) | 5 |
+| AC-05 | `ddl-import/types.test.ts` "타입" | 3(혼자인 컬럼 전부), 5(`SERIAL`이 품은 키) | 6 |
+| AC-06 | `ddl-import/defaults.test.ts` "기본값" | | 4 |
+| AC-07 | `ddl-import/keys.test.ts` "키와 ID" | 5(FK가 닿지 않는 전부) | 6 |
+| AC-08 | `ddl-import/foreign-keys.test.ts` "FK와 관계" | | 6 |
+| AC-09 | `ddl-import/areas.test.ts` "스키마와 주제영역" | 7(대체 스키마를 뺀 전부) | 8 |
+| AC-10 | `ddl-import/issues.test.ts` "문제와 낯선 입력" | 1~7(행마다 그 단계의 파일에서) | 9 |
+| AC-11 | `cli`의 `import-ddl.test.ts` "import ddl" | | 10 |
+| AC-12 | `testing/ddl-import/postgresql.dbtest.ts`, `mysql.dbtest.ts`(`pnpm test:db`) | | 11 |
+| AC-13 | `ddl-import/editor.test.ts` "편집기와의 맞음" | | 9 |
+| AC-14 | `testing/ddl-import/synthetic.test.ts` "대체 스키마", `ddl-import/import.perf.test.ts`, `ddl-import/import-large.perf.test.ts` | | 8 |
+| AC-15 | 5장의 단계 관문과 증명, `cli`의 `core-entry.test.ts`·`bundle.test.ts`, 문서 확인 | 10 | 12 |
+| AC-16 | `ddl-import/private.test.ts`(사람이 환경 변수를 주고 한 번) | 9(테스트 파일) | 병합 전, 리드와 사용자 |
+
+## 2. 분석 보고서 반영과 설계
+
+분석에서 가져온 것: 설계 권고 `none`(7장) → 층과 API는 스펙 그대로다. 새 코드의 자리(4장: `command/` 아래에 두지 않는다) → 결정 1. `chooseId`가 맞지 않는다는 지적과 `WINDOWS_NAMES`(4장) → 결정 4, 5. 사용법 줄을 적은 테스트 셋과 행 번호(3장) → 5장의 표. 확인하지 못한 것(5장) → 단계 8~11과 6장의 위험. 임시 파서(6장) → "리뷰 방식"의 견주기.
+
+### 재사용할 코드
+
+| 대상 | 위치(`packages/core/src/` 아래) | 쓰는 곳 |
+| --- | --- | --- |
+| `slugify`, `fitId`, `MAX_ID_LENGTH` | `command/slug.ts` | 모든 ID의 바탕과 자르기(단계 2, 5, 6, 7) |
+| `ddlDialects[방언].mapType`, `.foreignKeyType`, `.nameKey` | `ddl/dialects/*.ts`, `ddl/types.ts` | 자기 글자 규칙(단계 3), 자동 증가 떼기와 FK의 철자(단계 6), MySQL의 이름 견주기(단계 2) |
+| `asciiLower` | `ddl/dialects/raw-type.ts` | 낱말 접기 |
+| `validateModel` | `validate/index.ts` | FR-01의 (7)(단계 2부터) |
+| `serializeModel`, `writeModel` | `model/serialize.ts`, `model/write.ts` | "같은 모델"의 견주기, CLI의 쓰기 |
+| `compareCodeUnits` | `compare.ts` | 모든 정렬 |
+| `isJsonNumber` | `validate/json-value.ts` | 수 읽기(단계 4) |
+| `Model`과 여섯 목록의 타입 | `model/types.ts` | 만드는 모델 |
+| `exportDdl` | `ddl/export.ts` | 왕복 테스트(제품 코드에서는 부르지 않는다) |
+| `createEditor`, `writeChanges` | `command/` | AC-13의 테스트 |
+| `oneLine`, `describeError`, `placeOf`의 꼴, `exportArgs`의 인자 꼴, `folderProblem`의 꼴 | `packages/cli/src/main.ts` | CLI(단계 10). `folderProblem`은 "폴더가 아님"만 맞는다. 빈 폴더 검사와 파일 검사는 새로 짠다 |
+| `openPostgres`, `openMysql`, `Ledger` | `testing/ddl/connect.ts` | `test:db`(단계 11). 고치지 않는다 |
+| `bestTime` | `testing/timing.ts` | 시간 테스트(단계 8) |
+| `exampleFiles`, `EXAMPLE_DIR` | `testing/example.ts` | 예제와 견주는 테스트 |
+
+있던 `testing/*.ts` 도우미와 `ddl/`, `command/`, `validate/`, `model/`은 가져다 쓰기만 하고 고치지 않는다(관문이 본다).
+
+### 계획에서 정한 것
+
+| # | 항목 | 선택지 | 고른 것 | 이유 |
+| --- | --- | --- | --- | --- |
+| 1 | 새 코드의 자리 | (가) `command/ddl-import/` (나) `packages/core/src/ddl-import/` | **(나)**. `types.ts`, `import.ts`(진입점과 차례), `lexer.ts`, `statements.ts`(나누기와 분류), `parser.ts`·`column.ts`(부록 A의 3), `tables.ts`(중간 표현과 문장의 적용), `type-table.ts`(부록 B), `ids.ts`, `issues.ts`, `build/{keys,nullability,serial,foreign-keys,names,types,defaults,areas}.ts`. 파일 이름은 권고이고 달라지면 7장에 적는다 | 스펙 FR-14가 `ddl-import/fixtures`와 `ddl-import/private.test.ts`의 자리를 정했다. `command/` 아래는 `source-guard.test.ts`가 본다(분석 4장) |
+| 2 | 단계 | (가) 렉서·파서·모델·CLI의 4단계 (나) FR-01의 "모델을 만드는 차례"를 따른 12단계 | **(나)** | (가)는 한 단계가 AC 여섯을 한꺼번에 닫는다. (나)는 독립 리뷰 대상(타입 표, ID의 세 무리, FK 풀기와 묶음)이 따로 선다. 모델을 만드는 걸음이 단계마다 늘어도 앞 단계의 테스트가 본 필드는 바뀌지 않는다 |
+| 3 | 공개 이름을 내는 때 | (가) 단계 2부터 `index.ts`에 (나) CLI와 함께 단계 10에 | **(나)** | 코어의 테스트는 상대 경로(`./import.js`)로 가져온다. 단계 1~9에서 `index.ts`와 `cli`가 기준 커밋과 같아 "그대로인 것"이 넓다 |
+| 4 | Windows 예약 이름 | (가) `command/ids.ts`의 `WINDOWS_NAMES`를 내보낸다 (나) `ddl-import/ids.ts`에 같은 22개를 두고 일치를 테스트한다 | **(나)**. 테스트는 그 22개마다 `command/ids.ts`의 공개 함수 `idProblem`(파일이 있는 이름 공간의 어댑터를 흉내 낸 것)이 Windows 예약 이름의 문구를 내는지와, 22개 밖의 표본(`con1`, `lpt`, `com10`)에는 내지 않는지를 본다 | `packages/core/src/command/`를 한 글자도 고치지 않는다(관문의 `kept`). 두 목록이 갈리면 테스트가 실패한다 |
+| 5 | ID 주기 | (가) `chooseId`를 쓴다 (나) 이름 공간의 집합과 예약 이름만 보는 작은 함수 | **(나)** `ddl-import/ids.ts`. 자르기는 `fitId`, 꼬리는 FR-04의 (3) | `chooseId`는 엔터티에서 "뒤에 온 것에만" 스키마 접두를 넣는다(결정 24와 다르다. 분석 4장). 파일 공간의 검사(사전 폴더, 대소문자)는 새 모델에 뜻이 없다 |
+| 6 | 일의 양 | (가) `command/work.ts`에 종류를 더해 센다 (나) 세지 않는다 | **(나)** | AC-14의 "일의 양"은 **시간의 비**(500과 1,000 테이블, 3 이하)다. `work.ts`와 F03~F06의 일의 양 테스트가 그대로다 |
+| 7 | 시간 관문의 범위 | (가) 2,000 테이블과 16 MiB는 한 방언만 (나) 세 관문과 비 모두 방언마다 | **(나)**. 파일은 둘이다: `import.perf.test.ts`(363 테이블, 500·1,000의 비), `import-large.perf.test.ts`(2,000 테이블, 16 MiB) | FR-15의 글은 첫 관문에만 "방언마다"를 적었다. 렉서가 방언마다 달라 둘 다 재는 쪽이 세다. 큰 것을 따로 두어 15번 되풀이를 가볍게 한다(5장). **리드가 (가)로 읽으면 알려 준다** |
+| 8 | 덤프 표본을 만드는 법 | (가) 분석이 뜬 글(`docs/handoff/ddl-import-analyze/shop.*.sql`)을 옮긴다 (나) 단계 9에서 컨테이너로 다시 뜬다 | **(나)**. 명령은 FR-14의 것 그대로이고 `fixtures/README.md`에 적는다. 뜬 글을 분석의 것과 `diff`로 견주어 다른 줄(`\restrict`의 글, 날짜, 데이터베이스 이름)만 다른지 7장에 적는다 | 커밋하는 글의 출처가 README의 명령과 같아야 한다. 분석의 글은 올리지 않는 폴더에 있다 |
+| 9 | 생성기의 상수 | — | 부록 E의 조건 테스트가 **먼저** 통과한 뒤에 방언마다 SHA-256과 `counts`를 상수로 적는다(구현의 출력에서 오는 유일한 기대값. 절차는 단계 8.3) | FR-14 "생성기의 고정" |
+| 10 | CLI의 차례와 출력 | — | 종료 2의 검사(FR-13의 표, 위에서 아래)를 **모두 `importDdl` 앞에** 한다: 비어 있지 않은 `<dir>`에 테이블 없는 글을 주면 종료 2다. stdout의 두 줄도 `oneLine`을 거친다. 쓰기는 `main`이 받는 `open(<dir>)`의 어댑터와 `writeModel`이다. `Output`의 모양은 그대로다 | FR-13 "검사의 차례는 표의 위에서 아래다". `CLAUDE.md`의 "찍는 줄은 모두 한 줄이다". 테스트가 `open`을 바꿔 쓰기 실패를 만든다 |
+| 11 | `private.test.ts`의 모양 | — | 테스트 **하나**다. `ERDMAKER_PRIVATE_DDL`이 없으면 `test.skipIf`로 건너뛴다. 그래서 `pnpm test`의 건너뜀이 단계 9부터 **3**이다 | FR-14. 관문의 수가 정해진다 |
+| 12 | `pnpm test`에 더하는 시간 | — | 45초까지(5장 "시간 테스트"의 어림 약 38초) | 16 MiB 글을 방언마다 6번 읽는다(스펙 2장의 8: 1.5초씩) |
+| 13 | 내부 모듈의 테스트 | (가) 모두 `importDdl`을 거쳐 (나) 렉서와 분류만 내부 함수로도 | **(나)** `lexer.test.ts`만 토큰과 문장의 경계·분류를 내부 함수로 본다. 나머지는 `importDdl`의 결과(`serializeModel`의 글, `issues`, `counts`)로 본다 | 단계 1에는 읽는 문장의 파서가 없다. 중간 표현의 모양을 테스트가 굳히지 않는다 |
+| 14 | 임시 파서(`docs/handoff/ddl-import-analyze/imp/`) | — | 읽어도 되지만 옮겨 붙이지 않는다. 결정 50·51·53·54·55·57과 FR-10의 문구·자리는 거기 없다(스펙 7장). 리뷰어가 견주기에 쓴다 | 테스트의 기대값은 스펙에서 온다. 그 폴더는 올리지 않는 곳이라 없을 수 있다 |
+
+### 제약
+
+F06 계획 2장 "제약"을 잇는다(사용자 데이터를 재귀로 걷지 않는다, 제곱 코드 없음, ES2022와 Node 없는 코어, 문구는 `toBe`·`toEqual`로 전체를 견준다, 시간 단언은 `*.perf.test.ts`에만, 스테이징은 경로 지정·`git add -A`와 `git clean` 금지, 단계마다 커밋 하나·영어 명령형·push와 PR 없음, 범위를 늘리지 않는다). 이 기능에서 더하거나 강조하는 것:
+
+- **테스트를 먼저 쓴다.** 걸음마다 테스트를 쓰고 구현 전에 실패를 본다. 쓰자마자 통과하는 테스트(단계 7의 기준 DDL, 단계 9)는 적힌 변이로 실패를 본다.
+- **기대값은 스펙에서 온다.** 테스트의 기대 글자(타입, 문구, YAML, 자리)는 스펙과 부록의 글을 옮겨 적는다. 제품 코드의 출력을 붙여 넣지 않는다. 예외는 결정 9의 상수뿐이다.
+- **`importDdl`은 어떤 글에도 던지지 않는다.** 던지는 것은 FR-01의 표의 `TypeError` 여섯뿐이다. 렉서와 파서는 재귀의 깊이를 입력에 맡기지 않는다(괄호는 깊이를 세는 수로 건너뛴다. 괄호 10만 겹의 글이 스택을 넘기지 않는다).
+- **`ddl-import/` 아래의 제품 코드는 `process`, `Date`, `Math.random`, `Intl`, `localeCompare`, `toLocale*`, Node 모듈을 쓰지 않는다**(FR-11). 정렬은 `compareCodeUnits`뿐이다. 맵을 훑는 순서로 결과를 정하지 않는다.
+- **문장은 하나씩 읽고 버린다**(FR-02, FR-15). 나누기는 문장 하나를 돌려주는 반복이고, 건너뛰는 문장과 알리는 문장의 토큰 배열을 만들지 않거나 다음 문장 전에 놓는다. 자리의 줄 번호는 줄 시작의 표에서 이분 탐색으로 찾는다.
+- **읽지 못한 문장은 중간 표현을 바꾸지 않는다**(FR-03). 문장을 다 읽은 뒤에 적용한다(`ALTER TABLE`의 동작 여럿 포함).
+- **비공개 정보를 적지 않는다.** 비공개 스키마의 경로, 파일 이름, 테이블명, 문구를 저장소의 어떤 파일에도(이 계획의 7장, 결정 기록, 커밋 글 포함) 적지 않는다. 적는 것은 수뿐이다(AC-16).
+- **고치지 않는 것**: `format/`, `packages/core/src/{generated,validate,command,ddl,model,project,fs}/`, `packages/core/src/testing/`의 있던 파일, `packages/core/package.json`, `packages/cli/package.json`, 루트 `package.json`, `pnpm-lock.yaml`, `vitest.config.ts`, `vitest.db.config.ts`, `docker-compose.test.yml`, `.github/workflows/ci.yml`, `spikes/`(추적되지 않는 폴더다. 읽지도 쓰지도 스테이징하지도 않는다), 스펙 두 파일, 분석, 결정 기록(리드가 덧붙인다). 단계 10 전에는 `packages/core/src/index.ts`와 `packages/cli/`도 그대로다.
+- **변이**: 단계의 테스트가 통과한 뒤 "깨뜨려 확인할 것"을 하나씩 넣어 그 동작을 가리키는 단언이 실패하는지 보고 되돌린다. 결과를 7장에 적는다.
+
+### 리뷰 방식
+
+F06 계획 2장 "리뷰 방식"과 같다(단계 N의 리뷰는 단계 N+1의 구현과 함께, 리드가 `git worktree`로 뗀 폴더에서, 리뷰어는 스펙만 읽고 기대값과 판정기를 먼저 쓰고 자기가 고른 변이를 넣는다, 시간 테스트를 겹치지 않는다, 지적은 "단계 N 리뷰 대응" 커밋으로, 끝에 최종 Codex 리뷰). 이 기능에서 다른 것:
+
+- **독립 리뷰 대상과 판정기**: 단계 1(렉서: 부록 A의 1의 표를 옮긴 토큰 경계의 표), 단계 3(부록 B의 두 표를 옮긴 타입 판정기), 단계 5(FR-07의 세 무리를 따로 짠 ID 판정기), 단계 6(FR-08의 풀기 표와 묶음의 논리 타입), 단계 7(기준 DDL에서 부록 C의 수를 따로 세는 스크립트), 단계 9(FR-10의 22행과 FR-12의 행). 판정기는 `packages/core/src/ddl-import/`의 값을 가져오지 않는다.
+- **임시 파서와의 견주기**(결정 14. 있을 때만): 리뷰어가 단계 7과 9에서 `docs/handoff/ddl-import-analyze/`의 글들(`pg_rare*.sql`, `my_rare*.sql`, `p1*.sql`, `ty*.sql`, `kw.sql`)을 구현과 임시 파서에 넣어 `serializeModel`을 견준다. 다른 것은 스펙으로 판정한다(임시 파서가 옮기지 않은 결정은 스펙 7장의 목록이다). 결과는 수와 규칙 번호로만 7장에 적는다.
+- **단계 11**은 리뷰어가 `pnpm test:db`를 따로 돌린다.
+
+## 3. 영향 분석 (Dry-Run)
+
+### 전체 위험도: 중간
+
+새 코드가 대부분이다(구현 2,000~2,500줄 어림. 분석 4장). 있던 제품 코드에서 고치는 것은 둘이다: `packages/core/src/index.ts`(이름을 더한다)와 `packages/cli/src/main.ts`(명령 하나와 사용법 줄). 의존성, 잠금 파일, CI, Vitest 설정, 형식, 검증 규칙은 바뀌지 않는다. DB 스키마와 인증 변경은 없다. 저장소에서 지우는 파일은 없다. 중간인 까닭: CLI의 공개 문구가 바뀌고, 규칙의 상당수가 구현으로는 한 번도 돌지 않았다(스펙 7장).
+
+**파괴적 작업**: 명령이 없거나 모를 때의 stderr 한 줄이 바뀐다(`validate`, `check-naming`, `export ddl`의 그 한 줄. FR-13, FR-16. 스펙이 정했다). 그 밖에는 없다. CLI `import ddl`은 비어 있지 않은 폴더에 쓰지 않는다(결정 34).
+
+| 새 파일(`packages/core/src/` 아래, `cli`는 `packages/cli/src/`) | 위험 | 단계 |
+| --- | --- | --- |
+| `ddl-import/{types,import,lexer,statements,issues}.ts`, `ddl-import/{arguments,lexer,statements}.test.ts` | 낮음 | 1 |
+| `ddl-import/{parser,column,tables,ids}.ts`, `ddl-import/build/names.ts`, `ddl-import/{tables,grammar,ids}.test.ts` | 낮음 | 2 |
+| `ddl-import/type-table.ts`, `ddl-import/build/{types,serial,nullability}.ts`, `ddl-import/types.test.ts` | 낮음 | 3 |
+| `ddl-import/build/defaults.ts`, `ddl-import/defaults.test.ts` | 낮음 | 4 |
+| `ddl-import/build/keys.ts`, `ddl-import/keys.test.ts` | 낮음 | 5 |
+| `ddl-import/build/foreign-keys.ts`, `ddl-import/foreign-keys.test.ts` | 낮음 | 6 |
+| `ddl-import/build/areas.ts`, `ddl-import/{areas,golden}.test.ts` | 낮음 | 7 |
+| `testing/ddl-import/synthetic.ts`, `testing/ddl-import/synthetic.test.ts`, `ddl-import/import.perf.test.ts`, `ddl-import/import-large.perf.test.ts` | 낮음 | 8 |
+| `ddl-import/fixtures/{shop.pg_dump.sql,shop.mysqldump.sql,README.md}`, `ddl-import/{issues,roundtrip,editor,private}.test.ts`, `testing/ddl-import/samples.ts`(손으로 쓴 글들) | 낮음 | 9 |
+| `cli`의 `import-ddl.test.ts` | 낮음 | 10 |
+| `testing/ddl-import/{postgresql,mysql}.dbtest.ts`, `testing/ddl-import/catalog.ts`(카탈로그의 수를 묻는 도우미) | 중간 | 11 |
+
+| 고치는 파일 | 위험 | 내용 | 단계 |
+| --- | --- | --- | --- |
+| `packages/core/src/index.ts` | 낮음 | 값 `importDdl`과 타입 다섯(FR-01) | 10 |
+| `packages/cli/src/main.ts` | 중간 | 명령 `import`, 인자 해석, 사용법 줄(`USAGE`, `IMPORT_USAGE`), 파일 읽기와 UTF-8 검사, 출력 폴더 검사, 문제 줄, 쓰기, 두 줄의 요약. `Output`과 `main`의 서명은 그대로 | 10 |
+| `packages/cli/src/{validate,check-naming,export-ddl,core-entry,bundle}.test.ts` | 중간 | FR-16의 표뿐(5장) | 10 |
+| `CLAUDE.md`, `docs/planning.md`, `docs/stage1-backlog.md`, `docs/format-v0.md`, `docs/specs/{core-model-io,core-dictionary,ddl-export}.md` | 낮음 | FR-16 | 12 |
+| `docs/plans/ddl-import.md` | 낮음 | 체크박스와 7장. 각 단계의 커밋에 넣는다 | 전부 |
+
+지우는 파일은 없다.
+
+**되돌리기**: 브랜치를 지우지 않는다(스펙, 분석, 계획, 결정 기록이 여기 있다). 커밋 전에는 `git restore --staged --worktree -- <경로>`와 새 파일을 경로로 하나씩 지운다. 커밋 뒤에는 구현 커밋을 뒤에서부터 `git revert`한다. 단계 10을 되돌리면 CLI가 세 명령과 옛 사용법 줄로 돌아가고 공개 이름이 사라진다. 단계 1~9와 11은 새 파일만 더하므로 되돌려도 F02~F06의 동작과 테스트는 그대로다. 의존성과 CI는 건드리지 않았으므로 `pnpm install --frozen-lockfile`은 언제나 전과 같다. 로컬 컨테이너는 `docker compose -f docker-compose.test.yml down -v`로 지운다. DB 마이그레이션은 없다.
+
+## 4. 구현 순서
+
+모든 단계는 5장의 "단계 관문"과 "그대로인 것" 증명을 통과하고 **커밋 하나**로 끝난다. 단계의 "관문" 줄은 5장의 공통 관문에 더하는 그 단계의 조건이다. 일정(스펙의 분량 5일): 첫날 단계 1~2, 둘째 날 3~5, 셋째 날 6~7, 넷째 날 8~9, 닷새째 10~12. 넘길 것 같으면 범위나 조건을 줄이지 말고 알린다.
+
+FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속성)·12(이름)는 단계 2, 3의 `SERIAL` 바꾸기·4의 (가)(다)·5·10(혼자인 컬럼)은 단계 3, 11은 단계 4, 2·3의 품은 키·4의 (나)·8(키)은 단계 5, 6·7·8(관계)·9·10(묶음)·12(이주)는 단계 6, 13은 단계 7이다. 단계마다 `import.ts`의 차례에 걸음을 **스펙의 순서 그 자리에** 끼운다(끝에 붙이지 않는다).
+
+### 단계 0: 기준선 확인
+
+**목표**: 고치기 전의 나무가 기준선과 같고 5장의 스크립트가 적힌 그대로 돈다. 커밋은 없다.
+
+- [ ] 0.1 `git branch --show-current`가 `feature/ddl-import`인지 본다(아니면 멈추고 알린다. 이 계획을 쓸 때의 작업 폴더는 다른 브랜치였다). 5장의 단계 관문을 `stage=0`으로, 증명을 `changed=()`로 돌린다. 둘 다 종료 0이어야 한다. `pnpm test`의 끝 줄이 기준선과 **정확히** 같아야 한다: 146파일, 3282 통과, 2 건너뜀. 다르면 멈추고 알린다. `docs/handoff/`의 파일은 고치지 않는다.
+- [ ] 0.2 증명이 헛돌지 않음을 본다: 목록에 든 테스트 파일 하나에 한 줄을 더하면 종료가 0이 아니고, 기준 커밋에 없는 경로를 `changed`에 적으면 0이 아니다. 되돌린다.
+- [ ] 0.3 5장 "문서 확인"의 `infile`·`count` 도우미가 지금의 문서에서 기대대로 실패하는지(새 사용법 줄이 아직 없다) 본다. `packages/core/package.json`의 `dependencies`가 `ajv`, `yaml`인지 본다.
+- [ ] 0.4 결과(스크립트를 고쳤는지 포함)를 7장 "기준선과 단계별 수"에 적는다.
+
+### 단계 1: 뼈대, 렉서, 문장 나누기와 분류
+
+**목표**: `importDdl`(코어 안의 함수. 아직 공개하지 않는다)이 인자를 검사하고, 글을 문장으로 나눠 분류하고, 읽지 않는 문장의 문제와 `counts.statements`를 낸다. 읽는 문장의 파서는 단계 2다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-01(인자, (1)~(5), 자리, 문제의 순서), FR-02(렉서, 문장의 끝, 닫히지 않은 것), FR-03(분류), FR-10(`input-too-large`, `no-tables`, `unparsed-statement`의 닫히지 않은 것과 모르는 문장, `unsupported-statement`), 부록 A의 1·2 · **AC**: 없다(AC-01, AC-03, AC-10을 먼저) · **독립 리뷰 대상**
+
+- [ ] 1.1 **테스트**: `ddl-import/arguments.test.ts`. FR-01의 `TypeError` 표의 행마다 문구 전체(`Cannot import: …`), 둘을 함께 어기면 위의 행(`importDdl(1, 'x')`, `importDdl('', 'x', null)`), `'MySQL'`·`'toString'`·`undefined` 방언, 얼린 `options`와 호출 뒤의 `toEqual`, 모르는 키 무시, `undefined`인 키는 없는 것, 세 옵션을 한 번씩 그 순서로 읽음(getter로 센다). `input-too-large`: 길이 67,108,864는 통과하고 67,108,865는 그 오류 하나·`counts` 모두 0·`model` 없음(글은 `' '.repeat(n)`으로 만든다. 문구의 `<n>` 전체).
+- [ ] 1.2 **테스트**: `ddl-import/lexer.test.ts`(결정 13. 내부 함수). 부록 A의 1의 표의 행마다 두 방언: 낱말·수·기호의 경계(`0x1F`, `2fa_code`, `::`), 줄 주석 셋과 MySQL의 `--x`, 겹친 묶음 주석(PostgreSQL)과 겹치지 않는 것(MySQL), 조건부 주석(`/*!50503 … */`, `/*M!100100 … */`, 문장 끝 뒤에서 닫히는 것), 글 리터럴의 값(MySQL의 이스케이프 행마다, `''`·`""`, PostgreSQL의 `\`는 글자), `E'…'`의 표의 행마다와 풀지 못한 것 여섯(`\0`, `\x80`, `\377`, `\u00`, `\x` 뒤 숫자 없음, 서로게이트), `\8`은 `8`, 달러 인용 둘, 인용된 식별자와 빈 것, 접두 리터럴(`U&'…'`, `_utf8mb4'x'`, `b'0'`)이 리터럴 하나가 아님, `DELIMITER`와 되돌리기, psql 메타 줄, `COPY … FROM stdin`의 데이터(`\.` 줄 포함·없으면 끝까지), 토큰의 시작과 끝, 줄·칸(BOM, CRLF, 혼자인 CR, 서로게이트 쌍 뒤의 칸). 분류 표(부록 A의 2)의 행마다 분류와 표시, "이름을 기억한다"의 한정이름.
+- [ ] 1.3 **테스트(먼저)**: `ddl-import/statements.test.ts` "렉서와 문장". `importDdl`로: 빈 글과 공백·주석뿐인 글(`no-tables`, `statements` 모두 0), `hello world; 1 2 3;`(문제의 순서: 자리 없는 `no-tables`가 먼저), 닫히지 않은 넷의 문구와 자리(시작한 줄과 칸), 조용히 건너뛰는 행마다 `ignored`, 알리는 행마다 `unsupported`와 문구 전체(결정 57의 셋 포함), 달러 인용과 `DELIMITER` 안의 `;`가 문장을 나누지 않음, 마지막 `;` 없음, `;;`는 문장이 아님, 문제의 순서(`line`, `column`, `code`, `message`).
+- [ ] 1.4 **구현**: `types.ts`, `lexer.ts`, `statements.ts`, `issues.ts`(정렬, 50 코드 포인트의 인용), `import.ts`(FR-01의 (1)~(5)). 읽는 문장은 단계 2가 채울 자리(`parser.ts`를 부르는 한 곳)로 보낸다. 이 커밋에서 그 자리의 임시 동작을 단언하는 테스트는 없다(7장에 임시 동작을 적는다).
+- [ ] 1.5 **깨뜨려 확인할 것**: (1) 한도를 `>=`로 (2) `TypeError`의 차례를 바꿈(옵션을 방언보다 먼저) (3) BOM을 떼지 않고 자리를 셈, 혼자인 CR에서 줄을 나눔, 칸을 코드 포인트로 셈 (4) MySQL에서 `--x`를 주석으로, PostgreSQL에서 `#`을 주석으로 (5) PostgreSQL의 겹친 주석을 첫 `*/`에서 닫음 (6) 조건부 주석 안을 통째로 버림 (7) PostgreSQL의 `'a\'`에서 `\`를 이스케이프로, MySQL의 `\%`를 `%`로 (8) `E'\x80'`을 글자로 풂, `\u00`을 "그 밖의 글자"로 풂 (9) `DELIMITER` 뒤에 `;`로도 나눔 (10) `COPY`의 데이터 줄을 문장으로 읽음 (11) 문제의 정렬에서 자리 없는 것을 뒤로 (12) 건너뛰는 문장의 토큰을 배열에 모음(답이 같음을 보고, 단계 8의 16 MiB가 잡는지는 그때 본다) (13) 인용을 코드 단위 50에서 자름.
+- [ ] 1.6 **검증**: 단계 관문(`stage=1`), 증명(`changed=()`). 커밋(`Add the DDL import skeleton, the lexers and the statement splitter`).
+
+**관문**: `pnpm exec vitest run --project unit packages/core/src/ddl-import` 통과. 새 테스트는 `arguments.test.ts` 12개 이상, `lexer.test.ts` 45개 이상, `statements.test.ts` 20개 이상. `pnpm test` 전체가 149파일 이상, 3359 통과 이상, 건너뜀 2. `pnpm lint` 통과.
+**위험**: 부록 A의 1의 "규칙" 칸(`/*M!`, `\Z`, 이스케이프의 8진·16진)은 분석의 임시 렉서가 돌린 것이고 서버로 본 것이 아니다.
+
+### 단계 2: 읽는 문장의 파서, 테이블과 컬럼, 논리명, ID
+
+**목표**: 읽는 문장 여덟 가지가 부록 A의 3의 문법대로 읽히고, 남은 테이블마다 엔터티와 속성(이름, 논리명, 적힌 `NOT NULL`)이 든 모델이 나와 `validateModel`을 통과한다. 타입·기본값·키·FK는 중간 표현에 실리지만 모델에는 아직 가지 않는다. · **위험**: 높음(문법 전부가 여기다) · **상태**: 대기 · **요구사항**: FR-01((6)~(8), 걸음 1·8·12), FR-02(쓸 수 없는 글자, 빈 이름, 까닭이 여럿), FR-03, FR-04((나)와 (다)를 뺀 전부), FR-05(타입 글자의 조각, 생성 절, 값을 받는 속성 낱말, `SERIAL DEFAULT VALUE`, identity의 `ALTER`의 문법), FR-06(기본값의 글, 빈 기본값, `CASE`, 끊긴 식, 이어 쓴 리터럴의 문법), FR-10(`duplicate-table`, `duplicate-column`, `unknown-table`, 문장의 대상의 `unknown-column`, `unsupported-alter`, `constraint-ignored`, 테이블·컬럼의 `option-ignored`), 부록 A의 3 · **AC**: 없다(AC-03, AC-04, AC-10을 먼저)
+
+- [ ] 2.1 **테스트**: `ddl-import/ids.test.ts`(결정 4, 5). 예약 이름 22개의 일치, 바탕·`_2`·63자 자르기(63자 슬러그 둘이 `<63자>`, `<앞 61자>_2`), 자른 끝의 `_` 떼기, 만든 ID가 ID 패턴에 맞음.
+- [ ] 2.2 **테스트**: `ddl-import/grammar.test.ts`("렉서와 문장: 읽는 문장의 문법"). 부록 A의 3의 줄마다: `create-table`의 요소 가르기(결정 49의 `EXCLUDE`, PostgreSQL의 `LIKE` 요소), 컬럼절의 목록, 조각 규칙(`x int NOT NULL foo`의 자리), 속성 낱말의 목록(방언마다 받는 것과 안 받는 것), 생성 절의 세 꼴과 틀린 꼴 넷의 자리(AC-05의 것), 값속성 셋, `SERIAL DEFAULT VALUE`, 컬럼절의 제약 옵션 표의 행, 기본값의 멈춤 낱말(PostgreSQL의 `'x'::character varying`)·`CASE`·끊긴 식 셋·빈 기본값 셋의 자리, 테이블 제약의 다섯 꼴과 MySQL의 `KEY`·`FULLTEXT`, 참조의 옵션, `create-index`의 꼴들, `comment-on`(조각 둘에서 넷), `drop-table`, `alter-sequence`(`IF EXISTS`, `NONE`, 네 조각), `use`, `search-path`(항목의 세 꼴, 빼는 이름 셋, `LOCAL`은 건너뜀), `ALTER TABLE`의 동작 표의 행마다(조용한 것뿐이면 `ignored`, 하나라도 문법에 맞지 않으면 어느 동작도 적용되지 않음), `MODIFY`·`ADD` 끝의 `FIRST`·`AFTER`. 값을 쓰는 네 자리의 표(풀지 못한 리터럴, 이어 쓴 것, 리터럴이 아닌 것)와 `search_path`가 바뀌지 않음. 쓸 수 없는 글자의 세 토큰과 보지 않는 자리(`CHECK`, `INSERT`), 까닭이 여럿이면 가장 앞의 것. 결과는 `importDdl`의 엔터티·속성 이름과 문제로 본다(타입 글자는 단계 3에서 본다).
+- [ ] 2.3 **테스트(먼저)**: `ddl-import/tables.test.ts` "테이블과 이름". AC-04에서 "PK 컬럼이 `NOT NULL` 없이도"만 뺀 전부. 그리고 FR-03: 이름의 접기와 견주기(두 방언), 지금 스키마(`USE`, `search_path`의 첫 스키마, 빈 목록), 테이블 찾기(한정된 것, 목록의 순서, 스키마 없는 것), 가져오지 않은 이름(결정 51의 네 꼴과 "테이블이 먼저", `DROP TABLE`이 지우지 않음, MySQL의 뷰는 기억하지 않음), 같은 테이블 두 번과 `DROP` 뒤의 다시 만들기, `DROP TABLE`이 그 테이블이 자식인 것만 지움(관계의 확인은 단계 6에서 더한다), `counts.statements`의 칸(FR-03의 "칸은 분류가 정한다" 문단의 문장마다). `statements.test.ts`에 읽는 문장의 행과 AC-03의 주석·`search_path`·자리 사례를 더한다.
+- [ ] 2.4 **구현**: `parser.ts`, `column.ts`, `tables.ts`, `ids.ts`, `build/names.ts`, `import.ts`(걸음 1·8·12, `validateModel`과 `internal`, `counts`의 `entities`·`attributes`). 모델은 `model.yaml`과 엔터티뿐이다(영역은 단계 7).
+- [ ] 2.5 **깨뜨려 확인할 것**: (1) `ALTER TABLE`의 동작을 읽는 대로 적용 (2) 문법 오류인 둘째 `CREATE TABLE`에 `duplicate-table`도 냄, `unknown-table`이 난 문장의 `constraint-ignored`도 냄 (3) `unknown-table` 문장을 `unparsed`에 셈 (4) `exclude integer`를 제약으로 (5) 이름 바로 뒤의 `generated`를 생성 절로, `public.storage`의 `storage`를 값속성으로 (6) `GENERATED BY DEFAULT`의 `DEFAULT`를 기본값 절로 (7) 조각 규칙을 뺌(`foo`가 타입 글자에 섞인다) (8) `CASE` 안의 `NOT`에서 멈춤, 끊긴 식을 받음 (9) PostgreSQL의 멈춤 낱말에 `CHARACTER`를 더함 (10) MySQL에서 이름을 글자 그대로 견줌, PostgreSQL에서 인용한 이름을 접음 (11) 한정되지 않은 테이블을 스키마 없는 것에서 먼저 찾음 (12) 가져오지 않은 이름을 같은 이름의 테이블보다 먼저 봄 (13) 주석이 물리명과 같을 때 `comment`로, 앞뒤 공백을 뗌 (14) 스키마 접두를 뒤에 온 테이블에만(결정 24) (15) `CHECK` 안의 `'\0'`으로 문장을 버림, `INSERT`의 `\0`에 경고 (16) 이어 쓴 리터럴을 이어 붙여 받음.
+- [ ] 2.6 **검증**: 단계 관문(`stage=2`), 증명. 커밋(`Parse the statements the DDL import reads and build entities`).
+
+**관문**: `grammar.test.ts` 60개 이상, `tables.test.ts` 30개 이상, `ids.test.ts` 6개 이상, `statements.test.ts`가 30개 이상으로 늘어난다(+10). `-t '테이블과 이름'`이 1개 이상 돈다. `pnpm test` 전체가 152파일 이상, 3465 통과 이상, 건너뜀 2. `pnpm lint` 통과.
+**위험**: 가장 큰 단계다. 반나절을 넘길 것 같으면 알린다. 리드가 정하면 2.2(문법)와 2.3(테이블)을 커밋 둘로 뗀다(AC는 그대로다). 결정 50·51·55·57은 어디서도 돌지 않은 규칙이다(스펙 7장).
+
+### 단계 3: 타입 (혼자인 컬럼)
+
+**목표**: 속성에 `type`과 `physical.types`가 부록 B와 자기 글자 규칙대로 실리고, 선언에서 생기는 NOT NULL, MySQL `SERIAL`의 바꾸기, serial 되돌리기가 된다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-04(NULL 여부의 (다)), FR-05(묶음과 이주된 컬럼을 뺀 전부), FR-10(`sequence-not-imported`), 부록 B · **AC**: 없다(AC-05를 먼저) · **독립 리뷰 대상**
+
+- [ ] 3.1 **테스트**: `ddl-import/types.test.ts` "타입". 부록 B의 두 표를 테스트에 옮겨 적고 행의 이름마다 컬럼 하나(`type`, `physical.types`의 유무와 글자), 매개변수 칸의 여섯 꼴(받지 않는 매개변수, 1 미만, 안전한 정수가 아님), `tinyint(1)`, 표에 없는 이름들, 배열, 부가 절이 붙은 것, `mapType`이 `unsupported`인 매개변수(`varchar(70000)`). 타입 글자의 잇기 셋. AC-05의 시간대, 따옴표 안, 이스케이프가 든 따옴표, 모르는 타입 넷, **serial 되돌리기**(좋은 셋, 어긴 넷과 문구 전체, `id serial`), **선언의 NOT NULL** 문단 전부, **MySQL의 `SERIAL`**에서 타입과 `nullable`(키는 단계 5), identity의 `ALTER`(괄호 안 버림, 꼴이 틀리면 `unsupported-alter`의 표시 `ALTER COLUMN`), **생성 절**과 **값을 받는 속성 낱말**의 타입 글자, **`bpchar`**. `ALTER … SET NOT NULL`·`DROP NOT NULL`의 마지막 것이 이김과 (다)를 이기지 못함.
+- [ ] 3.2 **구현**: `type-table.ts`(철자의 정리는 렉서의 토큰으로), `build/types.ts`(자기 타입과 자기 글자 규칙. `mapType`은 컬럼마다 한 번), `build/nullability.ts`((가)와 (다)), `build/serial.ts`(걸음 3의 바꾸기와 걸음 5. 시퀀스의 주인은 단계 2의 중간 표현에서).
+- [ ] 3.3 **깨뜨려 확인할 것**: (1) 철자의 정리를 글 전체에 정규식으로(`enum('a  b')`가 접힌다) (2) `)` 뒤의 공백을 없앰 (3) 가장 긴 이름이 아니라 첫 이름(`character varying`이 `character`로) (4) `timestamp(3) with time zone`의 날것을 버림, `without`의 날것을 지킴 (5) 길이 없는 `bpchar`를 1로, `char`를 길이 없음으로 (6) `int(11)`의 너비를 `precision`으로 (7) 자기 글자 규칙을 언제나 날것으로, 언제나 버림 (8) serial 되돌리기: NULL 허용인 컬럼도, `OWNED BY` 없이도, 한쪽에만 스키마가 있어도 (9) 낱말 `identity` 하나로 NOT NULL (10) (다)를 serial 되돌리기 뒤의 글자로 봄 (11) `ALTER … ADD GENERATED`의 괄호 안을 남김 (12) MySQL `SERIAL`의 뒤 토큰을 버림.
+- [ ] 3.4 **검증**: 단계 관문(`stage=3`), 증명. 커밋(`Map column types back to logical types`).
+
+**관문**: `types.test.ts` 80개 이상. `-t '타입'`이 1개 이상 돈다. `pnpm test` 전체가 153파일 이상, 3545 통과 이상, 건너뜀 2. `pnpm lint` 통과.
+**위험**: 부록 B의 "규칙" 칸은 단계 11에서도 다 닿지 않는다(분석 1.3이 손으로 봤다).
+
+### 단계 4: 기본값
+
+**목표**: `default`가 FR-06의 표대로 리터럴이나 식이 된다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-06, FR-01(걸음 11) · **AC**: AC-06, AC-03을 닫는다
+
+- [ ] 4.1 **테스트**: `ddl-import/defaults.test.ts` "기본값". AC-06의 굵은 묶음마다 묶음 하나: 값의 종류 표의 다섯 행(두 방언), "확인한 예" 전부, MySQL의 괄호 벗기기(한 번만), `DEFAULT NULL`과 `NULL::<타입>`, **MySQL의 TEXT 계열**(목록의 18개 낱말마다 식, 날것이 남지 않는 셋은 리터럴, 내보낸 글의 괄호), **`CASE`**, **끊긴 식**, 안전한 정수가 아닌 둘, **수 읽기**의 열세 가지(`Object.is(값, 0)`), 캐스트가 붙은 글(받는 토큰의 꼴과 5로 가는 것), `SET DEFAULT`(동작의 끝까지)와 `DROP DEFAULT`, 그 컬럼들을 담은 테이블을 내보내면 `default-type`이 없음. `statements.test.ts`에 `DEFAULT E'\xEA'`의 식을 더한다(AC-03이 닫힌다).
+- [ ] 4.2 **구현**: `build/defaults.ts`(걸음 11. 단계 3의 `type`과 `physical.types`를 쓴다). `sequence-not-imported`가 식으로 남은 `nextval(` 기본값마다 나는지 단계 3의 사례와 맞춘다.
+- [ ] 4.3 **깨뜨려 확인할 것**: (1) `-0`을 `-0`으로 (2) `'00000001.50'`을 글로, `'0'`을 `tinyint(1)`에서 `0`으로 (3) 지수 꼴을 수로, 자릿수를 잃는 수를 수로 (4) 9007199254740992를 수로 (5) `integer`에 `1.5`를 수로 (6) PostgreSQL의 `'1'`을 `boolean`의 `true`로 (7) MySQL의 괄호를 두 겹 벗김, PostgreSQL에서 벗김 (8) MySQL `text`의 `('x')`를 리터럴로, 날것 없는 `json`을 식으로 (9) 캐스트를 식에 남기지 않음(5행), 4행에서 캐스트를 값에 넣음 (10) 풀지 못한 `E'…'`를 빈 글로 (11) `TRUE`를 `boolean`이 아닌 타입에서 불리언으로.
+- [ ] 4.4 **검증**: 단계 관문(`stage=4`), 증명. 커밋(`Read column defaults as literals or expressions`).
+
+**관문**: `defaults.test.ts` 55개 이상, `statements.test.ts` +1. `-t '기본값'`과 `-t '렉서와 문장'`이 각각 1개 이상 돈다. `pnpm test` 전체가 154파일 이상, 3601 통과 이상, 건너뜀 2. `pnpm lint` 통과.
+
+### 단계 5: 키와 ID
+
+**목표**: 키가 FR-07대로 가져와지거나 문제 하나로 버려지고, ID와 `physical.name`이 세 무리로 정해진다. PK 컬럼이 `nullable: false`다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-07(FK의 인덱스와 관계의 ID를 뺀 전부), FR-04((나)), FR-05(`SERIAL`이 품은 키), FR-01(걸음 2, 3, 4, 7의 옵션 경고, 8의 키), FR-10(`index-skipped`, `duplicate-primary-key`, 키의 `unknown-column`·`option-ignored`, "첫 토큰" 표) · **AC**: AC-04를 닫는다(AC-05, AC-07을 먼저) · **독립 리뷰 대상**
+
+- [ ] 5.1 **테스트**: `ddl-import/keys.test.ts` "키와 ID". AC-07에서 **MySQL이 만든 인덱스**와 FK의 63자 둘만 뺀 전부: 종류와 순서, MySQL의 PK 이름, 버리는 이유 여섯의 문구, 옵션 표의 (행, 자리)마다, 컬럼절 넷, 한정이름의 콜레이션과 연산자 클래스, 둘째 PK, 세 무리(FR-07의 예 가운데 키의 것, `T_pk`·이름 없는 UNIQUE·`PK`), 겹친 뒷글(둘째 무리는 못 쓰고 셋째 무리는 쓴다), 63자, 결정 48의 셋, "버리는 키는 문제 하나"의 다섯 쌍과 "버려진 PK는 세지 않는다", 뒤의 `ADD COLUMN`으로 생긴 컬럼, 자리("첫 토큰" 표의 키 행마다), 이름 없는 키의 세 문구. `tables.test.ts`에 PK 컬럼의 `nullable: false`와 `DROP NOT NULL`이 (나)를 이기지 못함을 더한다. `types.test.ts`에 AC-05의 **MySQL의 `SERIAL`**의 키와 **겹치지 않는다** 문단을 더한다(FK의 한 문장은 단계 6).
+- [ ] 5.2 **구현**: `build/keys.ts`(걸음 2, 3의 품은 키, 7의 옵션 경고, 8의 키. 뒷글과 이름은 맵으로), `build/nullability.ts`의 (나), `counts`의 키 셋.
+- [ ] 5.3 **깨뜨려 확인할 것**: (1) 버리는 이유의 순서를 바꿈(없는 컬럼을 FULLTEXT보다 먼저) (2) 버린 키의 `DESC` 경고를 냄 (3) 버려진 첫 PK 뒤의 PK를 둘째로 침 (4) 키의 컬럼을 그 문장 때의 컬럼에서 찾음 (5) `USING hash`를 적힌 대로 문구에, `USING BTREE`에 경고 (6) `USING INDEX TABLESPACE`를 `USING INDEX`로 경고 (7) MySQL의 `CONSTRAINT c UNIQUE KEY i`를 `c`로, FK처럼 (8) PostgreSQL에서 PK 이름을 버림, MySQL에서 지킴 (9) 만든 이름: `<테이블명>_`을 접어서 견줌, 뒷글이 겹쳐도 첫 무리로 (10) 둘째 무리를 테이블 순서가 아닌 맵의 순서로 (11) 셋째 무리의 정렬에서 스키마를 뺌 (12) `SERIAL PRIMARY KEY`에 품은 키를 더함, `MODIFY … SERIAL` 때마다 더함, `MODIFY id bigint` 뒤에도 더함 (13) 컬럼절의 `CONSTRAINT n UNIQUE`의 자리를 `CONSTRAINT`로.
+- [ ] 5.4 **검증**: 단계 관문(`stage=5`), 증명. 커밋(`Import keys and indexes and give them ids`).
+
+**관문**: `keys.test.ts` 55개 이상, `tables.test.ts` +2, `types.test.ts` +6. `-t '키와 ID'`와 `-t '테이블과 이름'`이 각각 1개 이상 돈다. `pnpm test` 전체가 155파일 이상, 3664 통과 이상, 건너뜀 2. `pnpm lint` 통과.
+**위험**: 결정 53(버리는 키의 순서)과 "첫 토큰" 표는 임시 파서에 없다. 리뷰어의 판정기가 첫 확인이다.
+
+### 단계 6: FK와 관계, 이주된 컬럼의 타입
+
+**목표**: FK가 FR-08의 표대로 관계가 되거나 문제 하나로 버려지고, 이주된 속성의 `type`·`physical.types`·`migratedFrom`·`rolenamed`가 `R04`~`R07`과 F04의 맞추기에 맞는다. · **위험**: 높음 · **상태**: 대기 · **요구사항**: FR-08, FR-05(이주된 컬럼의 자동 증가, 묶음의 논리 타입, FK의 자식의 `physical.types`, `foreign-key-type`), FR-07(FK의 인덱스, 관계의 ID), FR-03(FK의 부모 찾기), FR-01(걸음 6, 7, 8의 관계, 9, 10, 12) · **AC**: AC-08, AC-07, AC-05를 닫는다 · **독립 리뷰 대상**
+
+- [ ] 6.1 **테스트**: `ddl-import/foreign-keys.test.ts` "FK와 관계". AC-08의 문장마다: 풀기 표의 일곱 행(문구 전체와 자리, 관계 없음, 컬럼은 남음), 식별·비식별 셋, 카디널리티 둘, 참조 동작 다섯과 절 없음, `parentKey`(PK가 먼저, 그다음 키 목록의 첫 `alternate`), 부모 컬럼을 적지 않은 것, **한정되지 않은 부모**의 넷, 컬럼절의 `REFERENCES p DEFERRABLE`, **MySQL의 인덱스 이름** 셋, **`MATCH`**, 복합 FK의 `migratedFrom` 순서, 단일화, 롤네임의 세 조건, MySQL의 컬럼절 `REFERENCES`, NULL 허용이 섞인 FK((관계, 컬럼)마다, 그 컬럼이 든 관계가 모두 `zero-or-one`일 때만), FK 옵션마다의 문구, `DROP TABLE` 뒤 부모를 다시 찾음, 뒤에 정의된 부모. 관계의 ID 세 무리(FR-07의 예 가운데 FK의 것, Windows 예약 이름인 뒷글).
+- [ ] 6.2 **테스트**: `keys.test.ts`에 **MySQL이 만든 인덱스**의 넷과 조용히 버린 인덱스의 옵션 경고가 없음, FK의 63자 둘. `types.test.ts`에 AC-05의 **FK의 묶음** 문단 전부(문구 둘을 문자열로)와 `SERIAL` 부모의 FK. AC-07, AC-05가 닫힌다.
+- [ ] 6.3 **구현**: `build/foreign-keys.ts`(걸음 6, 7, 9, 12), `build/types.ts`의 묶음(합집합 찾기, 부모에서 자식의 차례, 고리는 자기 글자 규칙), `build/keys.ts`의 FK 인덱스 버리기, `ids.ts`의 관계, `counts.relationships`. `foreignKeyType`은 이주된 컬럼마다 한 번 부른다.
+- [ ] 6.4 **깨뜨려 확인할 것**: (1) 풀기의 차례를 바꿈(4를 2보다 먼저) (2) 부모 키를 순서까지 같아야 맞는 것으로(집합이 아니라) (3) 맞는 키가 여럿일 때 `alternate`를 PK보다 먼저 (4) PostgreSQL의 부모를 자식의 스키마에서, MySQL의 부모를 `USE`의 스키마에서 (5) `NO ACTION`에 키를 빼고, 절 없음에 `none` (6) `MATCH SIMPLE`에 경고, MySQL에서 `MATCH`가 있으면 동작을 버림 (7) `FOREIGN KEY idx`의 `idx`를 FK 이름으로, 키로 (8) 롤네임을 `name`만으로 판정 (9) `migratedFrom`을 입력의 순서로 (10) 자동 증가를 떼지 않음, 떼고 경고를 안 냄, serial 되돌리기 전에 뗌 (11) 묶음의 논리 타입을 자식의 것으로 (12) 부모 `bigserial`·자식 `bigint`에서 자식에 `bigint`를 적음(맞추기가 바꾼다. 단계 9의 AC-13이 잡는지도 본다) (13) (나)의 문구에 철자를 적음 (14) 관계가 되지 못한 FK의 인덱스를 버림, PostgreSQL에서 버림 (15) `foreign-key-mixed-nullability`를 그 컬럼이 다른 필수 관계에 들 때도 냄 (16) 풀기의 7을 자식 PK가 여러 컬럼일 때도 냄.
+- [ ] 6.5 **검증**: 단계 관문(`stage=6`), 증명. 커밋(`Turn foreign keys into relationships and migrated attributes`).
+
+**관문**: `foreign-keys.test.ts` 50개 이상, `keys.test.ts` +6, `types.test.ts` +10. `-t 'FK와 관계'`, `-t '키와 ID'`, `-t '타입'`이 각각 1개 이상 돈다. `pnpm test` 전체가 156파일 이상, 3730 통과 이상, 건너뜀 2. `pnpm lint` 통과.
+**위험**: `validateModel`의 `R04`~`R07`에 걸리면 `internal`이 난다. 그때는 구현자 규칙 (3)이다(규칙이 틀린 것인지 구현이 틀린 것인지 스펙의 예로 먼저 가른다).
+
+### 단계 7: 스키마, 주제영역, 배치, 기준 DDL
+
+**목표**: 모델이 완성된다. 기준 DDL 둘이 부록 C와 같고, 내보낸 글이 기준 파일과 바이트까지 같다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-09, FR-01(걸음 13, 모델의 목록 순서, `counts.subjectAreas`), FR-11(기준 DDL) · **AC**: AC-01을 닫는다(AC-02, AC-09를 먼저) · **독립 리뷰 대상**
+
+- [ ] 7.1 **테스트**: `ddl-import/areas.test.ts` "스키마와 주제영역". AC-09에서 대체 스키마를 쓰는 한 문장만 뺀 전부: `schemas`와 `areaGroups`, `USE`와 `search_path`, 기준 DDL에서 모든 엔터티가 정확히 영역 하나(옵션을 켜든 끄든), `TB_` 예, 접두 2개씩, `subjectAreas: false`, 배치의 식(줄의 높이가 그 줄의 가장 많은 속성 수로 정해짐을 속성 수가 다른 글로), `etc`와 `etc_2`, 63자 둘, `a-b`와 `a_b`, `schemas`의 범위, MySQL의 철자, 스키마 없는 단위의 `default`와 `스키마 없음`, 건너뛸 수 `k`의 되풀이(`TB_A_…`가 모두 같을 때)와 멈춤(토큰이 모자란 테이블).
+- [ ] 7.2 **테스트**: `ddl-import/golden.test.ts` "기준 DDL 가져오기". AC-01의 인자 문단을 뺀 전부(인자는 단계 1의 파일): `issues`, `counts`, 부록 C의 목록과 수(엔터티 ID, 키, 관계의 표 12행, 속성의 수 여섯), 파일 25개의 경로, `entities/orders.yaml`·`layouts/all.json`·`model.yaml`이 부록 C의 블록과 글자까지 같음(블록을 테스트에 옮겨 적는다), `validateModel`, 결과를 고친 뒤 다시 부른 결과의 `toEqual`. 그리고 FR-11의 기준 DDL: `{ modelId: 'shop' }`으로 가져와 내보낸 `text`가 기준 파일의 바이트와 같고 옵션 없이는 둘째 줄만 다르다(AC-02의 먼저).
+- [ ] 7.3 **구현**: `build/areas.ts`(걸음 13), `import.ts`(모델의 목록 순서, `subjectAreas`).
+- [ ] 7.4 **깨뜨려 확인할 것**: (1) 묶음의 최소를 2로 (2) 공통 접두를 한 번만 건너뜀, 테이블이 하나인 단위에서도 건너뜀 (3) 접두를 접지 않고 견줌(`ORD`와 `ord`가 갈린다), 영역 `name`을 접은 글로 (4) `order`를 영역 ID 순으로 (5) 단위가 하나인데 `areaGroups`를 적음 (6) `schemas`에 `USE`만 한 이름을 실음 (7) MySQL의 스키마 철자를 뒤의 것으로 (8) 열 수를 `floor(sqrt(n))`로, 줄 높이를 고정으로, 20 단위 올림을 뺌 (9) 엔터티를 입력의 순서로 냄(기준 DDL의 파일 순서는 같아 보이므로 순서를 뒤섞은 글로 본다) (10) `targets`를 뺌 (11) 기준 파일과 견주는 단언에서 `modelId`를 뺌(실패해야 한다).
+- [ ] 7.5 **검증**: 단계 관문(`stage=7`), 증명. 기준 DDL의 왕복이 다르면 구현자 규칙 (5)다. 커밋(`Draft subject areas and layouts and pin the example import`).
+
+**관문**: `areas.test.ts` 24개 이상, `golden.test.ts` 12개 이상. `-t '기준 DDL 가져오기'`가 1개 이상 돈다. `pnpm test` 전체가 158파일 이상, 3766 통과 이상, 건너뜀 2. `pnpm lint` 통과.
+
+### 단계 8: 대체 스키마의 생성기와 시간
+
+**목표**: 부록 E의 생성기가 있고, 363 테이블의 글이 문제 없이 가져와지며, FR-15의 시간 관문이 통과한다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-14(생성기, 고정), FR-15, 부록 E · **AC**: AC-14, AC-09를 닫는다
+
+- [ ] 8.1 **테스트**: `testing/ddl-import/synthetic.test.ts` "대체 스키마". **부록 E의 조건마다 테스트 하나**(스키마의 데이터에서 센다. 가져오기의 결과로 세지 않는다): 테이블 363과 서로 다른 이름, 접두의 분포, 컬럼 수와 분포, PK의 두 모양과 3단 사슬, FK 400 이상과 여섯 모양, 참조 동작 여섯, UNIQUE 30·인덱스 100, 타입과 기본값의 종류, 자동 증가 PK 100, 주석과 제약의 이름·한도·FK 이름의 유일함, 스키마 둘 변형의 세 조건. 글의 모양(방언마다 부록 E의 표의 칸: 머리, 이름의 인용, 테이블, 주석, 자동 증가, 키, FK. 스키마 하나 변형에 `search_path` 줄이 없음), LF와 끝의 줄바꿈 하나, 두 번 부른 글이 같음, 씨앗이 다르면 다름, 파일에 `spikes`와 `Math.random`이 없음(파일을 읽어 본다).
+- [ ] 8.2 **구현**: `testing/ddl-import/synthetic.ts`(함수 둘과 32비트 정수 PRNG 하나). `testing/generate.ts`의 `Random`을 쓰지 않는다(스펙이 "그 파일 안의 PRNG 하나"라고 했다).
+- [ ] 8.3 **상수의 고정**(결정 9). 8.1이 통과한 뒤에만: 방언마다(스키마 하나와 둘 변형) 글을 가져와 `issues`가 `[]`, 엔터티 363, `validateModel` 통과, 내보내기에 오류 없음을 **먼저** 단언하는 테스트를 쓰고 통과를 본다. 그 뒤에 글의 SHA-256과 `counts`를 상수로 적는다. 상수는 그 뒤로 생성기를 고칠 때만 바꾼다. `areas.test.ts`에 대체 스키마 둘의 "모든 엔터티가 정확히 영역 하나"(옵션을 켜든 끄든)를 더한다(AC-09가 닫힌다).
+- [ ] 8.4 **테스트**: `ddl-import/import.perf.test.ts`(방언마다: 363 테이블 1,000 ms 미만, 500과 1,000 테이블의 비 3 이하), `ddl-import/import-large.perf.test.ts`(방언마다: 2,000 테이블 5,000 ms 미만, `INSERT`를 붙여 16 MiB로 만든 글 5,000 ms 미만이고 엔터티 수가 363). 준비 1회 뒤 5회 중 가장 빠른 것, 구간 밖에서 `counts`와 `issues: []`를 단언, 제한 시간을 명시하고 잰 값을 `annotate`로 남긴다. **가장 빠른 값이 한도의 70%를 넘으면 한도를 건드리지 말고 알린다.**
+- [ ] 8.5 **깨뜨려 확인할 것**: (1) 생성기의 씨앗 상수를 바꿈(SHA가 실패) (2) FK 하나를 유일 키가 아닌 컬럼으로(문제 0이 실패) (3) PostgreSQL 글의 `OWNED BY`를 뺌(`sequence-not-imported`가 난다) (4) MySQL 글의 FK 인덱스 `KEY <FK 이름>`의 이름을 바꿈(키 수의 상수가 실패) (5) 줄 번호를 글의 처음부터 다시 세어 찾음(비가 3을 넘는지) (6) 테이블을 배열에서 훑어 찾음(비) (7) 건너뛰는 문장의 토큰을 모아 둠(16 MiB의 시간이나 메모리로 드러나는지 보고, 드러나지 않으면 7장에 적는다: 그 규칙은 코드 리뷰가 본다) (8) 시간 한도를 1 ms로.
+- [ ] 8.6 **검증**: 단계 관문(`stage=8`), 증명, 시간 테스트 되풀이(5장). `pnpm test`가 기준선보다 얼마나 늘었는지 7장에 적는다. 커밋(`Add the synthetic schema generator and gate the import time`).
+
+**관문**: `synthetic.test.ts` 24개 이상, `import.perf.test.ts` 4개, `import-large.perf.test.ts` 4개, `areas.test.ts` +2. `-t '대체 스키마'`와 `-t '스키마와 주제영역'`이 각각 1개 이상 돈다. 시간 테스트의 되풀이가 모두 통과한다. `pnpm test` 전체가 161파일 이상, 3800 통과 이상, 건너뜀 2. `pnpm lint` 통과.
+**위험**: 스펙 2장의 시간은 임시 스크립트의 것이다. 16 MiB의 글을 만드는 일과 6번 읽기가 `pnpm test`를 방언마다 10초쯤 늘린다(결정 12).
+
+### 단계 9: 문제의 표, 낯선 입력, 왕복, 편집기, 덤프 표본
+
+**목표**: FR-10의 22행과 FR-12의 행이 모두 시험되고, 왕복과 F04와의 맞음이 기준 DDL·대체 스키마·덤프 표본·손으로 쓴 글에서 지켜진다. 이 단계의 테스트는 대부분 쓰자마자 통과하므로 9.7의 변이로 실패를 본다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-10, FR-11, FR-12, FR-14(덤프 표본, 비공개 스키마 테스트), FR-01(독립성) · **AC**: AC-10, AC-02, AC-13을 닫는다(AC-16을 먼저) · **독립 리뷰 대상**
+
+- [ ] 9.1 **덤프 표본**(결정 8). 컨테이너를 띄우고(`docker compose -f docker-compose.test.yml up -d --wait`) 방언마다 빈 데이터베이스에 기준 DDL을 넣은 뒤 FR-14의 명령으로 뜬다(`docker compose exec` 안의 `pg_dump`, `mysqldump`. `mysql` 클라이언트와 `mysqldump`에 `--default-character-set=utf8mb4`). 글을 `ddl-import/fixtures/`에 바이트 그대로 두고 `README.md`에 명령과 이미지 버전을 적는다. 확인: 한글 주석이 깨지지 않았다, 글에 이 컴퓨터의 경로나 사용자 이름이 없다(5장의 확인), 분석의 글과 `diff`로 견준 결과를 7장에 적는다. 만든 데이터베이스를 지운다.
+- [ ] 9.2 **테스트**: `ddl-import/issues.test.ts` "문제와 낯선 입력". **FR-10의 행마다** 글 하나(행 이름 22개의 목록으로 "표의 행이 모두 있다"를 단언한다. `internal`은 `validateModel`을 바꿔치기해 낸다): `code`, 심각도, 수, `line`·`column`, `message` 전체. `message`의 꼴마다(`<키>`의 넷, `<FK>`의 둘, `<t>`의 스키마 유무, 찾지 못한 테이블의 이름, 50 코드 포인트의 인용). **FR-12의 행마다** 사례 하나(앞 단계의 파일이 이미 본 행은 그 파일의 테스트 이름을 주석으로 가리키고 여기서는 한 줄로 다시 본다). AC-10의 나머지: 오류면 `model`이 없고 모델 쪽 `counts`가 0, 읽지 못한 문장 1,001개의 자리, "문장 하나만 거부된다"의 글 그대로, 칸과 순서, 가져오지 않은 이름, 쓸 수 없는 글자의 범위와 `unencodable-text` 없음, `unsupported-alter`의 표시 다섯, 씨앗을 정한 임의 바이트 1,000개(던지지 않고, `model`이 있으면 `validateModel` 통과), 괄호 10만 겹과 `CASE` 10만 개의 글에 던지지 않음.
+- [ ] 9.3 **테스트**: `ddl-import/roundtrip.test.ts` "왕복". 도우미 하나가 FR-11의 네 가지(둘째 가져오기에 오류 없음, `serializeModel`의 경로와 글, 둘째 내보내기의 `text`)를 단언한다. 입력: 기준 DDL 둘, 대체 스키마 넷(방언 × 변형), 덤프 표본 둘(`mysqldump`의 모델이 기준 DDL의 모델과 파일까지 같고 `pg_dump`의 것은 엔터티 10개와 `model.yaml`만 다름. 문장 수 106 = 81 + 25, 68 = 20 + 48), `testing/ddl-import/samples.ts`의 손으로 쓴 글들(부록 A의 문법을 한 번씩: 분석 1.3의 표의 모양들과 FR-12의 "왕복이 같다" 행들. 분석의 글을 옮길 때는 공개할 수 있는 이름만 쓴다). **결정성**: 같은 인자로 두 번 부른 `issues`·`counts`·`serializeModel`이 같고 결과 객체를 나눠 갖지 않음, `Date.now`와 `Math.random`을 던지게 한 채 통과, 테이블의 문장 순서를 뒤섞은 기준 DDL(FK는 `ALTER`라 순서와 상관없다)의 모델이 같음.
+- [ ] 9.4 **테스트**: `ddl-import/editor.test.ts` "편집기와의 맞음". AC-13 전부(기준 DDL 둘과 대체 스키마 둘의 모든 관계에 `resync`, `entity.update`와 `writeChanges`가 파일 하나만 씀, `foreign-key-type`의 모델에서 `physical.types`가 사라짐). FR-11의 고리(같은 글자의 두 컬럼은 바뀌지 않음)와 (나)의 모델이 `validation`으로 거부됨.
+- [ ] 9.5 **테스트**: `ddl-import/private.test.ts`(결정 11). 환경 변수 셋의 규칙(FR-14)과 단언 넷. 찍는 것은 `counts`와 `code`마다의 수뿐이다. 파일을 읽는 것은 테스트 안의 `node:fs`다.
+- [ ] 9.6 **구현**: 9.2~9.4에서 드러난 차이만 고친다. 고친 것마다 실패하던 테스트 이름을 7장에 적는다.
+- [ ] 9.7 **깨뜨려 확인할 것**: (1) 문제에 한도 1,000을 둠 (2) 오류가 있을 때 `model`을 냄, `counts`의 모델 쪽을 남김, `input-too-large`에서 `statements`를 셈 (3) `no-tables` 뒤에 `validateModel`을 부름 (4) `internal`의 `<n>`을 문제 수 전체로(오류만이어야 한다) (5) `<t>`에 지금 스키마를 붙임 (6) 문구의 인용을 51에서 자름 (7) 키와 관계의 목록을 입력의 순서로 냄(왕복이 실패하는지) (8) 주석이 물리명과 같은 것을 `comment`로(왕복) (9) 만든 이름을 벗기지 않음(왕복) (10) `-0`(왕복) (11) 결과의 `issues` 배열을 호출 사이에 나눠 가짐 (12) 덤프 표본의 한 바이트를 바꿈 (13) `private.test.ts`: 테이블 수의 단언을 뺌, 변수 하나만 줬을 때 건너뜀.
+- [ ] 9.8 **검증**: 단계 관문(`stage=9`), 증명, `import.perf.test.ts` 15번(`ddl-import/`를 고쳤으면). 커밋(`Test the import issue table, odd input, the round trip and the editor`).
+
+**관문**: `issues.test.ts` 80개 이상, `roundtrip.test.ts` 20개 이상, `editor.test.ts` 6개 이상, `private.test.ts` 1개(건너뜀). `-t '문제와 낯선 입력'`, `-t '왕복'`, `-t '편집기와의 맞음'`이 각각 1개 이상 돈다. `git diff --stat`에 표본 둘과 README가 새 파일로 있다. `pnpm test` 전체가 165파일 이상, 3906 통과 이상, **건너뜀 3**. `pnpm lint` 통과(`fixtures/README.md`가 `prettier --check`를 통과하고 `.sql`은 걸리지 않는다. 걸리면 바이트를 바꾸지 말고 알린다).
+**위험**: 단계가 크다(AC 셋). 구현이 아니라 테스트가 대부분이다. 반나절을 넘길 것 같으면 알린다. 리드가 정하면 9.1·9.3을 먼저 커밋 하나로 뗀다.
+
+### 단계 10: CLI `import ddl`, 공개 이름, 번들
+
+**목표**: `erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]`가 FR-13대로 쓰고 끝난다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-13, FR-15(브라우저), FR-16(테스트 다섯, 공개 이름) · **AC**: AC-11을 닫는다(AC-15를 먼저)
+
+- [ ] 10.1 **테스트**: `cli`의 `core-entry.test.ts`에 새 테스트(값 `importDdl`과 타입 다섯이 `@erdmaker/core`에서 가져와짐. 있던 단언은 그대로). `bundle.test.ts`에 번들 안에서 `importDdl(기준 DDL, 'postgresql', { modelId: 'shop' })`을 부르고 그것을 내보낸 글이 기준 DDL과 같은 단계를 더한다(있던 단언은 그대로). **구현**: `packages/core/src/index.ts`.
+- [ ] 10.2 **테스트**: `cli`의 `import-ddl.test.ts` "import ddl"(`bin`을 자식 프로세스로. AC-11의 문장마다 사례 하나: stdout·stderr 전체와 종료 코드). 기준 DDL 둘(쓴 폴더의 파일 25개가 `serializeModel`과 바이트까지 같음, `validate` 종료 0, stdout의 두 줄), `--dialect=mysql`·`--out=<dir>`·다른 순서, `--no-subject-areas`, 경고가 나는 글(자리가 있는 줄), 테이블 없는 글(자리 없는 줄, 빈 줄, `1 error(s)`, `<dir>`이 생기지 않음), 종료 2 표의 행마다(AC-11이 든 사용법 사례 아홉과 `--dialect oracle`, 없는 파일, 폴더를 준 것, `0xff`, 비어 있지 않은 `<dir>`(점 파일 하나), 파일인 `<dir>`), 비어 있는 있는 폴더, `--dialect`와 `--out` 바로 뒤의 `-x`는 값(`--out -x`가 폴더 `-x`, `--dialect -x`는 `Unknown dialect: -x. …`), `--no-subject-areas` 둘, `--out=`, 차례(모르는 방언이 없는 파일보다 먼저, 비어 있지 않은 `<dir>`이 테이블 없는 글보다 먼저. 결정 10), 쓰기 실패(`main`에 `open`을 주어: `Cannot write <dir>: …`, 종료 2), 닫힌 출력(문제가 수만 줄인 글. `validate.test.ts`의 "closed output"과 같은 방법), `<file>`과 `<dir>`의 줄바꿈이 `oneLine`으로 한 줄, `modelName`이 `basename(resolve(<dir>))`(`--out .`과 끝의 `/`), `validate`·`check-naming`·`export ddl`의 예제 출력이 전과 같음. `validate.test.ts`의 `COMMANDS_USAGE`, `check-naming.test.ts`의 `USAGE`, `export-ddl.test.ts`의 `COMMANDS_USAGE`를 FR-13의 첫 줄로(그것을 쓰는 두 테스트씩만 달라진다). **구현**: `main.ts`. `cli/src/main.test.ts`는 고치지 않고 통과해야 한다.
+- [ ] 10.3 **깨뜨려 확인할 것**: (1) 경고가 있으면 종료 1, 읽지 못한 문장이 있으면 종료 1 (2) 오류가 있는데 폴더를 만듦, 씀 (3) 비어 있지 않은 폴더에 씀, 점 파일을 빈 것으로 봄 (4) `<n> error(s)`에 경고를 셈 (5) 자리 없는 문제에 `:undefined:undefined` (6) `modelId`를 `imported`로 둠(쓴 `model.yaml`의 `id`) (7) UTF-8이 아닌 바이트를 대체 문자로 읽음 (8) `--dialect toString`을 받음 (9) `import` 뒤가 `ddl`이 아닐 때 모르는 명령의 문구 (10) `validate`의 인자 수가 틀릴 때의 문구를 새 사용법으로 (11) stdout의 요약을 쓰기 전에 찍음(쓰기 실패 때 stdout이 비어야 한다) (12) 종료 2의 차례를 바꿈(폴더 검사를 파일보다 먼저) (13) `Statements:` 줄의 `not read`에 `unsupported`를 더함.
+- [ ] 10.4 **검증**: 단계 관문(`stage=10`), 증명(`changed`에 5장 표의 다섯 파일), 5장의 "단계 10부터 더 보는 것". 커밋(`Add erdmaker import ddl`).
+
+**관문**: `import-ddl.test.ts` 35개 이상, `core-entry.test.ts`에 새 테스트 1개 이상. `-t 'import ddl'`이 1개 이상 돈다. 5장의 "단계 10부터 더 보는 것"이 종료 0. `pnpm test` 전체가 166파일 이상, 3942 통과 이상, 건너뜀 3. `pnpm lint` 통과.
+**위험**: 자식 프로세스 테스트가 `pnpm test`의 시간을 늘린다(사례마다 프로세스 하나, 약 8초). 사용법 사례는 한 테스트 안의 표로 묶지 않는다.
+
+### 단계 11: 실제 DB 테스트
+
+**목표**: `pnpm test:db`가 두 DB에서 FR-14의 1~4를 통과하고 F06의 DB 테스트가 그대로 통과한다. 설정, compose, CI는 고치지 않는다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-14(실제 DB 테스트) · **AC**: AC-12를 닫는다
+
+- [ ] 11.1 **도우미**: `testing/ddl-import/catalog.ts`(방언마다 그 데이터베이스의 테이블·컬럼·PK·UNIQUE·FK 수와 컬럼의 NOT NULL, FK의 `DELETE_RULE`을 묻는 질의). `testing/ddl/connect.ts`는 가져다 쓰기만 한다(MySQL의 `_linked` 데이터베이스는 만들어지지만 쓰지 않는다).
+- [ ] 11.2 **테스트**: `testing/ddl-import/postgresql.dbtest.ts`, `mysql.dbtest.ts`. FR-14의 1(대체 스키마: 가져와 내보낸 글이 한 번에 들어가고 카탈로그의 다섯 수가 가져오기의 `counts`와 내보내기의 `counts` 둘 다와 같다), 2(손으로 쓴 글. FR-14가 방언마다 적은 것을 `samples.ts`에 두고, 넣은 뒤 PK가 아닌 serial·identity·`AUTO_INCREMENT` 컬럼이 NOT NULL, MySQL의 `DELETE_RULE`이 `CASCADE`, 내보낸 글에 그 컬럼의 UNIQUE가 한 번), 3(덤프 표본: 테이블 10, 컬럼 35, FK 12. PostgreSQL은 스키마 `public`), 4(대체 스키마의 원래 글, 스키마 하나 변형). 넣기는 테스트마다 새 스키마나 테이블을 지운 뒤에 하거나 파일 안에서 데이터베이스를 걸음마다 비운다(방법을 7장에 적는다). PostgreSQL의 여러 문장은 `client.query(글)` 한 번으로 넣는다(단순 질의 프로토콜).
+- [ ] 11.3 **DB가 거부할 때**: 먼저 테스트의 글이 FR-14가 적은 것인지 본다. 스펙의 규칙대로 가져와 낸 글을 DB가 거부하거나 카탈로그의 수가 다르면 구현자 규칙 (3)이다: 멈추고 알린다. 글을 줄여 통과시키지 않는다. 생성기의 원래 글(4)이 거부되면 생성기를 고치고 단계 8의 상수를 8.3의 절차로 다시 정한다(7장에 적는다).
+- [ ] 11.4 **깨뜨려 확인할 것**: (1) 컨테이너를 내린 채 `pnpm test:db`: 실패하고 건너뛰지 않으며 문구가 도우미의 것 (2) MySQL `text`의 식 기본값을 리터럴로 가져옴: 2가 오류 1101로 실패 (3) `SERIAL`의 품은 키를 `MODIFY`마다 더함: 2가 실패 (4) `MATCH SIMPLE`의 동작을 버림: `DELETE_RULE` 단언이 실패 (5) serial 되돌리기를 끔: 내보낸 글이 없는 시퀀스 때문에 실패 (6) 생성기의 PostgreSQL 글에 `search_path`를 비우는 줄을 넣음: 4가 실패 (7) 카탈로그의 FK 수 질의를 다른 데이터베이스까지 셈(수가 어긋나는지).
+- [ ] 11.5 **검증**: 컨테이너를 띄우고 `pnpm test:db`를 세 번 잇달아(각 실행의 장부에 적힌 데이터베이스가 남지 않았음을 끝에 본다). 단계 관문(`stage=11`. 컨테이너와 상관없이 통과해야 한다), 증명. 끝나면 `docker compose -f docker-compose.test.yml down -v`. 커밋(`Test the imported and re-exported DDL against PostgreSQL and MySQL`). CI의 작업 `db`는 PR에서 리드가 본다(걸린 시간을 7장에 적는다).
+
+**관문**: `pnpm test:db`가 종료 0이고 파일 4개(F06의 둘 포함), 새 테스트 8개 이상이 통과하며 F06의 테스트 수가 전과 같다. 컨테이너를 내리면 0이 아니다. `pnpm test`는 단계 10과 같은 수이고 돈 파일에 `.dbtest.ts`가 없다. `pnpm lint` 통과(`*.dbtest.ts`의 타입 검사 포함).
+**위험**: 363 테이블의 글을 한 번에 넣는 시간(`testTimeout` 60초 안인지)을 재지 않았다. 넘으면 설정을 고치지 말고 알린다(FR-16이 `vitest.db.config.ts`를 그대로 두라고 했다). `pnpm test:db`가 약 5초에서 얼마로 느는지 7장에 적는다(`CLAUDE.md`의 값을 단계 12에서 고친다).
+
+### 단계 12: 문서와 마무리
+
+**목표**: 문서가 FR-16대로이고 AC-01~AC-15가 닫혔다. · **위험**: 낮음 · **상태**: 대기 · **요구사항**: FR-16 · **AC**: AC-15를 닫는다
+
+- [ ] 12.1 `CLAUDE.md`: "지금 상태"에 F07(`importDdl`, `cli`의 네 명령, 문제 22종, 결과는 언제나 `validateModel`을 통과), "기술 스택"의 "SQL 파서" 칸(FR-16의 글), "명령"에 `### erdmaker import ddl …`(인자, stderr, stdout의 두 줄, 종료 코드, 기준 DDL의 예), 바뀐 사용법 줄 **두 곳**(`validate` 절과 `export ddl` 절), 비공개 스키마 테스트의 환경 변수 셋, `pnpm test`와 `pnpm test:db`의 새로 잰 시간과 날짜, `test:db`가 도는 파일의 자리. `pnpm exec prettier --write CLAUDE.md`.
+- [ ] 12.2 `docs/planning.md` 5.3절의 "SQL 파서" 행, `docs/stage1-backlog.md`(F07의 상태 줄, 범위의 CLI 문장, P5의 생성기 경로), `docs/format-v0.md`(FR-16의 두 문장).
+- [ ] 12.3 **앞 스펙 대조표**(자리마다 고친 글을 읽고 표시한다. 고친 자리는 이 스펙을 가리킨다): [ ] F02 FR-11의 사용법 줄(`core-model-io.md` 181행 근처) [ ] F05 FR-08의 사용법 문구(`core-dictionary.md` 261행 근처) [ ] F06 FR-11의 "명령이 없다" 행(`ddl-export.md` 403행 근처) [ ] F06 7장의 "F07이 기대는 것" [ ] F06 9장의 2.
+- [ ] 12.4 **검증**: 5장의 "AC별 확인" 전부, "문서 확인", 단계 관문(`stage=12`), 증명, 시간 테스트의 되풀이, 컨테이너를 띄워 `pnpm test:db` 한 번. 커밋(`Document the DDL import`). 리드에게 넘긴다(AC-16과 최종 Codex 리뷰는 리드의 일이다).
+
+**관문**: 5장 "AC별 확인"의 표가 모두 종료 0이고 대조표의 칸이 모두 표시돼 있다. `pnpm test`의 수가 단계 11보다 줄지 않았다. `pnpm lint` 통과.
+**위험**: 문서의 문구가 구현과 어긋난다. `CLAUDE.md`에 적는 예의 출력은 실제로 돌린 것을 옮긴다.
+
+### 병합 전 (리드와 사용자): AC-16
+
+비공개 스키마는 사람이 환경 변수 셋을 주고 `pnpm exec vitest run --project unit packages/core/src/ddl-import/private.test.ts`를 한 번 돌린다. 결과(엔터티 수, `code`마다의 문제 수)를 결정 기록에 **수만** 적는다. `ERDMAKER_PRIVATE_DDL`만 주면 실패하는 것도 본다. 처음 나오는 `unparsed-statement`의 종류가 부록 A를 넓힐 근거이면, 표본을 공개할 수 있는 꼴로 줄여 따로 정한다(스펙 7장. 이 계획의 범위 밖이다).
+
+## 5. 품질 관문
+
+모두 저장소 루트에서 Bash 4.4 이상으로 실행한다. **판정은 괄호 묶음의 종료 상태다.** 뒤에 `echo`를 붙이지 않고, `cd … && ( … )`로 감싸지 않는다(괄호 안의 `set -e`가 듣지 않는다. F06 계획 7장의 단계 4). 스크립트가 적힌 그대로 돌지 않으면 고치지 말고 멈추고 알린다(고친 것은 리드가 확인하고 7장에 적는다). 이 스크립트들은 한 번도 돌리지 않았다. 단계 0이 처음 돌린다.
+
+### 단계 관문 (단계 0과 모든 단계의 "검증"에서)
+
+```bash
+(set -euo pipefail
+ stage=0
+ br=$(git branch --show-current)
+ test "$br" = feature/ddl-import
+ base=$(cat docs/handoff/ddl-import-base.txt)
+ git rev-parse --verify --quiet "$base^{commit}" > /dev/null
+ spec=$(cat docs/handoff/ddl-import-spec.txt)
+ git merge-base --is-ancestor "$spec" HEAD
+ specs=(docs/specs/ddl-import.md docs/specs/ddl-import-appendix.md)
+ git diff --quiet "$spec" -- "${specs[@]}"
+ git diff --cached --quiet "$spec" -- "${specs[@]}"
+ rm -rf ./packages/core/dist ./packages/cli/dist ./packages/mcp/dist ./packages/web/dist
+ pnpm build
+ pnpm test
+ pnpm lint
+ pnpm validate:format
+ out=$(find packages/core/dist packages/cli/dist packages/mcp/dist \
+   \( -name '*.test.*' -o -name '*.dbtest.*' -o -path '*/testing/*' -o -path '*/fixtures/*' \))
+ test -z "$out"
+ kept=(format packages/core/src/generated packages/core/src/validate
+   packages/core/src/command packages/core/src/ddl packages/core/src/model
+   packages/core/src/project packages/core/src/fs
+   packages/core/package.json packages/cli/package.json package.json pnpm-lock.yaml
+   vitest.config.ts vitest.db.config.ts docker-compose.test.yml .github/workflows/ci.yml)
+ if [ "$stage" -lt 10 ]; then
+   kept+=(packages/core/src/index.ts packages/cli)
+ fi
+ git diff --quiet "$base" -- "${kept[@]}"
+ git diff --cached --quiet "$base" -- "${kept[@]}"
+ extra=$(git status --porcelain --ignored -- format packages/core/src/generated \
+   packages/core/src/validate packages/core/src/ddl)
+ test -z "$extra"
+ s=0
+ git grep -qE 'spikes|/home/|/Users/|[A-Za-z]:\\\\' -- packages/core/src/ddl-import \
+   packages/core/src/testing/ddl-import || s=$?
+ test "$s" -eq 1
+ staged=$(git diff --cached --name-only -- spikes)
+ test -z "$staged"
+ t=$(mktemp -d)
+ find spikes -type f -print0 | sort -z | xargs -0 -r sha256sum > "$t/files"
+ find spikes -type l -printf '%p -> %l\n' | sort > "$t/links"
+ cat "$t/files" "$t/links" > "$t/spikes"
+ test -s docs/handoff/ddl-import-spikes-before.sha256
+ diff docs/handoff/ddl-import-spikes-before.sha256 "$t/spikes" > /dev/null
+ rm -rf "$t")
+```
+
+종료 상태가 0이어야 한다. 순서를 바꾸지 않는다. 0이 아니면 하나씩 따로 돌려 어느 것인지 본다. `spikes/`의 확인이 `docs/handoff/ddl-import-spikes-before.sha256`을 만든 방법과 달라 단계 0부터 실패하면 멈추고 알린다. `git grep`의 줄은 단계 1 전에는 그 폴더가 없어 종료 1이다(뜻대로다). `synthetic.test.ts`가 "`spikes`라는 글이 없다"를 단언하면서 그 낱말을 적어야 하면 글자를 나눠 적는다(`'spi' + 'kes'`). `pnpm test`의 끝 줄(파일 수, 통과 수, 건너뜀 수, 시간)을 7장에 적고 아래 표와 견준다.
+
+| `stage` | 견주는 법 | 테스트 파일 | 통과 | 건너뜀 |
+| --- | --- | --- | --- | --- |
+| 0 (기준선 확인) | **정확히 같다** | 146 | 3282 | 2 |
+| 1 | 이상 | 149 | 3359 | 2 |
+| 2 | 이상 | 152 | 3465 | 2 |
+| 3 | 이상 | 153 | 3545 | 2 |
+| 4 | 이상 | 154 | 3601 | 2 |
+| 5 | 이상 | 155 | 3664 | 2 |
+| 6 | 이상 | 156 | 3730 | 2 |
+| 7 | 이상 | 158 | 3766 | 2 |
+| 8 | 이상 | 161 | 3800 | 2 |
+| 9 | 이상 | 165 | 3906 | **3** |
+| 10, 11, 12 | 이상 | 166 | 3942 | 3 |
+
+- **`stage=0`에는 단계별 하한을 적용하지 않는다.** 수가 기준선과 정확히 같아야 한다(많아도 실패다).
+- 단계 1부터는 통과 수가 하한보다 적거나 건너뜀이 표와 다르면 관문 실패다. 건너뜀이 3이 되는 것은 `private.test.ts` 하나 때문이다(결정 11). 관문을 돌릴 때 `ERDMAKER_PRIVATE_DDL`을 주지 않는다.
+- 하한의 셈: 단계 1은 +77(12 + 45 + 20), 단계 2는 +106(60 + 30 + 6 + 10), 단계 3은 +80, 단계 4는 +56(55 + 1), 단계 5는 +63(55 + 2 + 6), 단계 6은 +66(50 + 6 + 10), 단계 7은 +36(24 + 12), 단계 8은 +34(24 + 4 + 4 + 2), 단계 9는 +106(80 + 20 + 6), 단계 10은 +36(35 + 1).
+- 사례를 `test.each`로 묶어도 행마다 테스트 하나로 센다(수는 JSON 보고서로 센다. `vitest list`는 이름이 같은 행을 하나로 센다). 파일 이름이 결정 1과 달라져 파일 수가 어긋나면 7장에 적고 통과 수로 판정한다.
+
+**단계 10부터 더 보는 것**(CLI의 바이트):
+
+```bash
+(set -euo pipefail
+ g=packages/core/src/ddl/golden
+ t=$(mktemp -d)
+ for d in postgresql mysql; do
+   node packages/cli/dist/bin.js import ddl "$g/shop.$d.sql" --dialect "$d" \
+     --out "$t/$d/shop" > "$t/$d.out" 2> "$t/$d.err"
+   test ! -s "$t/$d.err"
+   n=$(find "$t/$d/shop" -type f | wc -l)
+   test "$n" -eq 25
+   head -n 1 "$t/$d.out" > "$t/$d.first"
+   printf 'Imported: 10 entities, 35 attributes, 12 relationships, 1 subject area(s) into %s\n' \
+     "$t/$d/shop" > "$t/$d.want"
+   cmp "$t/$d.first" "$t/$d.want"
+   node packages/cli/dist/bin.js validate "$t/$d/shop" > /dev/null
+   node packages/cli/dist/bin.js export ddl "$t/$d/shop" --dialect "$d" > "$t/$d.sql"
+   cmp "$t/$d.sql" "$g/shop.$d.sql"
+ done
+ node packages/cli/dist/bin.js validate format/v0/examples/shop > /dev/null
+ node -e "const d = require('./packages/core/package.json').dependencies; process.exit(JSON.stringify(Object.keys(d).sort()) === '[\"ajv\",\"yaml\"]' ? 0 : 1)"
+ rm -rf "$t")
+```
+
+### "그대로인 것" 증명 (단계 0과 모든 단계)
+
+기준 커밋에 있던 테스트 파일(`docs/handoff/ddl-import-prior-tests.list`의 148개. `.dbtest.ts` 둘 포함)과 `packages/core/src/testing/`의 도우미 가운데 아래 표에 없는 것이 작업 폴더와 색인 양쪽에서 기준 커밋과 바이트까지 같다. `changed`에는 그 단계까지 표에 든 경로를 모두 적는다(기준 커밋에 없는 경로를 적으면 실패한다).
+
+```bash
+(set -euo pipefail
+ base=$(cat docs/handoff/ddl-import-base.txt)
+ git rev-parse --verify --quiet "$base^{commit}" > /dev/null
+ l=docs/handoff/ddl-import-prior-tests.list
+ test -s "$l"
+ t=$(mktemp -d)
+ git ls-tree -r --name-only "$base" -- packages > "$t/tree"
+ grep -E '\.(test|dbtest)\.ts$' "$t/tree" > "$t/list"
+ diff "$l" "$t/list" > /dev/null
+ grep -E '^packages/core/src/testing/' "$t/tree" > "$t/helpers"
+ sort -u "$t/list" "$t/helpers" > "$t/all"
+ changed=()   # 표의 경로를 그 단계까지 모두
+ declare -A ok=()
+ allowed=0
+ for p in "${changed[@]}"; do
+   git cat-file -e "$base:$p"
+   if [ -z "${ok[$p]:-}" ]; then ok["$p"]=1; allowed=$((allowed + 1)); fi
+ done
+ mapfile -t all < "$t/all"
+ rm -rf "$t"
+ kept=0
+ keep=()
+ for p in "${all[@]}"; do
+   if [ -z "${ok[$p]:-}" ]; then keep+=("$p"); kept=$((kept + 1)); fi
+ done
+ test "$kept" -gt 0
+ test "$kept" -eq $(( ${#all[@]} - allowed ))
+ git diff --quiet "$base" -- "${keep[@]}"
+ git diff --cached --quiet "$base" -- "${keep[@]}")
+```
+
+목록이 기준 커밋의 것과 다르면(`diff`가 실패하면) 멈추고 알린다(목록을 만든 정규식이 위와 다를 수 있다. 리드가 맞춘다). 이 표는 FR-16의 표와 같아야 한다. 다르면 FR-16이 옳다.
+
+| 고쳐도 되는 기존 파일(`changed`에 적는 경로) | 단계 | FR-16의 행과 고치는 것 |
+| --- | --- | --- |
+| `packages/cli/src/validate.test.ts` | 10 | 상수 `COMMANDS_USAGE`(26행)와 그것을 쓰는 "no arguments", "an unknown command" |
+| `packages/cli/src/check-naming.test.ts` | 10 | 상수 `USAGE`(18행)와 그것을 쓰는 두 테스트 |
+| `packages/cli/src/export-ddl.test.ts` | 10 | 상수 `COMMANDS_USAGE`(28행)와 그것을 쓰는 두 테스트. `USAGE`(27행)와 587~597행은 그대로 |
+| `packages/cli/src/core-entry.test.ts` | 10 | 새 이름의 테스트를 더한다. 있던 단언은 그대로 |
+| `packages/cli/src/bundle.test.ts` | 10 | `importDdl` 단계를 더한다. 있던 단언은 그대로 |
+
+표의 파일에서도 적힌 것 밖의 단언은 바꾸지 않는다(리뷰가 `git diff <기준 해시> -- <파일>`로 본다). 단계 0~9와 11에서 더하는 경로는 없다. **표에 없는 기존 테스트를 고쳐야 통과한다면 멈추고 알린다**(`main.test.ts`, `source-guard.test.ts`, F06의 `ddl/*.test.ts`와 `testing/ddl/*.dbtest.ts` 포함).
+
+### 시간 테스트
+
+| 파일 | 재는 것 | 한도 | `pnpm test`에 더하는 시간(어림) |
+| --- | --- | --- | --- |
+| `packages/core/src/ddl-import/import.perf.test.ts` | 363 테이블, 방언마다. 500과 1,000 테이블의 비, 방언마다 | 1,000 ms씩. 비 3 이하 | 약 6초(스펙 2장의 110 ms에서 어림) |
+| `packages/core/src/ddl-import/import-large.perf.test.ts` | 2,000 테이블, 16 MiB, 방언마다 | 5,000 ms씩 | 약 22초(2,000 테이블 약 0.8초, 16 MiB 약 1.5초를 6번씩 두 방언) |
+| `unit`의 새 테스트(임의 바이트 1,000개, 문장 1,001개, 대체 스키마의 왕복 넷과 `resync`) | 시간 단언 없음 | — | 약 4초 |
+| `cli`의 자식 프로세스 테스트(`import-ddl`) | 시간 단언 없음 | — | 약 6초 |
+
+합쳐 약 38초이고 예산은 45초다(결정 12). 어림이므로 단계 8과 10에서 잰다. 넘으면 겹치는 사례와 되풀이의 준비를 줄이고(한도와 조건은 낮추지 않는다) 그래도 넘으면 멈추고 알린다. 되풀이는 그 시간 테스트가 실행하는 코드를 고친 단계에서 돌린다: 단계 8, 12와 그 뒤 `ddl-import/`의 제품 코드를 고친 모든 커밋 전이다. **`import.perf.test.ts`는 15번, `import-large.perf.test.ts`는 5번이다.**
+
+```bash
+(set -euo pipefail
+ f=packages/core/src/ddl-import/import.perf.test.ts   # 15번. import-large.perf.test.ts는 n=5
+ n=15
+ for ((i = 1; i <= n; i++)); do
+   pnpm exec vitest run --project perf "$f" ||
+     { echo "failed at run $i" >&2; exit 1; }
+ done)
+```
+
+모두 통과해야 한다. 실패하면 한도를 올리거나 재시도를 더하지 않는다. 한도는 스펙의 것이다. 이 되풀이와 리뷰어의 전체 테스트를 같은 때 돌리지 않는다.
+
+### AC별 확인 (단계 12)
+
+실행한 명령과 결과는 7장 "단계 12"의 표에 적는다.
+
+| AC | 명령 | 통과 조건 |
+| --- | --- | --- |
+| AC-01~AC-10, AC-13, AC-14 | 1장의 표가 적은 `describe` 이름마다 `pnpm exec vitest run --project unit -t '<이름>'` | 통과한 테스트가 1개 이상(0개가 돈 것은 통과가 아니다). AC-10은 "표의 행이 모두 있다"가 그 안에 있다 |
+| AC-11 | `pnpm exec vitest run --project unit -t 'import ddl'`, "단계 10부터 더 보는 것" | 통과 1개 이상, 종료 0 |
+| AC-12 | `docker compose -f docker-compose.test.yml up -d --wait`, `pnpm test:db`. PR의 작업 `db`(리드) | 종료 0, 파일 4개. 컨테이너를 내리면 0이 아니다 |
+| AC-14 (시간) | 위의 시간 테스트 명령(15번, 5번) | 통과. 잰 값을 7장에 |
+| AC-15 | 단계 관문(`stage=12`). 증명(`changed`에 표의 다섯). `pnpm exec vitest run --project unit packages/cli/src/core-entry.test.ts packages/cli/src/bundle.test.ts`. 아래 문서 확인. 12.3의 대조표 | 모두 종료 0이고 대조표의 칸이 모두 표시돼 있다 |
+| AC-16 | 4장 "병합 전" | 리드와 사용자가 닫는다 |
+
+문서 확인(AC-15). 글로 판정할 수 있는 것만이다. 나머지는 12.3의 대조표가 증명이다. 옛 사용법 줄은 새 줄의 앞부분이라 "없다"로 볼 수 없으므로 새 줄의 수로 본다.
+
+```bash
+(set -euo pipefail
+ infile() { grep -qF -- "$1" "$2"; }
+ count() { local n; n=$(grep -cF -- "$1" "$2" || true); test "$n" -ge "$3"; }
+ gone() { local s=0; grep -qF -- "$1" "$2" || s=$?; test "$s" -eq 1; }
+ u='erdmaker export ddl <dir> --dialect <mysql|postgresql> | erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]'
+ count "$u" CLAUDE.md 2
+ infile "$u" docs/specs/core-model-io.md
+ infile "$u" docs/specs/core-dictionary.md
+ infile 'ddl-import.md' docs/specs/ddl-export.md
+ infile 'importDdl' CLAUDE.md
+ infile 'ERDMAKER_PRIVATE_DDL_TABLES' CLAUDE.md
+ gone '| SQL 파서    | node-sql-parser' CLAUDE.md
+ infile 'ddl-import.md' docs/planning.md
+ infile 'ddl-import.md' docs/format-v0.md
+ infile 'packages/core/src/testing/ddl-import/synthetic.ts' docs/stage1-backlog.md
+ gone 'src/gen.js' docs/stage1-backlog.md
+ pnpm exec prettier --check CLAUDE.md)
+```
+
+`docs/specs/ddl-export.md`의 사용법 줄은 표 안이라 `|`가 `\|`로 적혀 있다. 그래서 그 파일은 이 스펙을 가리키는지만 글로 보고 줄 자체는 대조표로 본다. `docs/` 아래의 문서는 `.prettierignore`에 있어 `pnpm lint`가 보지 않는다. 고친 줄이 그 문서의 다른 줄과 같은 꼴인지는 대조표를 읽으며 본다(문서 전체를 새로 포맷하지 않는다). PR 검사(`gh pr checks`의 `check`와 `db`)는 리드가 닫는다.
+
+## 6. 위험과 참고
+
+| # | 위험 | 가능성 | 대응 |
+| --- | --- | --- | --- |
+| 1 | **스펙의 규칙 가운데 구현으로 돈 것이 없다.** 분석의 임시 파서가 대부분을 돌렸지만 결정 50·51·53·54·55·57, FR-10의 문구와 "첫 토큰" 표, 세 오류, CLI, 생성기, `test:db`, 성능은 어디서도 돌지 않았다(스펙 7장) | 높음 | 구현자 규칙. 기대값이 틀리면 같은 조건을 검사하도록 고치고 7장에 적는다(조건을 낮추지 않는다). 규칙이 틀린 것이면 멈춘다. 독립 리뷰 여섯과 단계 11이 첫 실제 확인이다 |
+| 2 | 스펙이 크다(본문 약 630행, 부록 약 450행). 구현자가 한 규칙의 예외를 놓친다 | 높음 | 단계마다 읽을 FR과 부록의 절을 적었다. 테스트를 AC의 문장마다 쓴다. 리뷰어가 스펙만 보고 기대값을 먼저 쓴다 |
+| 3 | 단계 2가 크고(문법 전부) 뒤 단계가 모두 그 중간 표현에 기댄다 | 중간 | 중간 표현에 타입 글자·기본값의 글·키·FK를 **토큰의 자리와 함께** 싣는다(뒤 단계의 문제가 자리를 쓴다). 모양을 7장 "정한 세부"에 적는다. 뒤 단계에서 모양을 바꿔야 하면 바꾸되 앞 단계의 테스트는 고치지 않고 통과해야 한다(공개 결과만 본다. 결정 13) |
+| 4 | 가져온 모델이 `validateModel`에 걸려 `internal`이 난다(특히 `R05`~`R07`) | 중간 | 단계 6의 사례(고리, 3단 사슬, 단일화)와 단계 9의 임의 바이트 1,000개. 걸리면 구현자 규칙 (3) |
+| 5 | F04의 맞추기와 어긋난다(이주된 속성의 `physical.types`, `nullable`, 롤네임) | 중간 | 단계 6의 변이 (12)와 단계 9의 AC-13. F04의 코드는 고치지 않는다(스펙 7장) |
+| 6 | 생성기의 상수와 기준 DDL의 견주기가 틀린 출력을 굳힌다 | 중간 | 상수는 부록 E의 조건 테스트와 "문제 0" 뒤에만 적는다(8.3). 기준 DDL은 부록 C의 수와 블록(스펙에서 옮긴 것)이 먼저다. 단계 11의 카탈로그가 마지막 확인이다 |
+| 7 | 시간 테스트가 `pnpm test`를 40초쯤 늘리고, 겹친 실행에 흔들린다 | 중간 | 결정 7, 12. 큰 것을 따로 둔 파일. 혼자일 때 다시 돌려 판정한다. 예산을 넘으면 알린다 |
+| 8 | 덤프 표본에 환경의 흔적이 든다(호스트 이름, 날짜, `\restrict`의 글) | 낮음 | 내용은 공개 예제에서 온다. 관문의 `git grep`이 경로를 본다. `mysqldump`의 머리말과 끝 줄은 주석이라 결과에 닿지 않는다. 다시 뜨면 바이트가 달라지므로 한 번 커밋한 뒤에는 고치지 않는다 |
+| 9 | `fixtures/README.md`와 `.sql`이 `prettier --check .`나 ESLint에 걸린다 | 낮음 | 단계 9의 `pnpm lint`. README는 `pnpm format`의 꼴로 둔다. `.sql`이 걸리면 바이트를 바꾸지 말고 알린다(F06의 기준 파일은 걸리지 않았다) |
+| 10 | 비공개 스키마의 정보가 저장소에 새어 든다 | 낮음 | 2장 "제약". 테스트가 수만 찍는다. AC-16의 기록은 리드가 수만 적는다 |
+| 11 | 5장의 스크립트를 한 번도 돌리지 못했다(목록의 정규식, `kept`의 넓은 범위, `git grep`의 정규식 포함). 이 계획을 쓸 때의 작업 폴더는 `feature/ddl-import`가 아니었다 | 중간 | 단계 0이 처음 돌린다. 적힌 그대로 돌지 않으면 고치지 말고 알린다 |
+| 12 | 363 테이블의 글을 DB에 한 번에 넣는 시간이 `testTimeout`을 넘는다 | 낮음 | 단계 11에서 잰다. 설정은 고치지 않는다(FR-16). 넘으면 알린다 |
+
+**구현할 때 참고**: 헷갈리기 쉬운 것. PostgreSQL은 인용하지 않은 이름을 접고 MySQL은 그대로 두되 견줄 때만 접는다. `physical.types`는 "F06이 낼 철자가 입력과 다를 때만"이다(언제나가 아니다). NULL 여부의 (다)는 **입력에 적힌** 타입 글자로 본다(serial 되돌리기와 자동 증가 떼기 전). 키의 컬럼은 **글이 끝났을 때의** 컬럼에서, `ALTER TABLE`·`CREATE INDEX`·`COMMENT ON`의 테이블은 **그 문장까지의** 테이블에서, FK의 부모는 **글이 끝난 뒤에** 찾는다. `unknown-table`·`duplicate-table` 문장은 `imported`에 세고 그 문장의 다른 문제를 내지 않는다. 버리는 키는 문제 하나이고 그 옵션 경고는 없다. 조용히 버린 FK 인덱스의 옵션 경고도 없다. MySQL `UNIQUE`의 이름은 인덱스 이름이 먼저이고 FK는 `CONSTRAINT`의 이름뿐이다. `EXCLUDE`는 PostgreSQL에서 다음 토큰이 `USING`이나 `(`일 때만 제약이다. 문구의 인용은 50 **코드 포인트**, 입력의 한도는 **UTF-16 코드 단위**, `column`도 코드 단위다. `-0`은 `0`이다. 기준 DDL의 바이트와 견줄 때는 `{ modelId: 'shop' }`이다. CLI의 종료 0은 "모델을 썼다"이고 읽지 못한 문장과 상관없다. 테스트 도우미는 `src/testing/`에만 두고 상대 경로 가져오기에 `.js`를 쓴다.
+
+## 7. 구현 기록
+
+(구현하면서 적는다. 이 절의 변경은 각 단계의 커밋에 넣는다)
+
+### 기준선과 단계별 수
+
+(단계 0의 결과: 관문과 증명의 종료 상태, 스크립트를 고쳤는지. 단계마다 `pnpm test`의 파일 수, 통과 수, 건너뜀 수, 시간과 5장의 하한)
+
+### 정한 세부
+
+(중간 표현의 모양, 파일 이름이 결정 1과 달라진 곳, 단계 1의 임시 동작, `test:db`에서 데이터베이스를 비우는 법, 손으로 쓴 글의 목록)
+
+### 깨뜨려 확인한 것
+
+(단계마다: 넣은 변이와 실패한 테스트 이름. 살아남은 변이와 더한 테스트)
+
+### 시간
+
+(단계 8, 10, 11, 12: 시간 테스트의 잰 값, `pnpm test`에 더한 시간, `pnpm test:db`의 시간)
+
+### 덤프 표본과 생성기의 상수
+
+(뜬 명령과 이미지 버전, 분석의 글과 다른 줄의 종류, SHA-256과 `counts`를 적은 때와 다시 정한 때)
+
+### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
+
+(구현자 규칙으로 멈춘 것과 리드의 답, 스펙의 기대값이 틀려 같은 조건으로 고친 것, 리뷰의 지적과 대응 커밋, 임시 파서와 견준 결과의 수)
+
+### 단계 12: AC별 확인과 앞 스펙 대조표
+
+(5장 "AC별 확인"의 명령과 결과)
+
+---
+
+마지막 수정: 2026-11-30
+상태: 대기
