@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, test } from 'vitest';
 import { importDdl } from './import.js';
 import { compareImportIssues, quote } from './issues.js';
@@ -1250,4 +1252,46 @@ describe('렉서와 문장: 단계 2 리뷰', () => {
     expect(result.issues).toEqual([]);
     expect(result.model!.entities.map((e) => e.data.id)).toEqual(['t', 'u']);
   });
+});
+
+describe('렉서와 문장: 단계 9 메모리', () => {
+  // FR-02, FR-15: a skipped statement's tokens are let go before the next
+  // statement. Counted with weak references and a full collection while the
+  // split is still open (not by time), so an array that keeps them until the
+  // text ends fails here.
+  test.each(['postgresql', 'mysql'] as const)(
+    '%s: the tokens of skipped statements are let go before the text ends',
+    async (dialect) => {
+      setFlagsFromString('--expose-gc');
+      const gc = runInNewContext('gc') as () => void;
+      const refs: WeakRef<Token>[] = [];
+      // Not vi.spyOn: a mock keeps every result it returned.
+      const next = Lexer.prototype.next;
+      Lexer.prototype.next = function (this: Lexer) {
+        const token = next.call(this);
+        if (token) refs.push(new WeakRef(token));
+        return token;
+      };
+      try {
+        const n = 2000;
+        const statements = splitStatements(
+          'INSERT INTO t VALUES (1, 2, 3);\n'.repeat(n) +
+            'CREATE TABLE t (a int);',
+          dialect,
+        );
+        for (let k = 0; k < n; k += 1) {
+          expect(statements.next().value).toEqual({ type: 'ignored' });
+        }
+        // A new job: weak targets of this one are kept until it ends.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        gc();
+        expect(refs.length).toBe(11 * n);
+        const alive = refs.filter((ref) => ref.deref() !== undefined);
+        expect(alive.length).toBeLessThanOrEqual(11);
+        expect(statements.next().value).toMatchObject({ type: 'read' });
+      } finally {
+        Lexer.prototype.next = next;
+      }
+    },
+  );
 });

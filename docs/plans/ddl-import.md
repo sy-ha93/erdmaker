@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/ddl-import.md](../analysis/ddl-import.md) · **결정 기록**: [docs/decisions/ddl-import.md](../decisions/ddl-import.md) (D-00~D-04)
 **브랜치**: `feature/ddl-import` · **기준 커밋**: `docs/handoff/ddl-import-base.txt`(`8a14657`)
 **기준선**: `docs/handoff/ddl-import-baseline.txt`(테스트 파일 146개, 3282 통과, 2 건너뜀, `pnpm test` 113.84초. 리드가 단계 0의 관문을 돌린 때는 같은 수에 108.06초였다. 7장)
-**상태**: 진행 중 (단계 8/12 완료)
+**상태**: 진행 중 (단계 9/12 완료)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 I1~I12와 S1~S30은 스펙에 이미 들어갔다(D-04, 결정 47~58). 그래서 분석 2장과 9장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(돌려 본 결과), 3장(코드의 사실), 4장(재사용과 자리), 5장(확인하지 못한 것), 6장(임시 파서의 자리)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F06 계획"은 [ddl-export.md](./ddl-export.md)다.
 
@@ -280,16 +280,16 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 ### 단계 9: 문제의 표, 낯선 입력, 왕복, 편집기, 덤프 표본
 
-**목표**: FR-10의 22행과 FR-12의 행이 모두 시험되고, 왕복과 F04와의 맞음이 기준 DDL·대체 스키마·덤프 표본·손으로 쓴 글에서 지켜진다. 이 단계의 테스트는 대부분 쓰자마자 통과하므로 9.7의 변이로 실패를 본다. · **위험**: 중간 · **상태**: 대기 · **요구사항**: FR-10, FR-11, FR-12, FR-14(덤프 표본, 비공개 스키마 테스트), FR-01(독립성) · **AC**: AC-10, AC-02, AC-13을 닫는다(AC-16을 먼저) · **독립 리뷰 대상**
+**목표**: FR-10의 22행과 FR-12의 행이 모두 시험되고, 왕복과 F04와의 맞음이 기준 DDL·대체 스키마·덤프 표본·손으로 쓴 글에서 지켜진다. 이 단계의 테스트는 대부분 쓰자마자 통과하므로 9.7의 변이로 실패를 본다. · **위험**: 중간 · **상태**: 완료 · **요구사항**: FR-10, FR-11, FR-12, FR-14(덤프 표본, 비공개 스키마 테스트), FR-01(독립성) · **AC**: AC-10, AC-02, AC-13을 닫는다(AC-16을 먼저) · **독립 리뷰 대상**
 
-- [ ] 9.1 **덤프 표본**(결정 8). 컨테이너를 띄우고(`docker compose -f docker-compose.test.yml up -d --wait`) 방언마다 빈 데이터베이스에 기준 DDL을 넣은 뒤 FR-14의 명령으로 뜬다(`docker compose exec` 안의 `pg_dump`, `mysqldump`. `mysql` 클라이언트와 `mysqldump`에 `--default-character-set=utf8mb4`). 글을 `ddl-import/fixtures/`에 바이트 그대로 두고 `README.md`에 명령과 이미지 버전을 적는다. 확인: 한글 주석이 깨지지 않았다, 글에 이 컴퓨터의 경로나 사용자 이름이 없다(관문의 `git grep --untracked`), 분석의 글과 `diff`로 견준 결과를 7장에 적는다. 만든 데이터베이스를 지운다.
-- [ ] 9.2 **테스트**: `ddl-import/issues.test.ts` "문제와 낯선 입력". **FR-10의 행마다** 글 하나(행 이름 22개의 목록으로 "표의 행이 모두 있다"를 단언한다. `internal`은 `validateModel`을 바꿔치기해 낸다): `code`, 심각도, 수, `line`·`column`, `message` 전체. `message`의 꼴마다(`<키>`의 넷, `<FK>`의 둘, `<t>`의 스키마 유무, 찾지 못한 테이블의 이름, 50 코드 포인트의 인용). **FR-12의 행마다** 사례 하나(앞 단계의 파일이 이미 본 행은 그 파일의 테스트 이름을 주석으로 가리키고 여기서는 한 줄로 다시 본다). AC-10의 나머지: 오류면 `model`이 없고 모델 쪽 `counts`가 0, 읽지 못한 문장 1,001개의 자리, "문장 하나만 거부된다"의 글 그대로, 칸과 순서, 가져오지 않은 이름, 쓸 수 없는 글자의 범위와 `unencodable-text` 없음, `unsupported-alter`의 표시 다섯, 씨앗을 정한 임의 바이트 1,000개(던지지 않고, `model`이 있으면 `validateModel` 통과), 괄호 10만 겹과 `CASE` 10만 개의 글에 던지지 않음.
-- [ ] 9.3 **테스트**: `ddl-import/roundtrip.test.ts` "왕복". 도우미 하나가 FR-11의 조건과 결론을 **차례로, 하나씩 따로** 단언한다: (1) 첫 가져오기에 오류가 없다 (2) **첫 내보내기 `e.issues`에 `severity: 'error'`가 없고 `e.text`가 비지 않았다**(조건이 조용히 거짓이 되어 왕복을 건너뛰는 길이 없다) (3) 둘째 가져오기에 오류가 없다 (4) `serializeModel`의 경로와 글이 같다 (5) 둘째 내보내기에도 오류가 없고 `text`가 첫째와 같다. 입력: 기준 DDL 둘, 대체 스키마 넷(방언 × 변형), 덤프 표본 둘(`mysqldump`의 모델이 기준 DDL의 모델과 파일까지 같고 `pg_dump`의 것은 엔터티 10개와 `model.yaml`만 다름. 문장 수 106 = 81 + 25, 68 = 20 + 48), `testing/ddl-import/samples.ts`의 손으로 쓴 글들(부록 A의 문법을 한 번씩: 분석 1.3의 표의 모양들과 FR-12의 "왕복이 같다" 행들. 분석의 글을 옮길 때는 공개할 수 있는 이름만 쓴다). **결정성**: 같은 인자로 두 번 부른 `issues`·`counts`·`serializeModel`이 같고 결과 객체를 나눠 갖지 않음, `Date.now`와 `Math.random`을 던지게 한 채 통과, 테이블의 문장 순서를 뒤섞은 기준 DDL(FK는 `ALTER`라 순서와 상관없다)의 모델이 같음.
-- [ ] 9.4 **테스트**(리뷰 1회차 4): `roundtrip.test.ts`의 묶음 "왕복: 내보내기가 거부하는 모델"(결정 33, 스펙 8장 "가져온 모델이 언제나 내보내지는 것은 아니다"). 정해진 글마다 **가져오기에 오류가 없고**(`model`이 있다), **`validateModel(model)`에 오류가 없고**, `exportDdl(model, ddlDialects[방언])`이 **적은 `code`의 오류**를 내며 `text`가 `''`임을 단언한다(왕복 도우미는 쓰지 않는다. 왕복할 글이 없다). 글: (가) PostgreSQL에서 이름 없는 FK의 만든 이름 `<자식 테이블명>_<부모>_<자식>`이 63바이트를 넘는 것(40자 이름의 두 테이블) → `identifier-too-long` (나) MySQL의 `ON DELETE SET DEFAULT` → `unsupported-action`(F06 스펙 273행) (다) MySQL의 한 테이블에 같은 이름의 인덱스 둘, PostgreSQL의 한 스키마에 같은 이름의 인덱스 둘(서로 다른 테이블) → `duplicate-name` (라) MySQL에서 FK와 이름이 같고 컬럼이 다른 인덱스 → `duplicate-name` (마) `NOT NULL` 컬럼의 `ON DELETE SET NULL` → `set-null-not-null`(F06 스펙 284행). 스펙이 말한 것과 다른 `code`가 나거나 내보내기가 거부하지 않으면 구현자 규칙 (1)이다.
-- [ ] 9.5 **테스트**: `ddl-import/editor.test.ts` "편집기와의 맞음". AC-13 전부(기준 DDL 둘과 대체 스키마 둘의 모든 관계에 `resync`, `entity.update`와 `writeChanges`가 파일 하나만 씀, `foreign-key-type`의 모델에서 `physical.types`가 사라짐). FR-11의 고리(같은 글자의 두 컬럼은 바뀌지 않음)와 (나)의 모델이 `validation`으로 거부됨.
-- [ ] 9.6 **테스트**: `ddl-import/private.test.ts`(결정 11). 환경 변수 셋의 규칙(FR-14)과 단언 넷. 찍는 것은 `counts`와 `code`마다의 수뿐이다. 파일을 읽는 것은 테스트 안의 `node:fs`다. **구현**: 9.2~9.5에서 드러난 차이만 고친다. 고친 것마다 실패하던 테스트 이름을 7장에 적는다.
-- [ ] 9.7 **깨뜨려 확인할 것**: (1) 문제에 한도 1,000을 둠 (2) 오류가 있을 때 `model`을 냄, `counts`의 모델 쪽을 남김, `input-too-large`에서 `statements`를 셈 (3) `no-tables` 뒤에 `validateModel`을 부름 (4) `internal`의 `<n>`을 문제 수 전체로(오류만이어야 한다) (5) `<t>`에 지금 스키마를 붙임 (6) 문구의 인용을 51에서 자름 (7) 키와 관계의 목록을 입력의 순서로 냄(왕복이 실패하는지) (8) 주석이 물리명과 같은 것을 `comment`로(왕복) (9) 만든 이름을 벗기지 않음(왕복) (10) `-0`(왕복) (11) 결과의 `issues` 배열을 호출 사이에 나눠 가짐 (12) 덤프 표본의 한 바이트를 바꿈 (13) `private.test.ts`: 테이블 수의 단언을 뺌, 변수 하나만 줬을 때 건너뜀 (14) 왕복 도우미의 입력 하나를 내보내기가 거부하는 글로 바꿈(도우미의 (2)가 실패해야 한다. 조용히 통과하면 도우미가 틀렸다) (15) 같은 이름의 인덱스 둘 가운데 뒤의 것을 가져오기가 버림(9.4의 (다)가 실패한다).
-- [ ] 9.8 **검증**: 단계 관문(`stage=9`), 증명, `import.perf.test.ts` 15번(`ddl-import/`를 고쳤으면). 커밋(`Test the import issue table, odd input, the round trip and the editor`).
+- [x] 9.1 **덤프 표본**(결정 8). 컨테이너를 띄우고(`docker compose -f docker-compose.test.yml up -d --wait`) 방언마다 빈 데이터베이스에 기준 DDL을 넣은 뒤 FR-14의 명령으로 뜬다(`docker compose exec` 안의 `pg_dump`, `mysqldump`. `mysql` 클라이언트와 `mysqldump`에 `--default-character-set=utf8mb4`). 글을 `ddl-import/fixtures/`에 바이트 그대로 두고 `README.md`에 명령과 이미지 버전을 적는다. 확인: 한글 주석이 깨지지 않았다, 글에 이 컴퓨터의 경로나 사용자 이름이 없다(관문의 `git grep --untracked`), 분석의 글과 `diff`로 견준 결과를 7장에 적는다. 만든 데이터베이스를 지운다.
+- [x] 9.2 **테스트**: `ddl-import/issues.test.ts` "문제와 낯선 입력". **FR-10의 행마다** 글 하나(행 이름 22개의 목록으로 "표의 행이 모두 있다"를 단언한다. `internal`은 `validateModel`을 바꿔치기해 낸다): `code`, 심각도, 수, `line`·`column`, `message` 전체. `message`의 꼴마다(`<키>`의 넷, `<FK>`의 둘, `<t>`의 스키마 유무, 찾지 못한 테이블의 이름, 50 코드 포인트의 인용). **FR-12의 행마다** 사례 하나(앞 단계의 파일이 이미 본 행은 그 파일의 테스트 이름을 주석으로 가리키고 여기서는 한 줄로 다시 본다). AC-10의 나머지: 오류면 `model`이 없고 모델 쪽 `counts`가 0, 읽지 못한 문장 1,001개의 자리, "문장 하나만 거부된다"의 글 그대로, 칸과 순서, 가져오지 않은 이름, 쓸 수 없는 글자의 범위와 `unencodable-text` 없음, `unsupported-alter`의 표시 다섯, 씨앗을 정한 임의 바이트 1,000개(던지지 않고, `model`이 있으면 `validateModel` 통과), 괄호 10만 겹과 `CASE` 10만 개의 글에 던지지 않음.
+- [x] 9.3 **테스트**: `ddl-import/roundtrip.test.ts` "왕복". 도우미 하나가 FR-11의 조건과 결론을 **차례로, 하나씩 따로** 단언한다: (1) 첫 가져오기에 오류가 없다 (2) **첫 내보내기 `e.issues`에 `severity: 'error'`가 없고 `e.text`가 비지 않았다**(조건이 조용히 거짓이 되어 왕복을 건너뛰는 길이 없다) (3) 둘째 가져오기에 오류가 없다 (4) `serializeModel`의 경로와 글이 같다 (5) 둘째 내보내기에도 오류가 없고 `text`가 첫째와 같다. 입력: 기준 DDL 둘, 대체 스키마 넷(방언 × 변형), 덤프 표본 둘(`mysqldump`의 모델이 기준 DDL의 모델과 파일까지 같고 `pg_dump`의 것은 엔터티 10개와 `model.yaml`만 다름. 문장 수 106 = 81 + 25, 68 = 20 + 48), `testing/ddl-import/samples.ts`의 손으로 쓴 글들(부록 A의 문법을 한 번씩: 분석 1.3의 표의 모양들과 FR-12의 "왕복이 같다" 행들. 분석의 글을 옮길 때는 공개할 수 있는 이름만 쓴다). **결정성**: 같은 인자로 두 번 부른 `issues`·`counts`·`serializeModel`이 같고 결과 객체를 나눠 갖지 않음, `Date.now`와 `Math.random`을 던지게 한 채 통과, 테이블의 문장 순서를 뒤섞은 기준 DDL(FK는 `ALTER`라 순서와 상관없다)의 모델이 같음.
+- [x] 9.4 **테스트**(리뷰 1회차 4): `roundtrip.test.ts`의 묶음 "왕복: 내보내기가 거부하는 모델"(결정 33, 스펙 8장 "가져온 모델이 언제나 내보내지는 것은 아니다"). 정해진 글마다 **가져오기에 오류가 없고**(`model`이 있다), **`validateModel(model)`에 오류가 없고**, `exportDdl(model, ddlDialects[방언])`이 **적은 `code`의 오류**를 내며 `text`가 `''`임을 단언한다(왕복 도우미는 쓰지 않는다. 왕복할 글이 없다). 글: (가) PostgreSQL에서 이름 없는 FK의 만든 이름 `<자식 테이블명>_<부모>_<자식>`이 63바이트를 넘는 것(40자 이름의 두 테이블) → `identifier-too-long` (나) MySQL의 `ON DELETE SET DEFAULT` → `unsupported-action`(F06 스펙 273행) (다) MySQL의 한 테이블에 같은 이름의 인덱스 둘, PostgreSQL의 한 스키마에 같은 이름의 인덱스 둘(서로 다른 테이블) → `duplicate-name` (라) MySQL에서 FK와 이름이 같고 컬럼이 다른 인덱스 → `duplicate-name` (마) `NOT NULL` 컬럼의 `ON DELETE SET NULL` → `set-null-not-null`(F06 스펙 284행). 스펙이 말한 것과 다른 `code`가 나거나 내보내기가 거부하지 않으면 구현자 규칙 (1)이다.
+- [x] 9.5 **테스트**: `ddl-import/editor.test.ts` "편집기와의 맞음". AC-13 전부(기준 DDL 둘과 대체 스키마 둘의 모든 관계에 `resync`, `entity.update`와 `writeChanges`가 파일 하나만 씀, `foreign-key-type`의 모델에서 `physical.types`가 사라짐). FR-11의 고리(같은 글자의 두 컬럼은 바뀌지 않음)와 (나)의 모델이 `validation`으로 거부됨.
+- [x] 9.6 **테스트**: `ddl-import/private.test.ts`(결정 11). 환경 변수 셋의 규칙(FR-14)과 단언 넷. 찍는 것은 `counts`와 `code`마다의 수뿐이다. 파일을 읽는 것은 테스트 안의 `node:fs`다. **구현**: 9.2~9.5에서 드러난 차이만 고친다. 고친 것마다 실패하던 테스트 이름을 7장에 적는다.
+- [x] 9.7 **깨뜨려 확인할 것**: (1) 문제에 한도 1,000을 둠 (2) 오류가 있을 때 `model`을 냄, `counts`의 모델 쪽을 남김, `input-too-large`에서 `statements`를 셈 (3) `no-tables` 뒤에 `validateModel`을 부름 (4) `internal`의 `<n>`을 문제 수 전체로(오류만이어야 한다) (5) `<t>`에 지금 스키마를 붙임 (6) 문구의 인용을 51에서 자름 (7) 키와 관계의 목록을 입력의 순서로 냄(왕복이 실패하는지) (8) 주석이 물리명과 같은 것을 `comment`로(왕복) (9) 만든 이름을 벗기지 않음(왕복) (10) `-0`(왕복) (11) 결과의 `issues` 배열을 호출 사이에 나눠 가짐 (12) 덤프 표본의 한 바이트를 바꿈 (13) `private.test.ts`: 테이블 수의 단언을 뺌, 변수 하나만 줬을 때 건너뜀 (14) 왕복 도우미의 입력 하나를 내보내기가 거부하는 글로 바꿈(도우미의 (2)가 실패해야 한다. 조용히 통과하면 도우미가 틀렸다) (15) 같은 이름의 인덱스 둘 가운데 뒤의 것을 가져오기가 버림(9.4의 (다)가 실패한다).
+- [x] 9.8 **검증**: 단계 관문(`stage=9`), 증명, `import.perf.test.ts` 15번(`ddl-import/`를 고쳤으면). 커밋(`Test the import issue table, odd input, the round trip and the editor`).
 
 **관문**: `issues.test.ts` 80개 이상, `roundtrip.test.ts` 20개 이상(그 가운데 "내보내기가 거부하는 모델"이 5개 이상), `editor.test.ts` 6개 이상, `private.test.ts` 1개(건너뜀). `-t '문제와 낯선 입력'`, `-t '왕복'`, `-t '편집기와의 맞음'`이 각각 1개 이상 돈다. `git diff --stat`에 표본 둘과 README가 새 파일로 있다. `pnpm test` 전체가 165파일 이상, 3906 통과 이상, **건너뜀 3**. `pnpm lint` 통과(`fixtures/README.md`가 `prettier --check`를 통과하고 `.sql`은 걸리지 않는다. 걸리면 바이트를 바꾸지 말고 알린다).
 **위험**: 단계가 크다(AC 셋). 구현이 아니라 테스트가 대부분이다. 반나절을 넘길 것 같으면 알린다. 리드가 정하면 9.1·9.3을 먼저 커밋 하나로 뗀다.
@@ -613,6 +613,8 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 - **단계 8 (2026-12-01)**: 단계 관문(`stage=8`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=8`로 바꿔 돌렸다. `pnpm test` 끝 줄: **161파일, 5171 통과, 2 건너뜀, 137.24초**(하한 161·3800·2). 새 파일의 테스트 수: `synthetic.test.ts` **66**(하한 24), `import.perf.test.ts` **4**, `import-large.perf.test.ts` **4**, `areas.test.ts` 40 → **48**(+8, 하한 +2). `-t '대체 스키마'`가 66개, `-t '스키마와 주제영역'`이 48개 돈다. 시간 테스트 되풀이(5장): `import.perf.test.ts` 15번, `import-large.perf.test.ts` 5번 모두 통과(잰 값은 "시간").
 
+- **단계 9 (2026-12-01)**: 단계 관문(`stage=9`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=9`로 바꿔 돌렸다. `pnpm test` 끝 줄: **164파일 통과·1 건너뜀(165), 5423 통과, 3 건너뜀, 143.47초**(하한 165·3906·3. 건너뛴 파일과 셋째 건너뜀은 `ERDMAKER_PRIVATE_DDL` 없이 도는 `private.test.ts`). 첫 관문은 `roundtrip.test.ts`의 쓰지 않는 구조 분해 변수 둘(`_schemas`, `_schema`)로 `pnpm lint`에서 종료 1이었고(그때 `pnpm test`는 같은 수에 166.76초. 바로 앞에 변이 실행을 돌린 뒤였다), 복사 뒤 `delete`로 고쳐 다시 돌린 것이 위의 값이다. 새 파일의 테스트 수(JSON 보고서): `issues.test.ts` **194**(하한 80), `roundtrip.test.ts` **27**(하한 20. "내보내기가 거부하는 모델" **7**, 하한 5), `editor.test.ts` **11**(하한 6), `private.test.ts` **1**(건너뜀). `lexer.test.ts` 292 → 294(아래 "멈추고 물은 것"의 구조 테스트). `-t '문제와 낯선 입력'`, `-t '왕복'`, `-t '편집기와의 맞음'`이 각각 돈다(194, 27, 11). 제품 코드(`ddl-import/` 아래의 `.ts`)는 고치지 않아 시간 테스트의 되풀이는 돌리지 않았다(관문의 `pnpm test` 안에서 두 파일이 통과했다).
+
 ### 정한 세부
 
 (중간 표현의 모양, 파일 이름이 결정 1과 달라진 곳, 단계 1의 임시 동작, `test:db`에서 데이터베이스를 비우는 법, 손으로 쓴 글의 목록, 단계 9.4에서 F06 스펙에서 옮긴 `code`)
@@ -706,6 +708,19 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 - **글**: PostgreSQL은 테이블마다 `CREATE TABLE`, `COMMENT ON`, 자동 증가 컬럼의 `CREATE SEQUENCE`·`ALTER SEQUENCE … OWNED BY`, 그 뒤 모든 `SET DEFAULT nextval(…)`, PK·UNIQUE, `CREATE INDEX`, 끝에 FK(`pg_dump`의 차례). 문자 기본값은 `'Y'::bpchar`·`'NEW'::character varying`, 시각은 `CURRENT_TIMESTAMP`. MySQL은 테이블마다 `DROP TABLE IF EXISTS`와 `CREATE TABLE`(컬럼, `PRIMARY KEY`, `UNIQUE KEY`, `KEY`, FK마다 `KEY <FK 이름>`, `CONSTRAINT`), 동작은 `ON DELETE` 다음 `ON UPDATE`(`mysqldump`의 차례), PostgreSQL은 `ON UPDATE` 다음 `ON DELETE`. 머리의 `--` 줄은 테이블 수와 씨앗만 적는다.
 - **시간 테스트**: `import.perf.test.ts`는 363 테이블(준비 1회 뒤 5회)과 500·1,000 테이블(각 준비 1회 뒤 5회, 두 크기를 번갈아. 비는 가장 빠른 것끼리). `import-large.perf.test.ts`의 16 MiB는 363 테이블의 글 뒤에 `INSERT`를 UTF-8 바이트 수가 16 MiB 이상이 될 때까지 붙인다: PostgreSQL `INSERT INTO <t> (<c1>, <c2>) VALUES (<n>, 'row <n>: it''s a \ and a ; in a text');`, MySQL ``INSERT INTO `<t>` VALUES (<n>,'row <n>: it\'s a \\ and a ; in a text'),(<n+1>,NULL);``(따옴표 이스케이프, 역슬래시, 글 안의 `;`). 테스트마다 구간 밖에서 `issues`가 `[]`이고 `counts.entities`가 테이블 수인지 본다. 제한 시간은 60초(363), 120초(나머지).
 - **AC-09**: `areas.test.ts` "every entity in exactly one area"에 (방언, 변형, 옵션) 여덟 사례: 문제 0, 엔터티 363, 모든 엔터티가 영역 하나, 옵션을 끄면 `all` 하나, 켜면 영역 둘 이상, `areaGroups`는 둘 변형에 옵션을 켰을 때만 `app`, `ref`.
+
+**단계 9**
+
+- **파일**: 결정 1과 3장의 이름 그대로다(`ddl-import/{issues,roundtrip,editor,private}.test.ts`, `ddl-import/fixtures/{shop.pg_dump.sql,shop.mysqldump.sql,README.md}`, `testing/ddl-import/samples.ts`).
+- **`internal`**: `issues.test.ts`가 `vi.mock`으로 `../validate/index.js`를 감싸, 테스트가 값을 줄 때만 `validateModel`이 그 문제 목록을 돌려준다(다른 테스트에서는 진짜를 부른다). 오류 둘과 경고 하나를 주어 `<n>`이 2인지, `no-tables`에서는 부르지 않는지를 본다.
+- **"표의 행이 모두 있다"**: 행 테스트가 낸 `code`를 모아(`seen`) 22개 목록(`TABLE`, FR-10의 표 순서)과 같은지를 그 `describe`의 마지막 테스트가 본다. 그래서 `-t`로 그 테스트만 돌리면 실패한다(`-t '문제와 낯선 입력'`은 함께 돈다).
+- **임의 바이트 1,000개**: mulberry32(씨앗 20261201)로 길이 1~120의 바이트를 만들어 `TextDecoder`(UTF-8, 대체 문자)로 글로 만든다. 절반은 앞에 `CREATE TABLE t (a int, `를 붙여 모델까지 닿게 한다(모델이 하나 이상 생김을 단언). 방언마다 1,000개다.
+- **손으로 쓴 글**(`samples.ts`, 넷): `pg_dump` 모양의 두 스키마 글(인용된 스키마, `set_config`, 열거형·도메인·함수·뷰·구체화 뷰·트리거, `COLLATE`가 `NOT NULL` 뒤, 생성 컬럼, serial 되돌리기, identity의 `ALTER`, 함께 쓰는 시퀀스, 파티션과 `ATTACH`, `INHERITS`, `UNLOGGED`·`WITH`, `EXCLUDE`, 인덱스 옵션·`WHERE`·식, FK 옵션, `COPY` 데이터, 조용한 `ALTER`들), `mysqldump --databases` 모양의 두 DB 글(조건부 주석, `USE`, 다른 DB를 가리키는 FK와 그 인덱스, 날것 타입, 식 기본값, `ON UPDATE`, `SRID`·`INVISIBLE`, 접두·SPATIAL·FULLTEXT·식·`DESC` 키, `CHECK`, 서버가 만든 FK 인덱스, `LOCK TABLES`·`INSERT … _binary`, `DELIMITER ;;`의 트리거와 프로시저, 뷰), FR-12의 "왕복이 같다" 행을 모은 방언마다 하나. 이름은 지어낸 공개 이름이다(분석의 글을 옮기지 않았다).
+- **덤프 표본의 비교**: `mysqldump`의 모델은 기준 DDL의 모델과 `serializeModel`이 같다. `pg_dump`의 것은 엔터티마다 `physical.schema`를 빼고 `model.yaml`의 `schemas`를 빼면 데이터가 같고, 다른 파일은 엔터티 10개와 `model.yaml`뿐이다(부록 C).
+- **편집기**: 대체 스키마는 PostgreSQL 하나 변형과 MySQL 둘 변형의 둘이다(관계 478개씩에 `resync`. 각 약 1.2초). `writeChanges`는 메모리 어댑터에 `writeModel`로 쓴 뒤 `loadModel`로 읽은 모델로 본다.
+- **`private.test.ts`**: 단언은 수만 견준다(`expect(수).toBe(…)`, 같은지는 불린). 실패 문구에도 이름·경로·문구가 나오지 않게 했고, 파일을 읽지 못하면 경로 없이 `ERDMAKER_PRIVATE_DDL cannot be read`로 던진다. `ERDMAKER_PRIVATE_DDL_TABLES`는 `/^[0-9]+$/`이고 1 이상이다. 찍는 것은 `counts`, `code`마다의 수, 내보내기 오류의 수다. 확인(공개 글로): 셋 다 없으면 건너뜀, `ERDMAKER_PRIVATE_DDL`만 주면 실패(방언 단언), 기준 DDL(MySQL)과 `TABLES=10`이면 통과, `TABLES=11`이면 `entities`에서 실패, 없는 경로면 경로 없는 문구로 실패.
+- **9.4의 `code`**(F06 스펙에서 옮긴 것): `identifier-too-long`, `unsupported-action`, `duplicate-name`(MySQL 한 테이블의 같은 인덱스 이름, PostgreSQL 한 스키마의 두 테이블의 같은 인덱스 이름, MySQL의 FK와 이름이 같고 컬럼이 다른 인덱스), `set-null-not-null`(두 방언). 일곱 모두 가져오기 오류 없음, `validateModel` 오류 없음, 내보내기 오류가 적은 `code` 하나이고 `text`가 `''`였다. 구현자 규칙 (1)에 걸린 것은 없다.
+- **테스트를 고친 것**(제품 출력이 아니라 스펙을 다시 읽고): "ALTER TABLE을 읽지 못하면 앞 동작을 반쯤 적용하지 않는다"의 글을 `…, ADD COLUMN c int,, ;`로 썼다가 통과하지 않았다. 부록 A.2의 표가 **빈 동작을 조용히** 건너뛰라고 하므로 그 글은 읽히는 것이 맞다. 글을 `ADD COLUMN c int NOT NULL foo`로 바꿨다. 기본값의 기대를 `{ value: … }`로 썼다가 형식의 `DefaultValue`(값 그대로, 식은 `{ expression }`)로 고쳤다.
 
 ### 깨뜨려 확인한 것
 
@@ -877,23 +892,49 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 살아남은 변이는 5, 6, 7이다. 5는 문제가 많은 글의 시간을 재지 않아서이고(시간 관문 셋은 모두 문제 0인 글이다), 6은 비 3이 1,000 테이블에서 가벼운 훑기를 잡지 못해서이며, 7은 계획이 예상한 것이다. 셋 모두 한도나 조건을 바꾸지 않았고 테스트를 더하지 않았다(시간 관문은 스펙의 셋뿐이다).
 
+**단계 9** (9.7의 열다섯(나눈 것은 따로)을 하나씩 넣고 `ddl-import/`와 `testing/ddl-import/`의 단위 테스트 2,134개를 돌린 뒤 되돌렸다. 괄호는 실패한 테스트 수)
+
+| # | 변이 | 실패한 테스트 |
+| --- | --- | --- |
+| 1 | 문제에 한도 1,000 | 1,001개 두 방언, 20만 개(3) |
+| 2 | 오류가 있을 때 `model`을 냄 / `counts`의 모델 쪽을 남김 / `input-too-large`에서 `statements`를 셈 | `internal`(1) / `internal`(1) / `input-too-large` 셋(`arguments.test.ts` 둘 포함)(3) |
+| 3 | `no-tables` 뒤에 `validateModel`을 부름 | "no-tables does not call validateModel"(1) |
+| 4 | `internal`의 `<n>`을 문제 수 전체로 | `internal`(1) |
+| 5 | `<t>`에 지금 스키마를 붙임 | PostgreSQL `search_path`와 MySQL `USE` 뒤의 `unknown-table`(2) |
+| 6 | 문구의 인용을 51에서 자름 | "the raw token is cut at 50 code points", `lexer.test.ts`의 인용(2) |
+| 7 | 키를 입력의 순서로 / 관계를 입력의 순서로 | 왕복의 `pg_dump` 표본 포함(13) / 기준 DDL의 관계 둘 등(8). 관계 순서는 **왕복으로는 드러나지 않는다**: 두 가져오기가 같은 순서로 내므로 왕복은 같다. 관계 ID 순을 단언하는 테스트가 잡는다 |
+| 8 | 주석이 물리명과 같은 것을 `comment`로 | 손으로 쓴 글 넷의 왕복 포함(8) |
+| 9 | 만든 이름을 벗기지 않음 | 기준 DDL의 키·관계·파일 포함(34) |
+| 10 | `-0`을 남김 | FR-12의 `-0` 두 방언, 손으로 쓴 글 셋의 왕복 포함(9) |
+| 11 | 결과의 `issues` 배열을 호출 사이에 나눠 가짐 | 결정성 두 방언, 20만 개(3) |
+| 12 | 덤프 표본의 한 바이트(`varchar(200)` → `201`) | 그 표본의 테스트(각 1) |
+| 13 | `private.test.ts`: 테이블 수의 단언을 뺌 / `ERDMAKER_PRIVATE_DDL_DIALECT`가 없으면 건너뜀 | 기준 DDL과 `TABLES=11`로 원래는 실패, 변이는 통과 / `ERDMAKER_PRIVATE_DDL`만 주면 원래는 실패, 변이는 건너뜀. 둘 다 그 단언·조건이 일을 한다(`pnpm test`는 변수 없이 돌아 이 변이를 볼 수 없다) |
+| 14 | 왕복 도우미의 입력(손으로 쓴 MySQL 글 둘)을 `ON DELETE SET DEFAULT` 글로 | 그 둘(2). 도우미의 (2)(첫 내보내기 오류 없음)에서 실패한다 |
+| 15 | 한 테이블의 같은 이름 인덱스 가운데 뒤의 것을 버림 | 9.4의 MySQL `duplicate-name` 포함(8) |
+
+살아남은 변이는 없다. 15는 테이블 안의 꼴만 넣었다(PostgreSQL의 스키마 안 두 테이블 꼴은 넣지 않았다). 7의 둘째는 왕복이 아니라 다른 테스트가 잡는다.
+
 ### 시간
 
 (단계 8, 10, 11, 12: 시간 테스트의 잰 값, 108.06초에 더한 `pnpm test`의 시간과 고쳐 적은 예산, `pnpm test:db`의 시간)
 
 - **단계 8 (2026-12-01, WSL2)**: `pnpm test` 137.24초(관문 안. 108.06초에 +29.2초, 단계 7의 113.10초에 +24.1초). 예산 +55초 안이고 단계 10에 약 26초가 남는다. 되풀이(5장 명령, 혼자): `import.perf.test.ts` 15번 모두 통과, 가장 빠른 값의 범위 363 테이블 PostgreSQL 140.4~155.2 ms·MySQL 114.7~123.8 ms(한도 1,000 ms의 16% 아래), 비 PostgreSQL 2.06~2.19·MySQL 2.04~2.21. `import-large.perf.test.ts` 5번 모두 통과, 2,000 테이블 PostgreSQL 819.2~848.9 ms·MySQL 650.5~663.3 ms, 16 MiB PostgreSQL 590.8~615.7 ms·MySQL 799.2~854.6 ms(한도 5,000 ms의 17% 아래). 70%를 넘은 것은 없다. 파일 하나를 혼자 돌리면 `import.perf.test.ts` 약 9.2초, `import-large.perf.test.ts` 약 20.5초다. `synthetic.test.ts`는 약 3초(가져오기 넷과 검증·내보내기), `areas.test.ts`의 새 여덟은 약 2초다(둘 다 `unit`이라 다른 파일과 함께 돈다).
+- **단계 9 (2026-12-01, WSL2)**: `pnpm test` 143.47초(108.06초에 +35.4초, 단계 8에 +6.2초). 예산(약 163초) 안이고 단계 10에 약 19.5초가 남는다. 앞서 변이 실행 바로 뒤에 돈 관문에서는 같은 수에 166.76초였다(되풀이해 잰 값이 아니다). 새 파일을 혼자 돌린 테스트 시간의 합: `roundtrip.test.ts` 약 6.1초(대체 스키마 넷이 약 5.3초), `issues.test.ts` 약 3.7초(괄호·`CASE` 10만 개 약 2.8초), `editor.test.ts` 약 3.7초(대체 스키마 둘의 `resync`). `unit`이라 다른 파일과 함께 돈다.
 
 ### 덤프 표본과 생성기의 상수
 
 (뜬 명령과 이미지 버전, 분석의 글과 다른 줄의 종류, SHA-256과 `counts`를 적은 때와 다시 정한 때)
 
 - **생성기의 상수 (단계 8, 2026-12-01)**: 8.3대로 가져오기의 "문제 0, 엔터티 363, `validateModel` 통과, 내보내기 오류 없음" 넷(방언 × 변형)이 통과한 것을 본 뒤에, 같은 실행에서 찍은 값을 `synthetic.test.ts`에 적었다. 씨앗 20261201, 363 테이블. SHA-256(UTF-8): PostgreSQL 하나 `2a5eb857a5f3787dad8ea6ff667492c8f24fce4ee5dcd775feb8da0d6dd2902c`(587,900자), PostgreSQL 둘 `1b7ebcb5ccea1a58928b4b72560c044d3316e2cfe8c507f4df8c6adb47dbc21a`, MySQL 하나 `20f4a58f43c2e29e93e131df7e8cc39a9c0797b795dddd6437703525d667f1e8`(398,633자), MySQL 둘 `44f7e041475d66ac1e7a5ac47eb72c499e8a0ed550e557417bd9db0c97a72551`. `counts`(넷 모두): 엔터티 363, 속성 4,041, PK 363, `alternate` 42, `inversion` 152, 관계 478, 주제영역 13. 문장: PostgreSQL `imported` 6,172·`ignored` 186(둘 변형 189: `set_config`와 `CREATE SCHEMA` 둘), MySQL `imported` 726·`ignored` 3. `unsupported`·`unparsed`는 0. 스펙 2장의 4(임시 생성기: 컬럼 4,109, FK 427, 영역 11)와 다른 것은 생성기가 달라서다.
+- **덤프 표본 (단계 9, 2026-12-01)**: 떠 있던 `docker-compose.test.yml`의 컨테이너(`postgres:17.11`, `mysql:8.4.13`)에서 `erdmaker_1ad4b3f649e8`(16진 12자)을 만들어 기준 DDL을 넣고 FR-14의 명령으로 떴다(`docker compose exec -T` 안의 `pg_dump -U postgres --schema-only`, `mysqldump -uroot -p… --default-character-set=utf8mb4 --no-data`. 넣을 때의 `mysql`에도 `--default-character-set=utf8mb4`). 두 데이터베이스는 지웠다(끝에 두 서버의 `erdmaker_%` 목록이 비어 있음을 봤다). 명령은 `fixtures/README.md`에 있다. `shop.pg_dump.sql` 688줄·16,735바이트, `shop.mysqldump.sql` 205줄·9,144바이트(스펙 2장의 3의 줄 수와 같다). 한글 주석이 깨지지 않았다(`file`: UTF-8). 관문의 경로 무늬에 걸리는 것이 없다(MySQL 머리의 `Host: localhost`와 데이터베이스 이름은 걸리지 않는다). 분석의 글(`docs/handoff/ddl-import-analyze/shop.*.sql`)과 `diff`: `pg_dump`는 `\restrict`·`\unrestrict`의 글 두 줄만, `mysqldump`는 `-- Host: … Database:`의 데이터베이스 이름과 `-- Dump completed on`의 시각 두 줄만 다르다. 문장은 `pg_dump` 106(읽음 81, 조용히 25), `mysqldump` 68(읽음 20, 조용히 48)이고 둘 다 문제가 없다.
 
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
 
 (구현자 규칙으로 멈춘 것과 리드의 답, 스펙의 기대값이 틀려 같은 조건으로 고친 것, 리뷰의 지적과 대응 커밋, 임시 파서와 견준 결과의 수)
 
 - **단계 8**: 멈추고 물은 것이 없다. 제품 코드(`ddl-import/`)는 고치지 않았다: 생성기의 네 글이 처음부터 문제 0개로 가져와졌고 검증과 내보내기에도 오류가 없었다. **계획과 다른 점**: 생성기(8.2)를 조건 테스트(8.1)보다 먼저 짰다. 그래서 8.1의 테스트가 실패하는 것을 구현 전에 보지 못했고, 대신 8.5의 변이 1~4가 조건·글 모양·상수의 테스트가 실패하는 것을 보였다. 상수는 8.3의 차례(조건과 "문제 0" 뒤)를 지켰다. 생성기 파일과 테스트는 그 폴더의 이름을 읽지도 가져오지도 않는다(테스트는 그 낱말을 `'spi' + 'kes'`로 적는다).
+
+- **단계 9**: 멈추고 물은 것이 없다(9.4의 일곱이 모두 스펙이 말한 `code`로 거부됐다). 제품 코드(`ddl-import/` 아래의 `.ts`)는 고치지 않았다: 9.2~9.5의 테스트가 처음부터 제품 쪽에서 통과했고, 실패한 둘은 테스트 쪽의 잘못이었다(위 "정한 세부"). 그래서 9.7의 변이로 실패를 봤다. **계획과 다른 점**: 9.6의 "구현"이 없다. 편집기의 대체 스키마는 넷이 아니라 둘(PostgreSQL 하나 변형, MySQL 둘 변형)이다(AC-13의 "대체 스키마의 모델", 계획의 "둘"). **리드가 맡긴 것**: 단계 8의 살아남은 변이 7(건너뛰는 문장의 토큰을 글 끝까지 배열에 모아 둠)을 잡는 구조 테스트를 `lexer.test.ts` "렉서와 문장: 단계 9 메모리"에 두 방언으로 더했다. `Lexer.prototype.next`를 감싸(`vi.spyOn`은 결과를 쥐고 있어 쓰지 않는다) 토큰마다 `WeakRef`를 남기고, `INSERT` 2,000문장을 생성기에서 하나씩 꺼낸 뒤(생성기는 열린 채, 글이 끝나기 전) 새 작업에서 `node:v8`의 `--expose-gc`와 `vm`의 `gc()`로 모으면 살아 있는 토큰이 11개(한 문장의 토큰 수) 이하다. 시간을 재지 않는다. 확인: `splitStatements` 안에 배열을 두고 `finish()`가 버리는 토큰을 모으게 한 변이에서 두 테스트가 살아 있는 토큰 20,001·22,000개로 실패하고, `finish()`가 문장 안에서만 쥐고 다음 문장 전에 놓는 변이(FR-02가 허락하는 꼴)는 통과한다. `pnpm test` 두 번에서 흔들리지 않았다.
 
 - **단계 1에서 멈추고 물은 것 넷 (구현자 규칙 (2), 리드의 답은 결정 기록 D-06, 커밋 `9697270`)**. 스펙 글은 문서 단계 전에 리드가 고친다. 답마다 테스트를 넣었다.
   1. MySQL 조건부 주석이 글 끝까지 닫히지 않음(부록 A.1의 조건부 주석 행과 FR-02의 "닫히지 않은 것"): 닫히지 않은 주석이다. `unparsed-statement` 하나, 자리는 그 `/*!`(`/*M!`), 이유 `unterminated comment`. 앞의 끝난 문장은 그대로이고, 남은 문장에 토큰이 없어도 내며, 남은 문장은 읽지 않는다. 열린 조건부 주석 안의 `/*!숫자`는 겹쳐 세지 않고 공백이며 첫 `*/`가 닫는다. 안의 보통 `/* … */`는 자기 `*/`로 닫힌다. 테스트: `lexer.test.ts` "렉서와 문장: 주석"의 겹침과 보통 주석, "닫히지 않은 것"의 조건부 주석, `statements.test.ts`의 조건부 주석 세 글.
@@ -993,5 +1034,5 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 ---
 
-마지막 수정: 2026-12-01 (단계 7 완료)
-상태: 진행 중 (단계 7/12 완료)
+마지막 수정: 2026-12-01 (단계 9 완료)
+상태: 진행 중 (단계 9/12 완료)
