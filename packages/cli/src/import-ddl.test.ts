@@ -994,6 +994,116 @@ describe('import ddl', () => {
       },
     );
   });
+  // Stage 10 review (D-06): inputs that tell apart what the golden DDL and
+  // the cases above cannot.
+  describe('단계 10 리뷰', () => {
+    const TWO_SCHEMAS =
+      'CREATE TABLE s0.p (id int PRIMARY KEY);\nCREATE TABLE s1.q (id int PRIMARY KEY);\n';
+
+    test('two schemas give two subject areas, and --no-subject-areas gives the one area', async () => {
+      const path = await file(TWO_SCHEMAS);
+      const out = join(await folder(), 'm');
+      const result = await run(
+        'import',
+        'ddl',
+        path,
+        '--dialect',
+        'postgresql',
+        '--out',
+        out,
+      );
+      expect(result).toEqual({
+        code: 0,
+        stderr: '',
+        stdout:
+          `Imported: 2 entities, 2 attributes, 0 relationships, 2 subject area(s) into ${out}\n` +
+          'Statements: 2 imported, 0 ignored, 0 unsupported, 0 not read\n',
+      });
+      const areas = Object.keys(await filesIn(out))
+        .filter((one) => one.startsWith('subject-areas/'))
+        .sort();
+      expect(areas).toEqual(['subject-areas/s0.yaml', 'subject-areas/s1.yaml']);
+
+      const none = join(await folder(), 'm');
+      const without = await run(
+        'import',
+        'ddl',
+        path,
+        '--dialect',
+        'postgresql',
+        '--out',
+        none,
+        '--no-subject-areas',
+      );
+      expect(without).toEqual({
+        code: 0,
+        stderr: '',
+        stdout:
+          `Imported: 2 entities, 2 attributes, 0 relationships, 1 subject area(s) into ${none}\n` +
+          'Statements: 2 imported, 0 ignored, 0 unsupported, 0 not read\n',
+      });
+      expect(
+        Object.keys(await filesIn(none)).filter((one) =>
+          one.startsWith('subject-areas/'),
+        ),
+      ).toEqual(['subject-areas/all.yaml']);
+    });
+
+    test.each([
+      ['--out', ['--dialect', 'mysql', '--out', '']],
+      ['--dialect', ['--dialect', '', '--out', 'd']],
+    ])(
+      'an empty value after %s: the usage of import ddl, nothing written',
+      async (_, options) => {
+        const cwd = await folder();
+        const path = join(cwd, 'in.sql');
+        await writeFile(path, TABLE);
+        expectExit2(
+          await runIn(cwd, 'import', 'ddl', path, ...options),
+          IMPORT_USAGE,
+        );
+        expect(await readdir(cwd)).toEqual(['in.sql']);
+      },
+    );
+
+    test('a path through a file: Not a file', async () => {
+      const path = join(await file(TABLE), 'x');
+      expectExit2(
+        await run('import', 'ddl', path, '--dialect', 'mysql', '--out', 'd'),
+        `Not a file: ${path}`,
+      );
+    });
+
+    test('a device as the file: Not a file', async () => {
+      expectExit2(
+        await run(
+          'import',
+          'ddl',
+          '/dev/null',
+          '--dialect',
+          'mysql',
+          '--out',
+          'nn',
+        ),
+        'Not a file: /dev/null',
+      );
+    });
+
+    test('a file name that starts with -: the usage of import ddl', async () => {
+      expectExit2(
+        await run(
+          'import',
+          'ddl',
+          '-x.sql',
+          '--dialect',
+          'mysql',
+          '--out',
+          'd',
+        ),
+        IMPORT_USAGE,
+      );
+    });
+  });
 });
 
 /** `text` as a literal part of a regular expression. */
