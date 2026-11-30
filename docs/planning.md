@@ -321,7 +321,7 @@ v0에 넣지 않은 것: N항 관계, 서브타입의 물리 통합·분리 옵�
 | 캔버스 | [React Flow (xyflow)](https://github.com/xyflow/xyflow) | MIT | 노드를 React 컴포넌트로 그린다. ChartDB와 Liam이 쓴다. tldraw는 상용 라이선스라 제외 |
 | 자동 배치 | [elkjs](https://github.com/kieler/elkjs) | EPL-2.0 | 참고 화면이 이미 ELK를 쓴다. 약한 카피레프트라 수정 없이 의존성으로만 쓴다. 대안은 dagre(MIT) |
 | 실행 방식 | PWA + 브라우저의 File System Access API |  | 사용자가 고른 모델 폴더를 화면이 직접 읽고 쓴다. 밖에서 바뀐 파일은 FileSystemObserver로 감지한다. Chrome·Edge 전용이다. 서버와 DB가 없다. 막히면 Node 로컬 프로그램(serve)으로 물러난다 |
-| SQL 파서 | [node-sql-parser](https://github.com/taozhi8833998/node-sql-parser) | Apache-2.0 | 방언별 브라우저 빌드. drawDB와 ChartDB가 쓴다. sql-parser-cst는 GPL-2.0이라 제외 |
+| SQL 파서 | 코어 안의 자체 파서 (의존성 없음) |  | MySQL·PostgreSQL 방언별 렉서와 읽는 문장(테이블·키·FK·인덱스·주석)만의 재귀 하강 파서. 처음에 고른 node-sql-parser(Apache-2.0)는 F07에서 버렸다: 덤프를 통째로 읽지 못하고, 낯선 타입 하나가 테이블 전체를 잃게 하며, 타입과 식의 원문 글자를 주지 않아 왕복이 깨지고, 위치를 일부 노드에만 준다(방언 둘에 584 KB). 근거는 `docs/specs/ddl-import.md`의 결정 1 |
 | DBML | [@dbml/core](https://github.com/holistics/dbml) | Apache-2.0 | DBML ↔ SQL 변환 |
 | 스키마 diff | 자체 모델 diff + [sqldef](https://github.com/sqldef/sqldef) 검토 | MIT | 모델 간 diff는 코어가 한다. DB 대상 ALTER 생성에 sqldef(MySQL, PostgreSQL, SQLite, MSSQL)를 검토. [Atlas](https://atlasgo.io/community-edition)는 커뮤니티판에 Oracle·MSSQL 드라이버와 뷰·트리거가 빠져 있어 기본 엔진으로 쓰지 않는다 |
 | Git | isomorphic-git (읽기만) | MIT | 화면이 .git 폴더에서 기준 버전의 파일을 읽어 모델 diff에 쓴다. CLI는 시스템의 git을 쓴다. 쓰기와 인증은 사용자의 Git 클라이언트가 한다. mergetool·difftool 등록은 CLI로 한다(2단계) |
