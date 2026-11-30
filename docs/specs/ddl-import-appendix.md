@@ -80,7 +80,7 @@
 | (MySQL) `ADD` + [`UNIQUE`·`FULLTEXT`·`SPATIAL`] `KEY`·`INDEX` | 키(3) |
 | `ADD PARTITION` | `unsupported-alter` |
 | 그 밖의 `ADD [COLUMN] [IF NOT EXISTS]` | 컬럼 정의(3)를 컬럼 목록 **끝에** 붙인다. MySQL에서 끝의 `FIRST`나 `AFTER <컬럼>`은 떼고 `option-ignored`다 |
-| (MySQL) `MODIFY [COLUMN]` | 컬럼 정의(3)로 그 이름의 컬럼을 **통째로 바꾼다**(자리와 처음 적힌 이름은 그대로, 타입 글자·NULL 여부·기본값·주석은 새 정의의 것). 컬럼 절의 `PRIMARY KEY`·`UNIQUE`는 키를 더한다. 끝의 `FIRST`·`AFTER`는 위와 같다. 컬럼이 없으면 `unknown-column` |
+| (MySQL) `MODIFY [COLUMN]` | 컬럼 정의(3)로 그 이름의 컬럼을 **통째로 바꾼다**(자리와 처음 적힌 이름은 그대로, 타입 글자·NULL 여부·기본값·주석은 새 정의의 것). 컬럼 절의 `PRIMARY KEY`·`UNIQUE`는 키를 더한다(`MODIFY`를 되풀이하면 그때마다 더한다. 둘째 PK는 `duplicate-primary-key`). `SERIAL`이 품은 키는 여기서 더하지 않고 글이 끝난 뒤에 한 번 본다(본문 FR-05). 끝의 `FIRST`·`AFTER`는 위와 같다. 컬럼이 없으면 `unknown-column` |
 | `ALTER [COLUMN] <c>` + `SET DEFAULT <식>`, `DROP DEFAULT`, `SET NOT NULL`, `DROP NOT NULL` | 그 컬럼의 기본값과 NULL 여부를 고친다 |
 | (PostgreSQL) `ALTER [COLUMN] <c> ADD GENERATED … AS IDENTITY [( … )]` | 본문 FR-05 |
 | `ALTER [COLUMN] <c>` + `SET STATISTICS`·`SET STORAGE`·`SET COMPRESSION`·`SET (`·`RESET (` | 조용히 |
@@ -137,7 +137,7 @@ search-path   := SET search_path (= | TO) 항목 {"," 항목}        ← 항목�
   | `ENFORCED`, `NOT ENFORCED` | 둘 다 | 조용히 | 조용히 | 조용히 |
 
   MySQL의 컬럼 속성(`AUTO_INCREMENT`, `VISIBLE`, `COLUMN_FORMAT` 등)과 PostgreSQL의 `COLLATE <한정이름>`·`GENERATED …`·`STORAGE`·`COMPRESSION`은 제약의 옵션이 아니라 타입토큰이다. `INITIALLY` 뒤가 `DEFERRED`도 `IMMEDIATE`도 아니면 문법에 맞지 않는다.
-- **기본값의 멈춤 낱말**(괄호 깊이 0이고 `CASE … END`의 밖, 값의 둘째 토큰부터. 본문 FR-06): 두 방언 공통 `NOT`, `NULL`, `DEFAULT`, `PRIMARY`, `UNIQUE`, `REFERENCES`, `CHECK`, `CONSTRAINT`, `COLLATE`, `GENERATED`, `STORAGE`, `COMPRESSION`, `DEFERRABLE`, `INITIALLY`. MySQL은 더해서 `COMMENT`, `KEY`, `ON`, `AS`, `AUTO_INCREMENT`, `CHARACTER`, `CHARSET`, `VISIBLE`, `INVISIBLE`, `COLUMN_FORMAT`, `SRID`, `ENGINE_ATTRIBUTE`, `SECONDARY_ENGINE_ATTRIBUTE`. PostgreSQL에 `CHARACTER`가 없는 것은 `DEFAULT 'x'::character varying` 때문이다(실행).
+- **기본값의 멈춤 낱말**(괄호 깊이 0이고 `CASE … END`의 밖, 값의 둘째 토큰부터. 끊긴 값이 연산자나 `IS`·`NOT`·`AND` 같은 낱말로 끝나면 그 문장은 읽지 못한 것이다. 본문 FR-06): 두 방언 공통 `NOT`, `NULL`, `DEFAULT`, `PRIMARY`, `UNIQUE`, `REFERENCES`, `CHECK`, `CONSTRAINT`, `COLLATE`, `GENERATED`, `STORAGE`, `COMPRESSION`, `DEFERRABLE`, `INITIALLY`. MySQL은 더해서 `COMMENT`, `KEY`, `ON`, `AS`, `AUTO_INCREMENT`, `CHARACTER`, `CHARSET`, `VISIBLE`, `INVISIBLE`, `COLUMN_FORMAT`, `SRID`, `ENGINE_ATTRIBUTE`, `SECONDARY_ENGINE_ATTRIBUTE`. PostgreSQL에 `CHARACTER`가 없는 것은 `DEFAULT 'x'::character varying` 때문이다(실행).
 - **꼬리**: 테이블 제약의 닫는 괄호(FK는 `참조`) 뒤의 토큰이다. **키의 옵션은 본문 FR-07의 표가 전부다**: 괄호 앞뒤의 `USING <방법>`, 괄호 뒤의 `INCLUDE`·`DEFERRABLE`·`INITIALLY DEFERRED`, `UNIQUE` 뒤의 `NULLS NOT DISTINCT`는 그 표대로 경고하고, 표의 "그 밖의 꼬리"만 조용히 버린다. `CHECK`와 FK의 꼬리(`NOT ENFORCED`, `NO INHERIT`)는 조용하다.
 - **제약의 이름**: FK의 이름은 `CONSTRAINT`가 준 것뿐이다. MySQL의 `FOREIGN KEY idx (…)`의 `idx`는 인덱스의 이름이라 읽고 버린다(`CONSTRAINT`가 없으면 이름 없는 FK다. 본문 FR-08. 실행: 서버가 FK를 `t_ibfk_1`, 인덱스를 `idx`로 만든다). MySQL의 `UNIQUE`·`KEY`는 `CONSTRAINT`의 이름이 있으면 그것, 없으면 뒤의 인덱스 이름이다(`CONSTRAINT`와 인덱스 이름이 둘 다 있을 때 서버가 고르는 쪽은 확인하지 않았다). MySQL의 PK는 이름을 버린다.
 - **테이블옵션**: 닫는 괄호 뒤의 토큰. MySQL의 `COMMENT [=] <글 리터럴>`은 테이블 주석이다. PostgreSQL의 `INHERITS`는 `option-ignored`다. 그 밖은 조용히 버린다(`ENGINE=`, `DEFAULT CHARSET=`, `COLLATE=`, `AUTO_INCREMENT=`, `ROW_FORMAT=`, `PARTITION BY …`, `WITH (…)`, `TABLESPACE`).
