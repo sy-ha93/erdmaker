@@ -1,0 +1,399 @@
+# F07 `ddl-import` 스펙의 부록
+
+[ddl-import.md](./ddl-import.md)의 일부다. 규범이고, 본문과 어긋나면 구현을 멈추고 보고한다. "실행"은 2026-11-30에 본문 2장의 임시 스크립트나 PostgreSQL 17.11·MySQL 8.4.13 컨테이너로 돌려 본 것, "규칙"은 돌려 보지 않고 정한 것, "기억"은 문서도 실행도 거치지 않은 것이다. 공식 문서의 쪽은 보지 않았다.
+
+## 부록 A. 읽는 글
+
+### 1. 렉서
+
+**공통**
+
+- **공백 글자**는 여섯이다: U+0020, U+0009, U+000A, U+000D, U+000C, U+000B.
+- **낱말**: 첫 글자가 `A`~`Z`, `a`~`z`, `_`, U+0080 이상이고, 이어서 그 글자들과 `0`~`9`, `$`. 낱말을 견줄 때(키워드)는 ASCII 대소문자를 가리지 않는다. 인용된 식별자와 글 리터럴은 키워드가 아니다.
+- **수**: `<숫자들>[.<숫자들>][e|E[+|-]<숫자들>]` 또는 `.<숫자들>[…]`. 수 바로 뒤에 낱말 글자가 붙어 있으면 통째로 낱말 하나다(`0x1F`, `2fa_code`).
+- **기호**: 그 밖의 글자 하나. `::`만 두 글자가 한 토큰이다.
+- 토큰마다 입력에서의 시작과 끝을 든다. 글자를 잇는 법(본문 FR-05)과 자리(본문 FR-01)가 이것을 쓴다.
+
+| | `postgresql` | `mysql` |
+| --- | --- | --- |
+| 줄 주석 | `--`부터 줄 끝 | `--` 뒤가 공백 글자·U+0020 미만의 글자·글의 끝일 때 줄 끝까지(`--x`는 주석이 아니다). `#`부터 줄 끝 |
+| 묶음 주석 | `/* … */`. 겹친다(`/* a /* b */ c */`가 하나) | `/* … */`. 겹치지 않는다 |
+| 조건부 주석 | 없다 | `/*!`와 `/*M!` 뒤에 숫자들이 이어진 것까지가 공백이고, 그 안의 글은 보통 글처럼 읽는다. 짝이 되는 `*/`가 공백이다(열린 조건부 주석이 있을 때의 `*/`). 문장의 끝 글자 뒤에서 닫혀도 된다(`/*!40101 SET … */;`) |
+| 글 리터럴 | `'…'`. 안의 `''`는 `'`. `\`는 글자다 | `'…'`와 `"…"`. 안의 같은 따옴표 둘은 하나. `\`는 이스케이프: `\0`(U+0000), `\b`, `\n`, `\r`, `\t`, `\Z`(U+001A), `\%`와 `\_`는 두 글자 그대로, 그 밖의 `\x`는 `x` |
+| 이스케이프 리터럴 | 낱말 `E`나 `e` 바로 뒤에 `'`가 붙은 것. `\n`, `\t`, `\r`, `\b`, `\f`를 풀고 그 밖의 `\x`는 `x`다(8진·16진·유니코드 꼴은 풀지 않는다). `''`는 `'` | 없다 |
+| 달러 인용 | `$<꼬리표>$ … $<꼬리표>$`. 꼬리표는 빈 글이거나 `$` 없는 낱말. 토큰 하나이고 값은 쓰지 않는다 | 없다 |
+| 인용된 식별자 | `"…"`. 안의 `""`는 `"` | `` `…` ``. 안의 ``` `` ```는 `` ` `` |
+| 그 밖의 접두 리터럴 | `U&'…'`, `B'…'`, `X'…'`는 낱말(과 기호)과 글 리터럴이 붙은 토큰들이다. 리터럴 하나가 아니므로 기본값에서는 식이 되고 `COMMENT ON`에서는 읽지 못한 문장이다 | `_utf8mb4'x'`, `N'x'`, `b'0'`도 같다(기본값은 식) |
+| 문장의 끝 | `;` | 끝 글자(처음에는 `;`). 문장의 첫 토큰이 낱말 `DELIMITER`이면 그 줄의 나머지에서 앞뒤 공백을 뗀 글이 새 끝 글자다(비었으면 그대로). 그 줄이 문장 하나다 |
+| 줄 하나짜리 문장 | 문장의 첫 토큰 자리의 `\`부터 줄 끝까지(psql 메타 명령) | `DELIMITER` 줄 |
+| 데이터 줄 | 첫 낱말이 `COPY`이고 끝의 두 낱말이 `FROM stdin`인 문장의 `;` 뒤부터, `\.`뿐인 줄까지(그 줄 포함. 없으면 글의 끝까지) 건너뛴다 | 없다 |
+
+"실행": 표의 행마다 본문 2장의 덤프나 손으로 쓴 글로 돌렸다. `/*M!`, `\Z`·`\%`, 겹친 주석, `--x`는 규칙이다.
+
+### 2. 문장의 분류
+
+문장의 첫 낱말들로 정한다. 위에서부터 보고 처음 맞는 행이다. `[OR REPLACE]`는 `CREATE` 바로 뒤에서 건너뛴다.
+
+| 첫 낱말들 | 분류 |
+| --- | --- |
+| (PostgreSQL) psql 메타 명령 줄. (MySQL) `DELIMITER` 줄 | 조용히 |
+| `CREATE` + `TEMPORARY`·`TEMP`(앞의 `GLOBAL`·`LOCAL`은 건너뛴다) | 알림. 표시 `CREATE TEMPORARY TABLE` |
+| `CREATE` + [`GLOBAL`·`LOCAL`·`UNLOGGED`] + `TABLE` | 이름 뒤가 `(`이면 **읽는다**. 아니면 알림: 뒤의 낱말이 `PARTITION`이면 표시 `CREATE TABLE … PARTITION OF`, `LIKE`이면 `CREATE TABLE … LIKE`, `AS`이면 `CREATE TABLE … AS`, 그 밖에는 `CREATE TABLE without a column list` |
+| `CREATE` + [`UNIQUE`] + [(MySQL) `FULLTEXT`·`SPATIAL`] + `INDEX` | **읽는다** |
+| `CREATE` + `SCHEMA`, `DATABASE`, `SEQUENCE`, `EXTENSION`, `ROLE`, `USER`, `TABLESPACE`, `COLLATION`, `PUBLICATION`, `SUBSCRIPTION`, `SERVER`, `LANGUAGE`, `STATISTICS`, `OPERATOR`, `CAST`, `CONVERSION`, `ACCESS`, `TEXT`, `LOGFILE` | 조용히 |
+| 그 밖의 `CREATE` | 알림. 표시는 `CREATE <다음 낱말을 대문자로>`(`CREATE VIEW`, `CREATE MATERIALIZED`, `CREATE TRIGGER`, `CREATE FUNCTION`, `CREATE PROCEDURE`, `CREATE TYPE`, `CREATE DOMAIN`, `CREATE DEFINER`, `CREATE ALGORITHM`), 다음 토큰이 낱말이 아니면 `CREATE` |
+| `ALTER TABLE` | 아래 "동작"의 표. 조용히 건너뛰는 동작뿐이면 조용히, 아니면 **읽는다** |
+| 그 밖의 `ALTER` | 조용히 |
+| `DROP TABLE` | **읽는다** |
+| `DROP INDEX` | 알림. 표시 `DROP INDEX` |
+| 그 밖의 `DROP` | 조용히 |
+| (PostgreSQL) `COMMENT ON TABLE`, `COMMENT ON COLUMN` | **읽는다** |
+| (PostgreSQL) 그 밖의 `COMMENT ON` | 조용히 |
+| (MySQL) `USE` | **읽는다** |
+| (PostgreSQL) `SET search_path`(둘째 토큰이 그 낱말) | **읽는다** |
+| `SET`, `SELECT`, `BEGIN`, `START`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, `LOCK`, `UNLOCK`, `GRANT`, `REVOKE`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, `TRUNCATE`, `COPY`, `ANALYZE`, `VACUUM`, `REINDEX`, `CLUSTER`, `REFRESH`, `RESET`, `SHOW`, `CALL`, `DO`, `FLUSH`, `SECURITY` | 조용히 |
+| 그 밖(첫 토큰이 낱말이 아닌 것 포함) | 읽지 못했다(`statement: not a statement the import reads`) |
+
+조용히 건너뛰는 문장과 알리는 문장은 첫 낱말들만 보고 나머지를 읽지 않는다(문법을 검사하지 않는다).
+
+**`ALTER TABLE [IF EXISTS] [ONLY] <이름> [*] <동작>[, <동작>…]`의 동작**. 괄호 깊이 0의 쉼표로 나눈다. 동작을 모두 읽은 뒤에 적용한다(하나라도 문법에 맞지 않으면 문장 전체가 읽지 못한 것이다). 조용히 건너뛰는 동작이 아닌 동작이 하나라도 있는데 테이블이 없으면 `unknown-table` 하나로 끝난다.
+
+| 동작의 첫 낱말들 | 하는 일 |
+| --- | --- |
+| `ADD` + [`CONSTRAINT` …] `PRIMARY KEY`·`UNIQUE`·`FOREIGN KEY`·`CHECK`·`EXCLUDE` | 테이블 제약(3). `CHECK`·`EXCLUDE`는 `constraint-ignored` |
+| (MySQL) `ADD` + [`UNIQUE`·`FULLTEXT`·`SPATIAL`] `KEY`·`INDEX` | 키(3) |
+| `ADD PARTITION` | `unsupported-alter` |
+| 그 밖의 `ADD [COLUMN] [IF NOT EXISTS]` | 컬럼 정의(3)를 컬럼 목록 **끝에** 붙인다. MySQL에서 끝의 `FIRST`나 `AFTER <컬럼>`은 떼고 `option-ignored`다 |
+| (MySQL) `MODIFY [COLUMN]` | 컬럼 정의(3)로 그 이름의 컬럼을 **통째로 바꾼다**(자리와 처음 적힌 이름은 그대로, 타입 글자·NULL 여부·기본값·주석은 새 정의의 것). 컬럼 절의 `PRIMARY KEY`·`UNIQUE`는 키를 더한다. 끝의 `FIRST`·`AFTER`는 위와 같다. 컬럼이 없으면 `unknown-column` |
+| `ALTER [COLUMN] <c>` + `SET DEFAULT <식>`, `DROP DEFAULT`, `SET NOT NULL`, `DROP NOT NULL` | 그 컬럼의 기본값과 NULL 여부를 고친다 |
+| (PostgreSQL) `ALTER [COLUMN] <c> ADD GENERATED … AS IDENTITY [( … )]` | 본문 FR-05 |
+| `ALTER [COLUMN] <c>` + `SET STATISTICS`·`SET STORAGE`·`SET COMPRESSION`·`SET (`·`RESET (` | 조용히 |
+| 그 밖의 `ALTER [COLUMN] <c>`(`TYPE`, `SET DATA TYPE`, `DROP IDENTITY` 등) | `unsupported-alter` |
+| `OWNER`, `ENABLE`, `DISABLE`, `CLUSTER`, `REPLICA`, `FORCE`, `NO`, `VALIDATE`, `RESET`, `AUTO_INCREMENT`, `ENGINE`, `DEFAULT`, `CONVERT`, `ROW_FORMAT`, `SET`(`SET SCHEMA`는 아니다), 빈 동작 | 조용히 |
+| 그 밖(`DROP …`, `RENAME …`, `CHANGE …`, `ATTACH PARTITION`, `SET SCHEMA`, `INHERIT` 등) | `unsupported-alter` |
+
+### 3. 읽는 문장의 문법
+
+`[x]`는 없어도 되는 것, `{x}`는 0번 이상, `(pg)`·`(my)`는 그 방언에서만이다. 이름은 낱말이나 인용된 식별자이고, 한정된 이름은 `.`으로 이은 것 셋까지다(마지막이 테이블, 그 앞이 스키마, 셋이면 맨 앞은 버린다). 문법이 받지 못한 첫 토큰이 `unparsed-statement`의 자리다.
+
+```
+create-table  := CREATE … TABLE [IF NOT EXISTS] 한정이름 "(" 요소 {"," 요소} ")" 테이블옵션
+요소          := 테이블제약 | (pg) LIKE …            ← option-ignored(LIKE), 요소를 버린다
+              | 컬럼
+컬럼          := 이름 {타입토큰 | 컬럼절}
+테이블제약    := [CONSTRAINT [이름]] ( PRIMARY KEY [(my) USING 낱말] "(" 키요소들 ")"
+                                   | UNIQUE [(my) KEY|INDEX] [(my) 이름] [(pg) NULLS [NOT] DISTINCT] [USING 낱말] "(" 키요소들 ")"
+                                   | FOREIGN KEY [(my) 이름] "(" 이름들 ")" 참조
+                                   | CHECK "(" … ")" | EXCLUDE … ) 꼬리
+              | (my) (KEY|INDEX) [이름] [USING 낱말] "(" 키요소들 ")" 꼬리
+              | (my) (FULLTEXT|SPATIAL) [KEY|INDEX] [이름] "(" 키요소들 ")" 꼬리
+참조          := REFERENCES 한정이름 ["(" 이름들 ")"]
+                 { MATCH 낱말 | ON (DELETE|UPDATE) 동작 | [NOT] DEFERRABLE | INITIALLY 낱말 | NOT VALID }
+동작          := CASCADE | RESTRICT | NO ACTION | SET (NULL|DEFAULT) ["(" … ")"]
+키요소        := 이름 {ASC | DESC | NULLS 낱말 | COLLATE 이름 | 이름}      ← 끝의 이름은 연산자 클래스
+              | (my) 이름 "(" 수 ")"                                      ← 접두 길이: index-skipped
+              | 그 밖(괄호로 시작하는 것, 이름 뒤에 다른 것이 오는 것)     ← 식: index-skipped
+create-index  := CREATE [UNIQUE] [(my) FULLTEXT|SPATIAL] INDEX [CONCURRENTLY] [IF NOT EXISTS] [이름]
+                 [(my) USING 낱말] ON [ONLY] 한정이름 [USING 낱말] "(" 키요소들 ")"
+                 { INCLUDE … | NULLS [NOT] DISTINCT | WHERE … | 그 밖의 토큰 }
+comment-on    := COMMENT ON (TABLE 한정이름 | COLUMN 한정이름 "." 이름) IS (글리터럴 | NULL)
+drop-table    := DROP TABLE [IF EXISTS] 한정이름 {"," 한정이름} [CASCADE | RESTRICT]
+use           := USE 이름
+search-path   := SET search_path (= | TO) 항목 {"," 항목}        ← 항목은 낱말(접는다), 인용된 식별자, 글 리터럴
+```
+
+- `create-table`의 `…`는 분류 표가 건너뛴 낱말들이다. 요소가 하나도 없는 `( )`는 문법에 맞지 않는다.
+- **요소가 테이블 제약인지**: 첫 토큰이 낱말 `CONSTRAINT`, `PRIMARY`, `UNIQUE`, `FOREIGN`, `CHECK`, `EXCLUDE`, (MySQL) `KEY`, `INDEX`, `FULLTEXT`, `SPATIAL`이면 테이블 제약, PostgreSQL에서 `LIKE`이면 그 요소, 아니면 컬럼이다. 이 낱말들과 같은 이름의 컬럼은 인용해야 한다(두 DBMS의 예약어다. 기억).
+- **컬럼절**(읽는 절. 괄호 깊이 0에서 그 낱말로 시작한다): `NOT NULL`. `NULL`. `DEFAULT <기본값의 글>`. (MySQL) `COMMENT <글 리터럴>`. `PRIMARY KEY`. (MySQL) `KEY` 혼자(= `PRIMARY KEY`). `UNIQUE [(my) KEY]`. `CONSTRAINT <이름>`(바로 다음의 `PRIMARY KEY`·`UNIQUE`·`REFERENCES`·`CHECK`의 이름). `참조`. `CHECK "(" … ")" [NO INHERIT] [[NOT] ENFORCED]`. 그 밖의 토큰은 모두 **타입토큰**이다(본문 FR-05). `NOT` 뒤가 `NULL`이 아니면 `NOT`도 타입토큰이다.
+- **기본값의 멈춤 낱말**(괄호 깊이 0, 값의 둘째 토큰부터): 두 방언 공통 `NOT`, `NULL`, `DEFAULT`, `PRIMARY`, `UNIQUE`, `REFERENCES`, `CHECK`, `CONSTRAINT`, `COLLATE`, `GENERATED`, `STORAGE`, `COMPRESSION`, `DEFERRABLE`, `INITIALLY`. MySQL은 더해서 `COMMENT`, `KEY`, `ON`, `AS`, `AUTO_INCREMENT`, `CHARACTER`, `CHARSET`, `VISIBLE`, `INVISIBLE`, `COLUMN_FORMAT`, `SRID`, `ENGINE_ATTRIBUTE`, `SECONDARY_ENGINE_ATTRIBUTE`. PostgreSQL에 `CHARACTER`가 없는 것은 `DEFAULT 'x'::character varying` 때문이다(실행).
+- **꼬리**: 테이블 제약의 닫는 괄호(FK는 `참조`) 뒤의 토큰은 읽지 않고 버린다. 조용하다(`USING INDEX TABLESPACE`, `INCLUDE (…)`, `NOT ENFORCED`, `COMMENT '…'`, `VISIBLE`, `USING BTREE`). 테이블 제약 안의 `USING <낱말>`도 조용하다. `UNIQUE NULLS [NOT] DISTINCT`는 `option-ignored`(`NULLS NOT DISTINCT`)다.
+- **제약의 이름**: MySQL의 `CONSTRAINT c FOREIGN KEY idx (…)`는 `c`가 이름이고, `CONSTRAINT`가 없으면 `idx`가 이름이다. MySQL의 PK는 이름을 버린다.
+- **테이블옵션**: 닫는 괄호 뒤의 토큰. MySQL의 `COMMENT [=] <글 리터럴>`은 테이블 주석이다. PostgreSQL의 `INHERITS`는 `option-ignored`다. 그 밖은 조용히 버린다(`ENGINE=`, `DEFAULT CHARSET=`, `COLLATE=`, `AUTO_INCREMENT=`, `ROW_FORMAT=`, `PARTITION BY …`, `WITH (…)`, `TABLESPACE`).
+- **`create-index`**: `USING btree`(대소문자 무시)는 조용하고 그 밖의 방법은 `option-ignored`(`USING <적힌 글>`)다. MySQL의 `ON` 앞 `USING`은 조용하다. `WHERE`는 `index-skipped`, `INCLUDE`와 `NULLS … DISTINCT`는 `option-ignored`다. 이름이 없는 인덱스는 이름 없는 키다(본문 FR-07의 둘째 무리).
+- **`comment-on`**: 글 리터럴은 토큰 하나여야 한다(이스케이프 리터럴 포함). 한정이름의 마지막 조각이 컬럼이다. 값이 빈 글이면 주석이 없는 것이다.
+- **`search-path`**: 둘째 토큰이 낱말 `search_path`일 때만이다(`SET LOCAL search_path`와 `SET SESSION search_path`는 조용히 건너뛰는 `SET`이다. 규칙).
+
+### 4. 덤프에서 읽는 것(실행)
+
+| 덤프가 적는 것 | 결과 |
+| --- | --- |
+| `pg_dump`: `\restrict <글>`, `\unrestrict <글>`, `SET …`, `SELECT pg_catalog.set_config(…)`, `CREATE SCHEMA`, `ALTER … OWNER TO`, `CREATE SEQUENCE`, `ALTER SEQUENCE … OWNED BY` | 조용히 |
+| `pg_dump`: `CREATE TABLE public."ADDRESS" ( … )`(컬럼과 `CHECK`만), `COMMENT ON`, `ALTER TABLE ONLY … ADD CONSTRAINT … PRIMARY KEY\|UNIQUE\|FOREIGN KEY`, `CREATE INDEX … USING btree`, `ALTER TABLE ONLY … ALTER COLUMN … SET DEFAULT nextval(…)`, `ALTER TABLE … ALTER COLUMN … ADD GENERATED ALWAYS AS IDENTITY (…)` | 읽는다 |
+| `pg_dump`: `CREATE TYPE`, `CREATE FUNCTION … AS $$ … $$`, `CREATE VIEW`, `CREATE TRIGGER` | 알림 |
+| `mysqldump`: `/*!40101 SET … */`, `/*!50001 DROP VIEW IF EXISTS … */`, `DELIMITER ;;` | 조용히 |
+| `mysqldump`: `DROP TABLE IF EXISTS`, `CREATE TABLE … ( 컬럼, PRIMARY KEY, UNIQUE KEY, KEY, CONSTRAINT … FOREIGN KEY ) ENGINE=… COMMENT='…'`, `DEFAULT NULL`, `DEFAULT '0.50'` | 읽는다(`DROP`은 없는 테이블이라 하는 일이 없고 `imported`에 센다). FK와 이름·컬럼이 같은 `KEY`는 버린다 |
+| `mysqldump`: `/*!50003 CREATE*/ /*!50017 DEFINER=…*/ /*!50003 TRIGGER … */`, `/*!50001 CREATE VIEW … */`, `/*!50001 CREATE ALGORITHM=UNDEFINED */` | 알림(표시 `CREATE DEFINER`, `CREATE VIEW`, `CREATE ALGORITHM`) |
+
+## 부록 B. 타입 되돌리기
+
+**철자**는 견주는 데만 쓰고 모델에 적지 않는다.
+
+1. **정리**: 타입 글자에서 따옴표(`'`, `"`, `` ` ``) 밖의 `A`~`Z`를 `a`~`z`로 바꾼다. 그다음 글 전체에서 공백 글자가 이어진 것을 U+0020 하나로 줄이고, `(`·`)`·`,`의 앞뒤 공백을 없애고, 앞뒤 공백을 뗀다. `NUMERIC(10, 2)`는 `numeric(10,2)`다.
+2. **이름 찾기**: 아래 표의 이름 가운데, 정리한 글이 그 이름으로 시작하고 바로 뒤의 글자가 `a`~`z`·`0`~`9`·`_`·`$`가 아닌 것 중 **가장 긴 것**. 없으면 논리 타입이 없고 철자는 정리한 글이다.
+3. **매개변수**: 이름 바로 뒤의 `(<숫자들>)`이나 `(<숫자들>,<숫자들>)`. PostgreSQL의 `timestamp`와 `time`은 그 뒤의 ` with time zone`이나 ` without time zone`도 읽는다(`timestamp(3) with time zone`). 그 뒤에 남은 글이 **나머지**다.
+4. **논리 타입**: 행의 "매개변수" 칸대로다. 맞지 않으면(받지 않는 매개변수, `length`·`precision`이 1 미만, 안전한 정수가 아님) 논리 타입이 없고 철자는 정리한 글이다. 나머지가 `[`로 시작하면(배열) 논리 타입이 없다.
+5. **철자**: 나머지가 비었고 행에 "철자" 칸이 있으면 그 칸의 글(매개변수를 그대로 붙인다), 아니면 정리한 글이다.
+
+"매개변수" 칸: `n`은 `length`(없어도 된다), `n1`은 `length`(없으면 1), `p`는 `precision`(없어도 된다), `ps`는 `precision`과 `scale`(없어도 된다), `너비`는 수를 버린다(표시 너비), `없음`은 매개변수를 받지 않는다.
+
+### `postgresql`
+
+| 이름 | 논리 타입 | 매개변수 | 철자 | 그래서 | 확인 |
+| --- | --- | --- | --- | --- | --- |
+| `integer`, `int4`, `int` | `integer` | 없음 | `integer` | `type`만 | 실행(카탈로그가 셋 다 `integer`) |
+| `smallint`, `int2`, `bigint`, `int8` | `integer` | 없음 | — | 날것을 지킨다 | 실행(`int8`은 `bigint`, `int2`는 `smallint`로 생긴다) |
+| `smallserial`, `serial2`, `serial`, `serial4`, `bigserial`, `serial8` | `integer` | 없음 | — | 날것을 지킨다 | 실행 |
+| `numeric`, `decimal` | `decimal` | `ps` | `numeric[(p[,s])]` | `type`만 | 실행(`decimal(10,2)`가 `numeric(10,2)`) |
+| `double precision`, `float8` | `float` | 없음 | `double precision` | `type`만 | 실행 |
+| `float` | `float` | `p` | `float[(p)]` | `float(p)`는 `type`만. 정밀도 없는 `float`는 날것을 지킨다(`mapType`이 `double precision`을 낸다) | 실행(`float`가 `double precision`, `float(10)`이 `real`로 생긴다) |
+| `real`, `float4` | `float` | 없음 | — | 날것을 지킨다 | 실행 |
+| `boolean`, `bool` | `boolean` | 없음 | `boolean` | `type`만 | 실행 |
+| `character varying`, `varchar` | `string` | `n` | `varchar[(n)]` | 길이가 있으면 `type`만. 길이가 없으면 날것(`mapType`이 `text`를 낸다) | 실행 |
+| `character`, `char`, `bpchar` | `string` | `n1` | — | 날것을 지킨다 | 실행(`char`가 `character(1)`) |
+| `text` | `string` | 없음 | `text` | `type`만 | 실행 |
+| `bytea` | `binary` | 없음 | `bytea` | `type`만 | 규칙 |
+| `date` | `date` | 없음 | `date` | `type`만 | 실행 |
+| `time without time zone`, `time` | `time` | `p` | `time[(p)]` | `type`만 | 실행 |
+| `time with time zone`, `timetz` | `time` | `p` | — | 날것을 지킨다 | 규칙 |
+| `timestamp without time zone`, `timestamp` | `datetime` | `p` | `timestamp[(p)]` | `type`만 | 실행 |
+| `timestamp with time zone`, `timestamptz` | `datetime` | `p` | — | 날것을 지킨다 | 실행 |
+| `json` | `json` | 없음 | `json` | `type`만 | 규칙 |
+| `jsonb` | `json` | 없음 | — | 날것을 지킨다 | 실행(기준 DDL의 `SPEC`) |
+| `uuid` | `uuid` | 없음 | `uuid` | `type`만 | 규칙 |
+
+### `mysql`
+
+정리한 글이 정확히 `tinyint(1)`이면 표보다 먼저 `boolean`이고 철자가 `tinyint(1)`이다.
+
+| 이름 | 논리 타입 | 매개변수 | 철자 | 그래서 | 확인 |
+| --- | --- | --- | --- | --- | --- |
+| `int`, `integer` | `integer` | 너비 | `int` | `type`만(`int(11)`도). `unsigned`가 붙으면 나머지가 있어 날것을 지킨다 | 실행(`int(11)`과 `integer`가 `int`, `int(10) unsigned`가 `int unsigned`) |
+| `tinyint`, `smallint`, `mediumint`, `bigint` | `integer` | 너비 | — | 날것을 지킨다 | 실행(`bigint(20)`이 `bigint`) |
+| `year` | `integer` | 너비 | — | 날것을 지킨다 | 실행 |
+| `decimal`, `numeric`, `dec`, `fixed` | `decimal` | `ps` | `decimal[(p[,s])]` | `type`만 | 실행(`dec(5)`가 `decimal(5,0)`, `fixed`가 `decimal(10,0)`) |
+| `double precision`, `double`, `real` | `float` | 없음(단, `(m,d)`는 받고 철자가 없다) | `double` | `type`만. `double(10,2)`는 날것 | 실행 |
+| `float` | `float` | `p` | `float[(p)]` | `float(p)`는 `type`만. `float`는 날것(`mapType`이 `double`을 낸다) | 실행 |
+| `boolean`, `bool` | `boolean` | 없음 | `tinyint(1)` | `type`만 | 실행 |
+| `varchar` | `string` | `n` | `varchar[(n)]` | `type`만 | 실행 |
+| `char` | `string` | `n1` | — | 날것을 지킨다 | 실행 |
+| `tinytext`, `text`, `mediumtext` | `string` | 없음 | — | 날것을 지킨다 | 실행(`text`) |
+| `longtext` | `string` | 없음 | `longtext` | `type`만 | 실행 |
+| `varbinary` | `binary` | `n` | `varbinary[(n)]` | `type`만 | 규칙 |
+| `binary` | `binary` | `n1` | — | 날것을 지킨다 | 규칙 |
+| `tinyblob`, `blob`, `mediumblob` | `binary` | 없음 | — | 날것을 지킨다 | 규칙 |
+| `longblob` | `binary` | 없음 | `longblob` | `type`만 | 규칙 |
+| `date` | `date` | 없음 | `date` | `type`만 | 실행 |
+| `time` | `time` | `p` | `time[(p)]` | `type`만 | 규칙 |
+| `datetime` | `datetime` | `p` | `datetime[(p)]` | `type`만 | 실행 |
+| `timestamp` | `datetime` | `p` | — | 날것을 지킨다 | 규칙 |
+| `json` | `json` | 없음 | `json` | `type`만 | 실행 |
+
+- "그래서" 칸은 본문 FR-05의 자기 글자 규칙을 이 표와 F06 부록 A에 적용한 결과다(따로 정한 것이 아니다). `mapType`이 `unsupported`를 주는 매개변수(MySQL의 `varchar(70000)`)는 날것을 지킨다.
+- 표에 없는 이름은 논리 타입이 없다: `enum(…)`, `set(…)`, `bit`, `geometry`, `interval`, `money`, `inet`, `xml`, 사용자 정의 타입(`public.mood`, `"char"`), `national varchar`. `uuid`는 MySQL에 없고 `char(36)`은 `string`·36과 날것 `char(36)`이다(F06이 `uuid`를 `char(36)`으로 내지만 되돌리지 않는다).
+- 타입 글자에 부가 절이 붙으면(`bigint AUTO_INCREMENT`, `integer GENERATED ALWAYS AS IDENTITY`, `varchar(10) CHARACTER SET latin1`) 나머지가 비지 않아 날것을 지킨다. 논리 타입은 이름에서 그대로 나온다.
+- 타입 글자 뒤의 순서: F06은 `<타입 글자> [NOT NULL] [DEFAULT …]`와 MySQL의 `COMMENT`를 낸다. 컨테이너가 받는 것을 확인한 글: MySQL `datetime(3) ON UPDATE CURRENT_TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'x'`, `int GENERATED ALWAYS AS (a*2) VIRTUAL NOT NULL`, `bigint unsigned AUTO_INCREMENT NOT NULL`, `varchar(10) CHARACTER SET latin1 COLLATE latin1_bin`. PostgreSQL `integer GENERATED ALWAYS AS IDENTITY NOT NULL`. PostgreSQL의 `text COLLATE "C" NOT NULL`과 `int GENERATED ALWAYS AS (…) STORED`는 가져오고 내보낸 글까지만 봤고 DB에 넣지 않았다.
+
+## 부록 C. 기준 DDL의 기대값
+
+`importDdl(기준 DDL, 방언, { modelId: 'shop' })`의 결과다(실행. 본문 2장의 2). 두 방언이 같고 다른 곳은 적었다.
+
+- **문제**: 없다. **문장**: PostgreSQL 68(모두 읽는다), MySQL 22.
+- **엔터티 10개**(ID): `address`, `category`, `corporate_customer`, `customer`, `order_item`, `orders`, `personal_customer`, `product`, `product_tag`, `tag`. 모두 `nameSource: comment`이고 `physical.schema`가 없다. `name`은 예제의 논리명이다(`orders`가 `주문`).
+- **속성 35개**: `nullable: false` 29, `default` 2(`orders.created_at`의 `{ expression: CURRENT_TIMESTAMP }`, `order_item.qty`의 `1`), `type` 35(`integer` 20, `string` 9, `datetime` 2, `decimal` 2, `date` 1, `json` 1), `physical.types` PostgreSQL 19(`bigint` 18, `jsonb` 1)·MySQL 18(`bigint`), `migratedFrom` 12(모두 항목 하나), `rolenamed` 3(`orders.ship_addr_no`, `orders.bill_addr_no`, `category.parent_ctgr_no`), `nameSource: comment` 35. 예제의 논리 전용 속성 `total_amt`는 없다.
+- **키 14개**: PK 10(ID `pk`. PostgreSQL에서 `customer`만 `pk_customer`와 `physical.name: PK_CUSTOMER`), `alternate` 3(`corporate_customer.ak_biz_reg_no`, `tag.ak_tag_nm`은 이름 없음, `customer.uk_customer_email`은 `physical.name: UK_CUSTOMER_EMAIL`), `inversion` 1(`orders.ix_orders_cust_dtm`, `physical.name: IX_ORDERS_CUST_DTM`). `physical.name`이 있는 키는 PostgreSQL 3개, MySQL 2개다.
+- **관계 12개**. `physical.name`은 `fk_orders_customer`에만 있다(`FK_ORDERS_CUSTOMER`). 나머지 열하나의 ID가 예제의 관계·멤버 ID와 같다.
+
+  | ID | `kind` | `parent` → `child` | `cardinality` | `referentialIntegrity` |
+  | --- | --- | --- | --- | --- |
+  | `category_classifies_product` | 비식별 | `category` → `product` | | |
+  | `category_has_subcategory` | 비식별 | `category` → `category` | `parent: zero-or-one` | |
+  | `customer_has_address` | 비식별 | `customer` → `address` | | `parentDelete: cascade` |
+  | `customer_is_corporate` | 식별 | `customer` → `corporate_customer` | `child: zero-or-one` | |
+  | `customer_is_personal` | 식별 | `customer` → `personal_customer` | `child: zero-or-one` | |
+  | `fk_orders_customer` | 비식별 | `customer` → `orders` | | `parentUpdate: restrict`, `parentDelete: restrict` |
+  | `order_bills_to` | 비식별 | `address` → `orders` | `parent: zero-or-one` | `parentDelete: set-null` |
+  | `order_contains_item` | 식별 | `orders` → `order_item` | | `parentDelete: cascade` |
+  | `order_ships_to` | 비식별 | `address` → `orders` | | |
+  | `product_ordered_as_item` | 비식별 | `product` → `order_item` | | |
+  | `product_tag_product` | 식별 | `product` → `product_tag` | | `parentDelete: cascade` |
+  | `product_tag_tag` | 식별 | `tag` → `product_tag` | | `parentDelete: cascade` |
+
+- **주제영역 1개**: `all`(`전체`), 엔터티 10개. `areaGroups`와 `schemas`가 없다. **파일 25개**: `model.yaml`, 엔터티 10, 관계 12, `subject-areas/all.yaml`, `layouts/all.json`.
+- 이 모델을 내보낸 글이 기준 DDL과 바이트까지 같다(PostgreSQL 6,560바이트, MySQL 4,767바이트).
+- **덤프 표본**: `mysqldump`의 글(68문장: 읽는다 20, 조용히 48)은 위와 파일이 바이트까지 같다. `pg_dump`의 글(106문장: 읽는다 81, 조용히 25)은 엔터티마다 `physical.schema: public`, `model.yaml`에 `schemas: [{ name: public }]`가 더해진 것만 다르다(단위가 하나라 `areaGroups`는 없다).
+
+`model.yaml`(PostgreSQL)과 `layouts/all.json`:
+
+```yaml
+formatVersion: "0.1"
+id: shop
+name: shop
+targets:
+  - dbms: postgresql
+```
+
+```json
+{
+  "formatVersion": "0.1",
+  "subjectArea": "all",
+  "nodes": {
+    "address": { "x": 40, "y": 40 },
+    "category": { "x": 380, "y": 40 },
+    "corporate_customer": { "x": 720, "y": 40 },
+    "customer": { "x": 1060, "y": 40 },
+    "order_item": { "x": 40, "y": 240 },
+    "orders": { "x": 380, "y": 240 },
+    "personal_customer": { "x": 720, "y": 240 },
+    "product": { "x": 1060, "y": 240 },
+    "product_tag": { "x": 40, "y": 480 },
+    "tag": { "x": 380, "y": 480 }
+  }
+}
+```
+
+`entities/orders.yaml`(PostgreSQL. MySQL은 `physical.types`의 키가 `mysql`이다):
+
+```yaml
+id: orders
+name: 주문
+nameSource: comment
+physical:
+  name: ORDERS
+attributes:
+  - id: ord_no
+    name: 주문번호
+    type:
+      base: integer
+    nullable: false
+    physical:
+      name: ORD_NO
+      types:
+        postgresql: bigint
+    nameSource: comment
+  - id: cust_no
+    name: 고객번호
+    type:
+      base: integer
+    nullable: false
+    physical:
+      name: CUST_NO
+      types:
+        postgresql: bigint
+    migratedFrom:
+      - relationship: fk_orders_customer
+        attribute: cust_no
+    nameSource: comment
+  - id: ship_addr_no
+    name: 배송주소번호
+    type:
+      base: integer
+    nullable: false
+    physical:
+      name: SHIP_ADDR_NO
+      types:
+        postgresql: bigint
+    migratedFrom:
+      - relationship: order_ships_to
+        attribute: addr_no
+    rolenamed: true
+    nameSource: comment
+  - id: bill_addr_no
+    name: 청구주소번호
+    type:
+      base: integer
+    physical:
+      name: BILL_ADDR_NO
+      types:
+        postgresql: bigint
+    migratedFrom:
+      - relationship: order_bills_to
+        attribute: addr_no
+    rolenamed: true
+    nameSource: comment
+  - id: ord_dtm
+    name: 주문일시
+    type:
+      base: datetime
+    nullable: false
+    physical:
+      name: ORD_DTM
+    nameSource: comment
+  - id: created_at
+    name: 생성일시
+    type:
+      base: datetime
+    nullable: false
+    default:
+      expression: CURRENT_TIMESTAMP
+    physical:
+      name: CREATED_AT
+    nameSource: comment
+keys:
+  - id: pk
+    kind: primary
+    attributes:
+      - ord_no
+  - id: ix_orders_cust_dtm
+    kind: inversion
+    attributes:
+      - cust_no
+      - ord_dtm
+    physical:
+      name: IX_ORDERS_CUST_DTM
+```
+
+## 부록 D. 파서 실험
+
+2026-11-30, `node-sql-parser` 5.4.0(Apache-2.0. 의존성 `big-integer`(Unlicense), `@types/pegjs`(MIT). npm 레지스트리에서 확인). 저장소 밖의 임시 폴더에 설치해 돌렸다.
+
+| 물은 것 | 결과 |
+| --- | --- |
+| 기준 DDL 둘을 통째로 | 읽는다. PostgreSQL 68문장 32 ms, MySQL 22문장 22 ms |
+| `pg_dump --schema-only`의 글을 통째로 | 던진다. 5행 1열(`\restrict` 줄). 결과가 없다 |
+| `mysqldump --no-data --triggers`의 글을 통째로 | 던진다. `DELIMITER ;;`의 자리. 결과가 없다 |
+| 한 문장의 실패 | **전체가 실패한다**(예외 하나, 부분 결과 없음). 문장 나누기를 부르는 쪽이 해야 한다 |
+| 위치 | 오류에는 줄과 칸이 있다. AST에는 `includeLocations` 옵션으로 일부 노드에만 있다(MySQL의 컬럼 참조에는 있고 PostgreSQL의 컬럼에는 없었다) |
+| 손으로 나눈 `pg_dump` 135문장 | 132개를 읽는다. 못 읽은 것: 컬럼 타입이 `public.mood`(사용자 정의 타입)인 `CREATE TABLE`(테이블 전체를 잃는다), `ALTER TABLE … ADD GENERATED ALWAYS AS IDENTITY`, `ALTER VIEW … OWNER TO` |
+| 손으로 나눈 `mysqldump` 110문장 | `DELIMITER` 둘만 못 읽는다(조건부 주석 안의 트리거와 뷰는 읽는다) |
+| PostgreSQL의 문장 35가지 | 19개를 읽는다. 못 읽은 것: 스키마로 한정한 사용자 정의 타입(`public.mood`. 인용한 `"Mood"`는 읽는다), `interval year to month`, `GENERATED ALWAYS AS (…) STORED`, `INHERITS`, `WITH (…)`, `DEFERRABLE INITIALLY DEFERRED`, `NOT VALID`, `SET NULL (컬럼)`, `EXCLUDE`, `UNIQUE NULLS NOT DISTINCT`, `COMMENT … IS E'…'`, `COMMENT ON CONSTRAINT`, `ATTACH PARTITION`, `COPY … FROM stdin`, 인용하지 않은 한글 이름, `LIKE` |
+| MySQL의 문장 29가지 | 24개를 읽는다. 못 읽은 것: `ROW_FORMAT=DYNAMIC STATS_PERSISTENT=1`, 프로시저, 인용하지 않은 한글 이름, `serial`, `double(10,2)`가 든 컬럼 목록 |
+| AST의 모양 | 타입이 조각으로 온다(`{ dataType: 'TIMESTAMP', length: 3, suffix: ['WITH','TIME','ZONE'] }`). 원문 글자가 없다. 글 리터럴의 값이 이스케이프를 풀지 않은 것이다(`it''s`). 기본값은 식의 트리다 |
+| 브라우저 | 방언별 빌드가 CommonJS·UMD의 평범한 JS(PEG 생성 파서)라 돈다. 번들해서 돌려 보지는 않았다 |
+| 크기 | `build/mysql.js` 275,999바이트(gzip 53,072), `build/postgresql.js` 308,145바이트(gzip 58,298). 전체 빌드 `index.js`는 2,505,457바이트 |
+
+직접 짠 임시 파서(렉서 약 160줄, 문장과 모델 약 800줄)는 같은 덤프 넷과 손으로 쓴 글 24가지를 본문 2장대로 읽었다. 대안으로 본 것: `sql-parser-cst`(GPL이라 쓸 수 없다. 기획의 표), `pgsql-parser`·`libpg-query`(PostgreSQL의 실제 파서를 WASM으로 품는다. MySQL이 없고 번들이 크다. 돌려 보지 않았다).
+
+## 부록 E. 대체 스키마의 생성기
+
+`packages/core/src/testing/ddl-import/synthetic.ts`. 테스트(AC-14)가 아래를 모두 단언한다. 수는 "이상"이고 정확한 값은 구현이 테스트의 상수로 고정한다.
+
+**스키마**(방언에 중립인 데이터)
+
+- 씨앗과 테이블 수를 받는다. 기본은 테이블 **363개**다. 같은 인자면 같은 결과다. 난수는 파일 안의 정수 PRNG 하나다.
+- 테이블명은 ASCII 소문자와 숫자를 `_`로 이은 2~4토큰이고 서로 다르다. 첫 토큰(업무 접두)이 10가지 이상이고 고르지 않다: 테이블이 60개 이상인 접두가 있고, 3개 미만인 접두가 하나 이상 있다(그래서 "기타"가 생긴다).
+- 컬럼이 3,000개 이상이다. 대부분의 테이블이 4~15개이고 25개 이상인 테이블이 몇 개 있다.
+- 모든 테이블에 PK가 있다. 한 컬럼 PK와, 부모의 PK에 자기 순번을 더한 복합 PK(식별 자식)가 있다. 식별 관계가 3단 이상 내려가는 사슬이 하나 이상 있다(PK가 세 컬럼 이상인 테이블).
+- FK가 400개 이상이다. 들어 있어야 하는 모양: `NOT NULL`인 비식별 FK, NULL을 허용하는 비식별 FK, 부모와 컬럼명이 같은 FK와 다른 FK(롤네임), 자기 참조, 두 컬럼 이상의 FK, 한 부모로 가는 FK가 둘인 테이블.
+- 참조 동작: 절 없음, `ON DELETE CASCADE`, `RESTRICT`, `SET NULL`(NULL을 허용하는 컬럼에만), `NO ACTION`, `ON UPDATE CASCADE`가 각각 하나 이상.
+- UNIQUE 키가 30개 이상, 인덱스가 100개 이상(한 컬럼과 두 컬럼).
+- 컬럼의 타입: 큰 정수, 정수, 길이가 있는 문자, 한 글자 고정 길이 문자, 소수(15,2)와 (5,2), 날짜, 시각, 긴 글.
+- 기본값: 글, 정수, 소수, 현재 시각이 각각 하나 이상.
+- 자동 증가인 한 컬럼 PK가 100개 이상이다.
+- 모든 테이블과 컬럼에 한글 주석이 있다. 모든 제약에 이름이 있고, 이름이 두 방언의 한도 안이며, FK 이름이 스키마 안에서 서로 다르다.
+- **스키마 둘 변형**(인자 하나): 테이블을 `app`과 `ref`에 나누고, 두 스키마에 같은 이름의 테이블이 3쌍 이상 있으며(테이블 수는 그대로 363), 스키마를 넘는 FK가 하나 이상 있다.
+
+**글**(스키마와 방언에서 만든다. LF, 끝에 줄바꿈 하나)
+
+| | `postgresql`(`pg_dump` 꼴) | `mysql`(`mysqldump` 꼴) |
+| --- | --- | --- |
+| 머리 | `--` 주석 줄, `SET client_encoding = 'UTF8';`, `SELECT pg_catalog.set_config('search_path', '', false);`, 스키마 둘 변형이면 `CREATE SCHEMA` | `--` 주석 줄, `/*!40101 SET NAMES utf8mb4 */;`, `/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;` |
+| 이름 | 인용하지 않는다. 스키마 하나 변형은 한정하지 않고, 둘 변형은 모두 한정한다 | 역따옴표로 인용한다. 둘 변형은 한정한다 |
+| 테이블 | `CREATE TABLE`에 컬럼만: `<이름> <타입> [DEFAULT …] [NOT NULL]`. 타입은 `bigint`, `integer`, `character varying(n)`, `character(1)`, `numeric(p,s)`, `date`, `timestamp without time zone`, `text` | `DROP TABLE IF EXISTS` 뒤에 `CREATE TABLE`: 컬럼(`<타입> [NOT NULL \| DEFAULT NULL] [AUTO_INCREMENT] [DEFAULT …] COMMENT '…'`), `PRIMARY KEY`, `UNIQUE KEY`, `KEY`, FK마다 `KEY <FK 이름> (…)`, `CONSTRAINT … FOREIGN KEY … REFERENCES …`, 끝에 `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='…'`. 수 기본값은 따옴표 안에 |
+| 주석 | `COMMENT ON TABLE`, `COMMENT ON COLUMN` | 위의 `COMMENT` |
+| 자동 증가 | `CREATE SEQUENCE … ;`, `ALTER SEQUENCE … OWNED BY …;`, `ALTER TABLE ONLY … ALTER COLUMN … SET DEFAULT nextval('<시퀀스>'::regclass);` | 컬럼의 `AUTO_INCREMENT` |
+| 키 | `ALTER TABLE ONLY … ADD CONSTRAINT <테이블>_pkey PRIMARY KEY (…);`, `… UNIQUE (…);`, `CREATE INDEX … ON … USING btree (…);` | 테이블 안 |
+| FK | 글의 끝에 `ALTER TABLE ONLY … ADD CONSTRAINT … FOREIGN KEY (…) REFERENCES …(…) [ON UPDATE …] [ON DELETE …];` | 테이블 안. 끝에 `/*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;` |
+
+- 글을 가져오면 문제가 0개이고(생성기는 가져오기가 읽는 것만 낸다) 내보내기에 오류가 없다.
+- 글이 빈 데이터베이스에 그대로 들어간다(본문 FR-14의 3. 스키마 둘 변형은 테스트가 스키마를 먼저 만든다. MySQL은 `FOREIGN_KEY_CHECKS=0`이라 테이블의 순서와 상관없다).
+- 본문 2장의 4에서 쓴 임시 생성기는 이 조건을 다 지키지는 않았다(같은 이름의 테이블 쌍이 없었고 원래 글을 DB에 넣어 보지 않았다). 거기의 수(컬럼 4,109, FK 427, 영역 11)는 참고다.
