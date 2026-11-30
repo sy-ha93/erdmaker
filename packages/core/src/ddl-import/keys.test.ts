@@ -1252,6 +1252,87 @@ describe('키와 ID', () => {
     });
   });
 
+  describe('MySQL이 만든 인덱스 (decision 26)', () => {
+    const P = 'CREATE TABLE p (id int PRIMARY KEY);';
+    const childKeys = (text: string, d: DdlImportDialect) =>
+      keysOf(importDdl(text, d), 'c');
+
+    test('mysql: KEY f (a) and CONSTRAINT f FOREIGN KEY (a): no index', () => {
+      const text = `${P} CREATE TABLE c (a int, b int, KEY f (a), CONSTRAINT f FOREIGN KEY (a) REFERENCES p (id));`;
+      const result = importDdl(text, my);
+      expect(keysOf(result, 'c')).toBeUndefined();
+      expect(result.counts.inversionKeys).toBe(0);
+      expect(result.issues).toEqual([]);
+    });
+
+    test('mysql: the names are compared as mysql compares them', () => {
+      const text = `${P} CREATE TABLE c (a int, KEY F (a), CONSTRAINT f FOREIGN KEY (a) REFERENCES p (id));`;
+      expect(childKeys(text, my)).toBeUndefined();
+    });
+
+    test('mysql: KEY f (b) with other columns stays', () => {
+      const text = `${P} CREATE TABLE c (a int, b int, KEY f (b), CONSTRAINT f FOREIGN KEY (a) REFERENCES p (id));`;
+      expect(childKeys(text, my)).toEqual([ie('f', ['b'], 'f')]);
+    });
+
+    test('mysql: the index of an FK that is not a relationship stays', () => {
+      const text =
+        'CREATE TABLE c (a int, KEY f (a), CONSTRAINT f FOREIGN KEY (a) REFERENCES nope (id));';
+      expect(childKeys(text, my)).toEqual([ie('f', ['a'], 'f')]);
+    });
+
+    test('postgresql: the index stays', () => {
+      const text = `${P} CREATE TABLE c (a int, CONSTRAINT f FOREIGN KEY (a) REFERENCES p (id)); CREATE INDEX f ON c (a);`;
+      expect(childKeys(text, pg)).toEqual([ie('f', ['a'], 'f')]);
+    });
+
+    test('mysql: an index dropped so gives no option warning', () => {
+      const text = `${P} CREATE TABLE c (a int, KEY f (a DESC) USING HASH, CONSTRAINT f FOREIGN KEY (a) REFERENCES p (id));`;
+      const result = importDdl(text, my);
+      expect(keysOf(result, 'c')).toBeUndefined();
+      expect(result.issues).toEqual([]);
+    });
+  });
+
+  describe('63자: 관계', () => {
+    test.each(both)(
+      '%s: two FKs of other tables whose slugs are the same 63 characters',
+      (d) => {
+        const long = 'x'.repeat(70);
+        const text = `CREATE TABLE p (id int PRIMARY KEY); CREATE TABLE c2 (a int, CONSTRAINT ${long}b FOREIGN KEY (a) REFERENCES p (id)); CREATE TABLE c1 (a int, CONSTRAINT ${long}a FOREIGN KEY (a) REFERENCES p (id));`;
+        const result = importDdl(text, d);
+        expect(result.issues).toEqual([]);
+        expect(
+          result.model!.relationships.map((r) => [
+            r.data.id,
+            r.data.child,
+            r.data.physical,
+          ]),
+        ).toEqual([
+          ['x'.repeat(61) + '_2', 'c2', { name: `${long}b` }],
+          ['x'.repeat(63), 'c1', { name: `${long}a` }],
+        ]);
+      },
+    );
+
+    test.each(both)(
+      '%s: two unnamed FKs between entities of 40 characters',
+      (d) => {
+        const parent = 'p'.repeat(40);
+        const child = 'c'.repeat(40);
+        const text = `CREATE TABLE ${parent} (id int PRIMARY KEY); CREATE TABLE ${child} (a int, b int, FOREIGN KEY (a) REFERENCES ${parent} (id), FOREIGN KEY (b) REFERENCES ${parent} (id));`;
+        const result = importDdl(text, d);
+        const base = `${parent}_${child}`.slice(0, 63);
+        // In id order: `_` sorts before the letters.
+        expect(result.model!.relationships.map((r) => r.data.id)).toEqual([
+          `${base.slice(0, 61)}_2`,
+          base,
+        ]);
+        expect(ID.test(base)).toBe(true);
+      },
+    );
+  });
+
   describe('왕복', () => {
     test.each(both)('%s: the keys come back the same through export', (d) => {
       const text =

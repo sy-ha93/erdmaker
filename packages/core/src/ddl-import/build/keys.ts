@@ -168,12 +168,14 @@ const UNNAMED_BASE: Record<KeyDef['kind'], string> = {
  * Step 8 of FR-01 for the keys of one table: the list in FR-07's order
  * (primary, alternates, inversions; the input's order in each), the ids of
  * the three groups in the table's own namespace (keys are not files:
- * decision 4), and the attributes as ids.
+ * decision 4), and the attributes as ids. `given` gets the id of each key
+ * (for `parentKey`).
  */
 export function buildKeys(
   table: Table,
   imported: readonly ImportedKey[],
   attributeId: (column: Column) => string,
+  given?: Map<ImportedKey, string>,
 ): KeyData[] {
   const keys = imported
     .map((key, k) => ({ key, k }))
@@ -195,6 +197,7 @@ export function buildKeys(
   );
   return keys.map((key, k): KeyData => {
     const { id, physicalName } = ids[k]!;
+    given?.set(key, id);
     const data: KeyData = {
       id,
       kind: key.kind,

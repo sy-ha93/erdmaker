@@ -66,6 +66,10 @@ export const labelOf = (name: {
   return name.schema === undefined ? table : `${name.schema}.${table}`;
 };
 
+/** `<FK>` of FR-10: the child is `table`. */
+export const foreignKeyLabel = (fk: ForeignKeyDef, table: Table): string =>
+  `${fk.name === undefined ? 'a foreign key' : `foreign key ${quote(fk.name)}`} of table ${quote(labelOf(table))}`;
+
 /**
  * The tables as the statements read so far leave them (FR-03, FR-04): what
  * a read statement changes, applied once it is read whole.
@@ -88,6 +92,7 @@ export class Catalog {
   /** MySQL's `USE` or PostgreSQL's `search_path`. */
   private current: readonly string[] = [];
   private created = 0;
+  private foreignKeyCount = 0;
   readonly sequences = new Map<string, SequenceOwner>();
   private readonly fold: (name: string) => string;
 
@@ -350,7 +355,17 @@ export class Catalog {
     table.keys.push(...keys);
     for (const fk of foreignKeys) {
       fk.searchPath = this.current;
+      fk.order = this.foreignKeyCount;
+      this.foreignKeyCount += 1;
       table.foreignKeys.push(fk);
+      // FR-01: an FK's options are warned of when its statement is read.
+      for (const option of new Set(fk.options)) {
+        this.warn(
+          'option-ignored',
+          fk.first.start,
+          `${foreignKeyLabel(fk, table)}: ${option} is not imported`,
+        );
+      }
     }
   }
 

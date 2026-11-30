@@ -1,5 +1,5 @@
 import { compareCodeUnits } from '../compare.js';
-import type { Model } from '../model/types.js';
+import type { AttributeData, EntityData, Model } from '../model/types.js';
 import { validateModel } from '../validate/index.js';
 import { defaultOf } from './build/defaults.js';
 import {
@@ -17,7 +17,19 @@ import {
   unfoldSerial,
   type Typing,
 } from './build/serial.js';
-import { applyType, inputTypeOf } from './build/types.js';
+import {
+  applyTypes,
+  foreignKeyPieces,
+  inputTypeOf,
+  joinPieces,
+  spellingOf,
+} from './build/types.js';
+import {
+  buildRelationships,
+  dropForeignKeyIndexes,
+  relationshipNames,
+  resolveForeignKeys,
+} from './build/foreign-keys.js';
 import { Unparsed } from './cursor.js';
 import { compareImportIssues, LineIndex, quote } from './issues.js';
 import { parseStatement, STATEMENT_LABELS } from './parser.js';
@@ -205,7 +217,7 @@ export function importDdl(
     }
     keyed.set(table, imported);
   }
-  // Steps 3 to 5, then 7 and 8, then 10, then 11.
+  // Steps 3 to 5.
   const typings = new Map<Column, Typing>();
   for (const table of remaining) {
     for (const column of table.columns) {
@@ -233,27 +245,72 @@ export function importDdl(
     );
   }
   if (dialect === 'postgresql') restoreSerials([...typings.values()], catalog);
+  // Step 6, then 7.
+  const links = resolveForeignKeys(remaining, keyed, catalog, dialect, warn);
+  if (dialect === 'mysql') dropForeignKeyIndexes(links, keyed, catalog);
   for (const table of remaining) warnKeyOptions(table, keyed.get(table)!, warn);
+  // Step 8.
   const built = buildEntities(
     remaining,
     dialect,
     (column) => typings.get(column)!.required,
   );
+  const entities = new Map<Table, EntityData>();
+  const attributes = new Map<Column, AttributeData>();
+  const keyIds = new Map<ImportedKey, string>();
   for (const { table, entity } of built) {
-    const attributeIds = new Map<Column, string>();
+    entities.set(table, entity);
     table.columns.forEach((column, k) => {
-      attributeIds.set(column, entity.attributes[k]!.id);
+      attributes.set(column, entity.attributes[k]!);
     });
-    const keys = buildKeys(table, keyed.get(table)!, (column) =>
-      attributeIds.get(column)!,
+    const keys = buildKeys(
+      table,
+      keyed.get(table)!,
+      (column) => attributes.get(column)!.id,
+      keyIds,
     );
     if (keys.length > 0) entity.keys = keys;
   }
-  for (const { table, entity } of built) {
-    table.columns.forEach((column, k) => {
-      applyType(entity.attributes[k]!, typings.get(column)!.pieces, dialect);
-    });
+  const entityOf = (table: Table) => entities.get(table)!;
+  const names = relationshipNames(links, entityOf);
+  // Step 9.
+  const stripped = new Set<Column>();
+  for (const link of links) {
+    for (const column of link.children) {
+      if (stripped.has(column)) continue;
+      stripped.add(column);
+      const typing = typings.get(column)!;
+      const pieces = foreignKeyPieces(typing.pieces, dialect);
+      if (spellingOf(pieces, dialect) === spellingOf(typing.pieces, dialect))
+        continue;
+      warn(
+        'auto-increment-removed',
+        column.definition.name.token.start,
+        `column ${quote(labelOf(link.child))}.${quote(column.name)}: the type ${quote(joinPieces(typing.pieces))} generates values, but the column takes its value from a foreign key; imported as ${quote(joinPieces(pieces))}`,
+      );
+      typing.pieces = [...pieces];
+    }
   }
+  // Step 10.
+  applyTypes(
+    built.flatMap(({ table, entity }) =>
+      table.columns.map((column, k) => ({
+        column,
+        table: labelOf(table),
+        attribute: entity.attributes[k]!,
+        pieces: typings.get(column)!.pieces,
+      })),
+    ),
+    links.flatMap((link, k) =>
+      link.children.map((child, pair) => ({
+        child,
+        parent: link.parents[pair]!,
+        relationship: names[k]!.id,
+      })),
+    ),
+    dialect,
+    (at, message) => warn('foreign-key-type', at, message),
+  );
   // Step 11.
   for (const { table, entity } of built) {
     table.columns.forEach((column, k) => {
@@ -276,6 +333,18 @@ export function importDdl(
       }
     });
   }
+  // Step 12, for relationships.
+  const relationships = buildRelationships(
+    {
+      links,
+      ids: names,
+      entityOf,
+      attributeOf: (column) => attributes.get(column)!,
+      keyId: (key) => keyIds.get(key)!,
+      keysOf: (table) => keyed.get(table)!,
+    },
+    warn,
+  );
   const model: Model = {
     dir: '',
     manifest: {
@@ -293,7 +362,9 @@ export function importDdl(
         data: entity,
       }))
       .sort((a, b) => compareCodeUnits(a.data.id, b.data.id)),
-    relationships: [],
+    relationships: relationships
+      .map((data) => ({ file: `relationships/${data.id}.yaml`, data }))
+      .sort((a, b) => compareCodeUnits(a.data.id, b.data.id)),
     subtypes: [],
     subjectAreas: [],
     layouts: [],
@@ -311,6 +382,7 @@ export function importDdl(
     return { issues: issues.sort(compareImportIssues), counts };
   }
   counts.entities = model.entities.length;
+  counts.relationships = model.relationships.length;
   for (const { data } of model.entities) {
     counts.attributes += data.attributes.length;
     for (const key of data.keys ?? []) {

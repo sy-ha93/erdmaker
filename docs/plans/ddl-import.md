@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/ddl-import.md](../analysis/ddl-import.md) · **결정 기록**: [docs/decisions/ddl-import.md](../decisions/ddl-import.md) (D-00~D-04)
 **브랜치**: `feature/ddl-import` · **기준 커밋**: `docs/handoff/ddl-import-base.txt`(`8a14657`)
 **기준선**: `docs/handoff/ddl-import-baseline.txt`(테스트 파일 146개, 3282 통과, 2 건너뜀, `pnpm test` 113.84초. 리드가 단계 0의 관문을 돌린 때는 같은 수에 108.06초였다. 7장)
-**상태**: 진행 중 (단계 5/12 완료)
+**상태**: 진행 중 (단계 6/12 완료)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 I1~I12와 S1~S30은 스펙에 이미 들어갔다(D-04, 결정 47~58). 그래서 분석 2장과 9장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(돌려 본 결과), 3장(코드의 사실), 4장(재사용과 자리), 5장(확인하지 못한 것), 6장(임시 파서의 자리)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 행으로 스펙을 찾아 읽는다. "F06 계획"은 [ddl-export.md](./ddl-export.md)다.
 
@@ -241,13 +241,13 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 ### 단계 6: FK와 관계, 이주된 컬럼의 타입
 
-**목표**: FK가 FR-08의 표대로 관계가 되거나 문제 하나로 버려지고, 이주된 속성의 `type`·`physical.types`·`migratedFrom`·`rolenamed`가 `R04`~`R07`과 F04의 맞추기에 맞는다. · **위험**: 높음 · **상태**: 대기 · **요구사항**: FR-08, FR-05(이주된 컬럼의 자동 증가, 묶음의 논리 타입, FK의 자식의 `physical.types`, `foreign-key-type`, 부모와 자식의 철자 견주기), FR-07(FK의 인덱스, 관계의 ID), FR-03(FK의 부모 찾기), FR-01(걸음 6, 7, 8의 관계, 9, 10, 12) · **AC**: AC-08, AC-07, AC-05를 닫는다 · **독립 리뷰 대상**
+**목표**: FK가 FR-08의 표대로 관계가 되거나 문제 하나로 버려지고, 이주된 속성의 `type`·`physical.types`·`migratedFrom`·`rolenamed`가 `R04`~`R07`과 F04의 맞추기에 맞는다. · **위험**: 높음 · **상태**: 완료 · **요구사항**: FR-08, FR-05(이주된 컬럼의 자동 증가, 묶음의 논리 타입, FK의 자식의 `physical.types`, `foreign-key-type`, 부모와 자식의 철자 견주기), FR-07(FK의 인덱스, 관계의 ID), FR-03(FK의 부모 찾기), FR-01(걸음 6, 7, 8의 관계, 9, 10, 12) · **AC**: AC-08, AC-07, AC-05를 닫는다 · **독립 리뷰 대상**
 
-- [ ] 6.1 **테스트**: `ddl-import/foreign-keys.test.ts` "FK와 관계". AC-08의 문장마다: 풀기 표의 일곱 행(문구 전체와 자리, 관계 없음, 컬럼은 남음), 식별·비식별 셋, 카디널리티 둘, 참조 동작 다섯과 절 없음, `parentKey`(PK가 먼저, 그다음 키 목록의 첫 `alternate`), 부모 컬럼을 적지 않은 것, **한정되지 않은 부모**의 넷, 컬럼절의 `REFERENCES p DEFERRABLE`, **MySQL의 인덱스 이름** 셋, **`MATCH`**, 복합 FK의 `migratedFrom` 순서, 단일화, 롤네임의 세 조건, MySQL의 컬럼절 `REFERENCES`, NULL 허용이 섞인 FK((관계, 컬럼)마다, 그 컬럼이 든 관계가 모두 `zero-or-one`일 때만), FK 옵션마다의 문구, `DROP TABLE` 뒤 부모를 다시 찾음, 뒤에 정의된 부모. 관계의 ID 세 무리(FR-07의 예 가운데 FK의 것). **예약 이름**(결정 4): 이름이 `con`인 FK의 관계 ID가 `con_2`이고 `physical.name: con`, 뒷글이 `con`인 만든 이름 꼴(`<테이블명>_con`)은 첫 무리가 아니다(FR-07의 1).
-- [ ] 6.2 **테스트**: `keys.test.ts`에 **MySQL이 만든 인덱스**의 넷과 조용히 버린 인덱스의 옵션 경고가 없음, FK의 63자 둘. `types.test.ts`에 AC-05의 **FK의 묶음** 문단 전부(문구 둘을 문자열로), `SERIAL` 부모의 FK, 그리고 **단계 3에서 옮긴 철자 견주기**: 부모 `enum('a  b')`·자식 `enum('a b')`의 FK는 `foreign-key-type` 경고이고 자식이 자기 글자를 지킨다, 둘이 같은 글자면 경고가 없다, MySQL의 `enum('a\'B', 'c')`인 부모와 공백만 다르게 적은 `enum('a\'B','c')`인 자식은 철자가 같아 경고가 없고 `B`를 `b`로 적은 자식은 경고다(`B`가 접히지 않고 리터럴이 `\'`에서 끝나지 않는다). AC-07, AC-05가 닫힌다.
-- [ ] 6.3 **구현**: `build/foreign-keys.ts`(걸음 6, 7, 9, 12), `build/types.ts`의 묶음(합집합 찾기, 부모에서 자식의 차례, 고리는 자기 글자 규칙), `build/keys.ts`의 FK 인덱스 버리기, `ids.ts`의 관계, `counts.relationships`. `foreignKeyType`은 이주된 컬럼마다 한 번 부른다.
-- [ ] 6.4 **깨뜨려 확인할 것**: (1) 풀기의 차례를 바꿈(4를 2보다 먼저) (2) 부모 키를 순서까지 같아야 맞는 것으로(집합이 아니라) (3) 맞는 키가 여럿일 때 `alternate`를 PK보다 먼저 (4) PostgreSQL의 부모를 자식의 스키마에서, MySQL의 부모를 `USE`의 스키마에서 (5) `NO ACTION`에 키를 빼고, 절 없음에 `none` (6) `MATCH SIMPLE`에 경고, MySQL에서 `MATCH`가 있으면 동작을 버림 (7) `FOREIGN KEY idx`의 `idx`를 FK 이름으로, 키로 (8) 롤네임을 `name`만으로 판정 (9) `migratedFrom`을 입력의 순서로 (10) 자동 증가를 떼지 않음, 떼고 경고를 안 냄, serial 되돌리기 전에 뗌 (11) 묶음의 논리 타입을 자식의 것으로 (12) 부모 `bigserial`·자식 `bigint`에서 자식에 `bigint`를 적음(맞추기가 바꾼다. 단계 9의 AC-13이 잡는지도 본다) (13) (나)의 문구에 철자를 적음 (14) 관계가 되지 못한 FK의 인덱스를 버림, PostgreSQL에서 버림 (15) `foreign-key-mixed-nullability`를 그 컬럼이 다른 필수 관계에 들 때도 냄 (16) 풀기의 7을 자식 PK가 여러 컬럼일 때도 냄 (17) 철자의 정리에서 따옴표 안의 공백을 줄임(`enum('a  b')`와 `enum('a b')`의 경고가 사라진다), 따옴표 안의 대문자를 접음 (18) 관계의 이름 공간에서 예약 이름을 빼먹음(`con`이 그대로 ID가 된다).
-- [ ] 6.5 **검증**: 단계 관문(`stage=6`), 증명. 커밋(`Turn foreign keys into relationships and migrated attributes`).
+- [x] 6.1 **테스트**: `ddl-import/foreign-keys.test.ts` "FK와 관계". AC-08의 문장마다: 풀기 표의 일곱 행(문구 전체와 자리, 관계 없음, 컬럼은 남음), 식별·비식별 셋, 카디널리티 둘, 참조 동작 다섯과 절 없음, `parentKey`(PK가 먼저, 그다음 키 목록의 첫 `alternate`), 부모 컬럼을 적지 않은 것, **한정되지 않은 부모**의 넷, 컬럼절의 `REFERENCES p DEFERRABLE`, **MySQL의 인덱스 이름** 셋, **`MATCH`**, 복합 FK의 `migratedFrom` 순서, 단일화, 롤네임의 세 조건, MySQL의 컬럼절 `REFERENCES`, NULL 허용이 섞인 FK((관계, 컬럼)마다, 그 컬럼이 든 관계가 모두 `zero-or-one`일 때만), FK 옵션마다의 문구, `DROP TABLE` 뒤 부모를 다시 찾음, 뒤에 정의된 부모. 관계의 ID 세 무리(FR-07의 예 가운데 FK의 것). **예약 이름**(결정 4): 이름이 `con`인 FK의 관계 ID가 `con_2`이고 `physical.name: con`, 뒷글이 `con`인 만든 이름 꼴(`<테이블명>_con`)은 첫 무리가 아니다(FR-07의 1).
+- [x] 6.2 **테스트**: `keys.test.ts`에 **MySQL이 만든 인덱스**의 넷과 조용히 버린 인덱스의 옵션 경고가 없음, FK의 63자 둘. `types.test.ts`에 AC-05의 **FK의 묶음** 문단 전부(문구 둘을 문자열로), `SERIAL` 부모의 FK, 그리고 **단계 3에서 옮긴 철자 견주기**: 부모 `enum('a  b')`·자식 `enum('a b')`의 FK는 `foreign-key-type` 경고이고 자식이 자기 글자를 지킨다, 둘이 같은 글자면 경고가 없다, MySQL의 `enum('a\'B', 'c')`인 부모와 공백만 다르게 적은 `enum('a\'B','c')`인 자식은 철자가 같아 경고가 없고 `B`를 `b`로 적은 자식은 경고다(`B`가 접히지 않고 리터럴이 `\'`에서 끝나지 않는다). AC-07, AC-05가 닫힌다.
+- [x] 6.3 **구현**: `build/foreign-keys.ts`(걸음 6, 7, 9, 12), `build/types.ts`의 묶음(합집합 찾기, 부모에서 자식의 차례, 고리는 자기 글자 규칙), `build/keys.ts`의 FK 인덱스 버리기, `ids.ts`의 관계, `counts.relationships`. `foreignKeyType`은 이주된 컬럼마다 한 번 부른다.
+- [x] 6.4 **깨뜨려 확인할 것**: (1) 풀기의 차례를 바꿈(4를 2보다 먼저) (2) 부모 키를 순서까지 같아야 맞는 것으로(집합이 아니라) (3) 맞는 키가 여럿일 때 `alternate`를 PK보다 먼저 (4) PostgreSQL의 부모를 자식의 스키마에서, MySQL의 부모를 `USE`의 스키마에서 (5) `NO ACTION`에 키를 빼고, 절 없음에 `none` (6) `MATCH SIMPLE`에 경고, MySQL에서 `MATCH`가 있으면 동작을 버림 (7) `FOREIGN KEY idx`의 `idx`를 FK 이름으로, 키로 (8) 롤네임을 `name`만으로 판정 (9) `migratedFrom`을 입력의 순서로 (10) 자동 증가를 떼지 않음, 떼고 경고를 안 냄, serial 되돌리기 전에 뗌 (11) 묶음의 논리 타입을 자식의 것으로 (12) 부모 `bigserial`·자식 `bigint`에서 자식에 `bigint`를 적음(맞추기가 바꾼다. 단계 9의 AC-13이 잡는지도 본다) (13) (나)의 문구에 철자를 적음 (14) 관계가 되지 못한 FK의 인덱스를 버림, PostgreSQL에서 버림 (15) `foreign-key-mixed-nullability`를 그 컬럼이 다른 필수 관계에 들 때도 냄 (16) 풀기의 7을 자식 PK가 여러 컬럼일 때도 냄 (17) 철자의 정리에서 따옴표 안의 공백을 줄임(`enum('a  b')`와 `enum('a b')`의 경고가 사라진다), 따옴표 안의 대문자를 접음 (18) 관계의 이름 공간에서 예약 이름을 빼먹음(`con`이 그대로 ID가 된다).
+- [x] 6.5 **검증**: 단계 관문(`stage=6`), 증명. 커밋(`Turn foreign keys into relationships and migrated attributes`).
 
 **관문**: `foreign-keys.test.ts` 50개 이상, `keys.test.ts` +6, `types.test.ts` +12(84 → 96). `-t 'FK와 관계'`, `-t '키와 ID'`, `-t '타입'`이 각각 1개 이상 돈다. `pnpm test` 전체가 156파일 이상, 3730 통과 이상, 건너뜀 2. `pnpm lint` 통과.
 **위험**: `validateModel`의 `R04`~`R07`에 걸리면 `internal`이 난다. 그때는 구현자 규칙 (3)이다(규칙이 틀린 것인지 구현이 틀린 것인지 스펙의 예로 먼저 가른다).
@@ -608,6 +608,7 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 - **단계 3 (2026-12-01)**: 단계 관문(`stage=3`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=3`으로 바꿔 돌렸다. `pnpm test` 끝 줄: **153파일, 4368 통과, 2 건너뜀, 121.94초**(하한 153·3537·2). 새 파일의 테스트 수(JSON 보고서): `types.test.ts` **248**(하한 72). `-t '타입'`은 `types.test.ts`의 `describe`가 돈다. `ddl-import/`의 테스트 일곱 파일은 함께 1,086개다.
 - **단계 4 (2026-12-01)**: 단계 관문(`stage=4`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=4`로 바꿔 돌렸다. `pnpm test` 끝 줄: **154파일, 4569 통과, 2 건너뜀, 107.07초**(하한 154·3599·2). 새 파일과 늘어난 수(JSON 보고서): `defaults.test.ts` **188**(하한 55), `statements.test.ts` 78 → **79**(+1, 하한 +1), `types.test.ts` 248 → **260**(+12, 하한 +6). `-t '기본값'`이 222개, `-t '렉서와 문장'`이 642개 돈다. `ddl-import/`의 테스트 여덟 파일은 함께 1,287개다.
 - **단계 5 (2026-12-01)**: 단계 관문(`stage=5`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=5`로 바꿔 돌렸다. `pnpm test` 끝 줄: **155파일, 4842 통과, 2 건너뜀, 115.59초**(하한 155·3662·2). 새 파일과 늘어난 수(JSON 보고서): `keys.test.ts` **130**(하한 55), `tables.test.ts` 79 → **85**(+6, 하한 +2), `types.test.ts` 297 → **312**(+15, 하한 +6). `ddl-import/`의 테스트 아홉 파일은 함께 1,560개다.
+- **단계 6 (2026-12-01)**: 단계 관문(`stage=6`) **종료 0**, 증명(`changed=()`) **종료 0**. 두 스크립트는 계획 파일에서 줄 그대로 떼어 `stage=0`만 `stage=6`으로 바꿔 돌렸다. `pnpm test` 끝 줄: **156파일, 4992 통과, 2 건너뜀, 106.78초**(하한 156·3730·2). 새 파일과 늘어난 수(JSON 보고서): `foreign-keys.test.ts` **123**(하한 50), `keys.test.ts` 130 → **140**(+10, 하한 +6), `types.test.ts` 312 → **329**(+17, 하한 +12. 단계 5 리뷰 대응 전의 수다). `-t 'FK와 관계'` 123개, `-t '키와 ID'` 140개, `-t '타입'` 329개가 돈다. `ddl-import/`의 테스트 열 파일은 함께 1,710개다.
 
 ### 정한 세부
 
@@ -670,6 +671,20 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 - **키 목록과 둘째 무리의 순서**: 가져온 키를 종류(`primary`, `alternate`, `inversion`)로 안정 정렬한 차례가 키 목록이고 둘째 무리가 ID를 받는 차례다. 바탕(`pk`, `ak`, `ie`)이 종류마다 달라 종류 사이의 차례는 결과에 닿지 않는다. `SERIAL`이 품은 키는 적힌 키들 뒤다(D-06. 아래 "멈추고 물은 것").
 - **키가 없는 엔터티**는 `keys`를 적지 않는다.
 - **테스트 글의 꼴**: `keys.test.ts`는 엔터티의 `keys` 전체와 문제 목록 전체를 견준다(FK가 없는 글만 쓴다). 자리는 `tables.test.ts`의 `at`과 같은 표식이다. 기대값은 FR-07, FR-10, AC-04, AC-05, AC-07의 글에서 옮겼다.
+
+**단계 6**
+
+- **모듈**: `build/foreign-keys.ts`(걸음 6의 `resolveForeignKeys`, 7의 `dropForeignKeyIndexes`, 8의 관계 ID `relationshipNames`, 12의 관계 쪽 `buildRelationships`), `build/types.ts`(걸음 9의 `foreignKeyPieces`, 걸음 10의 `applyTypes`. 단계 3의 `applyType`을 이것이 바꾼다), `tables.ts`의 `foreignKeyLabel`(`<FK>`). `buildKeys`가 키마다 준 ID를 맵에 남긴다(`parentKey`).
+- **차례**(`import.ts`): 걸음 2 → 3·4 → 5 → 6 → 7(MySQL) → 키의 옵션 경고 → 8(엔터티·속성·키, 그다음 관계 ID) → 9 → 10 → 11 → 12(관계). 관계 ID는 9 앞에 정해 10의 `migratedFrom` 순서(관계 ID 순)에 쓴다.
+- **FK의 입력 순서**: `Catalog`가 FK를 받을 때마다 차례 수(`ForeignKeyDef.order`)를 준다. 걸음 6은 남은 테이블의 FK를 이 차례로 보고, 관계 ID의 둘째 무리와 셋째 무리의 "같으면 입력에 나온 순서"도 이 차례다(D-06 "단계 5 리뷰: 결함 셋"의 "글에 적힌 차례").
+- **FK의 옵션 경고**는 FR-01(165행)대로 그 문장을 적용할 때 낸다: 뒤에 버려지는 FK(찾지 못한 부모 등)의 옵션 경고도 난다. 한 FK에 같은 옵션이 둘이면 하나다. `duplicate-table`·`unknown-table`로 끝난 문장과 `duplicate-column`으로 버린 컬럼의 FK는 경고가 없다(단계 2와 같다).
+- **풀기의 세부**: 2는 자식 컬럼을 적힌 차례로 먼저, 그다음 적힌 부모 컬럼이다(표의 글 차례). 찾지 못한 컬럼의 `<c>`는 적힌 이름을 접은 것, 4의 `<c>`·5의 부모 컬럼 목록은 정의된 철자다(D-06 "찾은 객체의 철자"). 4는 수를 먼저, 그다음 자식 목록, 부모 목록의 차례로 겹친 첫 컬럼이다. 5의 키 목록은 걸음 2·3의 가져온 키(MySQL `SERIAL`의 품은 키 포함)다.
+- **MySQL의 부모 찾기**: 한정된 부모는 그 스키마에서, 한정되지 않은 부모는 자식 테이블의 스키마(만들 때의 철자, 접어서 견줌)에서만, 자식에 스키마가 없으면 스키마 없는 테이블에서만 찾는다.
+- **걸음 9**: `ddlDialects[방언].foreignKeyType`을 자식 컬럼마다 한 번 부른다. 글이 바뀌면 조각은 공백으로 나뉜 낱말(붙은 조각의 묶음) 가운데 ASCII 소문자로 `auto_increment`인 것을 뺀 것이고, 그렇게 이은 글이 F06의 글과 다르면(PostgreSQL의 serial 이름, MySQL의 `serial` 하나) F06의 글을 공백으로 나눈 낱말이다. 바뀐 글에는 따옴표와 주석이 없다(F06이 그런 글을 바꾸지 않는다). 경고는 철자(부록 B)가 달라졌을 때다(글이 달라지는 것과 같다).
+- **걸음 10**: "부모가 줄 철자"는 부모의 걸음 9 뒤 조각에 같은 `foreignKeyPieces`를 한 철자다(부모 컬럼마다 한 번 셈). 묶음은 합집합 찾기이고 뿌리가 모델 차례로 첫 컬럼이다. `physical.types`의 차례는 자식 → 부모 그래프의 강하게 이어진 성분(타잔, 재귀 없이)을 부모 쪽부터 본다: 둘 이상의 컬럼이 든 성분(고리)은 모두 자기 글자 규칙이고, 고리의 아래에 있는 자식은 고리의 컬럼이 끝난 뒤 보통 자식처럼 본다(FR-05의 "고리 안의 컬럼(차례를 줄 수 없는 것)"을 고리의 성분으로 읽었다). `foreign-key-type`은 모든 `physical.types`가 끝난 뒤에 컬럼마다 본다. (나)의 부모 글자에서 `physical.types`도 `mapType`의 글도 없으면(타입 글자가 없는 부모) 빈 글이다.
+- **걸음 12**: `migratedFrom`은 관계 ID 순이다(한 관계에서 자식 컬럼은 하나뿐이다: 풀기의 4). `foreign-key-mixed-nullability`는 관계마다 자식 컬럼의 적힌 차례로 낸다.
+- **앞 단계 테스트의 수정**: `grammar.test.ts`의 "`ADD FOREIGN KEY (a) REFERENCES p (id)` is read without an issue"는 글에 `p`가 없어 이제 `foreign-key-unknown-table`이 난다. 그 테스트가 보는 것은 문법이므로 걸러 내는 코드에 `foreign-key-unknown-table`을 더했다(`ddl-import/`의 새 파일이다. FR-16의 표와 상관없다).
+- **테스트 글의 꼴**: `foreign-keys.test.ts`는 관계의 데이터 전체나 그 필드, 자식 속성의 `migratedFrom`·`rolenamed`, 문제 목록 전체를 견준다. 자리는 `keys.test.ts`의 `at`과 같은 표식이다. 기대값은 FR-05, FR-07, FR-08, FR-10, AC-05, AC-07, AC-08의 글에서 옮겼다.
 
 ### 깨뜨려 확인한 것
 
@@ -779,6 +794,34 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 살아남은 변이는 (11) 하나다. 키의 이름 공간은 테이블 하나이고 항목에 스키마가 없어 이 단계에서 닿는 길이 없다. 같은 함수를 쓰는 단계 6의 관계(모델 전체의 이름 공간)에서 잡는다. (12)의 "`MODIFY` 때마다 더함"은 품은 키를 글이 끝난 뒤에 컬럼마다 한 번 보는 구조라 그대로 넣을 수 없어 "하나 더 더함"으로 넣었다(되풀이한 `MODIFY` 사례는 테스트가 있다).
 
+**단계 6** (6.4의 열여덟(나눈 것은 따로)과 앞 단계가 미룬 셋을 하나씩 넣고 `ddl-import/`의 테스트 1,708~1,710개를 돌린 뒤 되돌렸다. 괄호는 실패한 테스트 수)
+
+| # | 변이 | 실패한 테스트 |
+| --- | --- | --- |
+| 1 | 풀기의 4(수)를 2보다 먼저 | "the first reason wins (2 before 4)" 두 방언(2) |
+| 2 | 부모 키를 순서까지 같아야 맞는 것으로 | "the parent columns are a set (5)"(2) |
+| 3 | 맞는 키가 여럿이면 `alternate`를 PK보다 먼저 | "the primary key comes before an alternate key…"(2) |
+| 4 | PostgreSQL의 부모를 자식의 스키마에서 먼저 / MySQL의 부모를 지금 스키마(`USE`)로 | (3) / (2) |
+| 5 | `NO ACTION`에 키를 뺌 / 절 없음에 `none` | (1) / (22) |
+| 6 | `MATCH SIMPLE`에 경고 / MySQL에서 `MATCH` 뒤의 동작을 버림 | (2) / (2) |
+| 7 | `FOREIGN KEY idx`의 `idx`를 FK 이름으로 / 키로 | (1) / (3) |
+| 8 | 롤네임을 `name`만으로 | "mysql: only physical.name differs"(1) |
+| 9 | `migratedFrom`을 입력의 순서로 | "a column in two FKs …"(2) |
+| 10 | 자동 증가를 떼지 않음 / 떼고 경고를 안 냄 / serial 되돌리기 전에 뗌 | (2) / (2) / (1) |
+| 11 | 묶음의 논리 타입을 자식 자기의 것으로 | (2) |
+| 12 | 부모 `bigserial`·자식 `bigint`에서 자식에 자기 글자(`bigint`) | (5). AC-13(단계 9)이 잡는지는 단계 9에서 본다 |
+| 13 | (나)의 문구에 철자를 적음 | 처음에는 **없음**(`bigserial`·`bigint`는 글과 철자가 같다). "(나) with BIGSERIAL as written"과 "(나) names the texts …"를 더해 잡았다(1) |
+| 14 | 관계가 되지 못한 FK의 인덱스도 버림 / PostgreSQL에서도 버림 | (1) / (1) |
+| 15 | `foreign-key-mixed-nullability`를 다른 필수 관계에 든 컬럼에도 | (2) |
+| 16 | 풀기의 7을 자식 PK가 여러 컬럼일 때도 | (4) |
+| 17 | 철자의 정리에서 공백을 줄임 / 글 전체를 접음 | `enum('a  b')`(1) / `enum('a\'b','c')`(1) |
+| 18 | 관계의 이름 공간에서 예약 이름을 뺌 | `con`과 `t_con`의 두 방언(4) |
+| 단계 3의 (1) | 철자의 정리를 글 전체에 정규식으로(접고 `(`·`,`·`)` 둘레 공백을 지움) / 따옴표를 `'[^']*'`로 보고 그 밖만 정리 | (5) / `enum('a\'B', 'c')`의 둘(2) |
+| 단계 3의 (10) | (다)를 걸음 9 뒤의 글자로 봄 | "mysql: AUTO_INCREMENT on a child column is removed, and the column stays NOT NULL"(1) |
+| 단계 5의 (11) | 셋째 무리의 정렬에서 스키마를 뺌 | "postgresql: the third group is by schema, then table, then name"(1) |
+
+살아남은 변이는 없다(13은 테스트를 더해 잡았다). 같은 변이 둘: 단계 3의 (10)을 계획에 적힌 꼴("serial 되돌리기 뒤의 글자")로 넣으면 여전히 답이 같다. 되돌리기는 이미 NOT NULL인 컬럼만 하고 MySQL의 바꾼 글자도 `AUTO_INCREMENT`를 품으며, 걸음 4의 결과는 걸음 9 전에 쓰인다. 그래서 걸음 9 뒤의 글자로 넣어 잡았다. 셋째 무리의 정렬에서 "스키마 없는 것이 먼저"만 빼는 것도 같다(스키마 이름은 비지 않아 빈 글과의 견주기가 같은 차례를 준다).
+
 ### 시간
 
 (단계 8, 10, 11, 12: 시간 테스트의 잰 값, 108.06초에 더한 `pnpm test`의 시간과 고쳐 적은 예산, `pnpm test:db`의 시간)
@@ -807,6 +850,7 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
   그리고 작은 것 넷(가장 바깥 `CASE`, MySQL `NOT DEFERRABLE`, 너그러운 꼬리, `SET NOT NULL foo`)과 D-06 3의 자리(위 "정한 세부")를 리드가 받았다. 그 뒤에 둘을 더 물었고 리드가 둘 다 받았다(D-06, 커밋 `c2f1319`): `SET search_path = U&'a'`의 자리는 `&`, MySQL의 읽을 때 경고의 `<t>`는 결정 54의 맞춘 철자가 아니라 테이블이 만들어질 때의 철자다(`tables.test.ts` "a warning while reading names the schema as its table was made…"가 `shop.b`와 모델의 `Shop`을 본다).
 - **단계 5에서 멈추고 물은 것 (구현자 규칙 (2), 리드의 답은 결정 기록 D-06)**: 이름 없는 `SERIAL`의 품은 키가 FR-07 둘째 무리의 "입력에 나온 순서"에서 어디인가. 답은 (가) 적힌 키들 뒤(FR-05 "`alternate`들의 끝에")다: `CREATE TABLE t (id SERIAL, b int, KEY id (b), UNIQUE (b))`에서 `UNIQUE (b)`가 `ak`, 품은 키가 `ak_2`다. 테스트: `types.test.ts` "an unnamed serial key comes after the written unnamed keys (D-06)".
 - **단계 5의 테스트 먼저**: 새 테스트와 늘린 테스트를 담은 세 파일을 구현 전에 돌려 144개가 실패했다(통과한 것은 키가 결과에 닿지 않는 사례다). 구현 뒤 실패한 하나는 테스트의 잘못이었다(PostgreSQL에서 인용하지 않은 `t_AK`는 `t_ak`로 접힌다. 인용으로 고쳤다).
+- **단계 6**: 멈추고 물은 것이 없다. 스펙의 글로 정했다고 본 셋을 "정한 세부"에 적었다: 풀기 2의 자식 먼저, 고리 아래의 자식(고리의 성분만 자기 글자 규칙), FK의 옵션 경고는 버려지는 FK에도(FR-01 165행). 테스트를 먼저 써서 구현 전에 돌렸다: 새 테스트와 늘린 테스트를 담은 세 파일에서 140개 실패(통과한 것은 관계와 이주가 없어도 맞는 사례다). 리드의 알림(D-06 "단계 5 리뷰: 결함 셋")대로 관계는 글에 적힌 차례로 `giveNamedIds`에 넘긴다.
 - **단계 2의 테스트 먼저**: `ids.test.ts`는 구현 전에 실패를 봤다(파일 없음). 파서는 `grammar.test.ts`·`tables.test.ts`·`statements.test.ts`의 새 사례보다 먼저 짰다(계획과 다르다). 그 대신 새 세 파일을 단계 1의 `import.ts`(읽는 문장을 세기만 하는 판)로 돌려 실패를 봤다: 420개 가운데 350개 실패(통과한 70개는 단계 1의 54개와 읽는 문장이 아닌 것만 보는 사례다). 기대값은 스펙의 글에서 옮겼다.
 
 - **단계 3에서 멈추고 물은 것 (구현자 규칙 (2), 리드의 답은 결정 기록 D-06)**. 답마다 테스트를 넣었다(`types.test.ts` "a column with no type takes the words alone (D-06)", "only the final defaults of remaining tables share a sequence (D-06)" 셋).
@@ -856,5 +900,5 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
 
 ---
 
-마지막 수정: 2026-12-01 (단계 5 완료)
-상태: 진행 중 (단계 5/12 완료)
+마지막 수정: 2026-12-01 (단계 6 완료)
+상태: 진행 중 (단계 6/12 완료)

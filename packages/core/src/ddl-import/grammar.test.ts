@@ -795,10 +795,13 @@ describe('렉서와 문장: 읽는 문장의 문법', () => {
       for (const d of ds) {
         const result = expectRead(alter(actions), d, { t: ['a'] });
         expect(result.counts.statements.imported).toBe(2);
+        // Stage 6 resolves the FK after the text: p is not defined here.
         expect(
           result.issues.filter(
             (issue) =>
-              issue.code !== 'option-ignored' && issue.code !== 'index-skipped',
+              issue.code !== 'option-ignored' &&
+              issue.code !== 'index-skipped' &&
+              issue.code !== 'foreign-key-unknown-table',
           ),
         ).toEqual([]);
       }

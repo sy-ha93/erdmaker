@@ -1113,6 +1113,319 @@ describe('타입', () => {
       });
     });
   });
+
+  describe('FK의 묶음', () => {
+    /** The place of `marker` (at its `^`) in a text of one line. */
+    const place = (text: string, marker: string) => {
+      const index = text.indexOf(marker.replace('^', ''));
+      if (index < 0) throw new Error(`no ${marker}`);
+      return { line: 1, column: index + Math.max(marker.indexOf('^'), 0) + 1 };
+    };
+    const issue = (
+      code: DdlImportIssue['code'],
+      text: string,
+      marker: string,
+      message: string,
+    ): DdlImportIssue => ({
+      code,
+      severity: 'warning',
+      ...place(text, marker),
+      message,
+    });
+    const read = (text: string, dialect: DdlImportDialect) => {
+      const result = importDdl(text, dialect);
+      expect(result.model, JSON.stringify(result.issues)).toBeDefined();
+      return result;
+    };
+    const keeps = (c: string, own: string, parent: string, gives: string) =>
+      `column "c"."${c}" has the type "${own}", but the referenced column ${parent} gives "${gives}"; the column keeps its type until the relationship is edited`;
+
+    test('postgresql: parent bigserial, child bigint: the child has bigserial too, no warning', () => {
+      const result = read(
+        'CREATE TABLE p (id bigserial PRIMARY KEY); CREATE TABLE c (pid bigint, FOREIGN KEY (pid) REFERENCES p (id));',
+        pg,
+      );
+      expect(result.issues).toEqual([]);
+      expect(typed(attributeOf(result, 'c', 'pid'))).toEqual({
+        type: integer,
+        types: raw(pg, 'bigserial'),
+        nullable: undefined,
+      });
+    });
+
+    test('mysql: parent bigint AUTO_INCREMENT, child bigint: the same', () => {
+      const result = read(
+        'CREATE TABLE p (id bigint AUTO_INCREMENT PRIMARY KEY); CREATE TABLE c (pid bigint, FOREIGN KEY (pid) REFERENCES p (id));',
+        my,
+      );
+      expect(result.issues).toEqual([]);
+      expect(typed(attributeOf(result, 'c', 'pid')).types).toEqual(
+        raw(my, 'bigint AUTO_INCREMENT'),
+      );
+    });
+
+    test('child varchar(20), parent varchar(10): length 10, its own raw text, one warning', () => {
+      const text =
+        'CREATE TABLE p (id varchar(10) PRIMARY KEY); CREATE TABLE c (pid varchar(20), FOREIGN KEY (pid) REFERENCES p (id));';
+      const result = read(text, pg);
+      expect(typed(attributeOf(result, 'c', 'pid'))).toEqual({
+        type: string(10),
+        types: raw(pg, 'varchar(20)'),
+        nullable: undefined,
+      });
+      expect(result.issues).toEqual([
+        issue(
+          'foreign-key-type',
+          text,
+          'c (^pid',
+          'column "c"."pid" has the type "varchar(20)", but the referenced column "p"."id" gives "varchar(10)"; the column keeps its type until the relationship is edited',
+        ),
+      ]);
+    });
+
+    test('child integer, parent bigint: a warning', () => {
+      const text =
+        'CREATE TABLE p (id bigint PRIMARY KEY); CREATE TABLE c (pid integer, FOREIGN KEY (pid) REFERENCES p (id));';
+      const result = read(text, pg);
+      expect(typed(attributeOf(result, 'c', 'pid'))).toEqual({
+        type: integer,
+        types: undefined,
+        nullable: undefined,
+      });
+      expect(result.issues).toEqual([
+        issue(
+          'foreign-key-type',
+          text,
+          'c (^pid',
+          keeps('pid', 'integer', '"p"."id"', 'bigint'),
+        ),
+      ]);
+    });
+
+    test('one column of a bigserial parent and a bigint parent: (나)', () => {
+      const text =
+        'CREATE TABLE p1 (id bigserial PRIMARY KEY); CREATE TABLE p2 (id bigint PRIMARY KEY); CREATE TABLE c (k bigint, FOREIGN KEY (k) REFERENCES p1 (id), FOREIGN KEY (k) REFERENCES p2 (id));';
+      const result = read(text, pg);
+      expect(result.issues).toEqual([
+        issue(
+          'foreign-key-type',
+          text,
+          'c (^k',
+          'column "c"."k" references "p1"."id" and "p2"."id", whose types are written differently ("bigserial" and "bigint"); the relationships cannot be edited until one of them gets a rolename',
+        ),
+      ]);
+      expect(typed(attributeOf(result, 'c', 'k')).types).toEqual(
+        raw(pg, 'bigint'),
+      );
+    });
+
+    test('(나) names the texts of the parents as written, not their spellings', () => {
+      const text =
+        'CREATE TABLE p1 (id BIGSERIAL PRIMARY KEY); CREATE TABLE p2 (id serial PRIMARY KEY); CREATE TABLE p3 (id integer PRIMARY KEY); CREATE TABLE c (k bigint, l integer, FOREIGN KEY (k) REFERENCES p1 (id), FOREIGN KEY (k) REFERENCES p2 (id), FOREIGN KEY (l) REFERENCES p2 (id), FOREIGN KEY (l) REFERENCES p3 (id));';
+      const result = read(text, pg);
+      expect(result.issues).toEqual([
+        issue(
+          'foreign-key-type',
+          text,
+          'c (^k',
+          keeps('k', 'bigint', '"p2"."id"', 'integer'),
+        ),
+        issue(
+          'foreign-key-type',
+          text,
+          ', ^l integer',
+          'column "c"."l" references "p2"."id" and "p3"."id", whose types are written differently ("serial" and "integer"); the relationships cannot be edited until one of them gets a rolename',
+        ),
+      ]);
+    });
+
+    test('(나) with BIGSERIAL as written', () => {
+      const text =
+        'CREATE TABLE p1 (id BIGSERIAL PRIMARY KEY); CREATE TABLE p2 (id bigint PRIMARY KEY); CREATE TABLE c (k bigint, FOREIGN KEY (k) REFERENCES p1 (id), FOREIGN KEY (k) REFERENCES p2 (id));';
+      expect(read(text, pg).issues).toEqual([
+        issue(
+          'foreign-key-type',
+          text,
+          'c (^k',
+          'column "c"."k" references "p1"."id" and "p2"."id", whose types are written differently ("BIGSERIAL" and "bigint"); the relationships cannot be edited until one of them gets a rolename',
+        ),
+      ]);
+    });
+
+    test('a child of an integer parent and a varchar(10) parent: the second parent is integer', () => {
+      const text =
+        'CREATE TABLE p1 (id integer PRIMARY KEY); CREATE TABLE p2 (id varchar(10) PRIMARY KEY); CREATE TABLE c (k integer, FOREIGN KEY (k) REFERENCES p1 (id), FOREIGN KEY (k) REFERENCES p2 (id));';
+      const result = read(text, pg);
+      expect(typed(attributeOf(result, 'p2', 'id'))).toEqual({
+        type: integer,
+        types: raw(pg, 'varchar(10)'),
+        nullable: false,
+      });
+      expect(result.issues).toEqual([
+        issue(
+          'foreign-key-type',
+          text,
+          'c (^k',
+          keeps('k', 'integer', '"p2"."id"', 'varchar(10)'),
+        ),
+      ]);
+    });
+
+    test('mysql: AUTO_INCREMENT on a child column is removed, and the column stays NOT NULL', () => {
+      const text =
+        'CREATE TABLE p (id bigint PRIMARY KEY); CREATE TABLE c (pid bigint AUTO_INCREMENT, KEY (pid), FOREIGN KEY (pid) REFERENCES p (id));';
+      const result = read(text, my);
+      expect(result.issues).toEqual([
+        issue(
+          'auto-increment-removed',
+          text,
+          'c (^pid',
+          'column "c"."pid": the type "bigint AUTO_INCREMENT" generates values, but the column takes its value from a foreign key; imported as "bigint"',
+        ),
+      ]);
+      expect(typed(attributeOf(result, 'c', 'pid'))).toEqual({
+        type: integer,
+        types: raw(my, 'bigint'),
+        nullable: false,
+      });
+    });
+
+    test('postgresql: a serial column in the shape of pg_dump that is a child becomes bigint', () => {
+      const text =
+        "CREATE TABLE p (id bigint NOT NULL, CONSTRAINT p_pkey PRIMARY KEY (id)); CREATE TABLE c (id bigint NOT NULL, CONSTRAINT c_pkey PRIMARY KEY (id), CONSTRAINT c_id_fkey FOREIGN KEY (id) REFERENCES p (id)); ALTER SEQUENCE c_id_seq OWNED BY c.id; ALTER TABLE ONLY c ALTER COLUMN id SET DEFAULT nextval('c_id_seq'::regclass);";
+      const result = read(text, pg);
+      expect(result.issues).toEqual([
+        issue(
+          'auto-increment-removed',
+          text,
+          'c (^id',
+          'column "c"."id": the type "bigserial" generates values, but the column takes its value from a foreign key; imported as "bigint"',
+        ),
+      ]);
+      const id = attributeOf(result, 'c', 'id');
+      expect(typed(id)).toEqual({
+        type: integer,
+        types: raw(pg, 'bigint'),
+        nullable: false,
+      });
+      expect(id.default).toBeUndefined();
+    });
+
+    test('postgresql: a chain of three levels passes validateModel', () => {
+      const result = read(
+        'CREATE TABLE a (id bigserial PRIMARY KEY); CREATE TABLE b (id bigint PRIMARY KEY REFERENCES a); CREATE TABLE c (id bigint PRIMARY KEY REFERENCES b);',
+        pg,
+      );
+      expect(result.issues).toEqual([]);
+      expect(typed(attributeOf(result, 'c', 'id')).types).toEqual(
+        raw(pg, 'bigserial'),
+      );
+      expect(result.model!.relationships.map((r) => r.data.kind)).toEqual([
+        'identifying',
+        'identifying',
+      ]);
+    });
+
+    test('postgresql: columns that reference each other pass validateModel and keep their own texts', () => {
+      const text =
+        'CREATE TABLE x (a bigint PRIMARY KEY REFERENCES y); CREATE TABLE y (b integer PRIMARY KEY REFERENCES x);';
+      const result = read(text, pg);
+      expect(typed(attributeOf(result, 'x', 'a'))).toEqual({
+        type: integer,
+        types: raw(pg, 'bigint'),
+        nullable: false,
+      });
+      expect(typed(attributeOf(result, 'y', 'b')).types).toBeUndefined();
+      expect(result.issues).toEqual([
+        issue(
+          'foreign-key-type',
+          text,
+          'x (^a',
+          'column "x"."a" has the type "bigint", but the referenced column "y"."b" gives "integer"; the column keeps its type until the relationship is edited',
+        ),
+        issue(
+          'foreign-key-type',
+          text,
+          'y (^b',
+          'column "y"."b" has the type "integer", but the referenced column "x"."a" gives "bigint"; the column keeps its type until the relationship is edited',
+        ),
+      ]);
+    });
+
+    test('mysql: an FK to the key a SERIAL holds is a relationship to that key', () => {
+      const result = read(
+        'CREATE TABLE p (id SERIAL, x int); CREATE TABLE c (pid bigint unsigned, FOREIGN KEY (pid) REFERENCES p (id));',
+        my,
+      );
+      expect(result.issues).toEqual([]);
+      expect(result.model!.relationships.map((r) => r.data)).toEqual([
+        {
+          id: 'p_c',
+          kind: 'non-identifying',
+          parent: 'p',
+          child: 'c',
+          cardinality: { parent: 'zero-or-one' },
+          parentKey: 'id',
+        },
+      ]);
+      expect(typed(attributeOf(result, 'c', 'pid')).types).toEqual(
+        raw(my, 'bigint unsigned AUTO_INCREMENT'),
+      );
+    });
+
+    test("mysql: parent enum('a  b'), child enum('a b'): a warning, the child keeps its text", () => {
+      const text =
+        "CREATE TABLE p (id enum('a  b') PRIMARY KEY); CREATE TABLE c (pid enum('a b'), FOREIGN KEY (pid) REFERENCES p (id));";
+      const result = read(text, my);
+      expect(typed(attributeOf(result, 'c', 'pid')).types).toEqual(
+        raw(my, "enum('a b')"),
+      );
+      expect(result.issues).toEqual([
+        issue(
+          'foreign-key-type',
+          text,
+          'c (^pid',
+          keeps('pid', "enum('a b')", '"p"."id"', "enum('a  b')"),
+        ),
+      ]);
+    });
+
+    test("mysql: the same enum('a  b') on both sides: no warning", () => {
+      const result = read(
+        "CREATE TABLE p (id enum('a  b') PRIMARY KEY); CREATE TABLE c (pid enum('a  b'), FOREIGN KEY (pid) REFERENCES p (id));",
+        my,
+      );
+      expect(result.issues).toEqual([]);
+      expect(typed(attributeOf(result, 'c', 'pid')).types).toEqual(
+        raw(my, "enum('a  b')"),
+      );
+    });
+
+    test("mysql: enum('a\\'B', 'c') and enum('a\\'B','c') are spelled the same", () => {
+      const result = read(
+        "CREATE TABLE p (id enum('a\\'B', 'c') PRIMARY KEY); CREATE TABLE c (pid enum('a\\'B','c'), FOREIGN KEY (pid) REFERENCES p (id));",
+        my,
+      );
+      expect(result.issues).toEqual([]);
+      expect(typed(attributeOf(result, 'c', 'pid')).types).toEqual(
+        raw(my, "enum('a\\'B', 'c')"),
+      );
+    });
+
+    test("mysql: enum('a\\'b','c') is not spelled as enum('a\\'B', 'c')", () => {
+      const text =
+        "CREATE TABLE p (id enum('a\\'B', 'c') PRIMARY KEY); CREATE TABLE c (pid enum('a\\'b','c'), FOREIGN KEY (pid) REFERENCES p (id));";
+      const result = read(text, my);
+      expect(result.issues).toEqual([
+        issue(
+          'foreign-key-type',
+          text,
+          'c (^pid',
+          keeps('pid', "enum('a\\'b','c')", '"p"."id"', "enum('a\\'B','c')"),
+        ),
+      ]);
+    });
+  });
 });
 
 describe('타입: 단계 3 리뷰', () => {

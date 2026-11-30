@@ -62,6 +62,8 @@ export interface ForeignKeyDef {
   options: string[];
   /** Set by the statement: the search path when it was read (FR-03). */
   searchPath?: readonly string[];
+  /** Set by the statement: the place of the FK among all FKs of the input (FR-07, FR-08). */
+  order?: number;
 }
 
 /** A column definition (appendix A.3 `컬럼`). */
