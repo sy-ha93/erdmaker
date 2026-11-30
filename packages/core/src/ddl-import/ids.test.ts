@@ -118,3 +118,34 @@ describe('테이블과 이름: 단계 5 리뷰', () => {
     expect(ids.give('ak')).toBe(`ak_${N + 2}`);
   });
 });
+
+describe('테이블과 이름: 단계 7 리뷰', () => {
+  test('bases cut to the same stem share one tail space, scanned once (A1)', () => {
+    const ids = new IdNamespace(true);
+    const letters = 'abcdefghijklmnopqrstuvwxyz';
+    const N = 600;
+    const given: string[] = [];
+    for (let k = 0; k < N; k += 1) {
+      const base = `${'s'.repeat(61)}${letters[Math.floor(k / 26)]}${letters[k % 26]}`;
+      for (let t = 0; t < 3; t += 1) given.push(ids.give(base));
+    }
+    // The first base, then the shared tails: 's' x 61 for one digit, 's' x 60 for two and three.
+    expect(given.slice(0, 3)).toEqual([
+      `${'s'.repeat(61)}aa`,
+      `${'s'.repeat(61)}_2`,
+      `${'s'.repeat(61)}_3`,
+    ]);
+    expect(given[3 * 5 - 1]).toBe(`${'s'.repeat(60)}_11`);
+    expect(new Set(given).size).toBe(3 * N);
+    for (const id of given) expect(id).toMatch(ID);
+    expect(ids.candidatesTried).toBeLessThanOrEqual(5 * 3 * N);
+  });
+
+  test('one base given many times does not scan from 2 each time (M23)', () => {
+    const ids = new IdNamespace(false);
+    const N = 5000;
+    for (let k = 0; k < N; k += 1) ids.give('p_c');
+    expect(ids.candidatesTried).toBeLessThanOrEqual(4 * N);
+    expect(ids.give('p_c')).toBe(`p_c_${N + 1}`);
+  });
+});

@@ -18,11 +18,17 @@ export const WINDOWS_RESERVED: ReadonlySet<string> = (() => {
  */
 export class IdNamespace {
   private readonly used = new Set<string>();
-  /** Per base, the suffix to try next: every suffix below it is used or reserved, and the used set only grows. */
+  /**
+   * Per tail space, the suffix to try next: every suffix below it is used or
+   * reserved, and the used set only grows. A tail space is the stem a
+   * suffix of so many digits goes after (`tailSpace`), so that bases cut to
+   * the same stem share one cursor (FR-15: D-06, stage 7 review).
+   */
   private readonly next = new Map<string, number>();
   /**
-   * Per set of blocked ids, per base, the suffix a call with that set tries
-   * next: every suffix below it is used or in the set (FR-15: D-06, stage 5 review).
+   * Per set of blocked ids, per tail space, the suffix a call with that set
+   * tries next: every suffix below it is used or in the set (FR-15: D-06,
+   * stage 5 review).
    */
   private readonly blockedNext = new WeakMap<
     ReadonlySet<string>,
@@ -55,15 +61,25 @@ export class IdNamespace {
         this.blockedNext.set(blocked, cursors);
       }
     }
-    const start = Math.max(this.next.get(base) ?? 2, cursors?.get(base) ?? 2);
-    for (let n = start; ; n += 1) {
-      const candidate = suffixed(base, n);
-      if (this.usable(candidate, blocked)) {
-        cursors?.set(base, n + 1);
-        this.add(candidate);
-        this.advance(base);
-        return candidate;
+    for (let digits = 1; ; digits += 1) {
+      const space = tailSpace(base, digits);
+      let n = Math.max(
+        space.first,
+        this.next.get(space.key) ?? 0,
+        cursors?.get(space.key) ?? 0,
+      );
+      for (; n < space.end; n += 1) {
+        const candidate = `${space.stem}_${n}`;
+        if (this.usable(candidate, blocked)) {
+          cursors?.set(space.key, n + 1);
+          this.add(candidate);
+          this.advance(space);
+          return candidate;
+        }
       }
+      // Every suffix of these digits is used, reserved or blocked.
+      if (cursors) cursors.set(space.key, space.end);
+      else this.next.set(space.key, space.end);
     }
   }
 
@@ -72,11 +88,11 @@ export class IdNamespace {
     return this.tried;
   }
 
-  /** Moves the suffix to try next past the ones now used. */
-  private advance(base: string): void {
-    let n = this.next.get(base) ?? 2;
-    while (!this.usable(suffixed(base, n))) n += 1;
-    this.next.set(base, n);
+  /** Moves the suffix to try next in `space` past the ones now used. */
+  private advance(space: TailSpace): void {
+    let n = Math.max(space.first, this.next.get(space.key) ?? 0);
+    while (n < space.end && !this.usable(`${space.stem}_${n}`)) n += 1;
+    this.next.set(space.key, n);
   }
 
   private usable(id: string, blocked?: ReadonlySet<string>): boolean {
@@ -94,13 +110,27 @@ export class IdNamespace {
   }
 }
 
-/** `<base>_<n>`, the end of the base cut (and its `_` dropped) to fit 63 characters. */
-function suffixed(base: string, n: number): string {
-  const suffix = `_${n}`;
-  const room = MAX_ID_LENGTH - suffix.length;
-  return base.length <= room
-    ? `${base}${suffix}`
-    : `${fitId(base.slice(0, room))}${suffix}`;
+/** The suffixes of so many digits after one stem, and its cursor key. */
+interface TailSpace {
+  stem: string;
+  key: string;
+  first: number;
+  end: number;
+}
+
+/**
+ * Where `<base>_<n>` goes for `n` of `digits` digits: the base, its end cut
+ * (and its `_` dropped) to fit 63 characters with the suffix.
+ */
+function tailSpace(base: string, digits: number): TailSpace {
+  const room = MAX_ID_LENGTH - 1 - digits;
+  const stem = base.length <= room ? base : fitId(base.slice(0, room));
+  return {
+    stem,
+    key: `${digits}:${stem}`,
+    first: digits === 1 ? 2 : 10 ** (digits - 1),
+    end: 10 ** digits,
+  };
 }
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,62}$/;

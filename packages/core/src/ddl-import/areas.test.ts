@@ -600,3 +600,84 @@ describe('스키마와 주제영역', () => {
     );
   });
 });
+
+describe('스키마와 주제영역: 단계 7 리뷰', () => {
+  describe('살아남은 변이', () => {
+    test('mysql: the skipped token is compared folded (#2)', () => {
+      const result = run(
+        tables('TB_A_1', 'TB_A_2', 'TB_A_3', 'tb_B_1', 'tb_B_2', 'tb_B_3'),
+        my,
+      );
+      expect(areasOf(result)).toEqual([
+        area('a', 'A', ['tb_a_1', 'tb_a_2', 'tb_a_3'], { order: 1 }),
+        area('b', 'B', ['tb_b_1', 'tb_b_2', 'tb_b_3'], { order: 2 }),
+      ]);
+    });
+
+    test('postgresql: a group id may be a Windows name, not being a file (#5)', () => {
+      const result = run(
+        'CREATE TABLE a (i int); CREATE TABLE con.b (i int);',
+        pg,
+      );
+      expect(result.model!.manifest!.data.areaGroups).toEqual([
+        { id: 'default', name: '스키마 없음' },
+        { id: 'con', name: 'con' },
+      ]);
+      expect(areasOf(result).map((a) => [a.id, a.group])).toEqual([
+        ['con_2', 'con'],
+        ['default', 'default'],
+      ]);
+    });
+
+    test('postgresql: a row is as tall as its own tallest box (#8)', () => {
+      const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
+      const text = names
+        .map((n) =>
+          n === 'a'
+            ? `CREATE TABLE a (${Array.from({ length: 10 }, (_, k) => `c${k} int`).join(', ')});`
+            : `CREATE TABLE ${n} (c int);`,
+        )
+        .join('\n');
+      const result = run(text, pg);
+      const nodes = result.model!.layouts[0]!.data.nodes;
+      expect(names.map((n) => nodes[n]!.y)).toEqual([
+        40, 40, 40, 380, 380, 380, 500, 500, 500,
+      ]);
+      expect(names.map((n) => nodes[n]!.x)).toEqual([
+        40, 380, 720, 40, 380, 720, 40, 380, 720,
+      ]);
+    });
+
+    test('postgresql: an area base cut to 63 drops its end _ (#14)', () => {
+      const S = 'a'.repeat(62);
+      const result = run(
+        tables('x', `${S}.ord_a`, `${S}.ord_b`, `${S}.ord_c`, `${S}.z`),
+        pg,
+      );
+      const ids = areasOf(result).map((a) => a.id);
+      expect(ids).toEqual([`${S.slice(0, 61)}_2`, S, 'default']);
+      expect(areasOf(result).map((a) => a.name)).toEqual([
+        '기타',
+        'ord',
+        '스키마 없음',
+      ]);
+    });
+
+    test('mysql: the areas of a unit are ordered by the folded prefix (#15)', () => {
+      const result = run(tables('B_1', 'B_2', 'B_3', 'a_1', 'a_2', 'a_3'), my);
+      expect(areasOf(result)).toEqual([
+        area('a', 'a', ['a_1', 'a_2', 'a_3'], { order: 1 }),
+        area('b', 'B', ['b_1', 'b_2', 'b_3'], { order: 2 }),
+      ]);
+    });
+
+    test('postgresql: 2,501 tables in one area take 51 columns (#21)', () => {
+      const names = Array.from({ length: 2501 }, (_, k) => `t${k}`);
+      const result = run(tables(...names), pg);
+      const sorted = [...names].sort();
+      const nodes = result.model!.layouts[0]!.data.nodes;
+      expect(nodes[sorted[50]!]).toEqual({ x: 40 + 340 * 50, y: 40 });
+      expect(nodes[sorted[51]!]!.y).toBeGreaterThan(40);
+    });
+  });
+});
