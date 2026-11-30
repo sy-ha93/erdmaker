@@ -1394,3 +1394,88 @@ describe('FK와 관계: 단계 8 리뷰', () => {
     ]);
   });
 });
+
+describe('FK와 관계: 최종 리뷰', () => {
+  /**
+   * P3 of the final review: N search paths cached for `t` and `c`, then N
+   * schemas of `t`; the FKs are resolved after the text with their paths.
+   */
+  const manyPaths = (n: number): string[] => {
+    const lines = [
+      'CREATE TABLE public.t (a int PRIMARY KEY);',
+      'CREATE TABLE public.c (a int);',
+    ];
+    for (let k = 0; k < n; k += 1) {
+      lines.push(
+        `SET search_path = q${k}, public;`,
+        'ALTER TABLE t ALTER COLUMN a SET NOT NULL;',
+        'ALTER TABLE c ADD FOREIGN KEY (a) REFERENCES t (a);',
+      );
+    }
+    for (let k = 0; k < n; k += 1) {
+      lines.push(
+        `CREATE SCHEMA z${k};`,
+        `CREATE TABLE z${k}.t (a int PRIMARY KEY);`,
+      );
+    }
+    return lines;
+  };
+
+  test.each([1000, 2000])(
+    'postgresql: %i search paths cached before the schemas of a name are made do not look at each new schema (FR-15)',
+    (n) => {
+      const lines = manyPaths(n);
+      const run = pipeline(lines.join('\n'), pg);
+      const links = run.links();
+      expect(links).toHaveLength(n);
+      expect(links.every((l) => l.parent.schema === 'public')).toBe(true);
+      expect(run.catalog.schemasLookedAt).toBeLessThanOrEqual(4 * lines.length);
+    },
+  );
+
+  test('postgresql: a long cached path catches up on one new schema at a time instead of looking again (FR-15)', () => {
+    const N = 1000;
+    const lines: string[] = [];
+    for (let k = 0; k < N; k += 1) lines.push(`CREATE TABLE o${k}.t (a int);`);
+    lines.push(
+      'CREATE TABLE s.t (a int);',
+      `SET search_path = ${Array.from({ length: N }, (_, k) => `p${k}`).join(', ')}, s;`,
+    );
+    for (let k = 0; k < N; k += 1) {
+      lines.push(
+        `CREATE TABLE x${k}.t (a int);`,
+        `ALTER TABLE t ADD c${k} int;`,
+      );
+    }
+    const run = pipeline(lines.join('\n'), pg);
+    expect(run.remaining.find((t) => t.schema === 's')!.columns).toHaveLength(
+      N + 1,
+    );
+    expect(run.catalog.schemasLookedAt).toBeLessThanOrEqual(4 * lines.length);
+  });
+
+  test('postgresql: a path cached before tables are made and dropped finds the first of its schemas each time', () => {
+    const text = [
+      'CREATE TABLE c.t (a int);',
+      'SET search_path = a, b, c;',
+      'ALTER TABLE t ADD x int;',
+      ...Array.from({ length: 20 }, (_, k) => `CREATE TABLE z${k}.t (a int);`),
+      'ALTER TABLE t ADD y int;',
+      'CREATE TABLE b.t (a int);',
+      'ALTER TABLE t ADD z int;',
+      'CREATE TABLE a.t (a int);',
+      ...Array.from({ length: 20 }, (_, k) => `CREATE TABLE w${k}.t (a int);`),
+      'ALTER TABLE t ADD w int;',
+      'DROP TABLE b.t;',
+      'ALTER TABLE t ADD v int;',
+    ].join('\n');
+    const run = pipeline(text, pg);
+    const columns = (schema: string) =>
+      run.remaining
+        .find((t) => t.schema === schema)
+        ?.columns.map((c) => c.name);
+    expect(columns('c')).toEqual(['a', 'x', 'y']);
+    expect(columns('b')).toBeUndefined();
+    expect(columns('a')).toEqual(['a', 'w', 'v']);
+  });
+});

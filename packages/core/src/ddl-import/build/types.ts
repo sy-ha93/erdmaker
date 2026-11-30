@@ -45,7 +45,9 @@ export const wordPieces = (text: string): TypePiece[] =>
  */
 export function inputTypeOf(column: Column): TypePiece[] {
   const pieces = piecesOf(column.definition.typeTokens);
-  for (const words of column.identity) pieces.push(...wordPieces(words));
+  for (const words of column.identity) {
+    for (const piece of wordPieces(words)) pieces.push(piece);
+  }
   return pieces;
 }
 

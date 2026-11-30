@@ -1847,3 +1847,74 @@ describe('문제와 낯선 입력', () => {
     });
   });
 });
+
+describe('문제와 낯선 입력: 최종 리뷰', () => {
+  const STORED = 'a character that cannot be stored';
+
+  test.each(both)(
+    '%s: an unquoted table name with a lone surrogate refuses the statement at 1:14 (FR-02, decision 50)',
+    (d) => {
+      const text = 'CREATE TABLE \uD800 (id int);';
+      const result = importDdl(text, d);
+      expect(result.model).toBeUndefined();
+      expect(result.issues).toEqual([
+        NO_TABLES,
+        {
+          code: 'unparsed-statement',
+          severity: 'warning',
+          line: 1,
+          column: 14,
+          message: `CREATE TABLE: ${STORED}`,
+        },
+      ]);
+    },
+  );
+
+  test.each(
+    both.flatMap((d) =>
+      [
+        ['CREATE TABLE t (\uDC00 int);', '\uDC00', 'CREATE TABLE'],
+        ['CREATE TABLE s\uDBFF.t (a int);', 's\uDBFF', 'CREATE TABLE'],
+        [
+          'CREATE TABLE t (a int, UNIQUE (a\uD800));',
+          'a\uD800',
+          'CREATE TABLE',
+        ],
+        ['ALTER TABLE u ADD a\uD800b int;', 'a\uD800b', 'ALTER TABLE'],
+      ].map(([bad, marker, kind]) => [d, bad!, marker!, kind!] as const),
+    ),
+  )(
+    '%s: an unquoted name with a lone surrogate in %j refuses only that statement',
+    (d, bad, marker, kind) => {
+      const text = `CREATE TABLE u (x int); ${bad}`;
+      const result = importDdl(text, d);
+      expect(result.issues).toEqual([
+        warning('unparsed-statement', text, marker, `${kind}: ${STORED}`),
+      ]);
+      expect(ids(result)).toEqual(['u']);
+    },
+  );
+
+  test.each(both)(
+    '%s: a name with a whole surrogate pair is stored (decision 50)',
+    (d) => {
+      const result = importDdl('CREATE TABLE t\u{1F600} (a int);', d);
+      expect(result.issues).toEqual([]);
+      expect(result.model!.entities).toHaveLength(1);
+    },
+  );
+
+  test.each(both)(
+    '%s: a column with 130,000 UNIQUE does not throw (FR-01)',
+    (d) => {
+      const n = 130_000;
+      const result = importDdl(
+        `CREATE TABLE t (a int${' UNIQUE'.repeat(n)});`,
+        d,
+        { subjectAreas: false },
+      );
+      expect(result.model).toBeDefined();
+      expect(result.counts.entities).toBe(1);
+    },
+  );
+});

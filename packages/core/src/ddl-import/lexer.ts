@@ -87,6 +87,8 @@ export class Lexer {
   private lineDone = false;
   /** The end text of mysql (`DELIMITER`) and where it occurs. */
   private delimiter = ';';
+  /** The end text can start inside a number: it starts with a character a number holds. */
+  private inNumbers = false;
   private matcher: DelimiterMatcher;
   /** Where the open mysql conditional comment starts, or -1. */
   private conditional = -1;
@@ -151,6 +153,7 @@ export class Lexer {
       const next = trimSpaces(text.slice(token.end, line.end));
       if (next !== '') {
         this.delimiter = next;
+        this.inNumbers = /^[0-9.eE+-]/.test(next);
         this.matcher = new DelimiterMatcher(
           text,
           next,
@@ -211,13 +214,27 @@ export class Lexer {
     return this.matcher.at(at);
   }
 
+  /**
+   * Whether mysql's end text does not start at `at`: it ends a statement
+   * anywhere outside quotes and comments, inside a word, a number or `::`
+   * too (FR-02). The places asked go forward, as the matcher needs.
+   */
+  private free(at: number): boolean {
+    return !(this.mysql && this.atDelimiter(at));
+  }
+
   /** Whether `at` can continue a word or a number (mysql's end text stops it). */
   private wordPartAt(at: number): boolean {
     return (
       at < this.text.length &&
       isWordPart(this.text.charCodeAt(at)) &&
-      !(this.mysql && this.atDelimiter(at))
+      this.free(at)
     );
+  }
+
+  /** Whether `at` is a digit of a number (mysql's end text stops it). */
+  private digitAt(at: number): boolean {
+    return isDigit(this.text.charCodeAt(at)) && this.free(at);
   }
 
   /** From `start` to the end of its line (without the LF): a statement of its own. */
@@ -345,10 +362,14 @@ export class Lexer {
       }
       return this.made('word', start, p);
     }
-    if (isDigit(c) || (c === 0x2e && isDigit(text.charCodeAt(start + 1)))) {
+    if (isDigit(c) || (c === 0x2e && this.digitAt(start + 1))) {
       return this.number(start);
     }
-    if (c === 0x3a && text.charCodeAt(start + 1) === 0x3a) {
+    if (
+      c === 0x3a &&
+      text.charCodeAt(start + 1) === 0x3a &&
+      this.free(start + 1)
+    ) {
       return this.made('symbol', start, start + 2);
     }
     return this.made('symbol', start, start + 1);
@@ -372,26 +393,47 @@ export class Lexer {
   }
 
   private number(start: number): Token {
+    let p = this.numberEnd(start, Infinity);
+    if (this.inNumbers) {
+      // FR-02: mysql's end text inside the number ends it there. Asked once
+      // per number, not per digit (FR-15: the time of a dump of numbers).
+      const stop = this.matcher.firstIn(start + 1, p);
+      if (stop >= 0) p = this.numberEnd(start, stop);
+    }
+    if (!this.wordPartAt(p)) return this.made('number', start, p);
+    while (this.wordPartAt(p)) p += 1;
+    return this.made('word', start, p);
+  }
+
+  /**
+   * The end of the number from `start` (appendix A.1), with nothing of it at
+   * or after `stop`. A smaller `stop` never makes the number longer.
+   */
+  private numberEnd(start: number, stop: number): number {
     const text = this.text;
     let p = start;
-    while (isDigit(text.charCodeAt(p))) p += 1;
-    if (text.charCodeAt(p) === 0x2e && isDigit(text.charCodeAt(p + 1))) {
-      p += 1;
-      while (isDigit(text.charCodeAt(p))) p += 1;
+    while (p < stop && isDigit(text.charCodeAt(p))) p += 1;
+    if (
+      text.charCodeAt(p) === 0x2e &&
+      p + 1 < stop &&
+      isDigit(text.charCodeAt(p + 1))
+    ) {
+      p += 2;
+      while (p < stop && isDigit(text.charCodeAt(p))) p += 1;
     }
     const e = text.charCodeAt(p);
     if (e === 0x45 || e === 0x65) {
       let q = p + 1;
       const sign = text.charCodeAt(q);
       if (sign === 0x2b || sign === 0x2d) q += 1;
-      if (isDigit(text.charCodeAt(q))) {
-        while (isDigit(text.charCodeAt(q))) q += 1;
+      // An end text at the `e` or the sign leaves no digit before `stop`.
+      if (q < stop && isDigit(text.charCodeAt(q))) {
+        q += 1;
+        while (q < stop && isDigit(text.charCodeAt(q))) q += 1;
         p = q;
       }
     }
-    if (!this.wordPartAt(p)) return this.made('number', start, p);
-    while (this.wordPartAt(p)) p += 1;
-    return this.made('word', start, p);
+    return p;
   }
 
   /**
@@ -580,8 +622,21 @@ class DelimiterMatcher {
 
   /** Whether the end text starts at `at`. */
   at(at: number): boolean {
+    this.feed(at + 1);
+    return this.seek(at) === at;
+  }
+
+  /** The first place in `[from, to)` where the end text starts, or -1. */
+  firstIn(from: number, to: number): number {
+    this.feed(to);
+    const start = this.seek(from);
+    return start !== undefined && start < to ? start : -1;
+  }
+
+  /** Finds every start before `to`. */
+  private feed(to: number): void {
     const { text, pattern, failure } = this;
-    const need = Math.min(at + pattern.length, text.length);
+    const need = Math.min(to - 1 + pattern.length, text.length);
     while (this.scan < need) {
       const c = text[this.scan];
       while (this.matched > 0 && pattern[this.matched] !== c) {
@@ -596,12 +651,16 @@ class DelimiterMatcher {
         this.matched = failure[this.matched - 1]!;
       }
     }
+  }
+
+  /** The first start at or after `at` found so far; the ones before are dropped. */
+  private seek(at: number): number | undefined {
     const starts = this.starts;
     while (this.head < starts.length && starts[this.head]! < at) this.head += 1;
     if (this.head > 1024 && this.head * 2 > starts.length) {
       starts.splice(0, this.head);
       this.head = 0;
     }
-    return starts[this.head] === at;
+    return starts[this.head];
   }
 }

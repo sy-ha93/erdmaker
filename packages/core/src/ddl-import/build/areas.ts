@@ -156,7 +156,7 @@ function groupByPrefix(entities: readonly EntityData[]): {
   const rest: EntityData[] = [...noPrefix];
   for (const found of byPrefix.values()) {
     if (found.entities.length >= SMALLEST_AREA) areas.push(found);
-    else rest.push(...found.entities);
+    else for (const entity of found.entities) rest.push(entity);
   }
   areas.sort((a, b) => compareCodeUnits(a.folded, b.folded));
   return { areas, rest };

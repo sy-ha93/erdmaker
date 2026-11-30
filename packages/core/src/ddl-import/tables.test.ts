@@ -1198,3 +1198,17 @@ describe('테이블과 이름: 단계 8 리뷰', () => {
     ]);
   });
 });
+
+describe('테이블과 이름: 최종 리뷰', () => {
+  test('postgresql: 130,000 schemas of one table name are left without a RangeError (FR-01)', () => {
+    const n = 130_000;
+    const lines = Array.from(
+      { length: n },
+      (_, k) => `CREATE TABLE s${k}.t (a int);`,
+    );
+    const catalog = catalogOf(lines.join('\n'), pg);
+    const remaining = catalog.remaining();
+    expect(remaining).toHaveLength(n);
+    expect(remaining[n - 1]!.schema).toBe(`s${n - 1}`);
+  });
+});

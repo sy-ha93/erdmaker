@@ -155,6 +155,17 @@ export class Reading {
     }
   }
 
+  /**
+   * A name the grammar wants (FR-02 (가)): a quoted one must not be empty, and
+   * its value, quoted or not, must be storable (D-08).
+   */
+  checkName(token: Token): void {
+    if (token.kind === 'quoted' && token.value === '') {
+      this.problem(token, 'an empty quoted identifier');
+    }
+    this.checkValue(token, token.kind === 'quoted' ? token.value! : token.text);
+  }
+
   /** FR-03: postgresql folds unquoted names; mysql keeps them. */
   fold(token: Token): string {
     if (token.kind === 'quoted') return token.value!;
@@ -285,12 +296,7 @@ export class Cursor {
   name(): NameRef {
     const token = this.next();
     if (!isName(token)) throw unexpected(token);
-    if (token.kind === 'quoted') {
-      if (token.value === '') {
-        this.reading.problem(token, 'an empty quoted identifier');
-      }
-      this.reading.checkValue(token, token.value!);
-    }
+    this.reading.checkName(token);
     return { value: this.reading.fold(token), token };
   }
 

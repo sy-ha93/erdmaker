@@ -74,23 +74,26 @@ export const foreignKeyLabel = (fk: ForeignKeyDef, table: Table): string =>
  * The tables as the statements read so far leave them (FR-03, FR-04): what
  * a read statement changes, applied once it is read whole.
  */
-/** The tables (or names) of one folded table name: the one with no schema, and by folded schema. */
+/**
+ * The tables (or names) of one folded table name: the one with no schema,
+ * and by folded schema.
+ *
+ * FR-15 (D-06, D-08): what an unqualified lookup found is cached per search
+ * path array. A put or a drop is O(1): a put is logged, a drop clears the
+ * log and makes every cached path stale. A lookup then costs at most the
+ * fewest of three: the puts it has not seen (it catches up on them), the
+ * schemas of its path and the schemas of the name (it looks again). So no
+ * lookup looks at more schemas than its own path has, and a path cached
+ * before many puts does not walk them (D-08). Equal paths of different
+ * statements are cached apart (D-06, F7).
+ */
 interface Named<T> {
   none?: T;
   schemas: Map<string, T>;
-  /**
-   * D-06 (fix recheck, stage 6 review; FR-15): per search path array, what
-   * it found among `schemas` and its place. Equal paths from different
-   * statements are cached apart: a first lookup looks at no more schemas
-   * than its path has, so that stays linear in the text (D-06, F7).
-   */
+  /** Per search path array, what it found among `schemas`. */
   found?: Map<readonly string[], Found<T>>;
-  /**
-   * D-06 (stage 8 review; FR-15): the schemas put since the last drop, in
-   * order. A cached path catches up on its next lookup, so a put does not
-   * walk the cached paths.
-   */
-  puts?: string[];
+  /** The schemas put since the last drop, in order. */
+  puts: string[];
   /** Bumped by every drop: the paths cached before it look again. */
   drops: number;
 }
@@ -98,6 +101,7 @@ interface Named<T> {
 /** What one search path found: `puts` and `drops` say how far it has seen. */
 interface Found<T> {
   value: T | undefined;
+  /** The place in the path of the schema found; `Infinity` for none. */
   place: number;
   puts: number;
   drops: number;
@@ -146,7 +150,7 @@ export class Catalog {
     const tables: Table[] = [];
     for (const named of this.tables.values()) {
       if (named.none) tables.push(named.none);
-      tables.push(...named.schemas.values());
+      for (const table of named.schemas.values()) tables.push(table);
     }
     return tables.sort((a, b) => a.created - b.created);
   }
@@ -172,8 +176,7 @@ export class Catalog {
   /**
    * FR-03's lookup in `map`: a qualified name in its schema only; an
    * unqualified one in the first schema of the search path that has it,
-   * then with no schema. Once per (name, path array): the fewer of the
-   * schemas that have the name and the schemas of the path.
+   * then with no schema. The cost is bounded as `Named` says.
    */
   private lookup<T>(
     map: ReadonlyMap<string, Named<T>>,
@@ -187,60 +190,66 @@ export class Catalog {
     }
     named.found ??= new Map();
     let hit = named.found.get(path);
-    if (hit && hit.drops !== named.drops) hit = undefined;
-    if (hit && named.puts && hit.puts < named.puts.length) {
-      const rank = this.rankOf(path);
-      for (; hit.puts < named.puts.length; hit.puts += 1) {
-        this.looked += 1;
-        const schema = named.puts[hit.puts]!;
-        const k = rank.get(schema);
-        if (k !== undefined && k < hit.place) {
-          hit.value = named.schemas.get(schema);
-          hit.place = k;
-        }
-      }
-    }
-    if (!hit) {
-      // Again only for a new path, or when a table of this name changes (D-06, fix recheck).
-      let best: T | undefined;
-      let place = Infinity;
-      if (named.schemas.size > 0) {
-        const rank = this.rankOf(path);
-        if (rank.size < named.schemas.size) {
-          for (const [schema, k] of rank) {
-            this.looked += 1;
-            if (named.schemas.has(schema)) {
-              best = named.schemas.get(schema);
-              place = k;
-              break;
-            }
-          }
-        } else {
-          for (const [schema, value] of named.schemas) {
-            this.looked += 1;
-            const k = rank.get(schema);
-            if (k !== undefined && k < place) {
-              place = k;
-              best = value;
-            }
-          }
-        }
-      }
-      hit = {
-        value: best,
-        place,
-        puts: named.puts?.length ?? 0,
-        drops: named.drops,
-      };
+    if (!hit || hit.drops !== named.drops) {
+      hit = this.search(named, path);
       named.found.set(path, hit);
+    } else if (hit.puts < named.puts.length) {
+      const rank = this.rankOf(path);
+      const behind = named.puts.length - hit.puts;
+      if (behind > Math.min(rank.size, named.schemas.size)) {
+        hit = this.search(named, path);
+        named.found.set(path, hit);
+      } else {
+        for (; hit.puts < named.puts.length; hit.puts += 1) {
+          this.looked += 1;
+          const schema = named.puts[hit.puts]!;
+          const k = rank.get(schema);
+          if (k !== undefined && k < hit.place) {
+            hit.value = named.schemas.get(schema);
+            hit.place = k;
+          }
+        }
+      }
     }
     return hit.value ?? named.none;
+  }
+
+  /** The first schema of `path` that `named` has: looks at the fewer of the two. */
+  private search<T>(named: Named<T>, path: readonly string[]): Found<T> {
+    const found: Found<T> = {
+      value: undefined,
+      place: Infinity,
+      puts: named.puts.length,
+      drops: named.drops,
+    };
+    if (named.schemas.size === 0) return found;
+    const rank = this.rankOf(path);
+    if (rank.size < named.schemas.size) {
+      for (const [schema, k] of rank) {
+        this.looked += 1;
+        if (named.schemas.has(schema)) {
+          found.value = named.schemas.get(schema);
+          found.place = k;
+          break;
+        }
+      }
+    } else {
+      for (const [schema, value] of named.schemas) {
+        this.looked += 1;
+        const k = rank.get(schema);
+        if (k !== undefined && k < found.place) {
+          found.place = k;
+          found.value = value;
+        }
+      }
+    }
+    return found;
   }
 
   /** Puts `value` in `schema` of `named`; the cached paths see it on their next lookup. */
   private put<T>(named: Named<T>, schema: string, value: T): void {
     named.schemas.set(schema, value);
-    if (named.found) (named.puts ??= []).push(schema);
+    named.puts.push(schema);
   }
 
   private named<T>(
@@ -251,7 +260,7 @@ export class Catalog {
     const key = this.fold(table);
     let named = map.get(key);
     if (!named) {
-      named = { schemas: new Map(), drops: 0 };
+      named = { schemas: new Map(), puts: [], drops: 0 };
       map.set(key, named);
     }
     return schema === undefined
@@ -321,7 +330,7 @@ export class Catalog {
           else {
             named.schemas.delete(this.fold(table.schema));
             named.drops += 1;
-            delete named.puts;
+            named.puts = [];
           }
         }
         return;
@@ -429,7 +438,7 @@ export class Catalog {
     keys: readonly KeyDef[],
     foreignKeys: readonly ForeignKeyDef[],
   ): void {
-    table.keys.push(...keys);
+    for (const key of keys) table.keys.push(key);
     for (const fk of foreignKeys) {
       fk.searchPath = this.current;
       fk.order = this.foreignKeyCount;

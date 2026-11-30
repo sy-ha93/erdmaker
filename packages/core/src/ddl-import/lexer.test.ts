@@ -1326,3 +1326,88 @@ describe('렉서와 문장: 단계 8 리뷰', () => {
     },
   );
 });
+
+describe('렉서와 문장: 최종 리뷰', () => {
+  test('mysql: an end text inside a number ends the statement (FR-02)', () => {
+    const text = 'DELIMITER 2\nSELECT 12\nCREATE TABLE ok (x int)2';
+    const result = importDdl(text, my);
+    expect(result.issues).toEqual([]);
+    expect(result.model!.entities.map((e) => e.data.id)).toEqual(['ok']);
+    expect(result.counts.statements).toEqual({
+      imported: 1,
+      ignored: 2,
+      unsupported: 0,
+      unparsed: 0,
+    });
+  });
+
+  test.each([
+    ['DELIMITER 2\nSELECT 12', ['word SELECT', 'number 1']],
+    ['DELIMITER .\nSELECT 1.5', ['word SELECT', 'number 1', '|', 'number 5']],
+    ['DELIMITER 5\nSELECT 1.5', ['word SELECT', 'number 1', 'symbol .']],
+    ['DELIMITER 5\nSELECT .5', ['word SELECT', 'symbol .']],
+    ['DELIMITER 3\nSELECT 1.23', ['word SELECT', 'number 1.2']],
+    ['DELIMITER 3\nSELECT 1e23', ['word SELECT', 'number 1e2']],
+    ['DELIMITER e\nSELECT 1e5', ['word SELECT', 'number 1', '|', 'number 5']],
+    ['DELIMITER +\nSELECT 1e+5', ['word SELECT', 'word 1e', '|', 'number 5']],
+    ['DELIMITER -\nSELECT 1e-5', ['word SELECT', 'word 1e', '|', 'number 5']],
+    ['DELIMITER E\nselect 1E5', ['word select', 'number 1', '|', 'number 5']],
+    ['DELIMITER 5\nSELECT 1e5', ['word SELECT', 'word 1e']],
+    ['DELIMITER x\nSELECT 12x3', ['word SELECT', 'number 12', '|', 'number 3']],
+    [
+      'DELIMITER :;\nSELECT a::;\nCREATE TABLE ok (x int):;',
+      [
+        'word SELECT',
+        'word a',
+        'symbol :',
+        '|',
+        'word CREATE',
+        'word TABLE',
+        'word ok',
+        'symbol (',
+        'word x',
+        'word int',
+        'symbol )',
+      ],
+    ],
+  ])('mysql: %j ends where its end text starts', (text, tokens) => {
+    expect(shown(text, my)).toEqual([
+      `line ${text.split('\n')[0]}`,
+      '|',
+      ...tokens,
+    ]);
+  });
+
+  test('postgresql: the numbers are as before', () => {
+    expect(shown('SELECT 12, 1.5, .5, 1e+5, 1e5x, a::b', pg)).toEqual([
+      'word SELECT',
+      'number 12',
+      'symbol ,',
+      'number 1.5',
+      'symbol ,',
+      'number .5',
+      'symbol ,',
+      'number 1e+5',
+      'symbol ,',
+      'word 1e5x',
+      'symbol ,',
+      'word a',
+      'symbol ::',
+      'word b',
+    ]);
+  });
+
+  test('mysql: a long end text that fails late inside a number is matched in linear steps (FR-15)', () => {
+    const end = `${'1'.repeat(3999)}b`;
+    const body = '1'.repeat(2_000_000);
+    const text = `DELIMITER ${end}\n${body}${end}x`;
+    const lexer = new Lexer(text, my);
+    expect(lexer.next()?.kind).toBe('line');
+    expect(lexer.next()).toBeUndefined();
+    const number = lexer.next()!;
+    expect([number.kind, number.text.length]).toEqual(['number', body.length]);
+    expect(lexer.next()).toBeUndefined();
+    expect(lexer.stop).toEqual({ kind: 'end' });
+    expect(lexer.delimiterSteps).toBeLessThanOrEqual(2 * text.length);
+  });
+});

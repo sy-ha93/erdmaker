@@ -480,13 +480,7 @@ function keyElement(reading: Reading, tokens: readonly Token[]): KeyElement {
       return expression;
     }
   }
-  for (const token of named) {
-    if (token.kind === 'quoted') {
-      if (token.value === '')
-        reading.problem(token, 'an empty quoted identifier');
-      reading.checkValue(token, token.value!);
-    }
-  }
+  for (const token of named) reading.checkName(token);
   return {
     name: { value: reading.fold(first), token: first },
     expression: false,
