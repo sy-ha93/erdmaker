@@ -1,15 +1,17 @@
 import { compareCodeUnits } from '../compare.js';
+import { asciiLower } from '../ddl/dialects/raw-type.js';
 import type { Model } from '../model/types.js';
 import { validateModel } from '../validate/index.js';
+import { defaultOf } from './build/defaults.js';
 import { buildEntities } from './build/entities.js';
 import { declaresAutoIncrement } from './build/nullability.js';
 import { restoreSerials, unfoldSerial, type Typing } from './build/serial.js';
 import { applyType, inputTypeOf } from './build/types.js';
 import { Unparsed } from './cursor.js';
-import { compareImportIssues, LineIndex } from './issues.js';
+import { compareImportIssues, LineIndex, quote } from './issues.js';
 import { parseStatement, STATEMENT_LABELS } from './parser.js';
 import { splitStatements } from './statements.js';
-import { Catalog, type Column } from './tables.js';
+import { Catalog, labelOf, type Column } from './tables.js';
 import type {
   DdlImport,
   DdlImportCounts,
@@ -176,7 +178,7 @@ export function importDdl(
     return { issues: issues.sort(compareImportIssues), counts };
   }
 
-  // Steps 3 to 5 of FR-01, then 8, then 10.
+  // Steps 3 to 5 of FR-01, then 8, then 10, then 11.
   const typings = new Map<Column, Typing>();
   for (const table of remaining) {
     for (const column of table.columns) {
@@ -205,6 +207,27 @@ export function importDdl(
   for (const { table, entity } of built) {
     table.columns.forEach((column, k) => {
       applyType(entity.attributes[k]!, typings.get(column)!.pieces, dialect);
+    });
+  }
+  // Step 11.
+  for (const { table, entity } of built) {
+    table.columns.forEach((column, k) => {
+      if (!column.default || typings.get(column)!.restored) return;
+      const attribute = entity.attributes[k]!;
+      const value = defaultOf(column.default, attribute, dialect);
+      if (value === undefined) return;
+      attribute.default = value;
+      if (
+        dialect === 'postgresql' &&
+        typeof value === 'object' &&
+        asciiLower(value.expression).startsWith('nextval(')
+      ) {
+        warn(
+          'sequence-not-imported',
+          column.definition.name.token.start,
+          `column ${quote(labelOf(table))}.${quote(column.name)}: the default ${quote(value.expression)} uses a sequence, and sequences are not imported; the exported DDL needs that sequence to exist`,
+        );
+      }
     });
   }
   const model: Model = {

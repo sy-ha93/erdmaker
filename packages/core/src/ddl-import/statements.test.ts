@@ -385,6 +385,14 @@ describe('렉서와 문장', () => {
       },
     );
 
+    test("postgresql: DEFAULT E'\\xEA' is the expression E'\\xEA'", () => {
+      const result = importDdl("CREATE TABLE t (a text DEFAULT E'\\xEA')", pg);
+      expect(result.issues).toEqual([]);
+      expect(result.model!.entities[0]!.data.attributes[0]!.default).toEqual({
+        expression: "E'\\xEA'",
+      });
+    });
+
     test.each([
       ["$$a'b$$", "a'b"],
       ['$tag$a;b$tag$', 'a;b'],

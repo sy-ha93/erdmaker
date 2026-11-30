@@ -55,7 +55,7 @@ export const sequenceKeyOf = (name: {
 type Warn = (code: DdlImportIssueCode, at: number, message: string) => void;
 
 /** `<t>` of FR-10: `<schema>.<table>` or the table. */
-const labelOf = (name: {
+export const labelOf = (name: {
   schema?: string;
   table?: string;
   name?: string;

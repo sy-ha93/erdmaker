@@ -80,7 +80,7 @@ export interface Typing {
   required: boolean;
   /** Step 3: the last definition of the column was mysql's `SERIAL`. */
   serial: boolean;
-  /** Step 5 restored a serial type and dropped the default. */
+  /** Step 5 restored a serial type; step 11 drops its default. */
   restored: boolean;
 }
 
@@ -90,7 +90,7 @@ export interface Typing {
  * the three integers, that is not nullable by (가) or (나), whose sequence
  * is owned by this very column and used by no other column of a remaining
  * table (D-06: their final defaults) gives the serial type. The default is
- * dropped in stage 4 through `restored`.
+ * dropped by step 11 through `restored`.
  */
 export function restoreSerials(
   typings: readonly Typing[],

@@ -251,19 +251,12 @@ export function defaultValue(
 
 /** FR-02 on a default: the value of row 4's literal, the source of every other token. */
 function checkDefaultValue(reading: Reading, value: Token[]): void {
-  let inner = value;
-  if (
-    !reading.postgresql &&
-    opens(value[0]) &&
-    matchingClose(value) === value.length - 1
-  ) {
-    inner = value.slice(1, -1);
-  }
+  const inner = unwrapDefault(value, reading.postgresql);
   const literal = inner[0];
   const rowFour =
     literal?.kind === 'string' &&
     literal.value !== undefined &&
-    (inner.length === 1 || (reading.postgresql && castOnly(inner)));
+    literalOnly(inner, reading.postgresql);
   for (const token of value) {
     if (rowFour && token === literal) reading.checkValue(token, literal.value!);
     else reading.checkSource(token);
@@ -282,6 +275,28 @@ function matchingClose(tokens: readonly Token[]): number {
   }
   return -1;
 }
+
+/**
+ * FR-06's MySQL brackets: the tokens without the one pair that wraps them
+ * all, once. PostgreSQL keeps them. Brackets are `(` and `[` as for the
+ * depth (D-06).
+ */
+export function unwrapDefault(
+  value: readonly Token[],
+  postgresql: boolean,
+): readonly Token[] {
+  return !postgresql &&
+    opens(value[0]) &&
+    matchingClose(value) === value.length - 1
+    ? value.slice(1, -1)
+    : value;
+}
+
+/** One token, or in PostgreSQL a token then `::` and a type text only (FR-06 rows 1 and 4). */
+export const literalOnly = (
+  tokens: readonly Token[],
+  postgresql: boolean,
+): boolean => tokens.length === 1 || (postgresql && castOnly(tokens));
 
 /** A literal then `::` and a type text only (FR-06 row 4). */
 function castOnly(tokens: readonly Token[]): boolean {

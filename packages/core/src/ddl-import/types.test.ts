@@ -3,7 +3,7 @@ import { ddlDialects } from '../ddl/dialects/index.js';
 import { exportDdl } from '../ddl/export.js';
 import type { AttributeData, DataType } from '../model/types.js';
 import { importDdl } from './import.js';
-import type { DdlImport, DdlImportDialect } from './types.js';
+import type { DdlImport, DdlImportDialect, DdlImportIssue } from './types.js';
 
 const pg: DdlImportDialect = 'postgresql';
 const my: DdlImportDialect = 'mysql';
@@ -732,6 +732,110 @@ describe('타입', () => {
         types: undefined,
         nullable: false,
       });
+    });
+  });
+
+  describe('serial 되돌리기의 기본값과 경고', () => {
+    const NEXTVAL = "nextval('public.t_id_seq'::regclass)";
+
+    /** `sequence-not-imported` on column `c` of `public.t`, at its name in line 1. */
+    const notImported = (
+      text: string,
+      c: string,
+      value = NEXTVAL,
+      table = 'public.t',
+    ): DdlImportIssue => ({
+      code: 'sequence-not-imported',
+      severity: 'warning',
+      line: 1,
+      column: text.split('\n')[0]!.search(new RegExp(`[( ]${c} `)) + 2,
+      message: `column "${table}"."${c}": the default "${value}" uses a sequence, and sequences are not imported; the exported DDL needs that sequence to exist`,
+    });
+
+    test.each([['smallint'], ['integer'], ['bigint']])(
+      '%s in the shape of pg_dump has no default and no warning',
+      (type) => {
+        const result = importDdl(dumped(type), pg);
+        expect(result.issues).toEqual([]);
+        expect('default' in attributeOf(result, 't', 'id')).toBe(false);
+      },
+    );
+
+    test.each([
+      ['a nullable column', dumped('integer', 'public.t.id', '')],
+      ['no OWNED BY', dumped('integer').replace(/ALTER SEQUENCE .*\n/, '')],
+      ['OWNED BY another column', dumped('integer', 'public.t.x')],
+    ])('%s keeps the default as an expression and warns once', (_, text) => {
+      const result = importDdl(text, pg);
+      expect(attributeOf(result, 't', 'id').default).toEqual({
+        expression: NEXTVAL,
+      });
+      expect(result.issues).toEqual([notImported(text, 'id')]);
+    });
+
+    test('a sequence two columns use keeps both defaults and warns twice', () => {
+      const text = [
+        dumped('integer'),
+        `ALTER TABLE ONLY public.t ALTER COLUMN x SET DEFAULT ${NEXTVAL};`,
+      ].join('\n');
+      const result = importDdl(text, pg);
+      for (const c of ['id', 'x']) {
+        expect(attributeOf(result, 't', c).default).toEqual({
+          expression: NEXTVAL,
+        });
+      }
+      expect(result.issues).toEqual([
+        notImported(text, 'id'),
+        notImported(text, 'x'),
+      ]);
+    });
+
+    test('id serial has no default and no warning', () => {
+      const result = importDdl('CREATE TABLE t (id serial);', pg);
+      expect(result.issues).toEqual([]);
+      expect('default' in attributeOf(result, 't', 'id')).toBe(false);
+    });
+
+    test("n integer DEFAULT nextval('sq') keeps its type and warns", () => {
+      const text = "CREATE TABLE t (n integer DEFAULT nextval('sq'));";
+      const result = importDdl(text, pg);
+      const attribute = attributeOf(result, 't', 'n');
+      expect(typed(attribute)).toEqual({
+        type: integer,
+        types: undefined,
+        nullable: undefined,
+      });
+      expect(attribute.default).toEqual({ expression: "nextval('sq')" });
+      expect(result.issues).toEqual([
+        notImported(text, 'n', "nextval('sq')", 't'),
+      ]);
+    });
+
+    test('NEXTVAL in capitals is not restored and warns', () => {
+      const text = dumped('integer').replace('nextval(', 'NEXTVAL(');
+      const result = importDdl(text, pg);
+      expect(result.issues).toEqual([
+        notImported(text, 'id', "NEXTVAL('public.t_id_seq'::regclass)"),
+      ]);
+    });
+
+    test('mysql does not warn about nextval', () => {
+      const result = importDdl(
+        "CREATE TABLE t (id int NOT NULL DEFAULT nextval('s'));",
+        my,
+      );
+      expect(result.issues).toEqual([]);
+      expect(attributeOf(result, 't', 'id').default).toEqual({
+        expression: "nextval('s')",
+      });
+    });
+
+    test('the default after COLUMN_FORMAT DEFAULT is 3', () => {
+      const result = importDdl(
+        'CREATE TABLE t (c int NOT NULL COLUMN_FORMAT DEFAULT DEFAULT 3);',
+        my,
+      );
+      expect(attributeOf(result, 't', 'c').default).toBe(3);
     });
   });
 
