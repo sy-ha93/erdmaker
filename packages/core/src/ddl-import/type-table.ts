@@ -1,4 +1,5 @@
 import type { DataType } from '../model/types.js';
+import { isWordPart } from './lexer.js';
 import type { DdlImportDialect } from './types.js';
 
 /**
@@ -104,17 +105,20 @@ const NAMES: Readonly<Record<DdlImportDialect, readonly string[]>> = {
   mysql: [...MYSQL.keys()].sort((a, b) => b.length - a.length),
 };
 
-const isNamePart = (c: number): boolean =>
-  (c >= 0x61 && c <= 0x7a) ||
-  (c >= 0x30 && c <= 0x39) ||
-  c === 0x5f ||
-  c === 0x24;
-
-/** Whether `text` has `word` at `at`, not followed by a name character. */
+/** Whether `text` has `word` at `at`, not followed by a word character of the lexer (D-06). */
 const wordAt = (text: string, at: number, word: string): boolean =>
   text.startsWith(word, at) &&
   (at + word.length === text.length ||
-    !isNamePart(text.charCodeAt(at + word.length)));
+    !isWordPart(text.charCodeAt(at + word.length)));
+
+/**
+ * D-06 (stage 3 review): an array when the token after the type name (and
+ * its parameters) is `[` or the word `array`, with or without a space.
+ */
+const isArray = (rest: string): boolean => {
+  const from = rest.startsWith(' ') ? 1 : 0;
+  return rest.startsWith('[', from) || wordAt(rest, from, 'array');
+};
 
 const PARAMETERS = /^\((\d+)(?:,(\d+))?\)/;
 
@@ -157,8 +161,7 @@ export function logicalTypeOf(
   }
   const rest = normalized.slice(at);
   const type = typeOf(found, numbers);
-  if (type === undefined || rest.startsWith('['))
-    return { spelling: normalized };
+  if (type === undefined || isArray(rest)) return { spelling: normalized };
   if (found.parameters === 'pairs' && numbers.length > 0) {
     return { type, spelling: normalized };
   }

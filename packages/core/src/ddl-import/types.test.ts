@@ -919,3 +919,127 @@ describe('타입', () => {
     });
   });
 });
+
+describe('타입: 단계 3 리뷰', () => {
+  describe('serial 되돌리기 (4): nextval의 모든 꼴 (D-06)', () => {
+    const restoredWith = (other: string) => {
+      const text = [
+        `CREATE TABLE t (c integer NOT NULL DEFAULT nextval('s'::regclass), d int DEFAULT ${other});`,
+        'ALTER SEQUENCE s OWNED BY t.c;',
+      ].join('\n');
+      return attributeOf(importDdl(text, pg), 't', 'c').physical?.types;
+    };
+
+    test.each([
+      ["nextval('s')"],
+      ["nextval('s'::text)"],
+      ["pg_catalog.nextval('s'::regclass)"],
+      ["NEXTVAL ('s')"],
+      ["coalesce(nextval('s'), 0)"],
+      ["nextval('s' || '')"],
+      ["nextval('S')"],
+    ])('another default %s keeps c from being restored', (other) => {
+      expect(restoredWith(other)).toBeUndefined();
+    });
+
+    test.each([
+      ['nextval(x)'],
+      ["other.nextval('s')"],
+      ["nextval('u')"],
+      ["nextvalue('s')"],
+    ])('another default %s does not use the sequence', (other) => {
+      expect(restoredWith(other)).toEqual(raw(pg, 'serial'));
+    });
+  });
+
+  describe('FR-04 (다)의 타입 이름 (D-06)', () => {
+    test.each([
+      ['"serial"', false],
+      ['"bigserial"', false],
+      ['"SERIAL"', undefined],
+      ['public.serial', undefined],
+      ['"public".serial', undefined],
+      ['pg_catalog.serial', undefined],
+    ])('postgresql: %s has nullable %j', (type, nullable) => {
+      expect(column(pg, type)).toEqual({
+        type: undefined,
+        types: raw(pg, type),
+        nullable,
+      });
+    });
+
+    test.each([['serial.serial'], ['"serial".bigserial']])(
+      'postgresql: %s is qualified by a serial name and allows NULL',
+      (type) => {
+        expect(column(pg, type).nullable).toBeUndefined();
+      },
+    );
+
+    test('postgresql: an identity inside brackets is not one (mutant 2)', () => {
+      expect(column(pg, 'int[generated always as identity]')).toEqual({
+        type: undefined,
+        types: raw(pg, 'int[generated always as identity]'),
+        nullable: undefined,
+      });
+    });
+
+    test('mysql: bigserial does not count up by itself (mutant 4)', () => {
+      expect(column(my, 'bigserial').nullable).toBeUndefined();
+    });
+  });
+
+  describe('부록 B의 이름 경계 (D-06)', () => {
+    test.each([['inté'], ['int$x'], ['integerä'], ['int€']])(
+      'postgresql: %s is not int',
+      (type) => {
+        expect(column(pg, type)).toEqual({
+          type: undefined,
+          types: raw(pg, type),
+          nullable: undefined,
+        });
+      },
+    );
+
+    test('mysql: textä is not text', () => {
+      expect(column(my, 'textä').type).toBeUndefined();
+    });
+  });
+
+  describe('배열 (D-06)', () => {
+    test.each([
+      ['integer []'],
+      ['integer ARRAY'],
+      ['integer array[3]'],
+      ['integer[]'],
+      ['numeric(10,2) []'],
+      ['numeric(10,2)[]'],
+      ['varchar(10) ARRAY'],
+      ['timestamp with time zone []'],
+    ])('postgresql: %s is an array', (type) => {
+      expect(column(pg, type)).toEqual({
+        type: undefined,
+        types: raw(pg, type),
+        nullable: undefined,
+      });
+    });
+
+    test('postgresql: integer arrayx is not an array', () => {
+      expect(column(pg, 'integer arrayx').type).toEqual(integer);
+    });
+  });
+
+  describe('시퀀스 이름 (살아남은 변이)', () => {
+    test.each([["'s x'"], ["'s /*'"]])(
+      'postgresql: nextval(%s::regclass) is not one name and is not restored',
+      (literal) => {
+        const text = [
+          `CREATE TABLE t (c integer NOT NULL DEFAULT nextval(${literal}::regclass));`,
+          'ALTER SEQUENCE s OWNED BY t.c;',
+        ].join('\n');
+        expect(
+          attributeOf(importDdl(text, pg), 't', 'c').physical?.types,
+        ).toBeUndefined();
+      },
+    );
+  });
+});

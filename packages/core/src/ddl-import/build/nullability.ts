@@ -37,6 +37,18 @@ function levelZero(pieces: readonly TypePiece[]): (string | null)[] {
 }
 
 /**
+ * The type name when it is one unqualified name (D-06, stage 3 review): a
+ * word in ASCII lower case, or a quoted identifier's value as it is.
+ */
+function typeName(pieces: readonly TypePiece[]): string | undefined {
+  const [first, second] = pieces;
+  if (second?.kind === 'symbol' && second.text === '.') return undefined;
+  if (first?.kind === 'word') return asciiLower(first.text);
+  if (first?.kind === 'quoted') return first.value;
+  return undefined;
+}
+
+/**
  * FR-04 (다): the type text as the input writes it says the column counts
  * up by itself (decision 41). The word `identity` alone does not.
  */
@@ -45,11 +57,11 @@ export function declaresAutoIncrement(
   dialect: DdlImportDialect,
 ): boolean {
   const tokens = levelZero(pieces);
-  const first = tokens.find((token) => token !== null);
+  const name = typeName(pieces);
   if (dialect === 'mysql') {
-    return first === 'serial' || tokens.includes('auto_increment');
+    return name === 'serial' || tokens.includes('auto_increment');
   }
-  if (first !== undefined && first !== null && SERIALS.has(first)) return true;
+  if (name !== undefined && SERIALS.has(name)) return true;
   return tokens.some((_, k) =>
     IDENTITIES.some((words) =>
       words.every((word, j) => tokens[k + j] === word),

@@ -39,7 +39,8 @@ const isWordStart = (c: number): boolean =>
   (c >= 0x61 && c <= 0x7a) ||
   c === 0x5f ||
   c >= 0x80;
-const isWordPart = (c: number): boolean =>
+/** A character that continues a word (appendix A.1): also U+0080 and above, and `$`. */
+export const isWordPart = (c: number): boolean =>
   isWordStart(c) || isDigit(c) || c === 0x24;
 const isOctal = (c: number): boolean => c >= 0x30 && c <= 0x37;
 const hexValue = (c: number): number =>

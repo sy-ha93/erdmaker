@@ -68,6 +68,39 @@ function sequenceName(text: string): QualifiedRef | undefined {
   }
 }
 
+/**
+ * The calls of `nextval` in a default (D-06): the word `nextval`, ASCII case
+ * folded and with no qualifier but `pg_catalog`, then `(`. Each gives the
+ * value of the string literal right after the bracket, if there is one.
+ */
+export function nextvalCalls(tokens: readonly Token[]): { value?: string }[] {
+  const calls: { value?: string }[] = [];
+  for (let k = 0; k + 1 < tokens.length; k += 1) {
+    const token = tokens[k]!;
+    if (token.kind !== 'word' || asciiLower(token.text) !== 'nextval') continue;
+    const open = tokens[k + 1]!;
+    if (open.kind !== 'symbol' || open.text !== '(') continue;
+    const dot = tokens[k - 1];
+    if (dot?.kind === 'symbol' && dot.text === '.') {
+      const schema = tokens[k - 2];
+      const named =
+        schema?.kind === 'word'
+          ? asciiLower(schema.text)
+          : schema?.kind === 'quoted'
+            ? schema.value
+            : undefined;
+      if (named !== 'pg_catalog') continue;
+    }
+    const literal = tokens[k + 2];
+    calls.push(
+      literal?.kind === 'string' && literal.value !== undefined
+        ? { value: literal.value }
+        : {},
+    );
+  }
+  return calls;
+}
+
 /** A column of a remaining table on its way to the model. */
 export interface Typing {
   table: Table;
@@ -96,22 +129,26 @@ export function restoreSerials(
   typings: readonly Typing[],
   catalog: Catalog,
 ): void {
-  const users = new Map<string, Typing[]>();
+  const users = new Map<string, number>();
+  const candidates: [Typing, string][] = [];
   for (const typing of typings) {
     const tokens = typing.column.default;
     if (!tokens) continue;
+    const keys = new Set<string>();
+    for (const call of nextvalCalls(tokens)) {
+      const name =
+        call.value === undefined ? undefined : sequenceName(call.value);
+      if (name) keys.add(sequenceKeyOf(name));
+    }
+    for (const key of keys) users.set(key, (users.get(key) ?? 0) + 1);
     const match = NEXTVAL.exec(joinPieces(piecesOf(tokens)));
     if (!match) continue;
     const name = sequenceName(match[1]!);
-    if (!name) continue;
-    const key = sequenceKeyOf(name);
-    const list = users.get(key);
-    if (list) list.push(typing);
-    else users.set(key, [typing]);
+    if (name) candidates.push([typing, sequenceKeyOf(name)]);
   }
-  for (const [key, using] of users) {
-    if (using.length !== 1) continue;
-    const typing = using[0]!;
+  for (const [typing, key] of candidates) {
+    // D-06 (stage 3 review): any nextval of the sequence in another default counts.
+    if (users.get(key) !== 1) continue;
     const serial = RESTORED.get(normalizePieces(typing.pieces));
     if (serial === undefined || !typing.notNull) continue;
     const owner = catalog.sequences.get(key);

@@ -11,15 +11,21 @@ export interface TypePiece {
   kind: TokenKind;
   text: string;
   glued: boolean;
+  /** A quoted identifier's name. */
+  value?: string;
 }
 
 /** The pieces of `tokens`, glued where the input had nothing between them (FR-05). */
 export function piecesOf(tokens: readonly Token[]): TypePiece[] {
-  return tokens.map((token, k) => ({
-    kind: token.kind,
-    text: token.text,
-    glued: k > 0 && tokens[k - 1]!.end === token.start,
-  }));
+  return tokens.map((token, k) => {
+    const piece: TypePiece = {
+      kind: token.kind,
+      text: token.text,
+      glued: k > 0 && tokens[k - 1]!.end === token.start,
+    };
+    if (token.kind === 'quoted') piece.value = token.value!;
+    return piece;
+  });
 }
 
 /** Words that follow the text with one space before them. */
