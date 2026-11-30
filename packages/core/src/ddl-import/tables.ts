@@ -79,8 +79,10 @@ interface Named<T> {
   none?: T;
   schemas: Map<string, T>;
   /**
-   * D-06 (fix recheck, stage 6 review; FR-15): per search path (one array
-   * per content, `canonicalPath`), what it found among `schemas` and its place.
+   * D-06 (fix recheck, stage 6 review; FR-15): per search path array, what
+   * it found among `schemas` and its place. Equal paths from different
+   * statements are cached apart: a first lookup looks at no more schemas
+   * than its path has, so that stays linear in the text (D-06, F7).
    */
   found?: Map<readonly string[], Found<T>>;
   /**
@@ -108,12 +110,6 @@ export class Catalog {
   private readonly ranks = new WeakMap<
     readonly string[],
     ReadonlyMap<string, number>
-  >();
-  /** One array per search path content, so the caches above see equal paths as one (stage 6 review). */
-  private readonly paths = new Map<string, readonly string[]>();
-  private readonly canonical = new WeakMap<
-    readonly string[],
-    readonly string[]
   >();
   private folds = 0;
   private looked = 0;
@@ -176,20 +172,19 @@ export class Catalog {
   /**
    * FR-03's lookup in `map`: a qualified name in its schema only; an
    * unqualified one in the first schema of the search path that has it,
-   * then with no schema. Once per (name, path content): the fewer of the
+   * then with no schema. Once per (name, path array): the fewer of the
    * schemas that have the name and the schemas of the path.
    */
   private lookup<T>(
     map: ReadonlyMap<string, Named<T>>,
     name: { schema?: string; table: string },
-    searchPath: readonly string[],
+    path: readonly string[],
   ): T | undefined {
     const named = map.get(this.fold(name.table));
     if (!named) return undefined;
     if (name.schema !== undefined) {
       return named.schemas.get(this.fold(name.schema));
     }
-    const path = this.canonicalPath(searchPath);
     named.found ??= new Map();
     let hit = named.found.get(path);
     if (hit && hit.drops !== named.drops) hit = undefined;
@@ -240,21 +235,6 @@ export class Catalog {
       named.found.set(path, hit);
     }
     return hit.value ?? named.none;
-  }
-
-  /** The one array of `path`'s content: a fresh array of a known path is the known one. */
-  private canonicalPath(path: readonly string[]): readonly string[] {
-    let known = this.canonical.get(path);
-    if (!known) {
-      const content = JSON.stringify(path);
-      known = this.paths.get(content);
-      if (!known) {
-        known = path;
-        this.paths.set(content, path);
-      }
-      this.canonical.set(path, known);
-    }
-    return known;
   }
 
   /** Puts `value` in `schema` of `named`; the cached paths see it on their next lookup. */
