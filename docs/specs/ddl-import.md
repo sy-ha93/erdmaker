@@ -1,6 +1,6 @@
 # F07 `ddl-import` 스펙
 
-작성: 2026-11-30 (초안, Codex 리뷰 전) · 기준 문서: [stage1-backlog.md](../stage1-backlog.md) F07·P5·D3, [format-v0.md](../format-v0.md), [ddl-export.md](./ddl-export.md)(F06)와 [그 부록](./ddl-export-appendix.md), [core-relationships.md](./core-relationships.md)(F04), [core-commands.md](./core-commands.md)(F03), [core-model-io.md](./core-model-io.md)(F02), [결정 기록](../decisions/ddl-import.md), `CLAUDE.md` · 부록: [ddl-import-appendix.md](./ddl-import-appendix.md)(읽는 문법, 타입 표, 예제의 기대값, 파서 실험, 대체 스키마)
+작성: 2026-11-30 (Codex 스펙 리뷰 1회 반영) · 기준 문서: [stage1-backlog.md](../stage1-backlog.md) F07·P5·D3, [format-v0.md](../format-v0.md), [ddl-export.md](./ddl-export.md)(F06)와 [그 부록](./ddl-export-appendix.md), [core-relationships.md](./core-relationships.md)(F04), [core-commands.md](./core-commands.md)(F03), [core-model-io.md](./core-model-io.md)(F02), [결정 기록](../decisions/ddl-import.md), `CLAUDE.md` · 부록: [ddl-import-appendix.md](./ddl-import-appendix.md)(읽는 문법, 타입 표, 예제의 기대값, 파서 실험, 대체 스키마)
 
 - **상태**: 스펙 초안
 - **브랜치**: `feature/ddl-import`
@@ -22,7 +22,7 @@
 - F04의 맞추기(FR-03의 6)는 이주된 속성의 타입 필드(`type`과 `physical.types`)를 부모의 것으로, `nullable`을 링크에서 계산한 값으로 덮는다. 롤네임이 아닌 대상은 `name`·`term`·`physical.name`도 부모의 것이 된다. 가져온 모델이 이것과 어긋나면 사용자가 관계를 고칠 때 손대지 않은 컬럼이 바뀐다.
 - **돌려 본 것**(2026-11-30, WSL2, Node 22.23.3, Docker 29, 이미지 `postgres:17.11`·`mysql:8.4.13`. 빌드돼 있던 `packages/core/dist`와, 이 스펙의 규칙을 옮긴 임시 스크립트(렉서 약 160줄, 파서와 모델 만들기 약 800줄). 구현은 아직 없다).
   1. **파서 실험**(부록 D): `node-sql-parser` 5.4.0은 기준 DDL 둘을 통째로 읽는다(68문장, 22문장). `pg_dump`와 `mysqldump`의 글은 통째로는 던진다(`\restrict` 줄, `DELIMITER`). 문장을 나눠 주어도 사용자 정의 타입의 컬럼이 하나 있는 `CREATE TABLE` 전체, `DEFERRABLE`·`NOT VALID`인 FK, 한글 이름을 읽지 못한다. 타입은 조각난 AST로만 주고 원문 글자를 주지 않는다.
-  2. **기준 DDL 가져오기**(부록 C): 두 방언 모두 문제 0개, 엔터티 10, 속성 35, 관계 12, 파일 25개다. 그 모델을 내보낸 글이 **기준 DDL과 바이트까지 같다.** 다시 가져온 모델의 파일들이 처음과 바이트까지 같다.
+  2. **기준 DDL 가져오기**(부록 C. `modelId: 'shop'`으로): 두 방언 모두 문제 0개, 엔터티 10, 속성 35, 관계 12, 파일 25개다. 그 모델을 내보낸 글이 **기준 DDL과 바이트까지 같다.** 다시 가져온 모델의 파일들이 처음과 바이트까지 같다.
   3. **실제 덤프**: 기준 DDL을 두 컨테이너에 넣고 `pg_dump --schema-only`(688줄, 106문장)와 `mysqldump --no-data`(205줄, 68문장)로 뜬 글을 가져왔다. `mysqldump`의 결과는 2의 모델과 파일이 바이트까지 같다. `pg_dump`의 결과는 스키마 `public`이 적힌 것(엔터티마다 `physical.schema`, `model.yaml`의 `schemas`)만 다르다. 뷰, 트리거, 함수, 열거형, 배열, identity, `CHECK`, 부분·식·FULLTEXT 인덱스, `ON UPDATE CURRENT_TIMESTAMP`, 문자 집합을 넣은 덤프 둘(13·12 테이블)도 검증을 통과했고, 내보낸 글이 빈 데이터베이스에 오류 없이 들어갔으며(PostgreSQL은 스키마 둘과 열거형 타입을 먼저 만들었다), 그 DB를 다시 뜬 덤프를 가져온 모델이 처음과 같았다.
   4. **363 테이블**: 임시 생성기의 스키마(테이블 363, 컬럼 4,109, FK 427. `pg_dump` 꼴 602,644바이트·6,362문장, `mysqldump` 꼴 411,125바이트·729문장)를 가져오면 두 방언 모두 문제 0개, 엔터티 363, 관계 427, 주제영역 11개, 파일 813개이고 검증 오류가 없다. 왕복(FR-11)이 바이트까지 같다. 내보낸 글이 두 컨테이너에 오류 없이 들어갔다. 시간은 5회 중 가장 빠른 것이 약 110 ms다(렉서 14~25, 파서 14, 모델 만들기 42, `validateModel` 30). 테이블 5,000개(8.7 MB)는 약 2초였다.
   5. **명령으로 쌓기**: 같은 363 테이블을 `entity.create`·`attribute.create`·`key.create` 5,096개(관계 없이)로 만들면 `batch` 여섯 번에 562 ms다. 묶음이 여섯으로 갈려 한 번에 되돌릴 수 없다.
@@ -32,12 +32,13 @@
 
 ## 3. 범위
 
-**포함**: 순수 함수 `importDdl`(렉서, 문장 나누기, 읽는 문장의 파서, 모델 만들기). 테이블·컬럼·타입·NULL 여부·기본값·주석, PK·UNIQUE·인덱스, FK와 참조 동작. 스키마와 `schemas`. 주제영역 초안과 격자 배치, 초안을 끄는 옵션. 가져올 때의 문제 22종(FR-10). CLI `erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir>`. 공개용 대체 스키마의 생성기와 덤프 표본. 실제 DB에 내보낸 글을 넣어 보는 테스트(`pnpm test:db`)와 비공개 스키마용 선택 테스트.
+**포함**: 순수 함수 `importDdl`(렉서, 문장 나누기, 읽는 문장의 파서, 모델 만들기). 테이블·컬럼·타입·NULL 여부·기본값·주석, PK·UNIQUE·인덱스, FK와 참조 동작. 스키마와 `schemas`. 주제영역 초안과 격자 배치, 초안을 끄는 옵션. 가져올 때의 문제 21종(FR-10). CLI `erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir>`. 공개용 대체 스키마의 생성기와 덤프 표본. 실제 DB에 내보낸 글을 넣어 보는 테스트(`pnpm test:db`)와 비공개 스키마용 선택 테스트.
 
 **제외**:
 
 - FK 제약이 없는 스키마의 관계 추정, 뷰·트리거·프로시저(백로그). 시퀀스, 사용자 정의 타입, 권한도 가져오지 않는다.
-- `CHECK`·`EXCLUDE` 제약, 부분·식·접두 길이·FULLTEXT·SPATIAL 인덱스, 테이블 옵션(엔진, 문자 집합, 파티션), 지연 제약(경고와 함께 버린다. FR-10).
+- `CHECK`·`EXCLUDE` 제약, 부분·식·접두 길이·FULLTEXT·SPATIAL 인덱스, 지연 제약: **경고와 함께** 버린다(FR-10).
+- 테이블 옵션(엔진, 문자 집합, 콜레이션, 행 형식, `PARTITION BY`, `WITH (…)`, `TABLESPACE`): **조용히** 버린다(FR-10의 "조용한 것". 덤프의 모든 테이블에 붙어 있어 경고가 뜻이 없다). 테이블 옵션 가운데 경고가 나는 것은 `INHERITS` 하나다(컬럼을 잃는다).
 - 있는 모델에 합치기(다시 가져오기, 변경분 반영), 사전 만들기(단어·용어·도메인), 서브타입과 다대다의 추정, 논리 전용 객체. `term`, `domain`, `definition`, `validValues`는 채우지 않는다.
 - 마이그레이션 이력의 재생. 읽는 `ALTER TABLE`은 덤프가 쓰는 꼴뿐이다(부록 A).
 - DB에 접속해 읽기, UTF-8이 아닌 입력, 다른 DBMS, `ANSI_QUOTES`인 MySQL의 글.
@@ -58,7 +59,7 @@
 | 7 | 오류인 것 | 모델을 만들 수 없을 때뿐이다: 입력이 한도보다 크다, 테이블이 하나도 없다, 결과가 검증을 통과하지 못한다(구현의 잘못) | 문제마다 오류와 경고를 가르는 것 | 결정 6. 오류면 `model`이 없다 |
 | 8 | 결과의 검증 | `importDdl`이 끝에 `validateModel`을 부른다. 오류가 있으면 `internal` 하나를 내고 모델을 내지 않는다 | 부르는 쪽에 맡기는 것 | "모델이 있으면 검증을 통과한다"가 계약이 된다. 363 테이블에서 약 30 ms다 |
 | 9 | 건너뛰는 문장 | 세 가지로 가른다(부록 A의 표): **조용히 건너뛰는 것**(`SET`, `INSERT`, 권한, 시퀀스 등. 수만 센다), **가져오지 않는다고 알리는 것**(뷰, 트리거, 함수 등. `unsupported-statement`), **읽지 못한 것**(`unparsed-statement`) | 모두 알리는 것 | 데이터 덤프의 `INSERT` 수십만 개가 경고가 되면 쓸 수 없다 |
-| 10 | 문제의 한도 | `unparsed-statement`와 `unsupported-statement`는 합쳐 1,000개까지 싣고 나머지는 수만 적는다(`issues-truncated`) | 한도 없음 | SQL이 아닌 파일을 주면 줄마다 문제가 된다 |
+| 10 | 문제의 한도 (리뷰 뒤 바뀜) | **한도가 없다.** 읽지 못한 문장과 가져오지 않는 문장은 하나도 빠짐없이 자리와 함께 `issues`에 싣는다. CLI도 모두 찍는다. 문제 하나는 작다(자리 둘, 코드, 인용을 50 코드 포인트에서 자른 문구) | 1,000개까지만 싣고 나머지는 수로(첫 초안). CLI의 표시만 줄이는 것 | 백로그의 "해석하지 못한 문장은 버리지 않고 위치와 함께 보고"가 수와 상관없이 지켜져야 한다. CLI의 표시를 줄이면 CLI를 쓰는 사람에게는 같은 손실이다. 문장 수는 입력의 한도(결정 37)가 묶는다. 값은 SQL이 아닌 큰 파일에서 문제가 문장 수만큼 생기는 것이다(8장) |
 | 11 | 타입을 두는 곳 | 논리 타입(`type`)을 표로 되돌리고, **그 논리 타입을 F06이 내보낸 글자의 철자가 입력과 다를 때만** 입력의 글자를 `physical.types.<방언>`에 둔다. 표에 없는 타입은 `type` 없이 `physical.types`만 | 언제나 `physical.types`. 논리 타입만 | `varchar(100)`은 `string`·100 하나로 끝난다. `bigint`는 `integer`와 날것 `bigint`가 된다. 논리 모델에 타입이 보이고 내보낸 글자가 입력과 같다 |
 | 12 | 컬럼의 부가 절 | 모델에 자리가 없는 절(`AUTO_INCREMENT`, `ON UPDATE …`, `CHARACTER SET`, `COLLATE`, `GENERATED …`)은 **타입 글자에 이어 붙인다** | 버리고 경고 | F06이 날것 타입 뒤에 `NOT NULL`과 기본값을 붙여 내고 두 DBMS가 그 순서를 받는다(확인했다). F06 8장이 `ON UPDATE`를 그렇게 적으라고 했다 |
 | 13 | `pg_dump`의 serial | 기본값이 `nextval('<시퀀스>'::regclass)`이고 타입이 정수이며 그 시퀀스를 쓰는 컬럼이 하나뿐이면 타입을 `smallserial`·`serial`·`bigserial`로 바꾸고 기본값을 버린다 | 식 기본값으로 두는 것 | 시퀀스를 내보내지 않으므로 식으로 두면 내보낸 글이 실행되지 않는다. `pg_dump`가 serial 컬럼을 이 꼴로 적는다 |
@@ -139,6 +140,8 @@ interface DdlImportIssue {
 - **닫히지 않은 것**: 글 리터럴, 인용된 식별자, 주석, 달러 인용이 글의 끝까지 닫히지 않으면 그 문장의 처음부터 글의 끝까지가 `unparsed-statement` 하나다(FR-10). 그 뒤의 테이블은 읽히지 않는다.
 - **전제하는 서버 설정**(F06 FR-13과 같다): MySQL은 `NO_BACKSLASH_ESCAPES`와 `ANSI_QUOTES`가 꺼져 있다(글 리터럴 안의 `\`가 이스케이프이고 `"…"`는 글이다). PostgreSQL은 `standard_conforming_strings`가 켜져 있다(`'…'` 안의 `\`는 글자이고 `E'…'`만 이스케이프를 푼다).
 - **쓸 수 없는 글자**: 글 리터럴의 값이나 식별자에 U+0000이나 짝 없는 서로게이트가 있으면 그 문장이 `unparsed-statement`다.
+- **빈 이름**: 빈 인용된 식별자(PostgreSQL의 `""`, MySQL의 ``` `` ```)가 든 문장은 `unparsed-statement`다(자리는 그 토큰, 이유 `an empty quoted identifier`). 건너뛰는 문장 안의 것은 보지 않는다(읽지 않는다). 형식의 `physical.name`은 한 글자 이상이다.
+- 글의 끝까지를 삼키는 것은 닫히지 않은 것뿐이다. 그 밖의 모든 읽지 못함(문법, 쓸 수 없는 글자, 빈 이름, 빈 기본값, 풀지 못한 이스케이프)은 **그 문장 하나의 일**이고 앞뒤 문장은 그대로 읽힌다.
 - 문장은 하나씩 읽고 버린다. 건너뛰는 문장의 토큰을 모아 두지 않는다(FR-15).
 
 ### FR-03 문장의 분류와 읽는 문장
@@ -165,8 +168,9 @@ interface DdlImportIssue {
 - **속성**: 컬럼마다 하나, 컬럼의 순서로(`ADD COLUMN`은 끝에 붙는다). 적는 키는 `id`, `name`, `type`(FR-05), `nullable`, `default`(FR-06), `physical.name`, `physical.types`(FR-05), `migratedFrom`과 `rolenamed`(FR-08), `nameSource`뿐이다. `scope`는 적지 않는다(엔터티의 것을 물려받는다).
 - **논리명**(결정 15): 주석이 있고, 비지 않았고, 공백 글자(부록 A의 여섯)가 아닌 글자가 하나라도 있고, 물리명과 글자까지 같지 않으면 `name`은 **주석 그대로**(앞뒤 공백과 줄바꿈도 그대로)이고 `nameSource: comment`다. 아니면 `name`은 물리명이고 `nameSource: inferred`다. 엔터티와 속성이 같다. 주석은 MySQL이 컬럼의 `COMMENT '…'`와 테이블 옵션의 `COMMENT [=] '…'`, PostgreSQL이 `COMMENT ON TABLE|COLUMN … IS '…'`다(`IS NULL`은 주석을 지운다. 같은 대상에 두 번이면 뒤의 것).
 - **NULL 여부**: `NOT NULL`이 적혔거나(뒤의 `ALTER … SET NOT NULL` 포함) 가져온 PK에 든 컬럼은 `nullable: false`다(결정 16). 그 밖에는 키를 적지 않는다.
-- **엔터티 ID**: 바탕은 테이블명의 슬러그(F03 FR-05의 `slugify`), 비면 `entity`. 같은 테이블명(글자 그대로)이 스키마 둘 이상(스키마 없음도 하나로 센다)에 있고 이 테이블에 스키마가 있으며 그 슬러그가 비지 않으면 바탕은 `<스키마의 슬러그>_<바탕>`의 앞 63자다(결정 24). 테이블의 순서로 바탕을 주고, 이미 쓰였거나 F03 FR-05의 Windows 예약 이름이면 `_2`, `_3`, …을 붙인다(63자를 넘으면 바탕을 자른다. F03 FR-05의 3과 같은 자르기). 스키마 `crm`과 `sales`의 `member`는 `crm_member`, `sales_member`다. 스키마 없는 `member`가 함께 있으면 그것이 `member`다.
-- **속성 ID**: 컬럼명의 슬러그, 비면 `attribute`. 엔터티 안에서 컬럼의 순서로 주고 겹치면 `_2`, `_3`, …이다. 한글 컬럼명 `고객번호`는 `gogaekbeonho`다.
+- **ID 주기**(모든 이름 공간에 하나의 규칙: 엔터티, 한 엔터티의 속성, 한 엔터티의 키, 관계, 주제영역, `areaGroups`). 대상마다 **바탕**이 있고, 정해진 순서로 하나씩 준다. (1) 바탕은 언제나 63자 이하다: 슬러그는 F03 FR-05의 `slugify`가 63자로 자르고, 접두를 붙여 만든 바탕(`<스키마>_<테이블>`, `<묶음 ID>_<접두>`, `<부모>_<자식>`)은 붙인 뒤에 앞 63자를 남기고 끝의 `_`를 뗀다(F03의 `fitId`). (2) 바탕이 그 이름 공간에서 쓸 수 있으면 그것이 ID다. (3) 아니면 `_2`, `_3`, …을 붙이고, 붙인 것이 63자를 넘으면 **바탕의 끝을 잘라** 맞춘다(자른 끝의 `_`는 뗀다. F03 FR-05의 3과 같다). 처음 쓸 수 있는 것이 ID다. **쓸 수 없는 ID**는 그 이름 공간에서 이미 준 것, 그리고 파일이 되는 것(엔터티, 관계, 주제영역)에서는 F03 FR-05의 Windows 예약 이름이다. 63자인 슬러그 둘이 겹치면 둘째는 앞 61자에 `_2`다. FR-07의 첫 무리(뒷글이 그대로 ID)만 이 규칙 밖이고, 뒷글은 ID 패턴이라 63자 이하다.
+- **엔터티 ID**: 바탕은 테이블명의 슬러그(F03 FR-05의 `slugify`), 비면 `entity`. 같은 테이블명(글자 그대로)이 스키마 둘 이상(스키마 없음도 하나로 센다)에 있고 이 테이블에 스키마가 있으며 그 슬러그가 비지 않으면 바탕은 `<스키마의 슬러그>_<바탕>`의 앞 63자다(결정 24). 테이블의 순서로 준다. 스키마 `crm`과 `sales`의 `member`는 `crm_member`, `sales_member`다. 스키마 없는 `member`가 함께 있으면 그것이 `member`다.
+- **속성 ID**: 컬럼명의 슬러그, 비면 `attribute`. 엔터티 안에서 컬럼의 순서로 준다. 한글 컬럼명 `고객번호`는 `gogaekbeonho`다.
 - 한 테이블에 같은 컬럼명(FR-03의 견주기로)이 두 번이면 뒤의 것은 `duplicate-column` 경고이고 버린다(`CREATE TABLE` 안에서도, `ADD COLUMN`에서도).
 
 ### FR-05 타입
@@ -187,27 +191,41 @@ interface DdlImportIssue {
 ### FR-06 기본값
 
 - **기본값의 글**: `DEFAULT` 뒤부터, 괄호 깊이 0에서 그 방언의 **멈춤 낱말**(부록 A의 3)이 나오기 전까지의 토큰이다. 첫 토큰은 멈춤 낱말이어도 값이다(`DEFAULT NULL`). FR-05의 잇는 법으로 잇는다. `ALTER … SET DEFAULT`는 그 동작의 끝까지이고(멈춤 낱말을 보지 않는다) `DROP DEFAULT`는 기본값을 지운다.
+- **빈 기본값**(두 방언 모두)은 문법에 맞지 않고 그 **문장**이 `unparsed-statement`다. 빈 식을 모델에 넣지 않는다. (가) 값이 `(`와 `)` 두 토큰뿐이다(`DEFAULT ()`): 자리는 그 `)`, 이유는 `unexpected ")"`. (나) `DEFAULT`가 컬럼 정의의 마지막 토큰이다(`a int DEFAULT, b int`, `a int DEFAULT)`): 자리는 정의 바로 뒤의 토큰(`,`나 `)`), 이유는 `unexpected "<그 토큰>"`이고, 문장이 거기서 끝나면 자리는 `DEFAULT`, 이유는 `unexpected end of statement`다.
 - **MySQL의 괄호**: 토큰 전체가 짝이 맞는 괄호 한 쌍에 싸여 있으면 그 한 쌍을 벗긴다(한 번만). `DEFAULT (uuid())`는 `uuid()`, `DEFAULT ('x')`는 `'x'`, `DEFAULT ((1))`은 `(1)`이다. F06이 MySQL의 식을 괄호로 감싸 낸다.
 - **값의 종류**. 차례로 보고 처음 맞는 것이다. "타입"은 그 컬럼의 끝난 `type`의 `base`다(FR-05).
 
   | # | 벗긴 뒤의 토큰 | 결과 |
   | --- | --- | --- |
   | 1 | 낱말 `NULL` 하나, 또는 PostgreSQL의 `NULL::<타입 글>` | 기본값 없음 |
-  | 2 | 낱말 `TRUE`나 `FALSE` 하나 | 타입이 `boolean`이면 `true`·`false`, 아니면 6 |
-  | 3 | 수 토큰 하나, 또는 `-`나 `+`에 수 토큰이 붙은 것 | 아래의 **수 읽기**로 수가 되면 그 수, 아니면 6 |
-  | 4 | 글 리터럴 하나(`E'…'` 포함). PostgreSQL에서는 그 뒤에 `::`와 타입 글(낱말, 인용된 식별자, 수, `.`, `(`, `)`, `,`, `[`, `]`뿐)이 붙은 것도 | 타입이 없거나 `string`·`date`·`time`·`datetime`·`uuid`·`json`·`binary`이면 그 글의 값(이스케이프를 푼 것). 타입이 `integer`·`decimal`·`float`·`boolean`이면 값을 **수 읽기**로 읽어 되면 그 결과, 아니면 6 |
-  | 5 | 토큰이 없다(`DEFAULT ()`) | 6 |
-  | 6 | 그 밖 | `{ expression: <이은 글> }`. 4의 `::`가 붙은 글이 여기로 오면 `::`와 타입 글도 그대로 든다 |
+  | 2 | 낱말 `TRUE`나 `FALSE` 하나 | 타입이 `boolean`이면 `true`·`false`, 아니면 5 |
+  | 3 | 수 토큰 하나, 또는 `-`나 `+`에 수 토큰이 붙은 것 | 아래의 **수 읽기**로 수가 되면 그 수, 아니면 5 |
+  | 4 | 글 리터럴 하나(`E'…'` 포함). PostgreSQL에서는 그 뒤에 `::`와 타입 글(낱말, 인용된 식별자, 수, `.`, `(`, `)`, `,`, `[`, `]`뿐)이 붙은 것도 | 타입이 없거나 `string`·`date`·`time`·`datetime`·`uuid`·`json`·`binary`이면 그 글의 값(이스케이프를 푼 것). 타입이 `integer`·`decimal`·`float`·`boolean`이면 값을 **수 읽기**로 읽어 되면 그 결과, 아니면 5. 이스케이프를 풀지 못한 `E'…'`(부록 A의 1)는 언제나 5다(원문 그대로의 식) |
+  | 5 | 그 밖 | `{ expression: <이은 글> }`. 4의 `::`가 붙은 글이 여기로 오면 `::`와 타입 글도 그대로 든다 |
 
-- **수 읽기**(글 `s`, 타입): `s`가 `/^[+-]?(\d+\.?\d*|\.\d+)$/`에 맞지 않으면(지수 꼴 포함) 안 된다. `v = Number(s)`이고, `s`에서 앞의 `+`, 앞의 0들, 소수부 끝의 0들과 끝의 `.`을 뗀 글(`.5`는 `0.5`, `-0`은 `0`)이 `String(v)`와 다르면 안 된다(자릿수를 잃는 수). `integer`는 `v`가 안전한 정수일 때만 `v`. `decimal`·`float`는 `v`. `boolean`은 MySQL에서 `s`가 `1`이면 `true`, `0`이면 `false`이고 그 밖과 PostgreSQL에서는 안 된다. 다른 타입은 안 된다.
-- 확인한 예: MySQL `int DEFAULT '5'` → `5`. `decimal(5,2) DEFAULT '0.50'` → `0.5`. `tinyint(1) DEFAULT '1'` → `true`. `bigint DEFAULT '12345678901234567890'` → `{ expression: "'12345678901234567890'" }`(F06이 `DEFAULT ('1234…')`로 낸다). `int DEFAULT 1.5` → 식 `1.5`. `datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` → 식 `CURRENT_TIMESTAMP`와 타입 글자 `datetime ON UPDATE CURRENT_TIMESTAMP`. `enum('a','b') DEFAULT 'a'` → 글 `a`. PostgreSQL `DEFAULT 'x'::character varying` → 글 `x`. `jsonb DEFAULT '{}'::jsonb` → 글 `{}`. `DEFAULT now()` → 식. `DEFAULT (1 + 2)` → 식 `(1 + 2)`(PostgreSQL은 괄호를 벗기지 않는다).
+- **수 읽기**(글 `s`, 타입): `s`가 `/^[+-]?(\d+\.?\d*|\.\d+)$/`에 맞지 않으면(지수 꼴 포함) 안 된다. `v = Number(s)`이고, `s`에서 앞의 `+`, 앞의 0들, 소수부 끝의 0들과 끝의 `.`을 뗀 글(`.5`는 `0.5`, `-0`은 `0`)이 `String(v)`와 다르면 안 된다(자릿수를 잃는 수). **어느 타입이든** `v`가 정수인데 안전한 정수가 아니면 안 된다(형식의 수는 `validate/json-value.ts`의 `isJsonNumber`를 지켜야 한다. `numeric(16,0) DEFAULT 9007199254740992`는 식이 된다). `integer`는 `v`가 정수일 때만 `v`. `decimal`·`float`는 `v`. `boolean`은 MySQL에서 `s`가 `1`이면 `true`, `0`이면 `false`이고 그 밖과 PostgreSQL에서는 안 된다. 다른 타입은 안 된다.
+- 확인한 예: MySQL `int DEFAULT '5'` → `5`. `decimal(5,2) DEFAULT '0.50'` → `0.5`. `tinyint(1) DEFAULT '1'` → `true`. `bigint DEFAULT '12345678901234567890'` → `{ expression: "'12345678901234567890'" }`(F06이 `DEFAULT ('1234…')`로 낸다). `int DEFAULT 1.5` → 식 `1.5`. `decimal(20,0) DEFAULT 9007199254740992` → 식(안전한 정수가 아니다. 9007199254740991은 수다). `datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` → 식 `CURRENT_TIMESTAMP`와 타입 글자 `datetime ON UPDATE CURRENT_TIMESTAMP`. `enum('a','b') DEFAULT 'a'` → 글 `a`. PostgreSQL `DEFAULT 'x'::character varying` → 글 `x`. `jsonb DEFAULT '{}'::jsonb` → 글 `{}`. `DEFAULT now()` → 식. `DEFAULT (1 + 2)` → 식 `(1 + 2)`(PostgreSQL은 괄호를 벗기지 않는다).
 - 만든 리터럴은 F06 FR-05의 표에 언제나 맞는다(불리언은 `boolean`에만, 수는 `integer`(정수)·`decimal`·`float`에만, 글은 수와 불리언이 아닌 타입에만). 그래서 가져온 모델에서 `default-type`은 나지 않는다.
 
 ### FR-07 키와 인덱스
 
 - **키가 되는 것**: `PRIMARY KEY`(컬럼 절, 테이블 제약, `ALTER TABLE … ADD`)는 `primary`. `UNIQUE` 제약(MySQL의 `UNIQUE KEY`·`UNIQUE INDEX` 포함)과 `CREATE UNIQUE INDEX`는 `alternate`. MySQL의 `KEY`·`INDEX`와 `CREATE INDEX`는 `inversion`. MySQL에서 컬럼 절의 `KEY` 한 낱말은 `PRIMARY KEY`다.
 - **컬럼**: 키의 `attributes`는 적힌 순서의 컬럼의 속성 ID다. 없는 컬럼이 있으면 `unknown-column` 경고이고 그 키를 버린다. 같은 컬럼을 두 번 적은 키는 `index-skipped`(이유 `it lists a column twice`)이고 그 키만 버린다(문장은 읽은 것이다).
-- **버리는 인덱스**(결정 27): 요소가 식이거나, MySQL의 접두 길이(`name(10)`)가 있거나, `WHERE`가 있거나, FULLTEXT·SPATIAL이면 `index-skipped` 하나이고 키를 만들지 않는다(PK나 `UNIQUE`여도). **지키되 잃는 것**: `DESC`, `NULLS FIRST|LAST`, 요소의 `COLLATE`와 연산자 클래스, `INCLUDE`, `btree`가 아닌 `USING`, `NULLS NOT DISTINCT`는 버리고 (키, 옵션)마다 `option-ignored` 하나다. `ASC`와 `USING btree`는 조용하다.
+- **버리는 인덱스**(결정 27): 요소가 식이거나, MySQL의 접두 길이(`name(10)`)가 있거나, `WHERE`가 있거나, FULLTEXT·SPATIAL이면 `index-skipped` 하나이고 키를 만들지 않는다(PK나 `UNIQUE`여도). **지키되 잃는 것**은 아래 표다. 키가 적힌 자리(테이블 제약, `ALTER TABLE … ADD`, MySQL의 테이블 안 `KEY`·`INDEX`, `CREATE INDEX`)와 상관없이 같다. 경고는 (키, 옵션)마다 `option-ignored` 하나다.
+
+  | 옵션 | 어디에 나오나 | 처리 |
+  | --- | --- | --- |
+  | 요소의 `DESC`, `NULLS FIRST\|LAST`, `COLLATE <이름>`, 연산자 클래스 | 괄호 안(모든 자리) | 버리고 경고(`DESC`, `NULLS`, `COLLATE`, `an operator class`) |
+  | 요소의 `ASC` | 같다 | 조용히 |
+  | `USING <방법>` | 괄호 앞(`CREATE INDEX … ON t USING m (…)`, MySQL의 `KEY k USING m (…)`, `PRIMARY KEY USING m (…)`)과 괄호 뒤(MySQL의 `KEY k (…) USING m`) | `btree`(대소문자 무시)면 조용히. 아니면 버리고 경고(`USING <적힌 글>`). MySQL의 `CREATE INDEX i USING m ON t`도 같다 |
+  | `USING INDEX TABLESPACE <이름>` | PostgreSQL 제약의 괄호 뒤 | 조용히(`USING` 다음이 `INDEX`다) |
+  | `INCLUDE (…)` | PostgreSQL의 `CREATE INDEX`와 PK·UNIQUE 제약의 괄호 뒤 | 버리고 경고(`INCLUDE`) |
+  | `NULLS [NOT] DISTINCT` | PostgreSQL의 `UNIQUE` 제약(괄호 앞)과 `CREATE UNIQUE INDEX`(괄호 뒤) | `NULLS DISTINCT`는 조용히(기본값), `NULLS NOT DISTINCT`는 버리고 경고 |
+  | `DEFERRABLE`, `INITIALLY DEFERRED` | PostgreSQL의 PK·UNIQUE 제약의 괄호 뒤 | 버리고 경고(FK와 같다). `NOT DEFERRABLE`, `INITIALLY IMMEDIATE`는 조용히 |
+  | `WHERE …` | `CREATE INDEX`의 괄호 뒤 | 키 전체를 버린다(`index-skipped`) |
+  | 그 밖의 꼬리(`WITH (…)`, `TABLESPACE`, `COMMENT '…'`, `VISIBLE`·`INVISIBLE`, `KEY_BLOCK_SIZE`, `WITH PARSER`, `NOT ENFORCED`) | 괄호 뒤 | 조용히 |
+
+  괄호 뒤의 꼬리는 괄호 깊이 0의 낱말만 본다. 확인한 것은 `DESC`, `USING btree`, `WHERE`, 식, FULLTEXT이고 나머지 행은 규칙이다.
 - **PK가 둘**: 한 테이블의 둘째 PK부터는 `duplicate-primary-key` 경고이고 버린다.
 - **MySQL이 FK에 만든 인덱스**(결정 26): `inversion` 키 가운데, 이름이 있고 그 이름이 **같은 테이블의 관계가 된 FK**(FR-08)의 이름과 같으며(FR-03의 견주기) 컬럼이 그 FK의 컬럼과 순서까지 같은 것은 버린다. 조용히 한다. MySQL에만 적용한다.
 - **키 목록의 순서**: `primary`, 그다음 `alternate`들, 그다음 `inversion`들. 같은 종류 안에서는 입력에 나온 순서다. F06이 이 순서로 낸다.
@@ -215,8 +233,8 @@ interface DdlImportIssue {
 - **ID와 `physical.name`**(결정 23). 엔터티의 키들에, 그리고 모델의 관계들에(FR-08) 같은 방법을 쓴다. 대상마다 **테이블명**(관계는 자식의 테이블명), **이름**(없을 수 있다), **이름 없을 때의 바탕**이 있다. 바탕은 키가 `pk`·`ak`·`ie`, 관계가 `<부모 엔터티 ID>_<자식 엔터티 ID>`의 슬러그(F03 FR-05의 재료 그대로)다.
   1. **만든 이름의 후보**: 이름이 `<테이블명>_`으로 시작하고(글자 그대로) 그 뒤의 글 `R`이 ID 패턴에 맞으면(관계는 Windows 예약 이름이 아니어야 한다) 후보이고 `R`이 그 **뒷글**이다.
   2. **첫 무리**: 후보 가운데 뒷글이 다른 후보와 겹치지 않는 것은 ID가 `R`이고 `physical.name`을 적지 않는다. 뒷글이 겹치는 후보들은 모두 셋째 무리로 간다. 겹친 뒷글은 둘째 무리가 쓰지 못한다.
-  3. **둘째 무리**: 이름이 없는 것. 입력에 나온 순서로, 바탕이 이미 쓰였거나 2에서 겹친 뒷글이면(관계는 Windows 예약 이름도) `_2`, `_3`, …을 붙여 처음 비는 것이 ID다. `physical.name`을 적지 않는다.
-  4. **셋째 무리**: 나머지(이름이 있고 만든 이름이 아닌 것). (스키마 이름, 테이블명, 이름) 순으로(같으면 입력에 나온 순서), ID는 이름의 슬러그(비면 `key`·`relationship`)이고 쓰였으면 `_2`, …이다. `physical.name`은 그 이름이다.
+  3. **둘째 무리**: 이름이 없는 것. 입력에 나온 순서로, FR-04의 ID 주기로 준다. 2에서 겹친 뒷글도 쓸 수 없는 ID로 친다. `physical.name`을 적지 않는다.
+  4. **셋째 무리**: 나머지(이름이 있고 만든 이름이 아닌 것). (스키마 이름, 테이블명, 이름) 순으로(같으면 입력에 나온 순서), 바탕은 이름의 슬러그(비면 `key`·`relationship`)이고 FR-04의 ID 주기로 준다. `physical.name`은 그 이름이다.
 - 예: PostgreSQL의 `CONSTRAINT "ORDERS_pk" PRIMARY KEY`는 키 `pk`(이름 없음). `CONSTRAINT "PK_CUSTOMER" PRIMARY KEY`는 키 `pk_customer`와 `physical.name: PK_CUSTOMER`. `orders_pkey`는 키 `pkey`. FK `"ORDERS_order_ships_to"`는 관계 `order_ships_to`. `invoice_orders_id_fkey`와 `pay_orders_id_fkey`는 뒷글 `orders_id_fkey`가 겹쳐 둘 다 이름을 지키고 ID가 이름의 슬러그다. 이름 없는 FK 둘(`orders` → `pay`)은 `orders_pay`, `orders_pay_2`이고 F06이 `pay_orders_pay`, `pay_orders_pay_2`로 내며, 다시 가져오면 첫 무리로 같은 ID가 된다.
 
 ### FR-08 FK와 관계
@@ -246,7 +264,7 @@ interface DdlImportIssue {
 ### FR-09 스키마, 주제영역, 배치
 
 - **`schemas`**(결정 25): 스키마가 있는 테이블이 하나라도 있으면 `model.yaml`의 `schemas`는 나온 스키마 이름마다 `{ name }` 하나씩, 이름의 코드 단위 순이다. 없으면 키가 없다. 스키마 없는 테이블과 있는 테이블이 섞여 있어도 된다(`R10`).
-- **단위**: 영역 초안은 스키마마다 따로 만든다. 단위의 순서는 스키마 없는 테이블들, 그다음 스키마 이름 순이다. 단위가 **둘 이상**이면 단위마다 `areaGroups`에 `{ id, name }`을 그 순서로 더하고 그 단위의 영역은 `group`에 그 ID를 적는다. 묶음의 `id`는 스키마 이름의 슬러그(비면, 그리고 스키마 없는 단위는 `default`), 겹치면 `_2`, …이고 `name`은 스키마 이름(스키마 없는 단위는 `스키마 없음`)이다. 단위가 하나면 `areaGroups`도 `group`도 없다.
+- **단위**: 영역 초안은 스키마마다 따로 만든다. 단위의 순서는 스키마 없는 테이블들, 그다음 스키마 이름 순이다. 단위가 **둘 이상**이면 단위마다 `areaGroups`에 `{ id, name }`을 그 순서로 더하고 그 단위의 영역은 `group`에 그 ID를 적는다. 묶음의 `id`는 바탕이 스키마 이름의 슬러그(비면, 그리고 스키마 없는 단위는 `default`)이고 단위의 순서로 FR-04의 ID 주기로 주며 `name`은 스키마 이름(스키마 없는 단위는 `스키마 없음`)이다. 단위가 하나면 `areaGroups`도 `group`도 없다.
 - **토큰과 접두**(결정 28): 테이블명을 `_`에서 나눠 빈 조각을 버린 것이 토큰이고, 견줄 때는 `A`~`Z`를 접는다. 건너뛸 수 `k`는 0에서 시작해, 단위의 테이블이 둘 이상이고 모든 테이블이 토큰을 `k + 2`개 이상 가지며 `k`번째 토큰이 모두 같은 동안 1씩 늘린다. 테이블의 **접두**는 `k`번째 토큰이다(없으면 접두가 없다).
 - **영역**: 접두가 같은 테이블이 **3개 이상**이면 그 접두의 영역이다. 영역에 들지 못한 테이블이 있으면 그것들이 "기타" 영역이다. 접두의 영역이 하나도 없으면 그 단위는 영역 하나다.
 
@@ -256,22 +274,21 @@ interface DdlImportIssue {
   | 기타 | `etc`. 단위가 둘 이상이면 `<묶음 ID>_etc` | `기타` | 접두의 영역 수 + 1 |
   | 영역이 하나뿐인 단위 | 단위가 하나면 `all`, 둘 이상이면 묶음 ID | 단위가 하나면 `전체`, 둘 이상이면 묶음의 `name` | 없다 |
 
-  영역 ID는 단위의 순서, 그 안에서 위 표의 순서로 주고, 모델 전체에서 이미 쓰였거나 Windows 예약 이름이면 `_2`, …을 붙인다(63자 자르기는 FR-04와 같다). 영역의 `entities`는 엔터티 ID의 코드 단위 순이다. 테이블 하나는 영역 하나에만 든다.
+  영역 ID는 단위의 순서, 그 안에서 위 표의 순서로 주고, FR-04의 ID 주기로 준다(이름 공간은 모델의 주제영역 전체다). 영역의 `entities`는 엔터티 ID의 코드 단위 순이다. 테이블 하나는 영역 하나에만 든다.
 - **끄기**(결정 30): `subjectAreas: false`면 단위도 묶음도 만들지 않고, 모든 엔터티를 담은 영역 하나(`id: all`, `name: 전체`)만 만든다.
 - **배치**(결정 31): 영역마다 `layouts/<영역 ID>.json` 하나. `formatVersion: "0.1"`, `subjectArea`, `nodes`뿐이다(`display`, `edges` 없음). 영역의 엔터티 `n`개를 ID 순으로 늘어놓고 열 수 `c = ceil(sqrt(n))`로 줄을 채운다. `i`번째(0부터) 엔터티의 `x`는 `40 + 340 × (i mod c)`, `y`는 그 줄의 위치다: 첫 줄이 40이고, 다음 줄은 앞줄의 위치에 `ceil((32 + 24 × m + 60) / 20) × 20`을 더한다(`m`은 앞줄 엔터티들의 속성 수 가운데 가장 큰 것. 상자 머리 32, 속성 한 줄 24, 줄 사이 60, 20 단위로 올림). 노드에는 `x`와 `y`만 적는다.
 - 확인한 예: 기준 DDL은 접두가 3개 이상 겹치는 것이 없어(`PRODUCT`와 `PRODUCT_TAG` 둘뿐) 영역 `all` 하나에 엔터티 10개이고, 열이 4개라 줄의 `y`가 40, 240, 480이다(부록 C). `TB_ORD_BASE`·`TB_ORD_ITEM`·`TB_ORD_HIST`·`TB_CUST_BASE`·`TB_CUST_ADDR`·`TB_CUST_GRADE`·`TB_CODE`·`TB_LOG`는 `TB`를 건너뛰어 `cust`(`CUST`, 1), `ord`(`ORD`, 2), `etc`(`기타`, 3)다.
 
 ### FR-10 가져올 때의 문제
 
-표가 전부다(22종). 오류가 하나라도 있으면 `model`이 없다. "자리"는 `line`·`column`이 가리키는 토큰이다. `"<…>"` 안의 이름과 글은 F05 부록 B처럼 코드 포인트 50개까지이고 넘으면 `…`가 붙는다. `<t>`는 테이블명이고 스키마가 있으면 `<스키마>.<테이블명>`이다(인용 없이, 입력을 접은 뒤의 글). `<종류>`는 `CREATE TABLE`, `CREATE INDEX`, `ALTER TABLE`, `COMMENT ON`, `DROP TABLE`, `USE`, `SET search_path` 가운데 그 문장의 것이고 그 밖에는 `statement`다. `<키>`는 `key "<이름>" of table "<t>"`, 이름이 없으면 `a <primary|unique|index> key of table "<t>"`다. `<FK>`는 `foreign key "<이름>" of table "<t>"`, 이름이 없으면 `a foreign key of table "<t>"`다(`<t>`는 자식).
+표가 전부다(21종). **수에 한도가 없다**(결정 10): 조건에 맞는 것은 모두 싣는다. 오류가 하나라도 있으면 `model`이 없다. "자리"는 `line`·`column`이 가리키는 토큰이다. `"<…>"` 안의 이름과 글은 F05 부록 B처럼 코드 포인트 50개까지이고 넘으면 `…`가 붙는다. `<t>`는 테이블명이고 스키마가 있으면 `<스키마>.<테이블명>`이다(인용 없이, 입력을 접은 뒤의 글). `<종류>`는 `CREATE TABLE`, `CREATE INDEX`, `ALTER TABLE`, `COMMENT ON`, `DROP TABLE`, `USE`, `SET search_path` 가운데 그 문장의 것이고 그 밖에는 `statement`다. `<키>`는 `key "<이름>" of table "<t>"`, 이름이 없으면 `a <primary|unique|index> key of table "<t>"`다. `<FK>`는 `foreign key "<이름>" of table "<t>"`, 이름이 없으면 `a foreign key of table "<t>"`다(`<t>`는 자식).
 
 | `code` | 심각도 | 조건 | 수 | 자리 | `message` |
 | --- | --- | --- | --- | --- | --- |
 | `input-too-large` | 오류 | `text.length`가 67,108,864보다 크다 | 1(다른 문제는 없다) | 없다 | `the input has <n> UTF-16 code units; the import reads at most 67108864` |
 | `no-tables` | 오류 | 글이 끝났을 때 테이블이 없다 | 1 | 없다 | `no table was imported: the input has no CREATE TABLE statement the import could read` |
 | `internal` | 오류 | 만든 모델에 `validateModel`의 오류가 `<n>`개 | 1 | 없다 | `DDL import failed: the result has <n> validation error(s)` |
-| `issues-truncated` | 경고 | `unparsed-statement`와 `unsupported-statement`가 합쳐 1,000개를 넘었다(입력의 순서로 처음 1,000개만 싣는다) | 1 | 없다 | `<n> more statement(s) were not imported; only the first 1000 are listed` |
-| `unparsed-statement` | 경고 | 읽지 못한 문장(FR-03) | 문장마다 1 | 닫히지 않은 것은 그것이 시작한 자리. 모르는 문장은 첫 토큰. 문법에 맞지 않는 것은 문법이 받지 못한 첫 토큰, 문장이 모자라면 마지막 토큰. 쓸 수 없는 글자는 그 토큰 | `<종류>: <이유>`. 이유는 `unterminated string`, `unterminated quoted identifier`, `unterminated comment`, `unterminated dollar-quoted string`(이 넷의 `<종류>`는 `statement`), `not a statement the import reads`, `unexpected "<토큰의 원문>"`, `unexpected end of statement`, `a character that cannot be stored` 가운데 하나 |
+| `unparsed-statement` | 경고 | 읽지 못한 문장(FR-03) | 문장마다 1 | 닫히지 않은 것은 그것이 시작한 자리. 모르는 문장은 첫 토큰. 문법에 맞지 않는 것은 문법이 받지 못한 첫 토큰, 문장이 모자라면 마지막 토큰. 쓸 수 없는 글자는 그 토큰 | `<종류>: <이유>`. 이유는 `unterminated string`, `unterminated quoted identifier`, `unterminated comment`, `unterminated dollar-quoted string`(이 넷의 `<종류>`는 `statement`), `not a statement the import reads`, `unexpected "<토큰의 원문>"`, `unexpected end of statement`, `an empty quoted identifier`, `an escape that cannot be read`, `a character that cannot be stored` 가운데 하나. `<토큰의 원문>`은 50 코드 포인트까지다 |
 | `unsupported-statement` | 경고 | 가져오지 않는 문장(FR-03) | 문장마다 1 | 첫 토큰 | `<표시> is not imported`. `<표시>`는 부록 A의 2(`CREATE VIEW`, `CREATE TEMPORARY TABLE`, `CREATE TABLE … AS`, `DROP INDEX`) |
 | `unsupported-alter` | 경고 | 읽지 않는 `ALTER TABLE`의 동작(부록 A의 2) | 동작마다 1 | 그 동작의 첫 토큰 | `ALTER TABLE "<t>": <표시> is not imported`. `<표시>`는 그 동작의 처음 두 낱말까지를 대문자로(`DROP COLUMN`, `RENAME TO`, `CHANGE`) |
 | `constraint-ignored` | 경고 | `CHECK`(컬럼 절과 테이블 제약), `EXCLUDE` | 제약마다 1 | 그 제약의 첫 토큰 | `table "<t>": a <CHECK\|EXCLUDE> constraint is not imported` |
@@ -290,7 +307,7 @@ interface DdlImportIssue {
 | `foreign-key-mixed-nullability` | 경고 | FR-08 | (FK, 컬럼)마다 1 | FK의 첫 토큰 | `<FK>: column "<c>" is NOT NULL but another column of the foreign key allows NULL; editing the relationship makes "<c>" nullable` |
 | `identity-on-foreign-key` | 경고 | FR-05: 관계가 된 FK의 자식 컬럼에서 자동 증가를 뗐다 | 컬럼마다 1 | 컬럼명 | `column "<t>"."<c>": the type "<입력의 타입 글자>" generates values, but the column takes its value from a foreign key; imported as "<바꾼 글자>"` |
 
-**조용한 것**(문제를 내지 않는다): 건너뛰는 문장. 테이블 옵션(`ENGINE`, `CHARSET`, `WITH`, `TABLESPACE`, `PARTITION BY` 등). `DEFAULT NULL`. serial 되돌리기. 만든 이름을 벗기는 것. MySQL이 FK에 만든 인덱스. MySQL의 PK 이름. `int(11)`의 표시 너비 같은 철자의 차이. `ASC`, `USING btree`, `MATCH SIMPLE`. 주석이 없는 것.
+**조용한 것**(문제를 내지 않는다): 건너뛰는 문장. 테이블 옵션(`ENGINE`, `CHARSET`, `WITH`, `TABLESPACE`, `PARTITION BY` 등). `DEFAULT NULL`. serial 되돌리기. 만든 이름을 벗기는 것. MySQL이 FK에 만든 인덱스. MySQL의 PK 이름. `int(11)`의 표시 너비 같은 철자의 차이. `ASC`, `USING btree`, `USING INDEX TABLESPACE`, `NULLS DISTINCT`, 키의 그 밖의 꼬리(FR-07의 표), `MATCH SIMPLE`, `NOT DEFERRABLE`, `INITIALLY IMMEDIATE`. 주석이 없는 것.
 
 ### FR-11 왕복과 결정성
 
@@ -305,7 +322,7 @@ interface DdlImportIssue {
   | 이름 없는 제약의 DBMS 기본 이름(`t_ibfk_1`) | 입력에 없다. F06이 `<테이블명>_<ID>`를 만든다 |
 
 - **가져온 뒤 고친 모델**은 이 약속 밖이다. F06이 내지 않는 것(`definition`, `note`, `term`, `domain`, `validValues`, 동사구, 논리 전용 객체, 서브타입, 다대다, 주제영역과 배치의 편집)은 내보낸 DDL에 없어 다시 가져오면 사라진다. 가져오기는 한 번 하는 일이다.
-- **기준 DDL**: `exportDdl(importDdl(기준 DDL, d).model, ddlDialects[d]).text`가 기준 DDL과 바이트까지 같다(두 방언. 2장에서 확인했다).
+- **기준 DDL**: `exportDdl(importDdl(기준 DDL, d, { modelId: 'shop' }).model, ddlDialects[d]).text`가 기준 DDL과 바이트까지 같다(두 방언. 2장에서 확인했다). **`modelId`가 `shop`이어야 한다**: F06의 머리말 둘째 줄이 `-- model: <모델 id>`라, 기본값 `imported`로는 그 줄이 달라 같을 수 없다. 이 문서에서 기준 DDL의 바이트와 견주는 곳은 모두 이 옵션을 준 것이다.
 - **결정성**: `importDdl`의 결과는 `(text, dialect, options)`만의 함수다. 정렬은 모두 `compareCodeUnits`이고 `localeCompare`, `Intl`, `Date`, `Math.random`, `process`를 쓰지 않는다. 맵을 훑는 순서에 결과를 맡기지 않는다. 문장의 순서가 결과를 바꾸는 곳은 이것뿐이다: 컬럼의 순서, 같은 종류 키의 목록 순서, 이름 없는 키·FK의 ID(FR-07의 둘째 무리), "먼저 온 것이 남는" 규칙들(같은 테이블·컬럼·PK 두 번. 주석은 뒤의 것), 앞의 문장에 기대는 문장(`USE`·`search_path` 뒤의 이름, `DROP TABLE`, `ALTER TABLE`·`CREATE INDEX`·`COMMENT ON`의 대상).
 - **F04와의 맞음**: `foreign-key-type`, `foreign-key-mixed-nullability` 경고가 없고 FK의 고리(서로를 참조하는 컬럼들)가 없는 결과는, 그 모델로 만든 편집기에서 모든 관계에 `{ type: 'relationship.update', id, resync: true }`를 차례로 실행해도 거부가 없고 `serializeModel`이 바뀌지 않는다(2장의 6). 고리 안의 컬럼은 타입 글자를 각자 지키므로, 글자의 대소문자나 공백이 서로 다르면 맞추기가 한쪽으로 맞춘다(같은 글자면 바뀌지 않는다. 확인했다).
 
@@ -317,13 +334,13 @@ interface DdlImportIssue {
 | --- | --- | --- | --- |
 | 빈 글, 공백과 주석뿐인 글 | `no-tables` 오류 하나. `counts.statements`가 모두 0 | 종료 1, 아무것도 쓰지 않는다 | 규칙(스크립트는 빈 모델을 냈다) |
 | SQL이 아닌 글(`hello world; 1 2 3;`) | 문장마다 `unparsed-statement`(`statement: not a statement the import reads`), 끝에 `no-tables` | 종료 1 | 확인(오류는 규칙) |
-| 읽지 못한 문장이 1,000개를 넘는 글 | 처음 1,000개와 `issues-truncated` | 테이블이 있으면 종료 0 | 규칙(한도 없이 20만 개가 0.3초) |
+| 읽지 못한 문장이 아주 많은 글(1,001개, 20만 개) | 문장마다 `unparsed-statement` 하나씩, 모두 자리와 함께. 줄이지 않는다 | 모두 찍는다. 테이블이 있으면 종료 0, 없으면 `no-tables`로 종료 1 | 확인(20만 개가 0.3초) |
 | 맨 앞의 BOM, 줄 끝 CRLF | BOM은 뗀다. CR은 공백이다. 자리의 `line`이 LF로 센 줄이다 | — | 확인 |
 | 마지막 문장에 `;`가 없다 | 읽는다 | — | 확인 |
-| 닫히지 않은 따옴표·주석 | 그 문장부터 끝까지 `unparsed-statement` 하나. 앞의 테이블은 남는다 | 종료 0 | 확인 |
-| 문법에 맞지 않는 `CREATE TABLE`(`CREATE TABLE;`, `CREATE TABLE y ();`) | `unparsed-statement`. 그 테이블은 없다 | 종료 0(다른 테이블이 있으면) | 확인 |
-| 컬럼 목록이 없는 `CREATE TABLE x`, `… AS SELECT`, `… LIKE`, `PARTITION OF`, 임시 테이블 | `unsupported-statement` | | 확인 |
-| 뷰, 트리거, 함수, 프로시저(`DELIMITER ;;` 안의 것 포함), 타입, 도메인 | `unsupported-statement` 하나씩. 본문 안의 `;`가 문장을 나누지 않는다(달러 인용, `DELIMITER`) | 종료 0 | 확인 |
+| 닫히지 않은 따옴표·주석 | 그 문장부터 끝까지 `unparsed-statement` 하나. 앞의 테이블은 남는다 | 가져온 테이블이 남으면 종료 0, 없으면 `no-tables`로 종료 1 | 확인 |
+| 문법에 맞지 않는 `CREATE TABLE`(`CREATE TABLE;`, `CREATE TABLE y ();`, `DEFAULT ()`, 빈 인용된 식별자) | `unparsed-statement`. 그 테이블은 없고 다른 문장은 그대로다 | 같다 | 확인(`DEFAULT ()`와 빈 이름은 규칙) |
+| 컬럼 목록이 없는 `CREATE TABLE x`, `… AS SELECT`, `… LIKE`, `PARTITION OF`, 임시 테이블 | `unsupported-statement` | 같다 | 확인 |
+| 뷰, 트리거, 함수, 프로시저(`DELIMITER ;;` 안의 것 포함), 타입, 도메인 | `unsupported-statement` 하나씩. 본문 안의 `;`가 문장을 나누지 않는다(달러 인용, `DELIMITER`) | 같다 | 확인 |
 | `INSERT`(값에 `;`와 따옴표), `COPY … FROM stdin`의 데이터 줄, `SET`, `GRANT`, psql 메타 명령 | 조용히 건너뛴다 | | 확인 |
 | 같은 테이블 두 번 | `duplicate-table`, 첫 정의가 남는다. PostgreSQL에서 `Customer`와 `"Customer"`는 다른 테이블(`customer`, `Customer`)이고, 테이블의 순서로 `Customer`의 엔터티 ID가 `customer`, `customer`의 것이 `customer_2`다. MySQL에서 `con`과 `CON`은 같은 테이블이다 | | 확인 |
 | `DROP TABLE` 뒤의 다시 만들기 | 뒤의 정의가 남는다. 경고 없음 | | 확인 |
@@ -331,7 +348,7 @@ interface DdlImportIssue {
 | 없는 테이블을 가리키는 FK, 없는 컬럼, 키가 아닌 컬럼을 참조, 수가 안 맞는 목록 | FR-08의 표대로 경고하고 관계를 만들지 않는다. 컬럼은 보통 속성으로 남는다 | 종료 0 | 확인 |
 | 자기 참조 FK | 관계 하나, 자식 속성이 `rolenamed: true` | | 확인 |
 | 자기 컬럼을 참조하는 FK(`FOREIGN KEY (id) REFERENCES n(id)`) | `foreign-key-not-representable` | | 확인 |
-| 서로를 참조하는 두 테이블(`a.id` ↔ `b.id`) | 식별 관계 둘. 검증 통과, `resync`에 바뀌지 않는다 | | 확인 |
+| 서로를 참조하는 두 테이블(`a.id` ↔ `b.id`) | 식별 관계 둘. 검증 통과. 두 컬럼의 타입 글자가 글자까지 같으면 `resync`에 바뀌지 않는다(FR-11. 대소문자나 공백이 다르면 한쪽으로 맞춰진다) | | 확인(같은 글자일 때) |
 | 한 컬럼이 FK 둘에 든 것 | `migratedFrom` 항목 둘 | | 확인 |
 | 타입이 다른 FK(`varchar(20)` → `varchar(10)`) | 관계, 자식의 `type`이 부모의 것, `physical.types`에 `varchar(20)`, `foreign-key-type` | | 확인 |
 | 한 컬럼(`bigint`)이 `bigserial`인 부모와 `bigint`인 부모를 참조 | 관계 둘, 자식이 자기 글자 `bigint`를 지킨다, `foreign-key-type`의 (나). 그 모델의 `resync`는 `validation`으로 거부된다 | | 확인(문구는 규칙) |
@@ -341,6 +358,7 @@ interface DdlImportIssue {
 | 한글·공백·기호가 든 인용된 이름, 예약어인 이름(`"default"`, `` `order` ``) | 물리명은 그대로, ID는 슬러그(한 테이블의 컬럼 `a b`와 `A-B`는 컬럼의 순서로 `a_b`, `a_b_2`. `___`는 `attribute`) | | 확인 |
 | Windows 예약 이름의 테이블(`con`) | 엔터티 ID가 `con_2`다. 컬럼 `con`의 속성 ID는 `con`이다(속성은 파일이 아니다) | | 확인 |
 | 모르는 타입(`geometry(Point,4326)`, `interval year to month`, `"char"`, 배열) | `type` 없이 날것. 내보내면 글자가 그대로다 | | 확인 |
+| PostgreSQL의 `E'\x41'`·`E'\101'`·`E'\u0041'` | 값이 `A`다. 풀지 못하는 꼴(`E'\xEA'`, `E'\u00'`)은 기본값이면 원문 그대로의 식, `COMMENT ON`이면 그 문장이 `unparsed-statement`(`COMMENT ON: an escape that cannot be read`, 자리는 그 리터럴) | | 규칙 |
 | 인코딩이 UTF-8이 아닌 파일 | `importDdl`은 글을 받는다(판단하지 않는다) | 종료 2 | 규칙 |
 | 한도보다 큰 글 | `input-too-large` | 종료 1 | 규칙 |
 | `ANSI_QUOTES`로 뜬 MySQL 글(`CREATE TABLE "t"`) | `"t"`가 글 리터럴이라 `unparsed-statement` | | 규칙 |
@@ -384,7 +402,7 @@ interface DdlImportIssue {
 - **대체 스키마의 생성기**(결정 38, 백로그 D3·P5): `packages/core/src/testing/ddl-import/synthetic.ts`. `src/testing`은 코어의 빌드에서 빠져 있다. `spikes/`의 어떤 파일도 읽거나 가져오지 않는다. 함수 둘이다: 씨앗과 테이블 수로 방언에 중립인 스키마를 만드는 것, 그것을 방언의 **덤프 꼴** 글로 적는 것. 난수는 그 파일 안의 32비트 정수 산술 PRNG 하나이고 `Math.random`을 쓰지 않는다. 지킬 것의 전부가 **부록 E**다(테이블 363개, FK 400개 이상, 덤프의 문장 모양, 꼭 들어 있어야 하는 모양들).
 - **생성기의 고정**: 생성한 글은 커밋하지 않는다. 테스트가 방언마다 글의 SHA-256과 가져온 결과의 `counts`를 상수로 적어 견준다(생성기를 고치면 테스트가 실패하고, 고친 사람이 상수를 바꾼다). 2장의 4의 수는 임시 생성기의 것이라 구현의 생성기와 다르다.
 - **덤프 표본**: 기준 DDL을 `postgres:17.11`과 `mysql:8.4.13`에 넣고 뜬 글 둘을 `packages/core/src/ddl-import/fixtures/shop.pg_dump.sql`, `shop.mysqldump.sql`로 커밋한다(내용이 공개 예제에서 왔다). 뜨는 명령을 그 폴더의 `README.md`에 적는다: `pg_dump -U postgres --schema-only <db>`, `mysqldump -uroot -p… --default-character-set=utf8mb4 --no-data <db>`(문자 집합 인자가 없으면 한글 주석이 깨진다. 확인했다). `pg_dump`의 `\restrict` 줄의 글은 뜰 때마다 다르다.
-- **비공개 스키마**(백로그 수용 기준 1): `packages/core/src/ddl-import/private.test.ts`. 환경 변수 `ERDMAKER_PRIVATE_DDL`(파일 경로)과 `ERDMAKER_PRIVATE_DDL_DIALECT`가 둘 다 있을 때만 돌고 없으면 건너뛴다(`pnpm test`의 다른 결과는 그대로다). 단언: 오류가 없다, `validateModel`이 통과한다, `ERDMAKER_PRIVATE_DDL_TABLES`가 있으면 엔터티 수가 그 수다, 내보내기에 오류가 없으면 왕복(FR-11)이 같다. **테스트는 수만 찍는다**: `counts`와 `code`마다의 문제 수. 이름, 경로, 문구를 찍지 않는다. 경로와 파일 이름을 저장소의 어떤 파일에도 적지 않는다. CI에서는 돌지 않는다.
+- **비공개 스키마**(백로그 수용 기준 1): `packages/core/src/ddl-import/private.test.ts`. 환경 변수는 셋이고 **셋 다 필수다**: `ERDMAKER_PRIVATE_DDL`(파일 경로), `ERDMAKER_PRIVATE_DDL_DIALECT`(`mysql`이나 `postgresql`), `ERDMAKER_PRIVATE_DDL_TABLES`(그 스키마의 테이블 수. 1 이상의 정수의 글). `ERDMAKER_PRIVATE_DDL`이 없으면 건너뛴다(`pnpm test`의 다른 결과는 그대로다). 그것이 있는데 나머지 둘 가운데 없거나 틀린 것이 있으면 **실패한다**(건너뛰지 않는다). 단언: 오류가 없다, `validateModel`이 통과한다, **`counts.entities`가 `ERDMAKER_PRIVATE_DDL_TABLES`와 같다**(일부만 읽고 통과하는 길이 없다), 내보내기에 오류가 없으면 왕복(FR-11)이 같다. **테스트는 수만 찍는다**: `counts`와 `code`마다의 문제 수. 이름, 경로, 문구를 찍지 않는다. 경로와 파일 이름을 저장소의 어떤 파일에도 적지 않는다. CI에서는 돌지 않는다.
 - **실제 DB 테스트**(결정 39): `packages/core/src/testing/ddl-import/*.dbtest.ts`. F06의 `vitest.db.config.ts`, `pnpm test:db`, `docker-compose.test.yml`, CI의 작업 `db`를 그대로 쓴다(바꾸지 않는다). 접속과 데이터베이스 만들기는 F06 FR-13의 것(`packages/core/src/testing/ddl/connect.ts`)을 쓴다. 방언마다:
   1. 대체 스키마의 글을 가져와 내보낸 글을 빈 데이터베이스에 한 번에 넣는다. 오류가 없어야 한다. 카탈로그의 테이블 수, 컬럼 수, PK·UNIQUE·FK 수가 `counts`와 내보내기의 `counts`와 같다.
   2. 덤프 표본을 가져와 내보낸 글을 넣는다(PostgreSQL은 스키마 `public`이 이미 있다). 테이블 10, 컬럼 35, FK 12다.
@@ -396,7 +414,7 @@ interface DdlImportIssue {
 - **일의 양**: 렉서는 글의 길이에 선형이다(같은 글자를 다시 훑지 않는다. 자리의 줄 번호는 줄 시작의 표에서 이분 탐색으로 찾는다). 모델 만들기는 (테이블 + 컬럼 + 키의 컬럼 + FK의 컬럼 + 문제)의 수에 선형이고 정렬이 n log n이다. 찾기는 모두 맵이다: 테이블(스키마와 이름), 테이블의 컬럼, 엔터티 ID, 엔터티의 속성 ID, 테이블마다의 FK 이름(결정 26), 뒷글(FR-07). 컬럼의 묶음(FR-05)은 합집합 찾기다.
 - **메모리**: 건너뛰는 문장의 토큰을 쥐고 있지 않는다. 문장 하나를 읽고 분류한 뒤 그 토큰을 버린다. 입력 글 말고 드는 것은 읽은 테이블의 중간 표현과 문제 목록이다.
 - **시간 관문**(AC-14. 준비 1회 뒤 5회 중 가장 빠른 것): 대체 스키마(363 테이블)에서 방언마다 `importDdl`이 1,000 ms 미만. 같은 생성기의 2,000 테이블에서 5,000 ms 미만. 대체 스키마 뒤에 `INSERT` 문장을 붙여 16 MiB로 만든 글에서 5,000 ms 미만이고 엔터티 수가 같다. 2장의 값(110 ms, 5,000 테이블 2초, 16 MiB 1.5초)에 CI의 느림을 더한 것이다.
-- **브라우저**: `importDdl`은 Node API와 새 의존성을 쓰지 않는다. `packages/core/package.json`의 `dependencies`가 그대로다. 증명은 F02의 브라우저 번들 테스트(`cli/src/bundle.test.ts`)다: Node 내장 모듈을 막은 번들 안에서 `importDdl(기준 DDL, 'postgresql')`을 부르고 그 결과를 내보낸 글이 기준 DDL과 같다(AC-15).
+- **브라우저**: `importDdl`은 Node API와 새 의존성을 쓰지 않는다. `packages/core/package.json`의 `dependencies`가 그대로다. 증명은 F02의 브라우저 번들 테스트(`cli/src/bundle.test.ts`)다: Node 내장 모듈을 막은 번들 안에서 `importDdl(기준 DDL, 'postgresql', { modelId: 'shop' })`을 부르고 그 결과를 내보낸 글이 기준 DDL과 같다(AC-15).
 
 ### FR-16 앞 스펙·테스트·문서에서 바뀌는 것
 
@@ -419,31 +437,31 @@ interface DdlImportIssue {
 
 ## 6. 수용 기준
 
-실행은 `pnpm build` 뒤의 `pnpm test`다. AC-12만 실제 DB가 필요하다(`pnpm test:db`). "기준 DDL", "대체 스키마", "덤프 표본"은 위의 뜻이고 "가져온다"는 `importDdl`을 옵션 없이 부르는 것이다.
+실행은 `pnpm build` 뒤의 `pnpm test`다. AC-12만 실제 DB가 필요하다(`pnpm test:db`). "기준 DDL", "대체 스키마", "덤프 표본"은 위의 뜻이고 "가져온다"는 `importDdl`을 옵션 없이 부르는 것이고, **기준 DDL과 덤프 표본은 언제나 `{ modelId: 'shop' }`을 주어** 가져온다(FR-11).
 
 | # | 요구사항 | 확인 방법 | 통과 조건 |
 | --- | --- | --- | --- |
 | AC-01 | FR-01, FR-04~FR-09 | `core` 테스트 "기준 DDL 가져오기" | 두 방언에서 `issues`가 `[]`, `counts`가 `{ statements: { imported: 68(MySQL 22), ignored: 0, unsupported: 0, unparsed: 0 }, entities: 10, attributes: 35, primaryKeys: 10, alternateKeys: 3, inversionKeys: 1, relationships: 12, subjectAreas: 1 }`이다. 엔터티 ID, 관계 ID, 키 ID와 `physical.name`의 유무, 관계의 `kind`·`cardinality`·`referentialIntegrity`, 속성의 수들(`nullable: false` 29, `default` 2, `physical.types` 19·18, `migratedFrom` 12, `rolenamed` 3, `nameSource: comment` 35)이 부록 C와 같다. `serializeModel`의 파일이 25개이고 `entities/orders.yaml`과 `layouts/all.json`이 부록 C의 글과 같다. `validateModel`에 문제가 없다 |
-| AC-02 | FR-11 (백로그 2) | `core` 테스트 "왕복" | 기준 DDL 둘, 대체 스키마 둘(스키마 하나짜리와 둘짜리), 덤프 표본 둘, 부록 A의 문법을 한 번씩 쓰는 손으로 쓴 글들에서: 가져오기 → `exportDdl` → 가져오기의 `serializeModel`이 경로와 글까지 같고 둘째 내보내기의 `text`가 첫째와 같다. 기준 DDL은 내보낸 `text`가 기준 파일의 바이트와 같다 |
-| AC-03 | FR-02, FR-03, 부록 A (백로그 3) | `core` 테스트 "렉서와 문장" | 부록 A의 1의 규칙마다 글 하나: 주석 셋(`--`, `#`, `/* */`)과 PostgreSQL의 겹친 주석, MySQL의 `--x`는 주석이 아닌 것, 조건부 주석 안의 `CREATE TABLE`이 읽히는 것, 글 리터럴의 이스케이프(MySQL `'a\'b'`·`'a''b'`·`"q"`, PostgreSQL `'a\b'`가 네 글자이고 `E'a\nb'`가 세 글자), 달러 인용(`$$`, `$tag$`) 안의 `;`, `DELIMITER ;;`와 되돌리기, psql 메타 명령 줄, `COPY … FROM stdin`의 데이터 건너뛰기, 마지막 `;` 없음. 분류 표의 행마다 `counts.statements`의 칸이 맞다. `unparsed-statement`의 자리가 FR-10대로다(닫히지 않은 따옴표는 따옴표가 시작한 줄과 칸, `CREATE TABLE t (a int,, b int)`는 둘째 쉼표). BOM과 CRLF가 든 글에서 `line`·`column`이 FR-01의 세는 법이다 |
-| AC-04 | FR-04 | `core` 테스트 "테이블과 이름" | 주석 → `name`과 `nameSource`(주석 없음, 빈 주석, 공백뿐, 물리명과 같은 주석은 `inferred`. 앞뒤 공백이 든 주석은 그대로). PostgreSQL의 `Customer`는 `customer`, `"Customer"`는 그대로. MySQL의 `Customer`는 그대로이고 `customer`의 `ALTER`가 그것을 찾는다. PK 컬럼이 `NOT NULL` 없이도 `nullable: false`다. 엔터티 ID: `crm.member`·`sales.member`가 `crm_member`·`sales_member`, 스키마 없는 `member`가 함께면 `member`. 슬러그가 겹치는 두 테이블은 테이블의 순서로 `A-B`가 `a_b`, `a b`가 `a_b_2`다. `con`이 `con_2`. 한글 테이블명의 로마자. 속성 ID의 겹침과 `attribute`. 같은 컬럼 두 번은 `duplicate-column`이고 첫 것이 남는다 |
-| AC-05 | FR-05, 부록 B | `core` 테스트 "타입" | 부록 B의 표의 행마다 컬럼 하나: `type`과 `physical.types`의 유무·글자가 표와 같다. 타입 글자의 잇기(`numeric(10, 2)`, 주석이 낀 `int /* x */ unsigned`, `bigint NOT NULL AUTO_INCREMENT`). 모르는 타입 넷이 `type` 없이 날것이다. serial 되돌리기(셋, 그리고 시퀀스를 두 컬럼이 쓰면 식으로 남는 것). identity의 `ALTER`. **FK의 묶음**: 부모 `bigserial`·자식 `bigint`는 자식도 `physical.types`가 `bigserial`이고 경고가 없다. MySQL 부모 `bigint AUTO_INCREMENT`·자식 `bigint`도 같다. `varchar(20)` → `varchar(10)`은 자식의 `type`이 길이 10, 날것 `varchar(20)`, `foreign-key-type` 하나이고 문구가 FR-10과 문자열로 같다. `integer` → `bigint`도 경고다. 한 컬럼이 `bigserial`인 부모와 `bigint`인 부모를 참조하면 (나)의 문구다. 자식 컬럼에 `AUTO_INCREMENT`가 있으면 `identity-on-foreign-key`이고 글자에서 빠진다. 세 단계를 내려가는 사슬과 서로 참조하는 고리에서 `validateModel`이 통과한다 |
-| AC-06 | FR-06 | `core` 테스트 "기본값" | FR-06의 표의 행과 "확인한 예"마다 값이 같다(두 방언). MySQL의 괄호 한 겹 벗기기(`((1))` → `(1)`). `DEFAULT NULL`은 키가 없다. 가져온 모델을 내보내면 `default-type`이 없다(예의 컬럼 전부를 담은 테이블 하나로) |
-| AC-07 | FR-07 | `core` 테스트 "키와 ID" | 키의 종류와 순서(입력이 인덱스, UNIQUE, PK 순이어도 PK, `alternate`, `inversion`). MySQL의 PK 이름이 버려진다. 버리는 인덱스 다섯 이유와 지키되 잃는 옵션마다 FR-10의 문구. 둘째 PK. **MySQL이 만든 인덱스**: `KEY f (a)`와 `CONSTRAINT f FOREIGN KEY (a)`는 인덱스가 없다. 컬럼이 다르면(`KEY f (b)`) 남는다. 그 FK가 관계가 되지 못했으면 남는다. PostgreSQL에서는 남는다. **세 무리**: FR-07의 예 전부. 한 테이블의 `T_pk`(PK)와 이름 없는 UNIQUE와 `PK`라는 이름의 인덱스가 `pk`, `ak`, `pk_2`다 |
+| AC-02 | FR-11 (백로그 2) | `core` 테스트 "왕복" | 기준 DDL 둘, 대체 스키마 둘(스키마 하나짜리와 둘짜리), 덤프 표본 둘, 부록 A의 문법을 한 번씩 쓰는 손으로 쓴 글들에서: 가져오기 → `exportDdl` → 가져오기의 `serializeModel`이 경로와 글까지 같고 둘째 내보내기의 `text`가 첫째와 같다. 기준 DDL은 `{ modelId: 'shop' }`으로 가져와 내보낸 `text`가 기준 파일의 바이트와 같고, 옵션 없이(`imported`) 가져와 내보낸 `text`는 둘째 줄 `-- model: imported`만 다르다 |
+| AC-03 | FR-02, FR-03, 부록 A (백로그 3) | `core` 테스트 "렉서와 문장" | 부록 A의 1의 규칙마다 글 하나: 주석 셋(`--`, `#`, `/* */`)과 PostgreSQL의 겹친 주석, MySQL의 `--x`는 주석이 아닌 것, 조건부 주석 안의 `CREATE TABLE`이 읽히는 것, 글 리터럴의 이스케이프(MySQL `'a\'b'`·`'a''b'`·`"q"`, PostgreSQL `'a\b'`가 네 글자이고 `E'a\nb'`가 세 글자. `COMMENT ON … IS E'\x41\101\u0041'`의 논리명이 `AAA`. `IS E'\xEA'`와 `IS E'\u00'`는 그 문장이 `unparsed-statement`(`COMMENT ON: an escape that cannot be read`)이고 앞뒤 문장은 읽힌다. 기본값 `DEFAULT E'\xEA'`는 식 `E'\xEA'`), 달러 인용(`$$`, `$tag$`) 안의 `;`, `DELIMITER ;;`와 되돌리기, psql 메타 명령 줄, `COPY … FROM stdin`의 데이터 건너뛰기, 마지막 `;` 없음. 분류 표의 행마다 `counts.statements`의 칸이 맞다. `unparsed-statement`의 자리가 FR-10대로다(닫히지 않은 따옴표는 따옴표가 시작한 줄과 칸, `CREATE TABLE t (a int,, b int)`는 둘째 쉼표). BOM과 CRLF가 든 글에서 `line`·`column`이 FR-01의 세는 법이다 |
+| AC-04 | FR-04 | `core` 테스트 "테이블과 이름" | 주석 → `name`과 `nameSource`(주석 없음, 빈 주석, 공백뿐, 물리명과 같은 주석은 `inferred`. 앞뒤 공백이 든 주석은 그대로). PostgreSQL의 `Customer`는 `customer`, `"Customer"`는 그대로. MySQL의 `Customer`는 그대로이고 `customer`의 `ALTER`가 그것을 찾는다. PK 컬럼이 `NOT NULL` 없이도 `nullable: false`다. 엔터티 ID: `crm.member`·`sales.member`가 `crm_member`·`sales_member`, 스키마 없는 `member`가 함께면 `member`. 슬러그가 겹치는 두 테이블은 테이블의 순서로 `A-B`가 `a_b`, `a b`가 `a_b_2`다. `con`이 `con_2`. 한글 테이블명의 로마자. 속성 ID의 겹침과 `attribute`. 같은 컬럼 두 번은 `duplicate-column`이고 첫 것이 남는다. **63자**: 슬러그가 63자로 같은 두 테이블(앞 63자가 같은 70자 이름 둘)이 `<63자>`, `<앞 61자>_2`이고, 한 테이블의 그런 두 컬럼도 같다. 스키마 접두를 붙여 63자를 넘는 바탕은 63자로 잘린다. 만든 ID가 모두 ID 패턴에 맞는다 |
+| AC-05 | FR-05, 부록 B | `core` 테스트 "타입" | 부록 B의 표의 행마다 컬럼 하나: `type`과 `physical.types`의 유무·글자가 표와 같다. 타입 글자의 잇기(`numeric(10, 2)`, 주석이 낀 `int /* x */ unsigned`, `bigint NOT NULL AUTO_INCREMENT`). **시간대**: PostgreSQL의 `timestamp(3) with time zone`과 `time(3) with time zone`이 `precision: 3`과 날것(입력의 글자 그대로)을 갖고, 내보낸 글에 그 글자가 그대로 있으며, `timestamp(3) without time zone`은 `type`만이다. **따옴표 안**: `enum('a  b')`의 날것이 공백 둘 그대로이고, 부모 `enum('a  b')`·자식 `enum('a b')`의 FK는 `foreign-key-type` 경고이며 자식이 자기 글자를 지킨다(둘이 같은 글자면 경고가 없다). 모르는 타입 넷이 `type` 없이 날것이다. serial 되돌리기(셋, 그리고 시퀀스를 두 컬럼이 쓰면 식으로 남는 것). identity의 `ALTER`. **FK의 묶음**: 부모 `bigserial`·자식 `bigint`는 자식도 `physical.types`가 `bigserial`이고 경고가 없다. MySQL 부모 `bigint AUTO_INCREMENT`·자식 `bigint`도 같다. `varchar(20)` → `varchar(10)`은 자식의 `type`이 길이 10, 날것 `varchar(20)`, `foreign-key-type` 하나이고 문구가 FR-10과 문자열로 같다. `integer` → `bigint`도 경고다. 한 컬럼이 `bigserial`인 부모와 `bigint`인 부모를 참조하면 (나)의 문구다. 자식 컬럼에 `AUTO_INCREMENT`가 있으면 `identity-on-foreign-key`이고 글자에서 빠진다. 세 단계를 내려가는 사슬과 서로 참조하는 고리에서 `validateModel`이 통과한다 |
+| AC-06 | FR-06 | `core` 테스트 "기본값" | FR-06의 표의 행과 "확인한 예"마다 값이 같다(두 방언). MySQL의 괄호 한 겹 벗기기(`((1))` → `(1)`). `DEFAULT NULL`은 키가 없다. `numeric(16,0) DEFAULT 9007199254740992`와 MySQL의 `decimal(20,0) DEFAULT '9007199254740992'`가 식이고 `validateModel`이 통과한다(`internal`이 아니다). 가져온 모델을 내보내면 `default-type`이 없다(예의 컬럼 전부를 담은 테이블 하나로) |
+| AC-07 | FR-07 | `core` 테스트 "키와 ID" | 키의 종류와 순서(입력이 인덱스, UNIQUE, PK 순이어도 PK, `alternate`, `inversion`). MySQL의 PK 이름이 버려진다. 버리는 인덱스 다섯 이유마다 FR-10의 문구. **FR-07의 옵션 표의 행마다, 그 옵션이 나올 수 있는 자리마다** 글 하나: `INCLUDE`가 `CREATE INDEX`와 `ALTER TABLE … ADD CONSTRAINT … UNIQUE (a) INCLUDE (b)` 둘 다에서 키를 지키고 `option-ignored` 하나, `USING hash`가 `CREATE INDEX`, MySQL의 `KEY k USING HASH (a)`와 `KEY k (a) USING HASH` 셋 모두에서 경고 하나(`USING HASH`)이고 `USING BTREE`는 세 자리 모두 조용하다. `USING INDEX TABLESPACE ts`는 조용하다. `UNIQUE … DEFERRABLE INITIALLY DEFERRED`는 경고 둘이다. 둘째 PK. **MySQL이 만든 인덱스**: `KEY f (a)`와 `CONSTRAINT f FOREIGN KEY (a)`는 인덱스가 없다. 컬럼이 다르면(`KEY f (b)`) 남는다. 그 FK가 관계가 되지 못했으면 남는다. PostgreSQL에서는 남는다. **세 무리**: FR-07의 예 전부. 한 테이블의 `T_pk`(PK)와 이름 없는 UNIQUE와 `PK`라는 이름의 인덱스가 `pk`, `ak`, `pk_2`다. **63자**: 슬러그가 63자로 같은 이름의 인덱스 둘(한 테이블)과 FK 둘(다른 테이블)이 `<63자>`, `<앞 61자>_2`다. 엔터티 ID가 40자인 부모와 자식 사이의 이름 없는 FK 둘이 `<부모>_<자식>`의 앞 63자와 `<앞 61자>_2`다 |
 | AC-08 | FR-08 | `core` 테스트 "FK와 관계" | FR-08의 풀기 표의 행마다 그 문제 하나와 관계 없음. 식별·비식별의 판정(FK가 PK에 모두, 일부, 없음). 카디널리티 두 가지. 참조 동작 다섯과 절 없음. `parentKey`. 부모 컬럼을 적지 않은 `REFERENCES p`. 복합 FK의 `migratedFrom` 순서(키의 순서). 한 컬럼이 FK 둘에 든 것. 롤네임의 세 조건(자기 참조, `name`이 다름, `physical.name`만 다름)과 같으면 없는 것. MySQL의 컬럼 절 `REFERENCES`는 관계가 없고 `option-ignored`다. NULL 허용이 섞인 복합 FK의 경고. 버리는 FK 옵션마다 문구 |
-| AC-09 | FR-09 (백로그 4, 5) | `core` 테스트 "스키마와 주제영역" | 스키마 둘인 글에서 `schemas`가 두 이름이고 `areaGroups`가 둘이며 이름이 겹치는 테이블의 ID에 스키마가 붙는다. MySQL의 `USE`와 PostgreSQL의 `SET search_path`가 스키마를 정한다. **모든 엔터티가 정확히 영역 하나에 든다**(대체 스키마 둘과 기준 DDL에서, 옵션을 켜든 끄든). FR-09의 `TB_` 예가 그 ID·이름·`order`다. 접두가 2개씩인 글은 영역 `all` 하나다. `subjectAreas: false`는 스키마가 둘이어도 영역 `all` 하나이고 `areaGroups`가 없다. 배치: 영역마다 파일 하나, 노드가 그 영역의 엔터티 전부, 좌표가 FR-09의 식(기준 DDL의 `y`가 40, 240, 480). 영역 ID가 `etc`인 접두의 영역과 "기타"가 함께면 `etc`, `etc_2`다 |
-| AC-10 | FR-10, FR-12 | `core` 테스트 "문제와 낯선 입력" | FR-10의 행마다 글 하나가 그 `code`, 심각도, 수, 자리, `message`를 낸다(문자열로 같다). FR-12의 행마다 결과가 표와 같다. 오류면 `model`이 없고 `counts`의 모델 쪽이 0이다. 읽지 못한 문장 1,001개에서 `unparsed-statement` 1,000개와 `issues-truncated`(`1 more`) 하나. 문제의 순서가 FR-01대로다. 읽지 못한 `ALTER TABLE`이 앞의 동작을 반쯤 적용하지 않는다. 임의의 바이트를 글로 만든 입력 1,000개(씨앗을 정한 난수)에 던지지 않고, `model`이 있으면 `validateModel`이 통과한다 |
-| AC-11 | FR-13 | `cli` 테스트 "import ddl"(`bin`을 자식 프로세스로) | 기준 DDL: 종료 0, stderr가 비고 stdout이 FR-13의 두 줄, 쓴 폴더의 파일이 `serializeModel`의 25개와 바이트까지 같고 `validate <dir>`가 종료 0이다. `--dialect=mysql`, `--out=<dir>`, 인자의 다른 순서도 된다. `--no-subject-areas`. 경고가 나는 글: 종료 0, stderr에 `<file>:<line>:<column>: warning: … [<code>]`. 테이블이 없는 글: 종료 1, stdout이 비고 stderr가 `<file>: no table was imported… [no-tables]`, 빈 줄, `1 error(s)`이고 `<dir>`이 생기지 않는다. FR-13의 종료 2 표의 행마다 그 한 줄(없는 파일, 폴더를 준 것, UTF-8이 아닌 바이트 `0xff`, 비어 있지 않은 `<dir>`, 파일인 `<dir>`, 사용법 사례 `import`, `import sql f`, `import ddl`, `import ddl f --dialect mysql`, `import ddl f --out d`, `import ddl f g --dialect mysql --out d`, `import ddl f --dialect mysql --out d --out e`, `import ddl f --dialect mysql --out d --force`, `--dialect oracle`). 비어 있는 있는 폴더에는 쓴다. `validate`·`check-naming`·`export ddl`의 예제 출력과 종료 코드가 전과 같다 |
+| AC-09 | FR-09 (백로그 4, 5) | `core` 테스트 "스키마와 주제영역" | 스키마 둘인 글에서 `schemas`가 두 이름이고 `areaGroups`가 둘이며 이름이 겹치는 테이블의 ID에 스키마가 붙는다. MySQL의 `USE`와 PostgreSQL의 `SET search_path`가 스키마를 정한다. **모든 엔터티가 정확히 영역 하나에 든다**(대체 스키마 둘과 기준 DDL에서, 옵션을 켜든 끄든). FR-09의 `TB_` 예가 그 ID·이름·`order`다. 접두가 2개씩인 글은 영역 `all` 하나다. `subjectAreas: false`는 스키마가 둘이어도 영역 `all` 하나이고 `areaGroups`가 없다. 배치: 영역마다 파일 하나, 노드가 그 영역의 엔터티 전부, 좌표가 FR-09의 식(기준 DDL의 `y`가 40, 240, 480). 영역 ID가 `etc`인 접두의 영역과 "기타"가 함께면 `etc`, `etc_2`다. **63자**: 스키마 둘에서 묶음 ID와 접두를 이은 바탕이 63자를 넘으면 잘리고, 잘려서 같아진 두 영역이 `<63자>`, `<앞 61자>_2`다. 슬러그가 같은 두 스키마 이름(`a-b`, `a_b`)의 묶음이 `a_b`, `a_b_2`다 |
+| AC-10 | FR-10, FR-12 | `core` 테스트 "문제와 낯선 입력" | FR-10의 행마다 글 하나가 그 `code`, 심각도, 수, 자리, `message`를 낸다(문자열로 같다). FR-12의 행마다 결과가 표와 같다. 오류면 `model`이 없고 `counts`의 모델 쪽이 0이다. 읽지 못한 문장 1,001개와 테이블 하나인 글에서 `unparsed-statement`가 정확히 1,001개이고 저마다 `line`·`column`이 그 문장의 자리다(마지막 것 포함). **문장 하나만 거부된다**: `CREATE TABLE a (x int); CREATE TABLE b (y int DEFAULT ()); CREATE TABLE "" (z int); CREATE TABLE c (z int);`(PostgreSQL)는 엔터티가 `a`와 `c`이고 `unparsed-statement`가 둘이며 자리가 `)`와 `""`, 문구가 `CREATE TABLE: unexpected ")"`와 `CREATE TABLE: an empty quoted identifier`다. MySQL에서 컬럼 이름이 빈 역따옴표 쌍인 `CREATE TABLE`도 그 문장만 `an empty quoted identifier`다. 문제의 순서가 FR-01대로다. 읽지 못한 `ALTER TABLE`이 앞의 동작을 반쯤 적용하지 않는다. 임의의 바이트를 글로 만든 입력 1,000개(씨앗을 정한 난수)에 던지지 않고, `model`이 있으면 `validateModel`이 통과한다 |
+| AC-11 | FR-13 | `cli` 테스트 "import ddl"(`bin`을 자식 프로세스로) | 기준 DDL을 `--out <임시 폴더>/shop`으로: 종료 0, stderr가 비고 stdout이 FR-13의 두 줄, 쓴 폴더의 파일이 `importDdl(…, { modelId: 'shop', modelName: 'shop' })`의 `serializeModel` 25개와 바이트까지 같고 `validate <dir>`가 종료 0이다. `--dialect=mysql`, `--out=<dir>`, 인자의 다른 순서도 된다. `--no-subject-areas`. 경고가 나는 글: 종료 0, stderr에 `<file>:<line>:<column>: warning: … [<code>]`. 테이블이 없는 글: 종료 1, stdout이 비고 stderr가 `<file>: no table was imported… [no-tables]`, 빈 줄, `1 error(s)`이고 `<dir>`이 생기지 않는다. FR-13의 종료 2 표의 행마다 그 한 줄(없는 파일, 폴더를 준 것, UTF-8이 아닌 바이트 `0xff`, 비어 있지 않은 `<dir>`, 파일인 `<dir>`, 사용법 사례 `import`, `import sql f`, `import ddl`, `import ddl f --dialect mysql`, `import ddl f --out d`, `import ddl f g --dialect mysql --out d`, `import ddl f --dialect mysql --out d --out e`, `import ddl f --dialect mysql --out d --force`, `--dialect oracle`). 비어 있는 있는 폴더에는 쓴다. `validate`·`check-naming`·`export ddl`의 예제 출력과 종료 코드가 전과 같다 |
 | AC-12 | FR-14 | `pnpm test:db`(CI의 작업 `db`) | PostgreSQL 17.11과 MySQL 8.4.13에서 FR-14의 1, 2, 3이 통과한다. F06의 DB 테스트가 그대로 통과한다 |
 | AC-13 | FR-11, 결정 5 | `core` 테스트 "편집기와의 맞음" | 기준 DDL과 대체 스키마의 모델로 `createEditor`를 만들어 모든 관계에 `resync`를 실행하면 거부가 없고 `serializeModel`이 실행 전과 같다. `entity.update`로 정의를 고치고 `writeChanges`로 쓰면 그 엔터티 파일 하나만 바뀐다. `foreign-key-type`이 난 모델(`varchar(20)` → `varchar(10)`)은 `resync` 뒤에 자식의 `physical.types`가 사라진다(경고가 말한 대로다) |
 | AC-14 | FR-14, FR-15 | `core` 테스트 "대체 스키마", 시간 테스트 `*.perf.test.ts` | 생성기를 두 번 부른 글이 같고 SHA-256이 상수와 같다. 부록 E의 조건이 모두 참이다. 가져오면 문제가 0개, 엔터티 363, `counts`가 상수와 같고 `validateModel`이 통과한다. 생성기 파일이 `spikes`라는 글을 담지 않는다. **시간**: FR-15의 세 관문. **일의 양**: 테이블 500개와 1,000개의 글에서 걸린 시간의 비가 3 이하다(5회 중 가장 빠른 것끼리) |
 | AC-15 | FR-15, FR-16 | `pnpm build && pnpm test && pnpm lint && pnpm validate:format`, 병합 기준과의 `git diff` | 모두 성공이다. `packages/core/package.json`과 `packages/cli/package.json`의 `dependencies`, 루트의 `devDependencies`가 그대로다. 브라우저 번들 테스트가 `importDdl` 단계를 더한 채로 통과한다. FR-16의 테스트 다섯이 표대로 고쳐져 있고 나머지 F02~F06 테스트의 단언이 그대로다. `format/`, `packages/core/src/generated/`, `packages/core/src/validate/`, `packages/core/src/ddl/`(기준 파일 포함)에 차이가 없다. 새 공개 이름이 `@erdmaker/core`에서 가져와진다. FR-16의 문서가 고쳐져 있다 |
-| AC-16 | FR-14 (백로그 1) | 환경 변수를 준 `pnpm test`(사람이 한 번) | 비공개 363 테이블 스키마에서 `private.test.ts`가 통과한다. 결과(엔터티 수, `code`마다의 문제 수)를 결정 기록에 수만 적는다. 환경 변수가 없으면 그 테스트는 건너뛴 것으로 나온다 |
+| AC-16 | FR-14 (백로그 1) | 환경 변수를 준 `pnpm test`(사람이 한 번) | 환경 변수 셋(`ERDMAKER_PRIVATE_DDL_TABLES=363`)을 준 비공개 스키마에서 `private.test.ts`가 통과한다(엔터티가 정확히 363개). `ERDMAKER_PRIVATE_DDL`만 주면 실패한다. 결과(엔터티 수, `code`마다의 문제 수)를 결정 기록에 수만 적는다. 환경 변수가 없으면 그 테스트는 건너뛴 것으로 나온다 |
 
 ## 7. 구현할 때 확인할 것
 
 - 2장의 수와 부록 C의 글은 임시 스크립트의 답이다. 구현으로 다시 확인하고, 다르면 같은 조건을 검사하도록 고친다(조건을 낮추지 않는다).
-- **임시 스크립트가 돌리지 않은 규칙**(FR-12의 "규칙" 행 포함): `no-tables`와 `input-too-large`의 오류, 문제 1,000개의 한도, U+0000과 짝 없는 서로게이트의 거부, `duplicate-column`(스크립트는 `CREATE TABLE` 전체를 읽지 못한 것으로 했다), `index-skipped`의 `it lists a column twice`, 읽지 못한 문장이 중간 표현을 바꾸지 않는 것(스크립트는 `ALTER TABLE`의 동작을 읽는 대로 적용했다), `MODIFY` 끝의 `FIRST`·`AFTER` 떼기, 스키마 없는 단위의 묶음 이름 `스키마 없음`, FR-10의 문구 전체(스크립트는 코드와 자리만 냈다), `counts.statements`의 `unknown-table`·`duplicate-table` 문장을 세는 칸, 문장 단위로 토큰을 버리는 것, CLI 전체, 생성기의 부록 E 조건, `test:db`의 세 단계(손으로 넣어 봤고 테스트로 짜지 않았다).
+- **임시 스크립트가 돌리지 않은 규칙**(FR-12의 "규칙" 행 포함): `no-tables`와 `input-too-large`의 오류, 빈 기본값과 빈 인용된 식별자의 거부, `E'…'`의 8진·16진·유니코드 이스케이프, 철자의 정리를 따옴표 밖에만 하고 `)` 뒤의 공백을 두는 것(스크립트는 글 전체에 했고 `)` 뒤의 공백도 없앴다. 그래서 `timestamp(3) without time zone`이 `type`만이 되는 것은 돌려 보지 못했다), FR-07의 옵션 표 가운데 제약의 꼬리에서 읽는 것, 63자를 넘는 ID의 자르기, U+0000과 짝 없는 서로게이트의 거부, `duplicate-column`(스크립트는 `CREATE TABLE` 전체를 읽지 못한 것으로 했다), `index-skipped`의 `it lists a column twice`, 읽지 못한 문장이 중간 표현을 바꾸지 않는 것(스크립트는 `ALTER TABLE`의 동작을 읽는 대로 적용했다), `MODIFY` 끝의 `FIRST`·`AFTER` 떼기, 스키마 없는 단위의 묶음 이름 `스키마 없음`, FR-10의 문구 전체(스크립트는 코드와 자리만 냈다), `counts.statements`의 `unknown-table`·`duplicate-table` 문장을 세는 칸, 문장 단위로 토큰을 버리는 것, CLI 전체, 생성기의 부록 E 조건, `test:db`의 세 단계(손으로 넣어 봤고 테스트로 짜지 않았다).
 - 부록 B의 "확인" 칸이 **기억**인 것은 문서나 실행으로 확인하지 않았다. 웹의 공식 문서는 보지 않았다.
 - 한정되지 않은 FK 부모를 "자식의 스키마에서 먼저" 찾는 것(FR-03)은 MySQL의 동작에 대한 기억에서 온 규칙이다. 컨테이너에서 확인하고, 다르면 보고한다.
 - 렉서의 낱말 글자(부록 A의 1)는 두 DBMS의 식별자 문법보다 넓다(U+0080 이상을 모두 받는다). 좁히지 않는다: 읽지 못하는 것보다 넓게 읽는 쪽이 낫다.
@@ -468,6 +486,7 @@ interface DdlImportIssue {
 - **서버 설정의 전제**(FR-02): `ANSI_QUOTES`인 MySQL의 글과 `standard_conforming_strings`를 끈 PostgreSQL의 글은 잘못 읽힌다. MySQL의 `lower_case_table_names`와 상관없이 테이블명을 대소문자 가리지 않고 견준다.
 - **마이그레이션 이력을 재생하지 않는다.** `DROP COLUMN`, `RENAME`, `CHANGE`, `DROP INDEX`가 든 글은 경고와 함께 그 동작 없이 읽힌다.
 - **`importDdl`은 글 전체를 메모리에 받는다.** 한도는 67,108,864 코드 단위다.
+- **문제의 수에 한도가 없다**(결정 10). SQL이 아닌 큰 파일(짧은 문장이 수백만 개)을 주면 `issues`가 문장 수만큼 커지고 CLI가 그만큼 찍는다. 메모리가 모자라면 실행 환경이 멈춘다(`importDdl`이 막지 않는다). 20만 개까지는 돌려 봤다(0.3초).
 - **캐스트가 붙은 글 기본값의 캐스트를 버린다**(`'x'::character varying` → `x`). 캐스트의 타입이 컬럼의 타입과 다른 드문 글(`varchar` 컬럼의 `'5'::integer`)에서 뜻이 달라질 수 있다.
 
 ## 9. 열린 질문

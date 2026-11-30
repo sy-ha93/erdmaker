@@ -20,7 +20,7 @@
 | 묶음 주석 | `/* … */`. 겹친다(`/* a /* b */ c */`가 하나) | `/* … */`. 겹치지 않는다 |
 | 조건부 주석 | 없다 | `/*!`와 `/*M!` 뒤에 숫자들이 이어진 것까지가 공백이고, 그 안의 글은 보통 글처럼 읽는다. 짝이 되는 `*/`가 공백이다(열린 조건부 주석이 있을 때의 `*/`). 문장의 끝 글자 뒤에서 닫혀도 된다(`/*!40101 SET … */;`) |
 | 글 리터럴 | `'…'`. 안의 `''`는 `'`. `\`는 글자다 | `'…'`와 `"…"`. 안의 같은 따옴표 둘은 하나. `\`는 이스케이프: `\0`(U+0000), `\b`, `\n`, `\r`, `\t`, `\Z`(U+001A), `\%`와 `\_`는 두 글자 그대로, 그 밖의 `\x`는 `x` |
-| 이스케이프 리터럴 | 낱말 `E`나 `e` 바로 뒤에 `'`가 붙은 것. `\n`, `\t`, `\r`, `\b`, `\f`를 풀고 그 밖의 `\x`는 `x`다(8진·16진·유니코드 꼴은 풀지 않는다). `''`는 `'` | 없다 |
+| 이스케이프 리터럴 | 낱말 `E`나 `e` 바로 뒤에 `'`가 붙은 것. 아래 "이스케이프 리터럴의 값"대로 푼다. `''`와 `\'`는 `'` | 없다 |
 | 달러 인용 | `$<꼬리표>$ … $<꼬리표>$`. 꼬리표는 빈 글이거나 `$` 없는 낱말. 토큰 하나이고 값은 쓰지 않는다 | 없다 |
 | 인용된 식별자 | `"…"`. 안의 `""`는 `"` | `` `…` ``. 안의 ``` `` ```는 `` ` `` |
 | 그 밖의 접두 리터럴 | `U&'…'`, `B'…'`, `X'…'`는 낱말(과 기호)과 글 리터럴이 붙은 토큰들이다. 리터럴 하나가 아니므로 기본값에서는 식이 되고 `COMMENT ON`에서는 읽지 못한 문장이다 | `_utf8mb4'x'`, `N'x'`, `b'0'`도 같다(기본값은 식) |
@@ -28,7 +28,21 @@
 | 줄 하나짜리 문장 | 문장의 첫 토큰 자리의 `\`부터 줄 끝까지(psql 메타 명령) | `DELIMITER` 줄 |
 | 데이터 줄 | 첫 낱말이 `COPY`이고 끝의 두 낱말이 `FROM stdin`인 문장의 `;` 뒤부터, `\.`뿐인 줄까지(그 줄 포함. 없으면 글의 끝까지) 건너뛴다 | 없다 |
 
-"실행": 표의 행마다 본문 2장의 덤프나 손으로 쓴 글로 돌렸다. `/*M!`, `\Z`·`\%`, 겹친 주석, `--x`는 규칙이다.
+**이스케이프 리터럴의 값**(PostgreSQL의 `E'…'`). `\` 뒤를 차례로 보고 처음 맞는 것이다.
+
+| `\` 뒤 | 값 |
+| --- | --- |
+| `b`, `f`, `n`, `r`, `t` | U+0008, U+000C, U+000A, U+000D, U+0009 |
+| 8진 숫자 1~3개(`0`~`7`. 가장 길게) | 그 값의 글자. 값이 1~127일 때만 |
+| `x`와 16진 숫자 1~2개(가장 길게) | 그 값의 글자. 값이 1~127일 때만 |
+| `u`와 16진 숫자 정확히 4개, `U`와 정확히 8개 | 그 코드 포인트. 0이 아니고 서로게이트(U+D800~U+DFFF)가 아니며 U+10FFFF 이하일 때만 |
+| 그 밖의 글자 하나 | 그 글자(`\\`는 `\`, `\'`는 `'`) |
+
+위에서 "일 때만"을 어긴 것(`\0`, `\x80` 이상, `\377`, 숫자가 모자란 `\u00`, `\x` 뒤에 16진 숫자가 없는 것, 서로게이트)이 하나라도 있으면 그 리터럴은 **풀지 못한 리터럴**이다. 128 이상의 8진·16진 값은 서버 인코딩의 바이트라 글자 하나로 옮길 수 없다. 풀지 못한 리터럴은 토큰으로는 글 리터럴이지만 값이 없다: 기본값에서는 원문 그대로의 식이 되고(본문 FR-06의 4), `COMMENT ON`에서는 그 문장이 `unparsed-statement`(`an escape that cannot be read`, 자리는 그 리터럴)다. `E'\x41'`, `E'\101'`, `E'\u0041'`, `E'\U00000041'`은 모두 `A`다.
+
+"실행": 렉서 표의 행마다 본문 2장의 덤프나 손으로 쓴 글로 돌렸다. `/*M!`, `\Z`·`\%`, 겹친 주석, `--x`, 이스케이프 리터럴의 8진·16진·유니코드 꼴(임시 스크립트는 `\n`·`\t`·`\r`·`\b`·`\f`만 풀었다), 빈 인용된 식별자의 거부는 규칙이다.
+
+**빈 인용된 식별자**(`""`, ``` `` ```)는 토큰이 되지만 이름으로 받지 않는다: 읽는 문장의 문법이 이름을 바라는 자리에서 만나면 그 문장이 `unparsed-statement`(`an empty quoted identifier`, 자리는 그 토큰)다.
 
 ### 2. 문장의 분류
 
@@ -102,14 +116,14 @@ use           := USE 이름
 search-path   := SET search_path (= | TO) 항목 {"," 항목}        ← 항목은 낱말(접는다), 인용된 식별자, 글 리터럴
 ```
 
-- `create-table`의 `…`는 분류 표가 건너뛴 낱말들이다. 요소가 하나도 없는 `( )`는 문법에 맞지 않는다.
+- `create-table`의 `…`는 분류 표가 건너뛴 낱말들이다. 요소가 하나도 없는 `( )`는 문법에 맞지 않는다. 값이 없는 `DEFAULT`와 `DEFAULT ()`도 그렇다(본문 FR-06).
 - **요소가 테이블 제약인지**: 첫 토큰이 낱말 `CONSTRAINT`, `PRIMARY`, `UNIQUE`, `FOREIGN`, `CHECK`, `EXCLUDE`, (MySQL) `KEY`, `INDEX`, `FULLTEXT`, `SPATIAL`이면 테이블 제약, PostgreSQL에서 `LIKE`이면 그 요소, 아니면 컬럼이다. 이 낱말들과 같은 이름의 컬럼은 인용해야 한다(두 DBMS의 예약어다. 기억).
 - **컬럼절**(읽는 절. 괄호 깊이 0에서 그 낱말로 시작한다): `NOT NULL`. `NULL`. `DEFAULT <기본값의 글>`. (MySQL) `COMMENT <글 리터럴>`. `PRIMARY KEY`. (MySQL) `KEY` 혼자(= `PRIMARY KEY`). `UNIQUE [(my) KEY]`. `CONSTRAINT <이름>`(바로 다음의 `PRIMARY KEY`·`UNIQUE`·`REFERENCES`·`CHECK`의 이름). `참조`. `CHECK "(" … ")" [NO INHERIT] [[NOT] ENFORCED]`. 그 밖의 토큰은 모두 **타입토큰**이다(본문 FR-05). `NOT` 뒤가 `NULL`이 아니면 `NOT`도 타입토큰이다.
 - **기본값의 멈춤 낱말**(괄호 깊이 0, 값의 둘째 토큰부터): 두 방언 공통 `NOT`, `NULL`, `DEFAULT`, `PRIMARY`, `UNIQUE`, `REFERENCES`, `CHECK`, `CONSTRAINT`, `COLLATE`, `GENERATED`, `STORAGE`, `COMPRESSION`, `DEFERRABLE`, `INITIALLY`. MySQL은 더해서 `COMMENT`, `KEY`, `ON`, `AS`, `AUTO_INCREMENT`, `CHARACTER`, `CHARSET`, `VISIBLE`, `INVISIBLE`, `COLUMN_FORMAT`, `SRID`, `ENGINE_ATTRIBUTE`, `SECONDARY_ENGINE_ATTRIBUTE`. PostgreSQL에 `CHARACTER`가 없는 것은 `DEFAULT 'x'::character varying` 때문이다(실행).
-- **꼬리**: 테이블 제약의 닫는 괄호(FK는 `참조`) 뒤의 토큰은 읽지 않고 버린다. 조용하다(`USING INDEX TABLESPACE`, `INCLUDE (…)`, `NOT ENFORCED`, `COMMENT '…'`, `VISIBLE`, `USING BTREE`). 테이블 제약 안의 `USING <낱말>`도 조용하다. `UNIQUE NULLS [NOT] DISTINCT`는 `option-ignored`(`NULLS NOT DISTINCT`)다.
+- **꼬리**: 테이블 제약의 닫는 괄호(FK는 `참조`) 뒤의 토큰이다. **키의 옵션은 본문 FR-07의 표가 전부다**: 괄호 앞뒤의 `USING <방법>`, 괄호 뒤의 `INCLUDE`·`DEFERRABLE`·`INITIALLY DEFERRED`, `UNIQUE` 뒤의 `NULLS NOT DISTINCT`는 그 표대로 경고하고, 표의 "그 밖의 꼬리"만 조용히 버린다. `CHECK`와 FK의 꼬리(`NOT ENFORCED`, `NO INHERIT`)는 조용하다.
 - **제약의 이름**: MySQL의 `CONSTRAINT c FOREIGN KEY idx (…)`는 `c`가 이름이고, `CONSTRAINT`가 없으면 `idx`가 이름이다. MySQL의 PK는 이름을 버린다.
 - **테이블옵션**: 닫는 괄호 뒤의 토큰. MySQL의 `COMMENT [=] <글 리터럴>`은 테이블 주석이다. PostgreSQL의 `INHERITS`는 `option-ignored`다. 그 밖은 조용히 버린다(`ENGINE=`, `DEFAULT CHARSET=`, `COLLATE=`, `AUTO_INCREMENT=`, `ROW_FORMAT=`, `PARTITION BY …`, `WITH (…)`, `TABLESPACE`).
-- **`create-index`**: `USING btree`(대소문자 무시)는 조용하고 그 밖의 방법은 `option-ignored`(`USING <적힌 글>`)다. MySQL의 `ON` 앞 `USING`은 조용하다. `WHERE`는 `index-skipped`, `INCLUDE`와 `NULLS … DISTINCT`는 `option-ignored`다. 이름이 없는 인덱스는 이름 없는 키다(본문 FR-07의 둘째 무리).
+- **`create-index`**: 옵션(`USING`, `INCLUDE`, `NULLS … DISTINCT`, `WHERE`)의 처리는 본문 FR-07의 표다. 이름이 없는 인덱스는 이름 없는 키다(본문 FR-07의 둘째 무리).
 - **`comment-on`**: 글 리터럴은 토큰 하나여야 한다(이스케이프 리터럴 포함). 한정이름의 마지막 조각이 컬럼이다. 값이 빈 글이면 주석이 없는 것이다.
 - **`search-path`**: 둘째 토큰이 낱말 `search_path`일 때만이다(`SET LOCAL search_path`와 `SET SESSION search_path`는 조용히 건너뛰는 `SET`이다. 규칙).
 
@@ -128,9 +142,9 @@ search-path   := SET search_path (= | TO) 항목 {"," 항목}        ← 항목�
 
 **철자**는 견주는 데만 쓰고 모델에 적지 않는다.
 
-1. **정리**: 타입 글자에서 따옴표(`'`, `"`, `` ` ``) 밖의 `A`~`Z`를 `a`~`z`로 바꾼다. 그다음 글 전체에서 공백 글자가 이어진 것을 U+0020 하나로 줄이고, `(`·`)`·`,`의 앞뒤 공백을 없애고, 앞뒤 공백을 뗀다. `NUMERIC(10, 2)`는 `numeric(10,2)`다.
+1. **정리**: 타입 글자에서 따옴표(`'`, `"`, `` ` ``) 밖의 `A`~`Z`를 `a`~`z`로 바꾼다. **같은 따옴표 밖에서만** 공백 글자가 이어진 것을 U+0020 하나로 줄이고, `(`의 앞뒤·`,`의 앞뒤·`)`의 **앞** 공백을 없앤다(`)` 뒤의 공백은 둔다: `timestamp(3) with time zone`, `varchar(10) character set latin1`). 끝으로 앞뒤 공백을 뗀다. 따옴표 안(여는 따옴표부터 같은 글자의 닫는 따옴표까지. 둘을 이어 쓴 것은 안의 따옴표다)은 한 글자도 바꾸지 않는다. `NUMERIC(10, 2)`는 `numeric(10,2)`, `ENUM('a  b', 'C')`는 `enum('a  b','C')`다. `enum('a  b')`와 `enum('a b')`는 철자가 다르다(그래서 그 둘 사이의 FK는 `foreign-key-type` 경고이고 부모의 글자를 옮겨 적지 않는다).
 2. **이름 찾기**: 아래 표의 이름 가운데, 정리한 글이 그 이름으로 시작하고 바로 뒤의 글자가 `a`~`z`·`0`~`9`·`_`·`$`가 아닌 것 중 **가장 긴 것**. 없으면 논리 타입이 없고 철자는 정리한 글이다.
-3. **매개변수**: 이름 바로 뒤의 `(<숫자들>)`이나 `(<숫자들>,<숫자들>)`. PostgreSQL의 `timestamp`와 `time`은 그 뒤의 ` with time zone`이나 ` without time zone`도 읽는다(`timestamp(3) with time zone`). 그 뒤에 남은 글이 **나머지**다.
+3. **매개변수와 시간대**: 이름 바로 뒤의 `(<숫자들>)`이나 `(<숫자들>,<숫자들>)`. PostgreSQL에서 찾은 이름이 `timestamp`나 `time`이고 그 뒤(매개변수 뒤)가 ` with time zone`이나 ` without time zone`이면 그것까지 읽고 **행을 바꾼다**: `with`면 `timestamp with time zone`·`time with time zone`의 행(철자 칸이 없다), `without`이면 `timestamp without time zone`·`time without time zone`의 행이다. 매개변수는 그대로 그 행의 `precision`이다. 그 뒤에 남은 글이 **나머지**다. `timestamp(3) with time zone`은 `datetime`·3이고 철자가 정리한 글 그대로(`timestamp(3) with time zone`)라 날것을 지킨다. `timestamp(3) without time zone`은 철자가 `timestamp(3)`이라 `type`만이다(`pg_dump`가 정밀도 있는 시각을 이 꼴로 적는다). 임시 스크립트는 `)` 뒤의 공백도 없애서 이 글의 날것을 지켰다. 여기 적은 것이 규칙이다.
 4. **논리 타입**: 행의 "매개변수" 칸대로다. 맞지 않으면(받지 않는 매개변수, `length`·`precision`이 1 미만, 안전한 정수가 아님) 논리 타입이 없고 철자는 정리한 글이다. 나머지가 `[`로 시작하면(배열) 논리 타입이 없다.
 5. **철자**: 나머지가 비었고 행에 "철자" 칸이 있으면 그 칸의 글(매개변수를 그대로 붙인다), 아니면 정리한 글이다.
 
@@ -154,9 +168,9 @@ search-path   := SET search_path (= | TO) 항목 {"," 항목}        ← 항목�
 | `bytea` | `binary` | 없음 | `bytea` | `type`만 | 규칙 |
 | `date` | `date` | 없음 | `date` | `type`만 | 실행 |
 | `time without time zone`, `time` | `time` | `p` | `time[(p)]` | `type`만 | 실행 |
-| `time with time zone`, `timetz` | `time` | `p` | — | 날것을 지킨다 | 규칙 |
+| `time with time zone`, `timetz`, `time(p) with time zone` | `time` | `p` | — | 날것을 지킨다(`time(3) with time zone` → `time`·3과 날것) | 실행(`time(3) with time zone`) |
 | `timestamp without time zone`, `timestamp` | `datetime` | `p` | `timestamp[(p)]` | `type`만 | 실행 |
-| `timestamp with time zone`, `timestamptz` | `datetime` | `p` | — | 날것을 지킨다 | 실행 |
+| `timestamp with time zone`, `timestamptz`, `timestamp(p) with time zone` | `datetime` | `p` | — | 날것을 지킨다(`timestamp(3) with time zone` → `datetime`·3과 날것 `timestamp(3) with time zone`) | 실행(`timestamp(3) with time zone` 포함) |
 | `json` | `json` | 없음 | `json` | `type`만 | 규칙 |
 | `jsonb` | `json` | 없음 | — | 날것을 지킨다 | 실행(기준 DDL의 `SPEC`) |
 | `uuid` | `uuid` | 없음 | `uuid` | `type`만 | 규칙 |
