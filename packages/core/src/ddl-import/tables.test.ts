@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { addSerialKeys, type ImportedKey } from './build/keys.js';
 import { Unparsed } from './cursor.js';
 import { importDdl } from './import.js';
 import { parseStatement } from './parser.js';
@@ -1090,5 +1091,41 @@ describe('테이블과 이름: 수정분 재리뷰', () => {
       ['s', ['a']],
       ['r', ['a', 'c']],
     ]);
+  });
+});
+
+describe('테이블과 이름: 단계 5 리뷰', () => {
+  test('mysql: the keys of SERIAL columns are added without a walk of the keys per column (K2)', () => {
+    const N = 2000;
+    const columns = Array.from({ length: N }, (_, k) => `c${k} SERIAL`);
+    const catalog = catalogOf(
+      `CREATE TABLE t (a int, ${columns.join(', ')}, UNIQUE KEY C5 (c7), PRIMARY KEY (c3));`,
+      my,
+    );
+    const table = catalog.remaining()[0]!;
+    const imported: ImportedKey[] = [
+      { kind: 'primary', columns: [table.columns[4]!] },
+      { kind: 'alternate', name: 'C5', columns: [table.columns[8]!] },
+    ];
+    let reads = 0;
+    const counted = new Proxy(imported, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads += 1;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    addSerialKeys(
+      table,
+      counted,
+      (column) => column.name !== 'a',
+      (name) => catalog.columnKey(name),
+    );
+    expect(imported).toHaveLength(2 + N - 2);
+    // c3 and c7 are held; c5 is named C5 already, so its key has no name.
+    expect(imported.find((k) => k.columns[0]!.name === 'c5')!.name).toBe(
+      undefined,
+    );
+    expect(imported.find((k) => k.columns[0]!.name === 'c6')!.name).toBe('c6');
+    expect(reads).toBeLessThanOrEqual(10 * N);
   });
 });

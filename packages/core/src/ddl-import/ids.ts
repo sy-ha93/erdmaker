@@ -18,8 +18,17 @@ export const WINDOWS_RESERVED: ReadonlySet<string> = (() => {
  */
 export class IdNamespace {
   private readonly used = new Set<string>();
-  /** Per base, the suffix to try next: every suffix below it is used, and the used set only grows. */
+  /** Per base, the suffix to try next: every suffix below it is used or reserved, and the used set only grows. */
   private readonly next = new Map<string, number>();
+  /**
+   * Per set of blocked ids, per base, the suffix a call with that set tries
+   * next: every suffix below it is used or in the set (FR-15: D-06, stage 5 review).
+   */
+  private readonly blockedNext = new WeakMap<
+    ReadonlySet<string>,
+    Map<string, number>
+  >();
+  private tried = 0;
 
   constructor(readonly files: boolean) {}
 
@@ -38,20 +47,40 @@ export class IdNamespace {
    */
   give(base: string, blocked?: ReadonlySet<string>): string {
     if (this.usable(base, blocked)) return this.add(base);
-    let firstBlocked: number | undefined;
-    for (let n = this.next.get(base) ?? 2; ; n += 1) {
+    let cursors: Map<string, number> | undefined;
+    if (blocked !== undefined && blocked.size > 0) {
+      cursors = this.blockedNext.get(blocked);
+      if (!cursors) {
+        cursors = new Map();
+        this.blockedNext.set(blocked, cursors);
+      }
+    }
+    const start = Math.max(this.next.get(base) ?? 2, cursors?.get(base) ?? 2);
+    for (let n = start; ; n += 1) {
       const candidate = suffixed(base, n);
-      if (this.usable(candidate)) {
-        if (!blocked?.has(candidate)) {
-          this.next.set(base, firstBlocked ?? n + 1);
-          return this.add(candidate);
-        }
-        firstBlocked ??= n;
+      if (this.usable(candidate, blocked)) {
+        cursors?.set(base, n + 1);
+        this.add(candidate);
+        this.advance(base);
+        return candidate;
       }
     }
   }
 
+  /** How many suffixed ids `give` looked at: about linear in the ids given (FR-15). */
+  get candidatesTried(): number {
+    return this.tried;
+  }
+
+  /** Moves the suffix to try next past the ones now used. */
+  private advance(base: string): void {
+    let n = this.next.get(base) ?? 2;
+    while (!this.usable(suffixed(base, n))) n += 1;
+    this.next.set(base, n);
+  }
+
   private usable(id: string, blocked?: ReadonlySet<string>): boolean {
+    this.tried += 1;
     return (
       !this.used.has(id) &&
       !(this.files && WINDOWS_RESERVED.has(id)) &&
@@ -86,6 +115,8 @@ export interface Named {
   unnamed: string;
   /** The base when the slug of the name is empty: `key` or `relationship`. */
   empty: string;
+  /** The place in the input as written: the third group's tie-break (D-06, stage 5 review). */
+  order: number;
 }
 
 /** An id of FR-07 and the `physical.name` to write, if any. */
@@ -101,7 +132,8 @@ export interface NamedId {
  * no `physical.name`; a rest two have sends both to the third group, and
  * the second group cannot use it. (3) The second group: the unnamed, in the
  * order given. (4) The third group: the rest, by schema, table and name
- * (then the order given), from the slug of the name, with `physical.name`.
+ * (then the order written in the input), from the slug of the name, with
+ * `physical.name`.
  */
 export function giveNamedIds(
   items: readonly Named[],
@@ -143,7 +175,7 @@ export function giveNamedIds(
       compareCodeUnits(x.schema ?? '', y.schema ?? '') ||
       compareCodeUnits(x.table, y.table) ||
       compareCodeUnits(x.name!, y.name!) ||
-      a - b
+      x.order - y.order
     );
   });
   for (const k of third) {

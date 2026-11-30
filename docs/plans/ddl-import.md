@@ -892,6 +892,13 @@ FR-01의 "모델을 만드는 차례"의 걸음과 단계: 1·8(엔터티와 속
   - **살아남은 변이**(`defaults.test.ts` "기본값: 단계 4 리뷰"의 "살아남은 변이". 변이마다 넣어 실패를 봤다): 1 → PostgreSQL `boolean DEFAULT 0`·`'0'`(2). 2(`nextval` 다음 `(`를 보지 않음, P4에 맞춰 옮김) → `nextval + 1`(1). 3 → `NULL + 1` 두 방언과 `NULL::int::text`(3). 4 → `'1.0'`, `+1`, `'01'`(3). 고친 것의 변이: ASCII 첫 낱말(2), 닫히지 않은 괄호 검사 없음(4), 닫히지 않은 `CASE` 검사 없음(5), 안쪽 `()` 검사 없음(2), 맨 앞의 부름만 봄(1, `0 + 1 + 2 + nextval('q')`), 짝 없는 `END`를 받음(5).
   - 관문(`stage=4`) **종료 0**, 증명(`changed=()`) **종료 0**. `pnpm test` 끝 줄: **154파일, 4691 통과, 2 건너뜀, 107.34초**. `defaults.test.ts` 188 → 229.
 
+- **단계 5 리뷰 대응 (리뷰 FAIL, 결정은 D-06 "단계 5 리뷰" 행 둘, 커밋 "Address the stage 5 review")**.
+  - **K1** `IdNamespace.give`의 둘째 무리(막힌 ID가 있을 때): 막힌 ID의 집합마다, 바탕마다 "다음에 볼 꼬리 수"를 따로 기억한다(그 아래는 이미 썼거나 막힌 것이다). 막힘 없는 기억은 준 뒤에 쓴 꼬리를 건너 앞으로만 간다(막힌 ID는 쓰지 않았으므로 셋째 무리가 쓸 수 있다). 주는 ID는 전과 같다. 단계 5 "정한 세부"의 "그 ID를 건너뛴 때는 다음 꼬리 수의 기억을 그 자리 앞에 둔다"를 이것이 바꾼다. 회귀 테스트는 시간을 재지 않고 본 후보의 수(`candidatesTried`)를 센다: 막힌 `ak_2`로 1만 번 주면 4만 이하다.
+  - **K2** `addSerialKeys`: 키를 한 번 훑어 "한 컬럼뿐인 PK·`alternate`의 컬럼" 집합과 접은 이름의 집합을 만들고, 더한 키도 거기에 넣는다. 이름 견주기는 견주는 함수 대신 접는 함수(`catalog.columnKey`)를 받는다. 회귀 테스트는 키 목록의 원소를 읽은 수를 `Proxy`로 센다(SERIAL 컬럼 2,000개에 2만 이하).
+  - **K3** 셋째 무리의 "같으면 입력에 나온 순서"는 글에 적힌 차례다: `Named.order`. 키는 걸음 2·3이 만든 목록의 차례(적힌 차례, `SERIAL`의 품은 키는 그 뒤 컬럼 차례), 관계는 FK의 차례 수다. PostgreSQL `CREATE INDEX foo ON t (a); ALTER TABLE t ADD CONSTRAINT foo UNIQUE (b);`는 인덱스 `foo`, UNIQUE `foo_2`다.
+  - **살아남은 변이**(테스트마다 변이를 넣어 실패를 봤다. `keys.test.ts` "키와 ID: 단계 5 리뷰"): M1(`find` → `findLast`) → MySQL `KEY k (b(10), (a+1))`의 `it has a prefix length`(1). M13·M22(K1이 옮긴 코드. 기대 ID는 스펙에서 셌다) → 막힌 `t_ak_2`와 인덱스 `ak`의 `ak_2`, 막힌 `t_ak_2`·`t_ak_3`의 `ak`, `ak_4`, …, `ak_2`. 새 코드에서 그 뜻의 변이(준 뒤 막힘 없는 기억을 `n + 1`로)를 넣으면 셋이 실패한다. 고친 것의 변이: 막힌 집합의 기억 없음(셋 꼴 각 1), 막힘 없는 기억이 막힌 ID를 건넘(6), 셋째 무리를 목록의 차례로(1), SERIAL 컬럼마다 키를 훑음(1).
+  - 관문(`stage=6`) **종료 0**, 증명(`changed=()`) **종료 0**. `pnpm test` 끝 줄: **156파일, 5018 통과, 2 건너뜀, 107.42초**. `ids.test.ts` 82 → 83, `keys.test.ts` 140 → 144, `tables.test.ts` 88 → 89.
+
 - **수정분 재리뷰 대응 (리뷰 FAIL, 결정은 D-06 "수정분 재리뷰" 행, 커밋 "Address the review of the fix commits")**.
   - **F1** `unsupported-alter`의 표시: 둘째 토큰이 목록의 인용되지 않은 낱말이면 첫 토큰이 무엇이든 붙인다(`"x" COLUMN`). 단계 2 리뷰의 테스트 "a first token that is not a word is shown as written"은 이 답으로 기대값을 고쳤다(`"x" COLUMN`, `` `x` COLUMN ``).
   - **F2** 짝이 다른 닫는 괄호: `firstMismatch`가 그 괄호가 닫으려던 여는 토큰도 돌려준다. 문법 오류와 값의 문제 가운데 그 여는 토큰보다 **앞**에 있는 것만 짝이 다른 괄호를 이기고(그 가운데 가장 앞의 것), 나머지(괄호를 끊어서 생긴 것)는 버리고 `unexpected "<닫는 토큰>"`이다. `DEFAULT f(1 +]`는 1:36의 `]`, `ARRAY[1,)]`와 `([)`는 `)`이고 `ALTER … ADD`에서도 같다.

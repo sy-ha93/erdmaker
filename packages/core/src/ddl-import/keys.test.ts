@@ -1355,3 +1355,58 @@ describe('키와 ID', () => {
     });
   });
 });
+
+describe('키와 ID: 단계 5 리뷰', () => {
+  test('postgresql: the third group ties in the written order (K3)', () => {
+    const result = importDdl(
+      'CREATE TABLE t (a int, b int); CREATE INDEX foo ON t (a); ALTER TABLE t ADD CONSTRAINT foo UNIQUE (b);',
+      pg,
+    );
+    expect(keysOf(result)).toEqual([
+      ak('foo_2', ['b'], 'foo'),
+      ie('foo', ['a'], 'foo'),
+    ]);
+  });
+
+  test('mysql: the first element that is an expression or has a prefix gives the reason (M1)', () => {
+    const text = 'CREATE TABLE t (a int, b text, KEY k (b(10), (a+1)));';
+    expect(importDdl(text, my).issues).toEqual([
+      warning(
+        'index-skipped',
+        text,
+        'KEY',
+        'key "k" of table "t": not imported: it has a prefix length',
+      ),
+    ]);
+  });
+
+  test('postgresql: an id blocked for the second group is free for the third (M13)', () => {
+    const result = importDdl(
+      'CREATE TABLE t (a int, b int, c int); CREATE INDEX t_ak_2 ON t (a); CREATE INDEX t_ak_2 ON t (b); ALTER TABLE t ADD UNIQUE (a); ALTER TABLE t ADD UNIQUE (b); CREATE INDEX ak ON t (c);',
+      pg,
+    );
+    expect(keysOf(result)!.map((k) => k.id)).toEqual([
+      'ak',
+      'ak_3',
+      't_ak_2',
+      't_ak_2_2',
+      'ak_2',
+    ]);
+  });
+
+  test('postgresql: two blocked ids (M22)', () => {
+    const result = importDdl(
+      'CREATE TABLE t (a int, b int, c int); CREATE INDEX t_ak_2 ON t (a); CREATE INDEX t_ak_2 ON t (b); ALTER TABLE t ADD UNIQUE (a); ALTER TABLE t ADD UNIQUE (b); CREATE INDEX t_ak_3 ON t (a); CREATE INDEX t_ak_3 ON t (b); CREATE INDEX ak ON t (c);',
+      pg,
+    );
+    expect(keysOf(result)!.map((k) => k.id)).toEqual([
+      'ak',
+      'ak_4',
+      't_ak_2',
+      't_ak_2_2',
+      't_ak_3',
+      't_ak_3_2',
+      'ak_2',
+    ]);
+  });
+});

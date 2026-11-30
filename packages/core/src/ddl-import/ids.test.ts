@@ -102,3 +102,19 @@ describe('테이블과 이름: ID 주기', () => {
     expect(space.has('pk')).toBe(true);
   });
 });
+
+describe('테이블과 이름: 단계 5 리뷰', () => {
+  test('the second group with a blocked id does not scan again for each id (K1)', () => {
+    const ids = new IdNamespace(false);
+    const blocked = new Set(['ak_2']);
+    const N = 10_000;
+    const given: string[] = [];
+    for (let k = 0; k < N; k += 1) given.push(ids.give('ak', blocked));
+    expect(given.slice(0, 4)).toEqual(['ak', 'ak_3', 'ak_4', 'ak_5']);
+    expect(new Set(given).size).toBe(N);
+    expect(ids.candidatesTried).toBeLessThanOrEqual(4 * N);
+    // The blocked id is still free for a call that does not block it.
+    expect(ids.give('ak')).toBe('ak_2');
+    expect(ids.give('ak')).toBe(`ak_${N + 2}`);
+  });
+});

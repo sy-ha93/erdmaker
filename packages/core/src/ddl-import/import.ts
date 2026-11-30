@@ -241,7 +241,7 @@ export function importDdl(
       table,
       keyed.get(table)!,
       (column) => typings.get(column)!.serial,
-      (a, b) => catalog.columnKey(a) === catalog.columnKey(b),
+      (name) => catalog.columnKey(name),
     );
   }
   if (dialect === 'postgresql') restoreSerials([...typings.values()], catalog);

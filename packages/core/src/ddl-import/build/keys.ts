@@ -101,28 +101,32 @@ export function resolveKeys(
  * definition was mysql's `SERIAL`, in column order, an `alternate` key of
  * that column alone, unless an imported primary or alternate key is that
  * column alone. Its name is the column's, unless an imported key has that
- * name (`same` compares names as FR-03 does). Silent.
+ * name (`fold` makes names compare as FR-03 does). Silent.
  */
 export function addSerialKeys(
   table: Table,
   imported: ImportedKey[],
   serial: (column: Column) => boolean,
-  same: (a: string, b: string) => boolean,
+  fold: (name: string) => string,
 ): void {
+  // FR-15 (D-06, stage 5 review): one walk of the keys, then sets.
+  const held = new Set<Column>();
+  const names = new Set<string>();
+  for (const key of imported) {
+    if (key.kind !== 'inversion' && key.columns.length === 1) {
+      held.add(key.columns[0]!);
+    }
+    if (key.name !== undefined) names.add(fold(key.name));
+  }
   for (const column of table.columns) {
-    if (!serial(column)) continue;
-    const held = imported.some(
-      (key) =>
-        key.kind !== 'inversion' &&
-        key.columns.length === 1 &&
-        key.columns[0] === column,
-    );
-    if (held) continue;
+    if (!serial(column) || held.has(column)) continue;
     const key: ImportedKey = { kind: 'alternate', columns: [column] };
-    const taken = imported.some(
-      (other) => other.name !== undefined && same(other.name, column.name),
-    );
-    if (!taken) key.name = column.name;
+    const name = fold(column.name);
+    if (!names.has(name)) {
+      key.name = column.name;
+      names.add(name);
+    }
+    held.add(column);
     imported.push(key);
   }
 }
@@ -177,18 +181,20 @@ export function buildKeys(
   attributeId: (column: Column) => string,
   given?: Map<ImportedKey, string>,
 ): KeyData[] {
-  const keys = imported
+  // `imported` is in the order written (the keys of SERIAL after the written ones).
+  const sorted = imported
     .map((key, k) => ({ key, k }))
     .sort(
       (a, b) => KIND_ORDER[a.key.kind] - KIND_ORDER[b.key.kind] || a.k - b.k,
-    )
-    .map(({ key }) => key);
+    );
+  const keys = sorted.map(({ key }) => key);
   const ids = giveNamedIds(
-    keys.map((key) => {
+    sorted.map(({ key, k }) => {
       const named: Named = {
         table: table.name,
         unnamed: UNNAMED_BASE[key.kind],
         empty: 'key',
+        order: k,
       };
       if (key.name !== undefined) named.name = key.name;
       return named;

@@ -247,6 +247,7 @@ export function relationshipNames(
   const items = links.map(({ fk, child, parent }): Named => {
     const entity = entityOf(child);
     const named: Named = {
+      order: fk.order!,
       table: child.name,
       unnamed: slugify(`${entityOf(parent).id}_${entity.id}`) || 'relationship',
       empty: 'relationship',
