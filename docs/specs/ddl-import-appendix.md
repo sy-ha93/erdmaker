@@ -21,7 +21,7 @@
 | 조건부 주석 | 없다 | `/*!`와 `/*M!` 뒤에 숫자들이 이어진 것까지가 공백이고, 그 안의 글은 보통 글처럼 읽는다. 짝이 되는 `*/`가 공백이다(열린 조건부 주석이 있을 때의 `*/`). 문장의 끝 글자 뒤에서 닫혀도 된다(`/*!40101 SET … */;`) |
 | 글 리터럴 | `'…'`. 안의 `''`는 `'`. `\`는 글자다 | `'…'`와 `"…"`. 안의 같은 따옴표 둘은 하나. `\`는 이스케이프: `\0`(U+0000), `\b`, `\n`, `\r`, `\t`, `\Z`(U+001A), `\%`와 `\_`는 두 글자 그대로, 그 밖의 `\x`는 `x` |
 | 이스케이프 리터럴 | 낱말 `E`나 `e` 바로 뒤에 `'`가 붙은 것. 아래 "이스케이프 리터럴의 값"대로 푼다. `''`와 `\'`는 `'` | 없다 |
-| 달러 인용 | `$<꼬리표>$ … $<꼬리표>$`. 꼬리표는 빈 글이거나 `$` 없는 낱말. 토큰 하나이고 값은 쓰지 않는다 | 없다 |
+| 달러 인용 | `$<꼬리표>$ … $<꼬리표>$`. 꼬리표는 빈 글이거나 `$` 없는 낱말. **글 리터럴 토큰 하나**이고 값은 두 꼬리표 사이의 글 그대로다(이스케이프가 없다). 건너뛰는 문장(함수 본문) 안에서는 값을 쓰지 않는다 | 없다 |
 | 인용된 식별자 | `"…"`. 안의 `""`는 `"` | `` `…` ``. 안의 ``` `` ```는 `` ` `` |
 | 그 밖의 접두 리터럴 | `U&'…'`, `B'…'`, `X'…'`는 낱말(과 기호)과 글 리터럴이 붙은 토큰들이다. 리터럴 하나가 아니므로 기본값에서는 식이 되고 `COMMENT ON`에서는 읽지 못한 문장이다 | `_utf8mb4'x'`, `N'x'`, `b'0'`도 같다(기본값은 식) |
 | 문장의 끝 | `;` | 끝 글자(처음에는 `;`). 문장의 첫 토큰이 낱말 `DELIMITER`이면 그 줄의 나머지에서 앞뒤 공백을 뗀 글이 새 끝 글자다(비었으면 그대로). 그 줄이 문장 하나다 |
@@ -52,11 +52,13 @@
 | --- | --- |
 | (PostgreSQL) psql 메타 명령 줄. (MySQL) `DELIMITER` 줄 | 조용히 |
 | `CREATE` + `TEMPORARY`·`TEMP`(앞의 `GLOBAL`·`LOCAL`은 건너뛴다) | 알림. 표시 `CREATE TEMPORARY TABLE` |
+| `CREATE` + [`GLOBAL`·`LOCAL`·`UNLOGGED`] + `TABLE` + 이름 + `( … )`이고, 그 닫는 괄호 뒤의 괄호 깊이 0에 낱말 `AS`가 있거나 (MySQL) 낱말 `SELECT`가 있다 | 알림. 표시 `CREATE TABLE … AS`(컬럼 목록이 있는 CTAS. 컬럼을 읽지 않는다) |
 | `CREATE` + [`GLOBAL`·`LOCAL`·`UNLOGGED`] + `TABLE` | 이름 뒤가 `(`이면 **읽는다**. 아니면 알림: 뒤의 낱말이 `PARTITION`이면 표시 `CREATE TABLE … PARTITION OF`, `LIKE`이면 `CREATE TABLE … LIKE`, `AS`이면 `CREATE TABLE … AS`, 그 밖에는 `CREATE TABLE without a column list` |
 | `CREATE` + [`UNIQUE`] + [(MySQL) `FULLTEXT`·`SPATIAL`] + `INDEX` | **읽는다** |
 | `CREATE` + `SCHEMA`, `DATABASE`, `SEQUENCE`, `EXTENSION`, `ROLE`, `USER`, `TABLESPACE`, `COLLATION`, `PUBLICATION`, `SUBSCRIPTION`, `SERVER`, `LANGUAGE`, `STATISTICS`, `OPERATOR`, `CAST`, `CONVERSION`, `ACCESS`, `TEXT`, `LOGFILE` | 조용히 |
 | 그 밖의 `CREATE` | 알림. 표시는 `CREATE <다음 낱말을 대문자로>`(`CREATE VIEW`, `CREATE MATERIALIZED`, `CREATE TRIGGER`, `CREATE FUNCTION`, `CREATE PROCEDURE`, `CREATE TYPE`, `CREATE DOMAIN`, `CREATE DEFINER`, `CREATE ALGORITHM`), 다음 토큰이 낱말이 아니면 `CREATE` |
 | `ALTER TABLE` | 아래 "동작"의 표. 조용히 건너뛰는 동작뿐이면 조용히, 아니면 **읽는다** |
+| (PostgreSQL) `ALTER SEQUENCE` + 한정이름 + `OWNED BY` | **읽는다**(3의 `alter-sequence`) |
 | 그 밖의 `ALTER` | 조용히 |
 | `DROP TABLE` | **읽는다** |
 | `DROP INDEX` | 알림. 표시 `DROP INDEX` |
@@ -104,7 +106,7 @@ create-table  := CREATE … TABLE [IF NOT EXISTS] 한정이름 "(" 요소 {"," �
 참조          := REFERENCES 한정이름 ["(" 이름들 ")"]
                  { MATCH 낱말 | ON (DELETE|UPDATE) 동작 | [NOT] DEFERRABLE | INITIALLY 낱말 | NOT VALID }
 동작          := CASCADE | RESTRICT | NO ACTION | SET (NULL|DEFAULT) ["(" … ")"]
-키요소        := 이름 {ASC | DESC | NULLS 낱말 | COLLATE 이름 | 이름}      ← 끝의 이름은 연산자 클래스
+키요소        := 이름 {ASC | DESC | NULLS 낱말 | COLLATE 한정이름 | 한정이름}  ← 끝의 한정이름은 연산자 클래스
               | (my) 이름 "(" 수 ")"                                      ← 접두 길이: index-skipped
               | 그 밖(괄호로 시작하는 것, 이름 뒤에 다른 것이 오는 것)     ← 식: index-skipped
 create-index  := CREATE [UNIQUE] [(my) FULLTEXT|SPATIAL] INDEX [CONCURRENTLY] [IF NOT EXISTS] [이름]
@@ -112,26 +114,52 @@ create-index  := CREATE [UNIQUE] [(my) FULLTEXT|SPATIAL] INDEX [CONCURRENTLY] [I
                  { INCLUDE … | NULLS [NOT] DISTINCT | WHERE … | 그 밖의 토큰 }
 comment-on    := COMMENT ON (TABLE 한정이름 | COLUMN 한정이름 "." 이름) IS (글리터럴 | NULL)
 drop-table    := DROP TABLE [IF EXISTS] 한정이름 {"," 한정이름} [CASCADE | RESTRICT]
+alter-sequence:= ALTER SEQUENCE [IF EXISTS] 한정이름 OWNED BY (NONE | 한정이름 "." 이름)   ← (pg)
 use           := USE 이름
 search-path   := SET search_path (= | TO) 항목 {"," 항목}        ← 항목은 낱말(접는다), 인용된 식별자, 글 리터럴
 ```
 
 - `create-table`의 `…`는 분류 표가 건너뛴 낱말들이다. 요소가 하나도 없는 `( )`는 문법에 맞지 않는다. 값이 없는 `DEFAULT`와 `DEFAULT ()`도 그렇다(본문 FR-06).
 - **요소가 테이블 제약인지**: 첫 토큰이 낱말 `CONSTRAINT`, `PRIMARY`, `UNIQUE`, `FOREIGN`, `CHECK`, `EXCLUDE`, (MySQL) `KEY`, `INDEX`, `FULLTEXT`, `SPATIAL`이면 테이블 제약, PostgreSQL에서 `LIKE`이면 그 요소, 아니면 컬럼이다. 이 낱말들과 같은 이름의 컬럼은 인용해야 한다(두 DBMS의 예약어다. 기억).
-- **컬럼절**(읽는 절. 괄호 깊이 0에서 그 낱말로 시작한다): `NOT NULL`. `NULL`. `DEFAULT <기본값의 글>`. (MySQL) `COMMENT <글 리터럴>`. `PRIMARY KEY`. (MySQL) `KEY` 혼자(= `PRIMARY KEY`). `UNIQUE [(my) KEY]`. `CONSTRAINT <이름>`(바로 다음의 `PRIMARY KEY`·`UNIQUE`·`REFERENCES`·`CHECK`의 이름). `참조`. `CHECK "(" … ")" [NO INHERIT] [[NOT] ENFORCED]`. 그 밖의 토큰은 모두 **타입토큰**이다(본문 FR-05). `NOT` 뒤가 `NULL`이 아니면 `NOT`도 타입토큰이다.
+- **컬럼절**(읽는 절. 괄호 깊이 0에서 그 낱말로 시작한다): `NOT NULL`. `NULL`. `DEFAULT <기본값의 글>`. (MySQL) `COMMENT <글 리터럴>`. `PRIMARY KEY`. (MySQL) `KEY` 혼자(= `PRIMARY KEY`). `UNIQUE [(my) KEY]`. `CONSTRAINT <이름>`(바로 다음의 `NOT NULL`·`NULL`·`PRIMARY KEY`·`UNIQUE`·`REFERENCES`·`CHECK`의 이름. PK·UNIQUE·FK의 것만 쓴다). `참조`. `CHECK "(" … ")"`. 그리고 **제약의 옵션**(아래). 그 밖의 토큰은 모두 **타입토큰**이다(본문 FR-05). `NOT` 뒤가 `NULL`·`DEFERRABLE`·`ENFORCED`가 아니면 `NOT`도 타입토큰이다.
+- **컬럼절의 제약 옵션**(결정 42). 아래 낱말로 시작하는 것은 컬럼 정의의 어디에 있든 읽는 절이고 타입토큰이 아니다. **그 컬럼 정의에서 바로 앞에 읽은 제약**(PK, UNIQUE, 참조, CHECK)의 것이다. 앞에 그런 제약이 없으면(`a int DEFERRABLE`) 조용히 버린다.
+
+  | 옵션 | 방언 | 앞의 제약이 PK·UNIQUE | 앞의 제약이 참조 | 앞의 제약이 CHECK이거나 없음 |
+  | --- | --- | --- | --- | --- |
+  | `NULLS DISTINCT`, `NULLS NOT DISTINCT`(`UNIQUE` 뒤) | pg | 본문 FR-07의 표 | 조용히 | 조용히 |
+  | `DEFERRABLE`, `INITIALLY DEFERRED` | pg | 본문 FR-07의 표(경고) | `참조`가 읽는다(본문 FR-08: 경고) | 조용히 |
+  | `NOT DEFERRABLE`, `INITIALLY IMMEDIATE` | pg | 조용히 | 조용히 | 조용히 |
+  | `INCLUDE "(" … ")"` | pg | 본문 FR-07의 표(경고) | 조용히 | 조용히 |
+  | `USING INDEX TABLESPACE <이름>` | pg | 조용히 | 조용히 | 조용히 |
+  | `WITH "(" … ")"`(`WITH` 바로 뒤가 `(`일 때만. `timestamp with time zone`의 `with`는 타입토큰이다) | pg | 조용히 | 조용히 | 조용히 |
+  | `NO INHERIT` | pg | 조용히 | 조용히 | 조용히 |
+  | `ENFORCED`, `NOT ENFORCED` | 둘 다 | 조용히 | 조용히 | 조용히 |
+
+  MySQL의 컬럼 속성(`AUTO_INCREMENT`, `VISIBLE`, `COLUMN_FORMAT` 등)과 PostgreSQL의 `COLLATE <한정이름>`·`GENERATED …`·`STORAGE`·`COMPRESSION`은 제약의 옵션이 아니라 타입토큰이다. `INITIALLY` 뒤가 `DEFERRED`도 `IMMEDIATE`도 아니면 문법에 맞지 않는다.
 - **기본값의 멈춤 낱말**(괄호 깊이 0, 값의 둘째 토큰부터): 두 방언 공통 `NOT`, `NULL`, `DEFAULT`, `PRIMARY`, `UNIQUE`, `REFERENCES`, `CHECK`, `CONSTRAINT`, `COLLATE`, `GENERATED`, `STORAGE`, `COMPRESSION`, `DEFERRABLE`, `INITIALLY`. MySQL은 더해서 `COMMENT`, `KEY`, `ON`, `AS`, `AUTO_INCREMENT`, `CHARACTER`, `CHARSET`, `VISIBLE`, `INVISIBLE`, `COLUMN_FORMAT`, `SRID`, `ENGINE_ATTRIBUTE`, `SECONDARY_ENGINE_ATTRIBUTE`. PostgreSQL에 `CHARACTER`가 없는 것은 `DEFAULT 'x'::character varying` 때문이다(실행).
 - **꼬리**: 테이블 제약의 닫는 괄호(FK는 `참조`) 뒤의 토큰이다. **키의 옵션은 본문 FR-07의 표가 전부다**: 괄호 앞뒤의 `USING <방법>`, 괄호 뒤의 `INCLUDE`·`DEFERRABLE`·`INITIALLY DEFERRED`, `UNIQUE` 뒤의 `NULLS NOT DISTINCT`는 그 표대로 경고하고, 표의 "그 밖의 꼬리"만 조용히 버린다. `CHECK`와 FK의 꼬리(`NOT ENFORCED`, `NO INHERIT`)는 조용하다.
 - **제약의 이름**: MySQL의 `CONSTRAINT c FOREIGN KEY idx (…)`는 `c`가 이름이고, `CONSTRAINT`가 없으면 `idx`가 이름이다. MySQL의 PK는 이름을 버린다.
 - **테이블옵션**: 닫는 괄호 뒤의 토큰. MySQL의 `COMMENT [=] <글 리터럴>`은 테이블 주석이다. PostgreSQL의 `INHERITS`는 `option-ignored`다. 그 밖은 조용히 버린다(`ENGINE=`, `DEFAULT CHARSET=`, `COLLATE=`, `AUTO_INCREMENT=`, `ROW_FORMAT=`, `PARTITION BY …`, `WITH (…)`, `TABLESPACE`).
 - **`create-index`**: 옵션(`USING`, `INCLUDE`, `NULLS … DISTINCT`, `WHERE`)의 처리는 본문 FR-07의 표다. 이름이 없는 인덱스는 이름 없는 키다(본문 FR-07의 둘째 무리).
-- **`comment-on`**: 글 리터럴은 토큰 하나여야 한다(이스케이프 리터럴 포함). 한정이름의 마지막 조각이 컬럼이다. 값이 빈 글이면 주석이 없는 것이다.
+- **`comment-on`**: 한정이름의 마지막 조각이 컬럼이다. 값이 빈 글이면 주석이 없는 것이다.
+- **리터럴의 값을 쓰는 자리**(결정 43). 이 넷이 전부다. "값이 없는 리터럴"은 풀지 못한 이스케이프 리터럴(1)이다. 값에 U+0000이나 짝 없는 서로게이트가 든 리터럴은 어느 자리에서든 그 문장이 읽지 못한 것이다(본문 FR-02).
+
+  | 자리 | 받는 것 | 값이 없는 리터럴 | 바로 뒤에 또 글 리터럴(이어 쓴 것) | 글 리터럴이 아닌 것(`U&'…'`, `_utf8mb4'x'`, 낱말) |
+  | --- | --- | --- | --- | --- |
+  | (my) 컬럼의 `COMMENT`, 테이블 옵션의 `COMMENT [=]` | 글 리터럴 하나(`'…'`, `"…"`) | 없다(MySQL에는 그런 리터럴이 없다) | 그 문장이 `unparsed-statement`(`unexpected "<둘째 리터럴>"`, 자리는 그것) | 문법에 맞지 않는다(`unexpected "<토큰>"`) |
+  | (pg) `COMMENT ON … IS` | 글 리터럴 하나(`'…'`, `E'…'`, 달러 인용)나 `NULL`. 문장이 거기서 끝나야 한다 | 그 문장이 `unparsed-statement`(`an escape that cannot be read`, 자리는 그 리터럴) | 같다 | 같다 |
+  | 기본값(`DEFAULT`, `SET DEFAULT`) | 본문 FR-06의 표 | 원문 그대로의 식(FR-06의 5) | 같다(그 문장이 `unparsed-statement`) | 식(FR-06의 5) |
+  | (pg) `SET search_path`의 항목 | 낱말, 인용된 식별자, 글 리터럴 | 그 문장이 `unparsed-statement`(`an escape that cannot be read`)이고 **지금 스키마의 목록은 바뀌지 않는다** | 같다. 목록은 바뀌지 않는다 | 문법에 맞지 않는다. 목록은 바뀌지 않는다 |
+
+  serial 되돌리기(본문 FR-05)는 리터럴의 값이 아니라 기본값을 이은 글을 정규식으로 본다. 건너뛰는 문장과 알리는 문장 안의 리터럴은 값을 쓰지 않는다.
 - **`search-path`**: 둘째 토큰이 낱말 `search_path`일 때만이다(`SET LOCAL search_path`와 `SET SESSION search_path`는 조용히 건너뛰는 `SET`이다. 규칙).
 
 ### 4. 덤프에서 읽는 것(실행)
 
 | 덤프가 적는 것 | 결과 |
 | --- | --- |
-| `pg_dump`: `\restrict <글>`, `\unrestrict <글>`, `SET …`, `SELECT pg_catalog.set_config(…)`, `CREATE SCHEMA`, `ALTER … OWNER TO`, `CREATE SEQUENCE`, `ALTER SEQUENCE … OWNED BY` | 조용히 |
+| `pg_dump`: `\restrict <글>`, `\unrestrict <글>`, `SET …`, `SELECT pg_catalog.set_config(…)`, `CREATE SCHEMA`, `ALTER … OWNER TO`, `CREATE SEQUENCE` | 조용히 |
+| `pg_dump`: `ALTER SEQUENCE … OWNED BY <테이블>.<컬럼>` | 읽는다(임시 스크립트는 조용히 건너뛰었다. 2회차 리뷰 뒤의 규칙) |
 | `pg_dump`: `CREATE TABLE public."ADDRESS" ( … )`(컬럼과 `CHECK`만), `COMMENT ON`, `ALTER TABLE ONLY … ADD CONSTRAINT … PRIMARY KEY\|UNIQUE\|FOREIGN KEY`, `CREATE INDEX … USING btree`, `ALTER TABLE ONLY … ALTER COLUMN … SET DEFAULT nextval(…)`, `ALTER TABLE … ALTER COLUMN … ADD GENERATED ALWAYS AS IDENTITY (…)` | 읽는다 |
 | `pg_dump`: `CREATE TYPE`, `CREATE FUNCTION … AS $$ … $$`, `CREATE VIEW`, `CREATE TRIGGER` | 알림 |
 | `mysqldump`: `/*!40101 SET … */`, `/*!50001 DROP VIEW IF EXISTS … */`, `DELIMITER ;;` | 조용히 |
@@ -142,7 +170,7 @@ search-path   := SET search_path (= | TO) 항목 {"," 항목}        ← 항목�
 
 **철자**는 견주는 데만 쓰고 모델에 적지 않는다.
 
-1. **정리**: 타입 글자에서 따옴표(`'`, `"`, `` ` ``) 밖의 `A`~`Z`를 `a`~`z`로 바꾼다. **같은 따옴표 밖에서만** 공백 글자가 이어진 것을 U+0020 하나로 줄이고, `(`의 앞뒤·`,`의 앞뒤·`)`의 **앞** 공백을 없앤다(`)` 뒤의 공백은 둔다: `timestamp(3) with time zone`, `varchar(10) character set latin1`). 끝으로 앞뒤 공백을 뗀다. 따옴표 안(여는 따옴표부터 같은 글자의 닫는 따옴표까지. 둘을 이어 쓴 것은 안의 따옴표다)은 한 글자도 바꾸지 않는다. `NUMERIC(10, 2)`는 `numeric(10,2)`, `ENUM('a  b', 'C')`는 `enum('a  b','C')`다. `enum('a  b')`와 `enum('a b')`는 철자가 다르다(그래서 그 둘 사이의 FK는 `foreign-key-type` 경고이고 부모의 글자를 옮겨 적지 않는다).
+1. **정리**: 타입 글자를 **그 방언의 렉서(부록 A의 1)로 토큰으로 나눈다**(따옴표를 따로 찾지 않는다. 글 리터럴과 인용된 식별자의 경계는 렉서의 것이라 MySQL의 `\'`도 리터럴 안이다). 낱말 토큰은 `A`~`Z`를 `a`~`z`로 바꾸고, 글 리터럴·인용된 식별자·수·기호 토큰은 원문 그대로 둔다. 토큰을 차례로 잇는다: 타입 글자에서 붙어 있던 두 토큰은 붙이고 떨어져 있던 두 토큰 사이에는 U+0020 하나를 두되, `(`의 앞뒤·`,`의 앞뒤·`)`의 **앞**에는 두지 않는다(`)` 뒤의 공백은 둔다: `timestamp(3) with time zone`, `varchar(10) character set latin1`). 타입 글자는 컬럼 정의의 토큰에서 왔으므로 닫히지 않은 리터럴이 없다. `NUMERIC(10, 2)`는 `numeric(10,2)`, `ENUM('a  b', 'C')`는 `enum('a  b','C')`다. MySQL의 `ENUM('a\'B', 'c')`는 `enum('a\'B','c')`다. `enum('a  b')`와 `enum('a b')`는 철자가 다르다(그래서 그 둘 사이의 FK는 `foreign-key-type` 경고이고 부모의 글자를 옮겨 적지 않는다).
 2. **이름 찾기**: 아래 표의 이름 가운데, 정리한 글이 그 이름으로 시작하고 바로 뒤의 글자가 `a`~`z`·`0`~`9`·`_`·`$`가 아닌 것 중 **가장 긴 것**. 없으면 논리 타입이 없고 철자는 정리한 글이다.
 3. **매개변수와 시간대**: 이름 바로 뒤의 `(<숫자들>)`이나 `(<숫자들>,<숫자들>)`. PostgreSQL에서 찾은 이름이 `timestamp`나 `time`이고 그 뒤(매개변수 뒤)가 ` with time zone`이나 ` without time zone`이면 그것까지 읽고 **행을 바꾼다**: `with`면 `timestamp with time zone`·`time with time zone`의 행(철자 칸이 없다), `without`이면 `timestamp without time zone`·`time without time zone`의 행이다. 매개변수는 그대로 그 행의 `precision`이다. 그 뒤에 남은 글이 **나머지**다. `timestamp(3) with time zone`은 `datetime`·3이고 철자가 정리한 글 그대로(`timestamp(3) with time zone`)라 날것을 지킨다. `timestamp(3) without time zone`은 철자가 `timestamp(3)`이라 `type`만이다(`pg_dump`가 정밀도 있는 시각을 이 꼴로 적는다). 임시 스크립트는 `)` 뒤의 공백도 없애서 이 글의 날것을 지켰다. 여기 적은 것이 규칙이다.
 4. **논리 타입**: 행의 "매개변수" 칸대로다. 맞지 않으면(받지 않는 매개변수, `length`·`precision`이 1 미만, 안전한 정수가 아님) 논리 타입이 없고 철자는 정리한 글이다. 나머지가 `[`로 시작하면(배열) 논리 타입이 없다.
@@ -404,10 +432,10 @@ keys:
 | 이름 | 인용하지 않는다. 스키마 하나 변형은 한정하지 않고, 둘 변형은 모두 한정한다 | 역따옴표로 인용한다. 둘 변형은 한정한다 |
 | 테이블 | `CREATE TABLE`에 컬럼만: `<이름> <타입> [DEFAULT …] [NOT NULL]`. 타입은 `bigint`, `integer`, `character varying(n)`, `character(1)`, `numeric(p,s)`, `date`, `timestamp without time zone`, `text` | `DROP TABLE IF EXISTS` 뒤에 `CREATE TABLE`: 컬럼(`<타입> [NOT NULL \| DEFAULT NULL] [AUTO_INCREMENT] [DEFAULT …] COMMENT '…'`), `PRIMARY KEY`, `UNIQUE KEY`, `KEY`, FK마다 `KEY <FK 이름> (…)`, `CONSTRAINT … FOREIGN KEY … REFERENCES …`, 끝에 `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='…'`. 수 기본값은 따옴표 안에 |
 | 주석 | `COMMENT ON TABLE`, `COMMENT ON COLUMN` | 위의 `COMMENT` |
-| 자동 증가 | `CREATE SEQUENCE … ;`, `ALTER SEQUENCE … OWNED BY …;`, `ALTER TABLE ONLY … ALTER COLUMN … SET DEFAULT nextval('<시퀀스>'::regclass);` | 컬럼의 `AUTO_INCREMENT` |
+| 자동 증가 | 컬럼은 `bigint NOT NULL`. `CREATE SEQUENCE … ;`, `ALTER SEQUENCE <시퀀스> OWNED BY <테이블>.<컬럼>;`, `ALTER TABLE ONLY … ALTER COLUMN … SET DEFAULT nextval('<시퀀스>'::regclass);`(시퀀스와 테이블의 이름을 같은 꼴로 적는다: 둘 변형은 둘 다 한정한다. 본문 FR-05의 serial 되돌리기의 조건을 모두 지켜 `bigserial`이 되고 `sequence-not-imported`가 없다) | 컬럼의 `AUTO_INCREMENT` |
 | 키 | `ALTER TABLE ONLY … ADD CONSTRAINT <테이블>_pkey PRIMARY KEY (…);`, `… UNIQUE (…);`, `CREATE INDEX … ON … USING btree (…);` | 테이블 안 |
 | FK | 글의 끝에 `ALTER TABLE ONLY … ADD CONSTRAINT … FOREIGN KEY (…) REFERENCES …(…) [ON UPDATE …] [ON DELETE …];` | 테이블 안. 끝에 `/*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;` |
 
 - 글을 가져오면 문제가 0개이고(생성기는 가져오기가 읽는 것만 낸다) 내보내기에 오류가 없다.
-- 글이 빈 데이터베이스에 그대로 들어간다(본문 FR-14의 3. 스키마 둘 변형은 테스트가 스키마를 먼저 만든다. MySQL은 `FOREIGN_KEY_CHECKS=0`이라 테이블의 순서와 상관없다).
+- 글이 빈 데이터베이스에 그대로 들어간다(본문 FR-14의 4. 스키마 둘 변형은 테스트가 스키마를 먼저 만든다. MySQL은 `FOREIGN_KEY_CHECKS=0`이라 테이블의 순서와 상관없다).
 - 본문 2장의 4에서 쓴 임시 생성기는 이 조건을 다 지키지는 않았다(같은 이름의 테이블 쌍이 없었고 원래 글을 DB에 넣어 보지 않았다). 거기의 수(컬럼 4,109, FK 427, 영역 11)는 참고다.
