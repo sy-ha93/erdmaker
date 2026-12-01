@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/mcp-server.md](../analysis/mcp-server.md) · **결정 기록**: [docs/decisions/mcp-server.md](../decisions/mcp-server.md) (D-00~D-05)
 **브랜치**: `feature/mcp-server` · **기준 커밋**: `docs/handoff/mcp-server-base.txt`(`5c2d9d1`)
 **기준선**: `docs/handoff/mcp-server-baseline.txt`(테스트 파일 166개(165 통과, 1 건너뜀), 5,539 통과, 3 건너뜀). 리드가 관문 `pre`를 적힌 그대로 돌려 통과했다: 같은 수, `pnpm test` 143초(겹치지 않은 실행. 기준선 파일의 154.24초는 겹친 실행이다)
-**상태**: 진행 중 (단계 1 끝, 다음은 단계 2/7)
+**상태**: 진행 중 (단계 2 끝, 다음은 단계 3/7)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 S1~S17은 스펙에 이미 들어갔다(D-05). 그래서 분석 2장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(시제품이 돌린 결과), 3장(구현자가 정해야 했던 모양. 아래 2장의 "계획에서 정한 것"으로 옮겼다), 4장(라이선스), 6장(재사용과 자리), 7장(위험)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 절로 스펙을 찾아 읽는다.
 
@@ -517,12 +517,12 @@ export function ddlResult(
 ): CallToolResult; // content 둘
 ```
 
-- [ ] 2.1 **테스트**: `src/schemas/schemas.test.ts` "AC-03 코어만 부르는 것: 스키마 동기화"(15개 이상. FR-13의 4 그대로): 편집 셋의 입력 스키마에서 봉투 필드와 덧필드를 `properties`에서 빼고, `commandSchemas`의 항목을 펼친 뒤 `type`을 뺀 것과 **통째로 깊이 같다**(`description`은 어느 깊이에서든 양쪽에서 뺀다). `create_entity`의 `attributes.items`는 `attribute.create`에서 `type`·`entity`·`before`를 뺀 것과 같다(도구 쪽에서 `primaryKey`를 뺀다). 견주는 쪽의 펼치기는 테스트 안에서 따로 짠 것이다. `COMMON_DEFS`가 `format/v0/schema/common.schema.json`의 `$defs`와 키의 집합까지 깊이 같다. 13개 어디에도 `$ref`·`$defs`가 없다. 13개의 이름, 맨 위의 `type: 'object'`·`additionalProperties: false`, 부록 A.1·A.3·A.4의 필드와 한도, 편집 넷에만 `newChangeset`·`title`·`description`.
-- [ ] 2.2 **테스트**: `src/schemas/check.test.ts` "입력 검사"(12개 이상): 부록 C.3의 `invalid-input` 셋의 문구 전체. 조건 키워드 넷(다대다의 `cardinality.parent`, `child: 'exactly'`에 `count`가 없음, `default: [1]`, `domain`과 `dataType`을 함께)은 같은 입력을 코어의 `execute`에 준 `invalid-command`의 문구에서 `commands[0]: ` 없이 같다(테스트가 코어를 불러 견준다). **겹친 `kinds`**: `search_model { query: 'x', kinds: ['entity', 'entity'] }`와 `check_naming { kinds: ['term', 'term'] }` → `/kinds must NOT have duplicate items (items ## 1 and 0 are identical)`(Ajv 8의 문구 틀에서 옮긴 기대값. 2장 23. 다르면 Ajv가 실제로 낸 문구인지 본 뒤 고치고 7장에 적는다). **글 한도는 스키마가 보지 않는다**: 행렬의 `hugeText` 세 입력(1,000,001자 `note`·`note`·`definition`)이 `checkInput`을 지난다. `cursor`는 스키마로는 글이면 지나간다. 검사기를 만드는 동안과 13개 검사 동안 `console.*`이 불리지 않는다.
-- [ ] 2.3 **테스트**: `src/errors.test.ts` "오류의 모양"(18개 이상): 부록 C.3 끝의 세 줄을 손으로 만든 몸통에서 그대로 만든다. `issues` 150개 → 100개, `issueTotal` 150, 글의 문제 줄 20개와 `… 130 more`. 자리 없는 줄, `warning: `, `DdlIssue`의 `[code]`, `; suggested name: <name>`, `stale`의 끝 줄, 줄마다 `oneLine`이지만 `structuredContent`는 그대로. `successResult`의 `content` 하나, `ddlResult`의 `content` 둘. `listText`의 10개와 `, …`. **동기화**: `oneLine`과 `describeError`가 `packages/cli/src/main.ts`의 것과 같은 답(U+0000~U+3000, 짝 없는 서로게이트, 500·501 코드 포인트, 서로게이트 쌍이 든 501, `Error`가 아닌 값, `message`를 읽으면 던지는 객체).
-- [ ] 2.4 **구현**: 위의 파일들. `checkInput`은 `Ajv2020({ allErrors: true, strict: false })` 하나를 처음 쓰일 때 만들고 13개를 한 번씩 컴파일한다. 문구는 `<instancePath 또는 "/"> <message>`의 코드 단위 순 첫 것이다.
-- [ ] 2.5 **깨뜨려 확인할 것**: (1) `attributes.items`에서 `before`를 빼지 않음(`schemas/schemas`) (2) `COMMON_DEFS.dbms`의 값 하나를 뺌(`schemas/schemas`) (3) `strict: false`를 뺌(`schemas/check`의 콘솔 단언) (4) 문구를 Ajv가 준 순서의 첫 것으로(`schemas/check`의 `{ name: 3, bogus: 1 }`) (5) `… <n> more`를 잘린 `issues`에서 셈(`errors`) (6) 스키마에 `$defs`를 둠(`schemas/schemas`) (7) `kinds`의 `uniqueItems`를 뺌(`schemas/check`).
-- [ ] 2.6 **검증**: `bash docs/handoff/mcp-server-gate.sh 2`. 커밋(`Add the tool input schemas and the error results`).
+- [x] 2.1 **테스트**: `src/schemas/schemas.test.ts` "AC-03 코어만 부르는 것: 스키마 동기화"(15개 이상. FR-13의 4 그대로): 편집 셋의 입력 스키마에서 봉투 필드와 덧필드를 `properties`에서 빼고, `commandSchemas`의 항목을 펼친 뒤 `type`을 뺀 것과 **통째로 깊이 같다**(`description`은 어느 깊이에서든 양쪽에서 뺀다). `create_entity`의 `attributes.items`는 `attribute.create`에서 `type`·`entity`·`before`를 뺀 것과 같다(도구 쪽에서 `primaryKey`를 뺀다). 견주는 쪽의 펼치기는 테스트 안에서 따로 짠 것이다. `COMMON_DEFS`가 `format/v0/schema/common.schema.json`의 `$defs`와 키의 집합까지 깊이 같다. 13개 어디에도 `$ref`·`$defs`가 없다. 13개의 이름, 맨 위의 `type: 'object'`·`additionalProperties: false`, 부록 A.1·A.3·A.4의 필드와 한도, 편집 넷에만 `newChangeset`·`title`·`description`.
+- [x] 2.2 **테스트**: `src/schemas/check.test.ts` "입력 검사"(12개 이상): 부록 C.3의 `invalid-input` 셋의 문구 전체. 조건 키워드 넷(다대다의 `cardinality.parent`, `child: 'exactly'`에 `count`가 없음, `default: [1]`, `domain`과 `dataType`을 함께)은 같은 입력을 코어의 `execute`에 준 `invalid-command`의 문구에서 `commands[0]: ` 없이 같다(테스트가 코어를 불러 견준다). **겹친 `kinds`**: `search_model { query: 'x', kinds: ['entity', 'entity'] }`와 `check_naming { kinds: ['term', 'term'] }` → `/kinds must NOT have duplicate items (items ## 1 and 0 are identical)`(Ajv 8의 문구 틀에서 옮긴 기대값. 2장 23. 다르면 Ajv가 실제로 낸 문구인지 본 뒤 고치고 7장에 적는다). **글 한도는 스키마가 보지 않는다**: 행렬의 `hugeText` 세 입력(1,000,001자 `note`·`note`·`definition`)이 `checkInput`을 지난다. `cursor`는 스키마로는 글이면 지나간다. 검사기를 만드는 동안과 13개 검사 동안 `console.*`이 불리지 않는다.
+- [x] 2.3 **테스트**: `src/errors.test.ts` "오류의 모양"(18개 이상): 부록 C.3 끝의 세 줄을 손으로 만든 몸통에서 그대로 만든다. `issues` 150개 → 100개, `issueTotal` 150, 글의 문제 줄 20개와 `… 130 more`. 자리 없는 줄, `warning: `, `DdlIssue`의 `[code]`, `; suggested name: <name>`, `stale`의 끝 줄, 줄마다 `oneLine`이지만 `structuredContent`는 그대로. `successResult`의 `content` 하나, `ddlResult`의 `content` 둘. `listText`의 10개와 `, …`. **동기화**: `oneLine`과 `describeError`가 `packages/cli/src/main.ts`의 것과 같은 답(U+0000~U+3000, 짝 없는 서로게이트, 500·501 코드 포인트, 서로게이트 쌍이 든 501, `Error`가 아닌 값, `message`를 읽으면 던지는 객체).
+- [x] 2.4 **구현**: 위의 파일들. `checkInput`은 `Ajv2020({ allErrors: true, strict: false })` 하나를 처음 쓰일 때 만들고 13개를 한 번씩 컴파일한다. 문구는 `<instancePath 또는 "/"> <message>`의 코드 단위 순 첫 것이다.
+- [x] 2.5 **깨뜨려 확인할 것**: (1) `attributes.items`에서 `before`를 빼지 않음(`schemas/schemas`) (2) `COMMON_DEFS.dbms`의 값 하나를 뺌(`schemas/schemas`) (3) `strict: false`를 뺌(`schemas/check`의 콘솔 단언) (4) 문구를 Ajv가 준 순서의 첫 것으로(`schemas/check`의 `{ name: 3, bogus: 1 }`) (5) `… <n> more`를 잘린 `issues`에서 셈(`errors`) (6) 스키마에 `$defs`를 둠(`schemas/schemas`) (7) `kinds`의 `uniqueItems`를 뺌(`schemas/check`).
+- [x] 2.6 **검증**: `bash docs/handoff/mcp-server-gate.sh 2`. 커밋(`Add the tool input schemas and the error results`).
 
 **관문**: 새 파일 셋의 하한(5장 표).
 
@@ -1166,6 +1166,21 @@ echo "gate $stage: passed" >&2
 - **실행 파일(10)**: 두 실행 모두 `timeout 30`. 124는 "stdin이 닫힌 뒤 끝나지 않음"으로 실패다.
 - `pnpm exec vitest run`은 `pnpm test`(`vitest run`)와 같은 설정이다. 플래그와 보고서의 키(`testResults[].name`, `assertionResults[].status`·`ancestorTitles`·`title`, `numPassedTests`, `numPendingTests`, `numTodoTests`, `numFailedTests`)는 리뷰 1회차가 Vitest 5.1.2로 확인했다. `numTotalTestSuites`는 쓰지 않는다(안쪽 묶음까지 센다).
 
+단계 2: 테스트 세 파일을 먼저 썼고 첫 실행에서 셋 다 가져올 모듈이 없어 파일째 실패했다. 구현 뒤 첫 실행에서 `schemas/check.test.ts`의 겹친 `kinds` 둘이 실패했다(Ajv의 실제 문구가 `## 0 and 1`. 기대값을 고쳤다). `text.ts`의 정규식에 쓰는 도구가 U+2028 등을 날글자로 넣어 파싱이 깨진 것을 이스케이프로 고쳤다. `errors.test.ts`의 `C:\\path` 글은 관문 7의 무늬에 걸려 `dir\\file`로 바꿨다. 나머지는 아래 변이(2.5의 일곱. (7)은 두 `kinds`를 따로)로 보았다. 변이는 스크립트로 넣고 적힌 파일 하나만 돌린 뒤 되돌렸다.
+
+| 변이(단계 2)                                                         | 실패한 테스트                                                                                                                                                |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2.5 (1) `attributes.items`에서 `before`를 빼지 않음                  | `schemas/schemas.test.ts`의 "create_entity attributes.items without primaryKey is attribute.create without type, entity and before"                          |
+| 2.5 (2) `COMMON_DEFS.dbms`의 `pattern`을 뺌                          | `schemas/schemas.test.ts`의 "the common definitions equal the $defs …" 외 둘(펼친 `physicalTypes`)                                                         |
+| 2.5 (3) `strict: false`를 뺌                                         | `schemas/check.test.ts`의 "nothing is written to the console while the checker is made and used"                                                            |
+| 2.5 (4) 문구를 Ajv가 준 차례의 첫 것으로                             | `schemas/check.test.ts`의 "of two errors the first in code unit order …", "many-to-many with cardinality.parent …", "default: [1] …"                         |
+| 2.5 (5) `… <n> more`를 잘린 `issues`에서 셈                          | `errors.test.ts`의 "150 issues: …", "\"… <n> more\" counts from issueTotal …"                                                                               |
+| 2.5 (6) 도구 스키마에 `$defs`를 둠                                   | `schemas/schemas.test.ts`의 "<도구>: no $ref and no $defs anywhere" 13개                                                                                     |
+| 2.5 (7) `search_model.kinds`의 `uniqueItems`를 뺌                    | `schemas/check.test.ts`의 "repeated kinds of search_model"                                                                                                  |
+| 2.5 (7) `check_naming.kinds`의 `uniqueItems`를 뺌                    | `schemas/check.test.ts`의 "repeated kinds of check_naming"                                                                                                  |
+
+2.5 (4)에서 계획이 꼽은 `{ name: 3, bogus: 1 }`은 그 변이에 걸리지 않는다: Ajv가 `additionalProperties`의 오류를 `properties`의 것보다 먼저 내서 차례가 우연히 같다. 그래서 Ajv의 차례와 코드 단위 순이 다른 사례(`list_entities { subjectArea: 'Bad', limit: 0 }`)를 더했고 그 테스트가 잡는다.
+
 ### 시간
 
 기준은 겹치지 않은 143초(리드의 `pre`)다. 아래는 목표이고, 단계 4와 6에서 같은 설정(기본 작업자 수, 다른 일과 겹치지 않음)으로 재어 7장에 적고 이 표를 잰 값으로 고친다.
@@ -1226,6 +1241,7 @@ echo "gate $stage: passed" >&2
 | pre  | 2026-12-01 | 166         | 5,539 | 3      | 143             | 리드. 리뷰 1회차 전의 스크립트로 돌렸다 |
 | 0    | 2026-12-01 | 168         | 5,552 | 3      | 143             | 새 파일 둘: `package` 4, `sdk` 9 통과(하한 4·7). 관문 `gate 0: passed` |
 | 1    | 2026-12-01 | 174         | 5,726 | 3      | 144             | 새 파일 여섯: `changeset/envelope` 58, `changeset/ids` 20, `changeset/store` 28, `changeset/record` 25, `changeset/run` 9, `boundary` 34 통과(하한 25·8·12·18·8·6). 관문 `gate 1: passed` |
+| 2    | 2026-12-01 | 177         | 5,864 | 3      | 153             | 새 파일 셋: `schemas/schemas` 68, `schemas/check` 43, `errors` 27 통과(하한 15·12·18). 관문 `gate 2: passed` |
 
 ### 정한 세부
 
@@ -1244,6 +1260,17 @@ echo "gate $stage: passed" >&2
   - 2장 24의 `guardAdapter`는 단계 1의 할 일 목록에 없어 넣지 않았다. 단계 3·4가 `src/changeset/store.ts`에 더한다(`.writeText(`·`.remove(`의 자리가 그 파일이라 경계 테스트는 그대로다).
   - 테스트 도우미: `testing/files.ts`는 1.1의 다섯에 `readAll(fs, dir?)`(어댑터의 `list`·`readText`로 모든 파일을 경로 순으로 읽는다)을 더했다. `exampleCopy`는 코어 소스의 `exampleFiles()`를 상대 경로(`../../core/src/testing/example.js`)로 가져온다. `D6_TEXT`는 부록 D.6의 줄을 배열로 옮겨 `\n`으로 이은 것이다(1,484바이트를 테스트가 센다). `testing/fs.ts`의 `countingFs`는 `counts`(메서드마다), `calls`(`<op> <path>`의 차례), `total()`을 낸다. `forbiddenFs`는 `readText`·`list`를 세고 안쪽을 부르지 않고 거부한다.
   - `boundary.test.ts`의 판정기: 줄 머리의 `import`·`export`에서 따옴표나 `;` 없이 닿는 `from '<x>'`, 줄 머리의 `import '<x>'`, 어디서든 `import(`를 읽는다(글 안의 `from "…"`은 지정자가 아니다. 처음 판이 오류 문구의 `migrated from "${parentAttribute}"`를 지정자로 읽어 고쳤다). 글자가 아닌 `import(…)`는 걸린다. `yaml`은 `'yaml'`과 `"yaml"` 둘을 찾는다. `src/changeset/`의 열 파일과 `index.ts`가 보이는지도 본다(빈 목록으로 헛돌지 않게).
+
+- **단계 2의 세부**(결과를 바꾸지 않는 것. 권고 서명은 그대로이고 더한 것만 적는다):
+  - 파일은 2.4의 열 그대로다(`src/text.ts`, `src/errors.ts`, `src/schemas/{common,expand,tools,check}.ts`). `deepFreeze`는 `src/schemas/common.ts`에 두었다(`expand.ts`와 서로 가져오지 않게).
+  - `COMMON_DEFS`는 `common.schema.json`의 `$defs`를 `description`까지 글자 그대로 옮겼고 얼려 있다. `expandRefs`는 `urn:erdmaker:format:0.1:common#/$defs/<이름>`과 `#/$defs/<이름>` 밖의 `$ref`에 던진다. 언제나 새 사본을 만든다.
+  - `src/schemas/tools.ts`가 `TOOL_NAMES`(부록 A의 차례), `SEARCH_KINDS`, `NAMING_KINDS`, `PAGE_SIZES`(도구마다 `{ max, default }`), `DDL_LINES`(`{ max: 2000, default: 500 }`)도 낸다(단계 3·5가 쓴다). `toolInputSchemas()`는 처음 부를 때 한 번 만들고 끝까지 얼린다.
+  - 스키마의 모양: 편집 셋은 명령 스키마를 펼친 것의 키 차례(`type`, `additionalProperties`, `required`, `properties`, 그리고 `not`·`allOf`) 그대로이고 `properties`는 명령의 필드, 덧필드(`attributes`·`primaryKey`), 봉투(`model`, `changeset`, `newChangeset`, `title`, `description`)의 차례다. 나머지 아홉은 `{ type, additionalProperties, required?, properties }`이고 `required`는 비면 없다. `properties`는 도구의 필드, `limit`·`cursor`, `model`·`changeset`의 차례다. ID인 필드(`changeset` 포함)는 공통 정의 `id`를 펼친 것에 서버의 설명을 단 것이다. `limit`·`startLine`·`maxLines`에는 JSON Schema의 `default`(부록 A의 기본값)를 적었다(주석 키워드라 검사에 상관없다). `generate_ddl.dialect`의 `enum`은 `Object.keys(ddlDialects)`(`mysql`, `postgresql`)다.
+  - 필드 설명: 도구의 모든 맨 위 필드에 서버의 영어 설명을 단다(명령에서 온 필드도 코어의 설명을 서버의 것으로 덮는다. 동기화 테스트는 `description`을 빼고 견준다). `create_entity`의 `attributes` 항목의 필드도 `add_attribute`와 같은 설명이다. 그 아래 깊이는 코어·형식의 설명 그대로다.
+  - `checkInput`은 스키마만 본다. FR-05의 1, `rename`의 덧규칙, `cursor`의 꼴은 단계 3·4의 처리기가 본다(그 차례는 아래 "물은 것"의 3). Ajv는 첫 호출에서 하나 만들고 13개를 그때 함께 컴파일한다.
+  - `errors.ts`: `ToolFailure`(이름 `ToolFailure`, `message`는 몸통의 것). `errorResult`·`errorText`는 받은 몸통을 바꾸지 않고, 키를 FR-11 표의 차례로 놓고, 값이 없는 키와 **빈 `issues`**(그리고 그때의 `issueTotal`)를 뺀다(표의 "문제가 있을 때"). `issueTotal`은 몸통에 있으면 그 값, 없으면 자르기 전 `issues`의 수다. 글의 줄은 `\n`으로 잇고 끝에 줄바꿈이 없다. 줄의 차례는 첫 줄, 문제 20개, `… <n> more`, `rolenameNeeds`, `stale`의 끝 줄이다. `successResult`·`ddlResult`에는 `isError` 키가 없다.
+  - `text.ts`의 `oneLine`, `MAX_MESSAGE`, `describeError`, `issueLine`, `ddlIssueLine`은 CLI의 것을 옮겨 적었다(`errors.test.ts`가 CLI 소스를 상대 경로 `../../cli/src/main.js`로 가져와 견준다. U+0000~U+3000 하나씩과 앞뒤 글자를 붙인 것).
+  - Ajv 자신의 문구로 받은 것(스펙이 꼴만 정한 것): `/kinds must NOT have duplicate items (items ## 0 and 1 are identical)`(계획 2.2의 `## 1 and 0`과 다르다. 아래 "고친 기대값"), `/limit must be <= 500`, `/limit must be >= 1`, `/limit must be integer`, `/query must NOT have fewer than 1 characters`, `/name must NOT have more than 1000 characters`, `/model must NOT have more than 4096 characters`, `/changeset must match pattern "^[a-z0-9][a-z0-9_-]{0,62}$"`, `/cursor must be string`, `/kinds must NOT have fewer than 1 items`, `/kind must be equal to one of the allowed values`.
 
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
@@ -1284,6 +1311,7 @@ echo "gate $stage: passed" >&2
 
 - 단계 0: 관문의 `pnpm exec vitest run` 143초(다른 일과 겹치지 않음. 기준 143초와 같다. 새 두 파일은 합쳐 1초 안쪽), 관문 한 번 전체(빌드, 테스트, 린트, 형식, 설치 확인) 2분 51초.
 - 단계 1: 관문의 `pnpm exec vitest run` 144초(겹치지 않음. 새 여섯 파일은 합쳐 1초 안쪽), 관문 한 번 전체 2분 52초.
+- 단계 2: 관문의 `pnpm exec vitest run` 153초(새 세 파일은 합쳐 1초 안쪽. 단계 1보다 9초 긴 것은 리뷰어의 단계 0·1 검사와 같은 때 돌아 겹쳤을 수 있다. 시간 테스트 밖의 차이다), 관문 한 번 전체 3분 4초.
 
 ### 의존성과 라이선스 (단계 0)
 
@@ -1295,6 +1323,11 @@ echo "gate $stage: passed" >&2
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
 
 - 단계 0의 커밋 글은 리드의 지시대로 `F08 phase 0: package, dependencies and wiring`이다(0.7에 적힌 `Set up the MCP package and its dependencies` 대신).
+- 단계 2의 커밋 글은 리드의 지시대로 `F08 phase 2: schemas, input checks and error results`다(2.6의 `Add the tool input schemas and the error results` 대신).
+- 단계 2의 고친 기대값: 2.2의 겹친 `kinds` 문구 `(items ## 1 and 0 are identical)`은 Ajv 8.20.0이 실제로 `(items ## 0 and 1 are identical)`을 낸다. `kinds`의 `items`에 `type`이 없어 Ajv가 짝마다 견주는 길(`i`가 뒤, `j`가 앞, 문구 틀 `items ## ${j} and ${i}`)을 타기 때문이다(`ajv/dist/vocabularies/validation/uniqueItems.js`로 확인). 스펙은 이 문구를 적지 않았다(Ajv 자신의 문구).
+- 단계 2에서 리드에게 넘기는 물음(멈추지 않았다. 단계 2의 결과는 바뀌지 않고 단계 3·4가 정해야 한다):
+  3. **입력 검사의 차례**: 스키마 오류와 덧규칙(FR-05의 1, `rename`의 넷, `cursor`)이 함께 있을 때 어느 문구가 먼저인지, 그리고 `rename`의 덧규칙끼리(`needs name or physicalName`, `needs entity`/`does not take entity`, `does not take physicalName`)의 차례를 스펙이 정하지 않았다. 권고: 스키마 먼저, 덧규칙은 C.2의 적힌 차례. 단계 4 전에 정해 주기를 바란다.
+- 2장 24의 `guardAdapter`는 단계 1도 단계 2도 만들지 않았다(단계 2의 할 일 목록에 없다). 단계 3이 `src/changeset/store.ts`에 더한다.
 - 단계 1의 커밋 글은 리드의 지시대로 `F08 phase 1: changeset module`이다(1.10의 `Add the changeset module` 대신). 1.10의 스테이징 목록에 없는 `src/changeset/index.ts`·`types.ts` 등도 `src/changeset/`의 새 파일이라 함께 넣었다.
 - 단계 1에서 리드에게 넘기는 물음(멈추지 않고 한 가지로 구현했다. 스펙이 정하지 않았고 쓰는 바이트가 달라질 수 있는 것):
   1. **다시 쓸 때 `author`의 키 순서**: FR-03의 "표의 순서대로 키를 놓고"가 `author` 안의 넷(`tool`, `toolVersion`, `client`, `clientVersion`)에도 걸리는지. 서버가 만드는 `author`는 처음부터 그 순서라 차이는 손으로 쓴 변경안(키 순서가 다른 `author`)에 편집 도구가 이어 통째로 다시 쓸 때뿐이다. 지금은 받은 순서 그대로 쓴다(`ext`와 같은 취급). 표의 순서로 다시 놓으라면 `serializeChangeset` 한 곳을 고치고 테스트 하나를 더한다.
@@ -1306,5 +1339,5 @@ echo "gate $stage: passed" >&2
 
 ---
 
-Last Updated: 2026-12-01 23:05
-Status: 진행 중 (단계 1 끝, 단계 2/7 앞)
+Last Updated: 2026-12-01 23:40
+Status: 진행 중 (단계 2 끝, 단계 3/7 앞)
