@@ -112,6 +112,74 @@ describe('오류의 모양 (FR-10, FR-11)', () => {
     ]);
   });
 
+  test('all thirteen keys, given in reverse: the order of the FR-11 table', () => {
+    const result = errorResult({
+      changesets: ['x'],
+      models: ['a'],
+      rolenameNeeds: [
+        { attribute: 'a', needed: true, reason: 'self-reference' },
+      ],
+      generatedKey: { entity: 'e', key: 'pk', kind: 'primary' },
+      generated: {
+        entity: 'e',
+        attribute: 'a',
+        relationship: 'r',
+        parentAttribute: 'p',
+      },
+      stale: true,
+      changeset: 'c1',
+      command: {},
+      index: 1,
+      issueTotal: 1,
+      issues: [issue(1)],
+      message: 'm',
+      code: 'not-found',
+    } as ToolErrorBody);
+    expect(
+      Object.keys((result.structuredContent as { error: object }).error),
+    ).toEqual([
+      'code',
+      'message',
+      'issues',
+      'issueTotal',
+      'index',
+      'command',
+      'changeset',
+      'stale',
+      'generated',
+      'generatedKey',
+      'rolenameNeeds',
+      'models',
+      'changesets',
+    ]);
+  });
+
+  test('models and changesets are cut at ten (FR-11)', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `m${i}`);
+    const result = errorResult({
+      code: 'model-required',
+      message: 'm',
+      models: many,
+      changesets: many,
+    });
+    const error = (result.structuredContent as { error: ToolErrorBody }).error;
+    expect(error.models).toEqual(many.slice(0, 10));
+    expect(error.changesets).toEqual(many.slice(0, 10));
+  });
+
+  test('a success leaves out the keys whose value is undefined (appendix B)', () => {
+    const result = successResult({
+      model: 'x',
+      nextCursor: undefined,
+      total: 1,
+    });
+    expect(result.structuredContent).toEqual({ model: 'x', total: 1 });
+    expect(Object.keys(result.structuredContent as object)).toEqual([
+      'model',
+      'total',
+    ]);
+  });
+
   test('a code and a message only: one line, no other key', () => {
     const body: ToolErrorBody = {
       code: 'no-model',

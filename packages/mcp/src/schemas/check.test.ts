@@ -144,13 +144,13 @@ describe('입력 검사 (FR-11, 부록 C.3)', () => {
     expect(
       checkInput('search_model', { query: 'x', kinds: ['entity', 'entity'] }),
     ).toBe(
-      '/kinds must NOT have duplicate items (items ## 0 and 1 are identical)',
+      '/kinds must NOT have duplicate items (items ## 1 and 0 are identical)',
     );
   });
 
   test('repeated kinds of check_naming', () => {
     expect(checkInput('check_naming', { kinds: ['term', 'term'] })).toBe(
-      '/kinds must NOT have duplicate items (items ## 0 and 1 are identical)',
+      '/kinds must NOT have duplicate items (items ## 1 and 0 are identical)',
     );
   });
 
@@ -280,5 +280,50 @@ describe('입력 검사 (FR-11, 부록 C.3)', () => {
       fresh.checkInput(tool, { ...VALID[tool], bogus: 1 });
     }
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+
+  test('create_entity { bogus: 1 }: the first in code unit order, not in locale order', () => {
+    // Code units put "NOT" (N) before "have" (h); a locale order would not.
+    expect(checkInput('create_entity', { bogus: 1 })).toBe(
+      '/ must NOT have additional properties',
+    );
+    expect(
+      [
+        "/ must have required property 'name'",
+        '/ must NOT have additional properties',
+      ].sort((a, b) => a.localeCompare(b))[0],
+    ).toBe("/ must have required property 'name'");
+  });
+
+  test('two very deep arrays as kinds: an invalid-input message, no throw', () => {
+    const deep = (n: number): unknown =>
+      JSON.parse('['.repeat(n) + ']'.repeat(n));
+    const kinds = [deep(10000), deep(10000)];
+    expect(checkInput('search_model', { query: 'x', kinds })).toBe(
+      '/kinds/0 must be equal to one of the allowed values',
+    );
+    expect(checkInput('check_naming', { kinds })).toBe(
+      '/kinds/0 must be equal to one of the allowed values',
+    );
+  });
+
+  test('a large kinds list of distinct texts is read in linear time, not pair by pair', () => {
+    // Counts the reads of the items: comparing every pair reads them n²/2 times.
+    const n = 2000;
+    for (const tool of ['search_model', 'check_naming'] as const) {
+      let reads = 0;
+      const items = Array.from({ length: n }, (_, i) => `k${i}`);
+      const kinds = new Proxy(items, {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^[0-9]+$/.test(key)) reads += 1;
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+      });
+      const input = tool === 'search_model' ? { query: 'x', kinds } : { kinds };
+      expect(checkInput(tool, input)).toBe(
+        '/kinds/0 must be equal to one of the allowed values',
+      );
+      expect(reads).toBeLessThanOrEqual(10 * n);
+    }
   });
 });

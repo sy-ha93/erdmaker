@@ -267,7 +267,9 @@ function makeSchemas(): Record<ToolName, Json> {
           type: 'array',
           minItems: 1,
           uniqueItems: true,
-          items: { enum: [...SEARCH_KINDS] },
+          // Typed items let Ajv check uniqueness by hashing; untyped, it compares
+          // every pair (2단계 리뷰, appendix A per the lead).
+          items: { type: 'string', enum: [...SEARCH_KINDS] },
           description: 'The kinds of object to look through. Left out: all.',
         },
         ...page('search_model', 'matches'),
@@ -351,7 +353,7 @@ function makeSchemas(): Record<ToolName, Json> {
         type: 'array',
         minItems: 1,
         uniqueItems: true,
-        items: { enum: [...NAMING_KINDS] },
+        items: { type: 'string', enum: [...NAMING_KINDS] },
         description: 'The kinds of violation to list. Left out: all.',
       },
       ...page('check_naming', 'violations'),

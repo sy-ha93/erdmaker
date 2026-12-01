@@ -54,6 +54,9 @@ export class ToolFailure extends Error {
 /** How many issues a tool error carries (FR-11). */
 const MAX_ISSUES = 100;
 
+/** How many models or changesets a tool error names (FR-11). */
+const LISTED = 10;
+
 /** How many issues the text of a tool error lists (FR-11). */
 const LISTED_ISSUES = 20;
 
@@ -76,8 +79,9 @@ const BODY_KEYS: readonly (keyof ToolErrorBody)[] = [
 
 /**
  * The body as a result carries it: keys in the table's order, no key whose
- * value is missing, an empty `issues` left out, and `issues` cut to 100 with
- * `issueTotal` the count before the cut.
+ * value is missing, an empty `issues` left out, `issues` cut to 100 with
+ * `issueTotal` the count before the cut, and `models` and `changesets` cut
+ * to ten.
  */
 function finishBody(body: ToolErrorBody): ToolErrorBody {
   const issues = body.issues ?? [];
@@ -89,6 +93,8 @@ function finishBody(body: ToolErrorBody): ToolErrorBody {
         key === 'issues'
           ? issues.slice(0, MAX_ISSUES)
           : (body.issueTotal ?? issues.length);
+    } else if (key === 'models' || key === 'changesets') {
+      if (body[key] !== undefined) finished[key] = body[key].slice(0, LISTED);
     } else if (body[key] !== undefined) {
       finished[key] = body[key];
     }
@@ -137,10 +143,21 @@ export function errorResult(body: ToolErrorBody): CallToolResult {
 
 /** A success (FR-10): `value` as `structuredContent` and its JSON as the one content. */
 export function successResult(value: Record<string, unknown>): CallToolResult {
+  const shown = withoutUndefined(value);
   return {
-    content: [{ type: 'text', text: JSON.stringify(value) }],
-    structuredContent: value,
+    content: [{ type: 'text', text: JSON.stringify(shown) }],
+    structuredContent: shown,
   };
+}
+
+/** `value` without its keys whose value is `undefined` (appendix B), the same object when it has none. */
+function withoutUndefined(
+  value: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!Object.values(value).includes(undefined)) return value;
+  return Object.fromEntries(
+    Object.entries(value).filter(([, item]) => item !== undefined),
+  );
 }
 
 /**
@@ -150,13 +167,14 @@ export function successResult(value: Record<string, unknown>): CallToolResult {
 export function ddlResult(
   value: Record<string, unknown> & { text: string },
 ): CallToolResult {
-  const rest: Record<string, unknown> = { ...value };
+  const shown = withoutUndefined(value) as typeof value;
+  const rest: Record<string, unknown> = { ...shown };
   delete rest.text;
   return {
     content: [
       { type: 'text', text: JSON.stringify(rest) },
       { type: 'text', text: value.text },
     ],
-    structuredContent: value,
+    structuredContent: shown,
   };
 }

@@ -1242,6 +1242,7 @@ echo "gate $stage: passed" >&2
 | 0    | 2026-12-01 | 168         | 5,552 | 3      | 143             | 새 파일 둘: `package` 4, `sdk` 9 통과(하한 4·7). 관문 `gate 0: passed` |
 | 1    | 2026-12-01 | 174         | 5,726 | 3      | 144             | 새 파일 여섯: `changeset/envelope` 58, `changeset/ids` 20, `changeset/store` 28, `changeset/record` 25, `changeset/run` 9, `boundary` 34 통과(하한 25·8·12·18·8·6). 관문 `gate 1: passed` |
 | 2    | 2026-12-01 | 177         | 5,864 | 3      | 153             | 새 파일 셋: `schemas/schemas` 68, `schemas/check` 43, `errors` 27 통과(하한 15·12·18). 관문 `gate 2: passed` |
+| 0·1 리뷰 | 2026-12-01 | 177         | 5,906 | 3      | 147             | 커밋 `465b99f`(단계 0·1 리뷰 대응) 뒤의 관문 2. 기록 셋과 ID 검사의 테스트 42개가 더해졌다. `gate 2: passed` |
 | 3    | 2026-12-01 | 181         | 6,056 | 3      | 146             | 새 파일 넷: `server` 24, `model` 27, `read` 43, `matrix-read` 56 통과(하한 12·24·34·56). 관문 `gate 3: passed` |
 
 ### 정한 세부
@@ -1271,7 +1272,7 @@ echo "gate $stage: passed" >&2
   - `checkInput`은 스키마만 본다. FR-05의 1, `rename`의 덧규칙, `cursor`의 꼴은 단계 3·4의 처리기가 본다(그 차례는 아래 "물은 것"의 3). Ajv는 첫 호출에서 하나 만들고 13개를 그때 함께 컴파일한다.
   - `errors.ts`: `ToolFailure`(이름 `ToolFailure`, `message`는 몸통의 것). `errorResult`·`errorText`는 받은 몸통을 바꾸지 않고, 키를 FR-11 표의 차례로 놓고, 값이 없는 키와 **빈 `issues`**(그리고 그때의 `issueTotal`)를 뺀다(표의 "문제가 있을 때"). `issueTotal`은 몸통에 있으면 그 값, 없으면 자르기 전 `issues`의 수다. 글의 줄은 `\n`으로 잇고 끝에 줄바꿈이 없다. 줄의 차례는 첫 줄, 문제 20개, `… <n> more`, `rolenameNeeds`, `stale`의 끝 줄이다. `successResult`·`ddlResult`에는 `isError` 키가 없다.
   - `text.ts`의 `oneLine`, `MAX_MESSAGE`, `describeError`, `issueLine`, `ddlIssueLine`은 CLI의 것을 옮겨 적었다(`errors.test.ts`가 CLI 소스를 상대 경로 `../../cli/src/main.js`로 가져와 견준다. U+0000~U+3000 하나씩과 앞뒤 글자를 붙인 것).
-  - Ajv 자신의 문구로 받은 것(스펙이 꼴만 정한 것): `/kinds must NOT have duplicate items (items ## 0 and 1 are identical)`(계획 2.2의 `## 1 and 0`과 다르다. 아래 "고친 기대값"), `/limit must be <= 500`, `/limit must be >= 1`, `/limit must be integer`, `/query must NOT have fewer than 1 characters`, `/name must NOT have more than 1000 characters`, `/model must NOT have more than 4096 characters`, `/changeset must match pattern "^[a-z0-9][a-z0-9_-]{0,62}$"`, `/cursor must be string`, `/kinds must NOT have fewer than 1 items`, `/kind must be equal to one of the allowed values`.
+  - Ajv 자신의 문구로 받은 것(스펙이 꼴만 정한 것): `/kinds must NOT have duplicate items (items ## 1 and 0 are identical)`(단계 2에서는 `## 0 and 1`이었다. 2단계 리뷰 대응으로 `kinds`의 항목에 `type: 'string'`을 단 뒤의 문구다. 아래 "2단계 리뷰 대응"), `/limit must be <= 500`, `/limit must be >= 1`, `/limit must be integer`, `/query must NOT have fewer than 1 characters`, `/name must NOT have more than 1000 characters`, `/model must NOT have more than 4096 characters`, `/changeset must match pattern "^[a-z0-9][a-z0-9_-]{0,62}$"`, `/cursor must be string`, `/kinds must NOT have fewer than 1 items`, `/kind must be equal to one of the allowed values`.
 
 - **단계 3의 세부**(결과를 바꾸지 않는 것. 권고 서명과 다른 것과 더한 것만 적는다):
   - 파일: `src/server.ts`, `src/queue.ts`, `src/instructions.ts`, `src/model.ts`, `src/paging.ts`, `src/tools/define.ts`, `src/tools/read.ts`, `src/index.ts`는 3장의 열 그대로다. 더한 것: `src/input.ts`(`inputProblem(tool, input)`: `checkInput`의 스키마 문구가 먼저이고, 없으면 서버의 덧규칙을 부록 C.2의 차례로 본다. 리드의 답 6. 덧규칙은 `changeset and newChangeset …`, `rename`의 셋, `cursor`의 다섯이고 편집 도구의 것도 지금 들어 있다. 그 단언은 단계 4의 `c3`·`edit`이 한다), `src/tools/descriptions.ts`(도구 13개의 영어 설명을 한 곳에). `src/random.ts`는 단계 4의 열에 있지만 `createServer`의 기본 `random`이 그것이라 이 단계에서 만들었다(`randomHex6`. 경계 테스트의 `node:crypto` 한 곳 그대로).
@@ -1342,7 +1343,7 @@ echo "gate $stage: passed" >&2
 - 단계 0의 커밋 글은 리드의 지시대로 `F08 phase 0: package, dependencies and wiring`이다(0.7에 적힌 `Set up the MCP package and its dependencies` 대신).
 - 단계 3의 커밋 글은 리드의 지시대로 `F08 phase 3: server object, model view and read tools`다(3.8의 `Add the MCP server object and the read tools` 대신). 멈추고 물은 것은 없다.
 - 단계 2의 커밋 글은 리드의 지시대로 `F08 phase 2: schemas, input checks and error results`다(2.6의 `Add the tool input schemas and the error results` 대신).
-- 단계 2의 고친 기대값: 2.2의 겹친 `kinds` 문구 `(items ## 1 and 0 are identical)`은 Ajv 8.20.0이 실제로 `(items ## 0 and 1 are identical)`을 낸다. `kinds`의 `items`에 `type`이 없어 Ajv가 짝마다 견주는 길(`i`가 뒤, `j`가 앞, 문구 틀 `items ## ${j} and ${i}`)을 타기 때문이다(`ajv/dist/vocabularies/validation/uniqueItems.js`로 확인). 스펙은 이 문구를 적지 않았다(Ajv 자신의 문구).
+- 단계 2의 고친 기대값: 2.2의 겹친 `kinds` 문구 `(items ## 1 and 0 are identical)`은 Ajv 8.20.0이 실제로 `(items ## 0 and 1 are identical)`을 낸다. `kinds`의 `items`에 `type`이 없어 Ajv가 짝마다 견주는 길(`i`가 뒤, `j`가 앞, 문구 틀 `items ## ${j} and ${i}`)을 타기 때문이다(`ajv/dist/vocabularies/validation/uniqueItems.js`로 확인). 스펙은 이 문구를 적지 않았다(Ajv 자신의 문구). **2단계 리뷰 대응으로 바뀌었다**: 항목에 `type: 'string'`을 단 뒤의 문구는 `(items ## 1 and 0 are identical)`이다(아래 "단계 2 리뷰 대응"의 1).
 - 단계 2에서 리드에게 넘기는 물음(멈추지 않았다. 단계 2의 결과는 바뀌지 않고 단계 3·4가 정해야 한다):
   3. **입력 검사의 차례**: 스키마 오류와 덧규칙(FR-05의 1, `rename`의 넷, `cursor`)이 함께 있을 때 어느 문구가 먼저인지, 그리고 `rename`의 덧규칙끼리(`needs name or physicalName`, `needs entity`/`does not take entity`, `does not take physicalName`)의 차례를 스펙이 정하지 않았다. 권고: 스키마 먼저, 덧규칙은 C.2의 적힌 차례. 단계 4 전에 정해 주기를 바란다.
 - 2장 24의 `guardAdapter`는 단계 1도 단계 2도 만들지 않았다(단계 2의 할 일 목록에 없다). 단계 3이 `src/changeset/store.ts`에 더한다.
@@ -1387,6 +1388,31 @@ echo "gate $stage: passed" >&2
 | 3.7 (10) `TypeError`만 `internal`, 그 밖은 `io`                                   | `server.test.ts`의 "a refusal of the adapter is io, whatever its class", "an Error over a value … is internal …". `matrix-read.test.ts`는 통과한다(위) |
 | `rejectedByAdapter`가 `cause`를 따라가지 않음                                     | `server.test.ts`의 "an error with a rejected value as its cause is known"                                           |
 | 대기열이 실패한 일 뒤에 멈춤(`last = run`)                                        | `server.test.ts`의 "a task that rejects passes its rejection on and the next still runs"                            |
+
+- **단계 2 리뷰 대응**(리드가 넘긴 지적 일곱. 커밋 `F08: address the phase 2 review`, 단계 3의 커밋 뒤에 따로):
+  1. `search_model.kinds`와 `check_naming.kinds`의 항목을 `{ type: 'string', enum: [...] }`로 했다(리드의 판정. 부록 A에 넣을 말로 `docs/handoff/mcp-server-pending-spec.md`의 7). 타입이 없으면 Ajv의 `uniqueItems`가 모든 쌍을 깊이 견주어(4만 개에 6~28초, 대기열을 막는다) 깊이 1만의 배열 둘에서 `RangeError`를 던졌다. 타입이 있으면 해시로 보고 글이 아닌 항목은 건너뛴다. 겹친 항목의 문구는 `(items ## 1 and 0 are identical)`이 됐다(Ajv의 해시 길은 배열을 뒤에서부터 돌아 먼저 본 색인을 앞에 적는다). 더한 테스트: 깊은 배열 둘이 던지지 않고 `/kinds/0 must be equal to one of the allowed values`(항목마다 `type`과 `enum` 둘이 나고 코드 단위 순의 첫 것이다. Ajv 자신의 문구), 낸 스키마의 `kinds.items.type`이 `'string'`, 서로 다른 글 2,000개의 `kinds`에서 항목을 읽는 수가 `10 × n` 이하(`Proxy`로 숫자 키의 `get`을 센다. 시간을 재지 않아 결정적이다. 쌍마다 견주면 약 200만 번이라 걸린다).
+  2. `boundary.test.ts`: 상대 경로가 `*.test`(확장자를 뗀 이름)로 가면 `<파일>: <지정자> is a test file`이다.
+  3. `bin.ts`가 `main.ts`를 가져오는 것 말고 진입 파일(`bin`, `main`)로 가는 상대 경로는 `is an entry file`이다(다시 내보내기로 `node:*`를 우회하지 못하게).
+  4. 진입 파일 밖에서 이름 `eval`, `Function`, `globalThis`, `Reflect`를 막는다(전역 다섯과 같은 표). 금지어(`slugify`, `serializeModel`, `writeModel`, `importDdl`, `yaml`, `node:child_process`)는 원문 검색에 더해 파서가 이스케이프를 푼 식별자·글 값과 지정자로도 본다(`needleProblems`). **알려진 남은 구멍**: 계산한 멤버 접근(`o['wri' + 'teText']`, 글을 이어 만든 이름)은 보지 못한다.
+  5. 글자가 아닌 `import(…)`는 원문의 정규식 대신 파스 트리(`CallExpression`의 `ImportKeyword`와 글자가 아닌 인자)로 찾는다. 글과 주석 안의 `import (`는 걸리지 않는다.
+  6. 살아남은 변이를 잡는 테스트: `create_entity { bogus: 1 }` → `/ must NOT have additional properties`(코드 단위 순은 `N`이 `h`보다 앞이고 로캘 순은 반대임을 같은 테스트가 보인다), 열세 키를 거꾸로 준 몸통의 키 차례, `expandRefs`의 모르는 `$ref`가 던짐과 `allOf` 배열 안의 `$ref`가 펼쳐짐.
+  7. `errors.ts`의 `finishBody`가 `models`·`changesets`를 10개로 자른다(부르는 쪽도 이미 자른다. 둘 다 같은 결과다). `successResult`와 `ddlResult`는 값이 `undefined`인 맨 위 키를 `structuredContent`와 글에서 뺀다(부록 B. 맨 위만이다. 도구들은 안쪽 객체를 만들 때 값이 없는 키를 넣지 않는다). 단계 0·1 리뷰 커밋 `465b99f`의 수를 위의 표에 더했다.
+
+| 변이(2단계 리뷰 대응)                                         | 실패한 테스트                                                                                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 1 `search_model.kinds`의 항목에서 `type`을 뺌                 | `schemas/check.test.ts`의 "a large kinds list …", "repeated kinds of search_model", "two very deep arrays …"; `schemas/schemas.test.ts`의 "the read tools (appendix A.1)", "search_model: the published kinds items are typed strings" |
+| 1 `check_naming.kinds`의 항목에서 `type`을 뺌                 | 같은 다섯의 `check_naming` 쪽                                                                                         |
+| 2 테스트 파일로 가는 상대 경로를 막지 않음                    | `boundary.test.ts`의 "… './x.test.js' is refused", "… '../model.test.js' is refused"                                 |
+| 3 진입 파일로 가는 상대 경로를 막지 않음                      | `boundary.test.ts`의 `main.ts`·`server.ts`·`tools/read.ts`의 "is refused" 셋                                         |
+| 4 `eval`·`Function`·`globalThis`·`Reflect`를 표에서 뺌        | `boundary.test.ts`의 "<이름> is refused outside the entry files …" 넷                                                |
+| 4 금지어를 원문으로만 찾음                                    | `boundary.test.ts`의 "a needle written with escapes is caught: …"(이스케이프 셋)                                      |
+| 5 글자가 아닌 `import(`를 원문 정규식으로                     | `boundary.test.ts`의 "prose and comments that hold \"import (\" are no import()"                                     |
+| 6 `checkInput`이 로캘 순으로 고름                             | `schemas/check.test.ts`의 "create_entity { bogus: 1 }: the first in code unit order …"                              |
+| 6 `errors.ts`의 키 차례를 바꿈(`generated`↔`generatedKey`, `models`↔`changesets`, `stale`↔`generated`, `generatedKey`↔`rolenameNeeds`) | `errors.test.ts`의 "all thirteen keys, given in reverse …"(넷 모두)                                |
+| 6 `expandRefs`가 모르는 `$ref`를 `{}`로                       | `schemas/schemas.test.ts`의 "an unknown $ref throws"                                                                 |
+| 6 `expandRefs`가 배열을 펼치지 않음                           | `schemas/schemas.test.ts`의 "a $ref inside an allOf list is expanded"                                               |
+| 7 `models`·`changesets`를 자르지 않음                         | `errors.test.ts`의 "models and changesets are cut at ten (FR-11)"                                                    |
+| 7 `undefined`인 키를 둠                                       | `errors.test.ts`의 "a success leaves out the keys whose value is undefined (appendix B)"                             |
 
 - 계획 리뷰 1회차(Codex, REVISE, 주요 6·경미 3): 리드가 아홉을 모두 받았다. 반영한 자리는 머리말의 목록.
 - `internal`의 사례(리드, 2026-12-01): 이상한 나열을 돌려주는 어댑터를 받아들였다. 가름은 2장 24.

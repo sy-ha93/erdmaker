@@ -7,6 +7,9 @@ import { describe, expect, test } from 'vitest';
 /** `packages/mcp/src` on disk. */
 const SRC = fileURLToPath(new URL('./', import.meta.url));
 
+/** The entry files: only `bin.ts` may import `main.ts`, nothing imports `bin.ts`. */
+const ENTRY_FILES = ['bin.ts', 'main.ts'];
+
 /** Allowed in every product file. */
 const EVERYWHERE = new Set(['@erdmaker/core', '@modelcontextprotocol/server']);
 
@@ -37,9 +40,34 @@ function specifiers(text: string): (string | null)[] {
     ...info.referencedFiles,
     ...info.typeReferenceDirectives,
   ].map((file) => file.fileName);
-  const nonLiteral = text.match(/\bimport\s*\(\s*(?![\s'"])/g) ?? [];
-  return [...found, ...nonLiteral.map(() => null)];
+  return [...found, ...nonLiteralImports(text).map(() => null)];
 }
+
+/** The `import(…)` calls of a source text whose argument is not a literal, read from the parse tree. */
+function nonLiteralImports(text: string): ts.CallExpression[] {
+  const source = ts.createSourceFile(
+    'x.ts',
+    text,
+    ts.ScriptTarget.Latest,
+    false,
+  );
+  const found: ts.CallExpression[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      !(node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]))
+    ) {
+      found.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+/** A path, relative to `src`, without its script extension. */
+const stem = (path: string) => path.replace(/\.(?:[cm]?[jt]s|tsx|jsx)$/, '');
 
 /** What is wrong with the imports of the product file `file` (relative to `src`). */
 function importProblems(file: string, text: string): string[] {
@@ -56,6 +84,13 @@ function importProblems(file: string, text: string): string[] {
       );
       if (target.startsWith('../')) {
         problems.push(`${file}: ${specifier} is outside src`);
+      } else if (/\.test$/.test(stem(target))) {
+        problems.push(`${file}: ${specifier} is a test file`);
+      } else if (
+        ENTRY_FILES.some((entry) => stem(entry) === stem(target)) &&
+        !(file === 'bin.ts' && stem(target) === 'main')
+      ) {
+        problems.push(`${file}: ${specifier} is an entry file`);
       } else if (inChangeset && !target.startsWith(CHANGESET)) {
         problems.push(`${file}: ${specifier} is outside src/changeset`);
       }
@@ -90,15 +125,22 @@ const ONLY_WRITES_IN: Record<string, string> = {
   remove: 'changeset/store.ts',
 };
 
-/** Node's globals: only the entry files may reach the process (FR-12, FR-13 1). */
+/**
+ * Node's globals and the ways round the import list: only the entry files
+ * may reach the process (FR-12, FR-13 1). Computed member access over other
+ * names (`o['wri' + 'teText']`) is not seen (plan section 7).
+ */
 const NODE_GLOBALS = new Set([
   'process',
   'Buffer',
   'require',
   'getBuiltinModule',
   'fetch',
+  'eval',
+  'Function',
+  'globalThis',
+  'Reflect',
 ]);
-const ENTRY_FILES = ['bin.ts', 'main.ts'];
 
 /** Every identifier and every string literal value of a source text, read by the TypeScript parser. */
 function namesOf(file: string, text: string): Set<string> {
@@ -129,6 +171,25 @@ function nameProblems(file: string, text: string): string[] {
     }
   }
   return problems;
+}
+
+/** Names no product file may hold, as a module or an identifier or a text (FR-13 2). */
+const NEEDLES = [
+  'slugify',
+  'serializeModel',
+  'writeModel',
+  'importDdl',
+  'yaml',
+  'node:child_process',
+];
+
+/** The needles a product file holds, read with escapes resolved (identifiers, texts, modules). */
+function needleProblems(file: string, text: string): string[] {
+  const names = namesOf(file, text);
+  const modules = new Set(specifiers(text));
+  return NEEDLES.filter(
+    (needle) => names.has(needle) || modules.has(needle),
+  ).map((needle) => `${file}: ${needle} is in no product file`);
 }
 
 /** Product files: every `.ts` under `src` but the tests, as paths relative to `src`. */
@@ -197,9 +258,89 @@ describe('AC-03 코어만 부르는 것: 가져오기와 쓰는 길 (FR-13의 1�
   ])('%s is in no product file', (needle) => {
     expect(holding(needle)).toEqual([]);
   });
+
+  test('no needle in any product file, escapes resolved', () => {
+    expect(
+      productFiles().flatMap((file) => needleProblems(file, read(file))),
+    ).toEqual([]);
+  });
 });
 
 describe('가져오기 판정기 자체의 시험', () => {
+  test.each([
+    [
+      'server.ts',
+      "import { x } from './x.test.js';",
+      './x.test.js is a test file',
+    ],
+    [
+      'tools/read.ts',
+      "export * from '../model.test.js';",
+      '../model.test.js is a test file',
+    ],
+    [
+      'server.ts',
+      "export { main } from './main.js';",
+      './main.js is an entry file',
+    ],
+    ['tools/read.ts', "import '../bin.js';", '../bin.js is an entry file'],
+    ['main.ts', "import './bin.js';", './bin.js is an entry file'],
+  ])('%s: %s is refused (2단계 리뷰)', (file, text, problem) => {
+    expect(importProblems(file, text)).toEqual([`${file}: ${problem}`]);
+  });
+
+  test('bin.ts may take main.ts', () => {
+    expect(
+      importProblems('bin.ts', "import { main } from './main.js';"),
+    ).toEqual([]);
+  });
+
+  test('prose and comments that hold "import (" are no import()', () => {
+    expect(
+      specifiers(
+        [
+          "const s = 'erdmaker import (CLI)';",
+          '// see import (x)',
+          'const t = `import (y)`;',
+          'const u = await import(`./literal.js`);',
+        ].join('\n'),
+      ),
+    ).toEqual(['./literal.js']);
+  });
+
+  test.each(['eval', 'Function', 'globalThis', 'Reflect'])(
+    '%s is refused outside the entry files and allowed in them',
+    (name) => {
+      const text = `const x = ${name};`;
+      expect(nameProblems('errors.ts', text)).toContain(
+        `errors.ts: ${name} is not allowed here`,
+      );
+      expect(nameProblems('changeset/store.ts', text)).toContain(
+        `changeset/store.ts: ${name} is not allowed here`,
+      );
+      expect(nameProblems('main.ts', text)).toEqual([]);
+    },
+  );
+
+  test.each([
+    ['const f = sl\\u0075gify;', 'slugify'],
+    [
+      "import { serializ\\u0065Model } from '@erdmaker/core';",
+      'serializeModel',
+    ],
+    [
+      "const m = await import('node:child\\u005fprocess');",
+      'node:child_process',
+    ],
+    ["import * as y from 'y\\u0061ml';", 'yaml'],
+    ["const w = core['writeModel'];", 'writeModel'],
+    ['const i = importDdl;', 'importDdl'],
+  ])('a needle written with escapes is caught: %s', (text, needle) => {
+    expect(needleProblems('errors.ts', text)).toContain(
+      `errors.ts: ${needle} is in no product file`,
+    );
+  });
+
   test('reads imports, re-exports, side-effect imports and import()', () => {
     expect(
       specifiers(

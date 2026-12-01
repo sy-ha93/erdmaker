@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { commandSchemas } from '@erdmaker/core';
 import { describe, expect, test } from 'vitest';
 import { COMMON_DEFS } from './common.js';
+import { expandRefs } from './expand.js';
 import { TOOL_NAMES, toolInputSchemas, type ToolName } from './tools.js';
 
 type Json = Record<string, unknown>;
@@ -300,6 +301,7 @@ describe('AC-03 코어만 부르는 것: 스키마 동기화 (FR-13의 4)', () =
           minItems: 1,
           uniqueItems: true,
           items: {
+            type: 'string',
             enum: [
               'entity',
               'attribute',
@@ -373,6 +375,7 @@ describe('AC-03 코어만 부르는 것: 스키마 동기화 (FR-13의 4)', () =
           minItems: 1,
           uniqueItems: true,
           items: {
+            type: 'string',
             enum: [
               'unknown-word',
               'term',
@@ -453,5 +456,38 @@ describe('AC-03 코어만 부르는 것: 스키마 동기화 (FR-13의 4)', () =
         schemaOf(tool),
       );
     }
+  });
+});
+
+describe('kinds의 항목 (2단계 리뷰)', () => {
+  test.each(['search_model', 'check_naming'] as const)(
+    '%s: the published kinds items are typed strings',
+    (tool) => {
+      const kinds = (
+        toolInputSchemas()[tool] as {
+          properties: { kinds: { items: { type: unknown } } };
+        }
+      ).properties.kinds;
+      expect(kinds.items.type).toBe('string');
+    },
+  );
+});
+
+describe('expandRefs (2단계 리뷰)', () => {
+  test('an unknown $ref throws', () => {
+    expect(() => expandRefs({ $ref: '#/$defs/nope' })).toThrow(
+      'Unknown $ref #/$defs/nope',
+    );
+    expect(() => expandRefs({ $ref: 'other.json#/x' })).toThrow(
+      'Unknown $ref other.json#/x',
+    );
+  });
+
+  test('a $ref inside an allOf list is expanded', () => {
+    expect(
+      expandRefs({
+        allOf: [{ $ref: 'urn:erdmaker:format:0.1:common#/$defs/scope' }],
+      }),
+    ).toEqual({ allOf: [COMMON_DEFS.scope] });
   });
 });
