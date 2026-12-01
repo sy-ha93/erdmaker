@@ -9,6 +9,8 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
@@ -472,5 +474,40 @@ describe('AC-14 변경안 폴더와 CLI', () => {
     expect(await readFile(join(dir, '.erdmaker/.gitignore'), 'utf8')).toBe(
       'changesets/\n',
     );
+  });
+});
+
+describe('2026-07-28 클라이언트', () => {
+  test('a client pinned to 2026-07-28 over stdio: the author takes the client info of the request envelope', async () => {
+    const dir = await exampleCopy();
+    const client = new Client({ name: 'modern-client', version: '9.9' }, {
+      versionNegotiation: { mode: { pin: '2026-07-28' } },
+    } as never);
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [bin, dir],
+      stderr: 'pipe',
+    });
+    try {
+      await client.connect(transport);
+      const result = await client.callTool({
+        name: 'rename',
+        arguments: { kind: 'entity', id: 'tag', name: '꼬리표' },
+      });
+      expect(result.isError).not.toBe(true);
+      const id = (result.structuredContent as { changeset: { id: string } })
+        .changeset.id;
+      const file = JSON.parse(
+        await readFile(join(dir, '.erdmaker/changesets', `${id}.json`), 'utf8'),
+      ) as Json;
+      expect(file.author).toEqual({
+        tool: 'erdmaker-mcp',
+        toolVersion: '0.0.0',
+        client: 'modern-client',
+        clientVersion: '9.9',
+      });
+    } finally {
+      await client.close();
+    }
   });
 });

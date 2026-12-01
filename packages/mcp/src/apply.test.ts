@@ -17,6 +17,7 @@ import {
   D_ID,
   handChangeset,
   over,
+  unreadableEntityFiles,
 } from '../testing/fixtures.js';
 import { faultyFs, type CountingFs } from '../testing/fs.js';
 
@@ -461,6 +462,67 @@ describe('apply_changeset', () => {
           }),
         ).sort(),
       );
+    });
+  });
+});
+
+describe('apply_changeset: 4단계 리뷰', () => {
+  let open: Connected[] = [];
+  const start = async (...args: Parameters<typeof serve>) => {
+    const c = await serve(...args);
+    open.push(c);
+    return c;
+  };
+  afterEach(async () => {
+    for (const c of open) await c.close();
+    open = [];
+  });
+
+  const RENAME = handChangeset([
+    { type: 'entity.update', id: 'tag', set: { name: '꼬리표' } },
+  ]);
+
+  test('applying a changeset given by id that is not the open one keeps the open one open', async () => {
+    const c = await start(
+      over(withFile(exampleCopy(), changesetFile('hand'), RENAME)),
+    );
+    await c.call('create_entity', D4);
+    const hand = await c.call('apply_changeset', { changeset: 'hand' });
+    expect(hand.isError).toBe(false);
+    const result = await c.call('apply_changeset', {});
+    expect(result.isError).toBe(false);
+    expect((result.structuredContent as Json).changeset).toBe(D_ID);
+  });
+
+  test('after the changeset file could not be removed, a plain apply_changeset {} still finds it: id-taken with stale', async () => {
+    const fs = faultyFs(memoryFs(exampleCopy()));
+    const c = await start(fs);
+    await c.call('create_entity', D4);
+    await c.call('create_relationship', D5);
+    fs.failRemove.add(FILE);
+    expect((await c.call('apply_changeset', {})).isError).toBe(true);
+    fs.failRemove.clear();
+    const again = await c.call('apply_changeset', {});
+    expect(again.structuredContent).toEqual({
+      error: {
+        code: 'id-taken',
+        message: 'commands[0]: entity id "delivery" is already used',
+        index: 0,
+        changeset: D_ID,
+        stale: true,
+      },
+    });
+  });
+
+  test('the issues of an apply count the read errors too (entities/bad.yaml gives two)', async () => {
+    const c = await start(
+      over(withFile(unreadableEntityFiles(), changesetFile('hand'), RENAME)),
+    );
+    const result = await c.call('apply_changeset', { changeset: 'hand' });
+    expect(result.isError).toBe(false);
+    expect((result.structuredContent as Json).issues).toEqual({
+      errors: 2,
+      warnings: 0,
     });
   });
 });

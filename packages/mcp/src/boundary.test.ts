@@ -201,21 +201,31 @@ function memberName(node: ts.Node): string | undefined {
   return undefined;
 }
 
-/** Whether a source text calls a `constructor` member or reads `.constructor.constructor` (a way to `Function`). */
+/**
+ * Whether a source text reads a member named `constructor` (`a.constructor`,
+ * `a['constructor']`, `{ constructor: x } = a`): one read already gives
+ * `Function` of a function. A class's own `constructor()` is no read.
+ */
 function reachesConstructor(file: string, text: string): boolean {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   let found = false;
   const visit = (node: ts.Node): void => {
+    if (memberName(node) === 'constructor') found = true;
     if (
-      ts.isCallExpression(node) &&
-      memberName(node.expression) === 'constructor'
+      ts.isBindingElement(node) &&
+      node.propertyName !== undefined &&
+      (ts.isIdentifier(node.propertyName) ||
+        ts.isStringLiteralLike(node.propertyName)) &&
+      node.propertyName.text === 'constructor'
     ) {
       found = true;
     }
     if (
-      memberName(node) === 'constructor' &&
-      memberName((node as ts.PropertyAccessExpression).expression) ===
-        'constructor'
+      ts.isBindingElement(node) &&
+      node.propertyName === undefined &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === 'constructor' &&
+      ts.isObjectBindingPattern(node.parent)
     ) {
       found = true;
     }
@@ -241,7 +251,7 @@ function nameProblems(file: string, text: string): string[] {
         problems.push(`${file}: ${name} is not allowed here`);
     }
     if (reachesConstructor(file, text)) {
-      problems.push(`${file}: a constructor member is not to be called`);
+      problems.push(`${file}: a constructor member is not to be read`);
     }
   }
   return problems;
@@ -418,11 +428,14 @@ describe('가져오기 판정기 자체의 시험', () => {
     ["const F = x['constructor']['constructor'];"],
     ["const f = [].constructor('return 1');"],
     ["const f = o['constructor']('return 1');"],
+    ['const F = (() => 0).constructor;'],
+    ["const F = x['constructor'];"],
+    ['const { constructor: F } = () => 0;'],
   ])(
     'reaching Function through constructor is refused: %s (3단계 리뷰)',
     (text) => {
       expect(nameProblems('errors.ts', text)).toEqual([
-        'errors.ts: a constructor member is not to be called',
+        'errors.ts: a constructor member is not to be read',
       ]);
     },
   );

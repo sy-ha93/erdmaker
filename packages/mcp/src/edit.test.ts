@@ -4,6 +4,7 @@ import { serve, type Connected } from '../testing/connect.js';
 import {
   D6_TEXT,
   exampleCopy,
+  memoryFs,
   readAll,
   withFile,
   type Files,
@@ -17,7 +18,9 @@ import {
   handChangeset,
   over,
   twoCopiesFiles,
+  unreadableEntityFiles,
 } from '../testing/fixtures.js';
+import { faultyFs } from '../testing/fs.js';
 
 type Json = Record<string, unknown>;
 
@@ -993,6 +996,147 @@ describe('편집 도구', () => {
         },
       });
       expect(fs.counts.writeText).toBe(0);
+    });
+  });
+});
+
+describe('편집 도구: 4단계 리뷰', () => {
+  let open: Connected[] = [];
+  const start = async (...args: Parameters<typeof serve>) => {
+    const c = await serve(...args);
+    open.push(c);
+    return c;
+  };
+  afterEach(async () => {
+    for (const c of open) await c.close();
+    open = [];
+  });
+
+  test('rolenameNeeds carries only the needed attributes: order_item → order, ord_no by name clash, and its text line', async () => {
+    const c = await start(over(exampleCopy()));
+    const result = await c.call('create_relationship', {
+      kind: 'non-identifying',
+      parent: 'order_item',
+      child: 'order',
+    });
+    const error = (result.structuredContent as { error: Json }).error;
+    expect(error.code).toBe('validation');
+    expect(error.rolenameNeeds).toEqual([
+      {
+        attribute: 'ord_no',
+        needed: true,
+        reason: 'name-clash',
+        suggestion: {
+          name: '주문항목 주문번호',
+          physical: { name: 'ORDER_ITEM_ORD_NO' },
+        },
+      },
+    ]);
+    expect(result.texts[0]!.split('\n').at(-1)).toBe(
+      'rolename needed for "ord_no": name-clash; suggested name: 주문항목 주문번호',
+    );
+  });
+
+  test('rolenameNeeds asks about the key given: a self-reference on the alternate key of customer needs email, not cust_no', async () => {
+    const c = await start(over(exampleCopy()));
+    const result = await c.call('create_relationship', {
+      kind: 'non-identifying',
+      parent: 'customer',
+      child: 'customer',
+      parentKey: 'ak_email',
+    });
+    const error = (result.structuredContent as { error: Json }).error;
+    expect(error.code).toBe('validation');
+    expect(error.rolenameNeeds).toEqual([
+      { attribute: 'email', needed: true, reason: 'self-reference' },
+    ]);
+  });
+
+  test('rolenameNeeds asks the view with the changeset: a self-reference on delivery of the open changeset', async () => {
+    const c = await start(over(exampleCopy()));
+    await c.call('create_entity', D4);
+    const result = await c.call('create_relationship', {
+      kind: 'non-identifying',
+      parent: 'delivery',
+      child: 'delivery',
+    });
+    const error = (result.structuredContent as { error: Json }).error;
+    expect(error.code).toBe('validation');
+    expect(error.rolenameNeeds).toEqual([
+      { attribute: 'dlvr_no', needed: true, reason: 'self-reference' },
+    ]);
+  });
+
+  test('a new title on a joining call replaces the first', async () => {
+    const c = await start(over(exampleCopy()));
+    await c.call('create_entity', D4);
+    await c.call('create_relationship', { ...D5, title: '배송 연결' });
+    const file = JSON.parse(await c.fs.readText(changesetFile(D_ID))) as Json;
+    expect(file.title).toBe('배송 연결');
+  });
+
+  test('a new changeset whose write fails is io and the open changeset stays the one before', async () => {
+    const fs = faultyFs(memoryFs(exampleCopy()));
+    const values = ['3f9a1c', '000002', '000003'];
+    const c = await start(fs, { random: () => values.shift()! });
+    await c.call('create_entity', { name: '가', id: 'ga' });
+    const failing = changesetFile('20261201t093012z-000002');
+    fs.failWrite.add(failing);
+    const refused = await c.call('create_entity', {
+      name: '나',
+      id: 'na',
+      newChangeset: true,
+    });
+    expect(refused.structuredContent).toEqual({
+      error: {
+        code: 'io',
+        message: `EACCES: permission denied, open '${failing}'`,
+      },
+    });
+    const joined = structured(
+      await c.call('add_attribute', { entity: 'ga', name: '번호', id: 'no' }),
+    );
+    expect(joined.changeset).toMatchObject({
+      id: D_ID,
+      commands: 2,
+      created: false,
+    });
+  });
+
+  test('auto-apply: issues count the read errors too (entities/bad.yaml gives two)', async () => {
+    const c = await start(over(unreadableEntityFiles()), { autoApply: true });
+    const result = await c.call('rename', {
+      kind: 'entity',
+      id: 'tag',
+      name: '태그2',
+    });
+    expect(structured(result).issues).toEqual({ errors: 2, warnings: 0 });
+  });
+
+  test('pending: the keys in the order change, kind, id, file', async () => {
+    const c = await start(over(exampleCopy()));
+    const result = await c.call('create_entity', D4);
+    expect(JSON.stringify(structured(result).pending)).toBe(
+      '[{"change":"added","kind":"entity","id":"delivery","file":"entities/delivery.yaml"}]',
+    );
+  });
+
+  test('clientAuthor: an envelope without a name does not take the name of initialize', () => {
+    expect(
+      clientAuthor({ version: '2' }, { name: 'old', version: '1' }),
+    ).toEqual({ clientVersion: '2' });
+  });
+
+  test('clientAuthor: a name or version that is not a string is left out', () => {
+    expect(
+      clientAuthor({ name: 3, version: 2 }, { name: 'old', version: '1' }),
+    ).toEqual({});
+  });
+
+  test('clientAuthor: a null envelope is no envelope, the client info of initialize', () => {
+    expect(clientAuthor(null, { name: 'old', version: '1' })).toEqual({
+      client: 'old',
+      clientVersion: '1',
     });
   });
 });
