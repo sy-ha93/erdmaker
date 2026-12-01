@@ -344,7 +344,7 @@ describe('validate_model', () => {
       }
     });
 
-    test('the default page is 100 and the largest 500', async () => {
+    test('limit 500 is taken and 501 is invalid input', async () => {
       const c = await start(brokenManifestA());
       expect(
         (await c.call('validate_model', { model: 'a', limit: 500 }))
@@ -616,5 +616,108 @@ describe('validate_model', () => {
         .structuredContent as Json;
       expect(result.issues).toEqual(BAD);
     });
+  });
+});
+
+describe('validate_model: 5단계 리뷰', () => {
+  let open: Connected[] = [];
+  const start = async (...args: Parameters<typeof serve>) => {
+    const c = await serve(...args);
+    open.push(c);
+    return c;
+  };
+  afterEach(async () => {
+    for (const c of open) await c.close();
+    open = [];
+  });
+
+  /** The example with 75 unreadable entity files: 150 issues. */
+  const manyIssues = (): Files => {
+    const files = exampleCopy();
+    for (let i = 0; i < 75; i += 1) {
+      files[`entities/bad_${i}.yaml`] = [`id: bad_${i}`, 'name: 3', ''].join(
+        '\n',
+      );
+    }
+    return files;
+  };
+
+  test('the default page is 100: 150 issues give 100 and nextCursor "100"', async () => {
+    const c = await start(manyIssues());
+    const value = (await c.call('validate_model', {}))
+      .structuredContent as Json & {
+      issues: Json[];
+    };
+    expect(value.total).toBe(150);
+    expect(value.issues).toHaveLength(100);
+    expect(value.nextCursor).toBe('100');
+  });
+
+  test('the default page is 100 with a changeset too', async () => {
+    const c = await start(
+      withFile(
+        manyIssues(),
+        changesetFile('hand'),
+        handChangeset([
+          { type: 'entity.update', id: 'tag', set: { name: '꼬리표' } },
+        ]),
+      ),
+    );
+    const value = (await c.call('validate_model', { changeset: 'hand' }))
+      .structuredContent as Json & { issues: Json[] };
+    expect(value.total).toBe(150);
+    expect(value.issues).toHaveLength(100);
+    expect(value.nextCursor).toBe('100');
+  });
+
+  test('model "." with a copy in sub/: the P02 of sub/model.yaml is under the opened folder', async () => {
+    const c = await start({ ...exampleCopy(), ...exampleCopy('sub/') });
+    const value = (await c.call('validate_model', { model: '.' }))
+      .structuredContent as Json & { issues: Json[] };
+    expect(value.model).toEqual({ dir: '.' });
+    expect(
+      value.issues
+        .filter((issue) => issue.rule === 'P02')
+        .map((issue) => issue.file),
+    ).toEqual(['sub/model.yaml']);
+  });
+
+  test('countModel is validateProject’s with a second dictionary of words, terms and domains and one layout', async () => {
+    const files = withFile(
+      exampleCopy(),
+      'dictionary/extra.yaml',
+      [
+        'words:',
+        '  - id: memo',
+        '    name: 메모',
+        '    abbreviation: MEMO',
+        'terms:',
+        '  - id: memo_no',
+        '    name: 메모번호',
+        '    words:',
+        '      - memo',
+        '      - "no"',
+        '    physicalName: MEMO_NO',
+        'domains:',
+        '  - id: memo_text',
+        '    name: 메모글',
+        '    type:',
+        '      base: string',
+        '      length: 4000',
+        '',
+      ].join('\n'),
+    );
+    delete files['layouts/catalog.json'];
+    const fs = memoryFs(files);
+    const loaded = await loadModel(fs, '');
+    const project = await validateProject(fs, '');
+    expect(project.models[0]!.counts).toEqual({
+      ...EXAMPLE_COUNTS,
+      layouts: 1,
+      words: 6,
+      terms: 5,
+      domains: 9,
+    });
+    expect(countModel(loaded.model)).toEqual(project.models[0]!.counts);
   });
 });

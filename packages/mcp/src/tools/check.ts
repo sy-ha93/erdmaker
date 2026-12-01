@@ -165,7 +165,9 @@ const generateDdlTool: ToolDefinition = {
       throw new ToolFailure({
         code: 'export-failed',
         message: `The DDL was not generated: ${errors.length} error(s)`,
-        issues: exported.issues,
+        // The errors only, like model-invalid: warnings before them would
+        // fill the cut list and hide the error (lead's ruling, phase 5 review).
+        issues: errors,
       });
     }
     const warnings = exported.issues.filter(

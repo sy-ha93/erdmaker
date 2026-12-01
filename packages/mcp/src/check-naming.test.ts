@@ -352,3 +352,102 @@ describe('check_naming', () => {
     });
   });
 });
+
+describe('check_naming: 5단계 리뷰', () => {
+  let open: Connected[] = [];
+  const start = async (...args: Parameters<typeof serve>) => {
+    const c = await serve(...args);
+    open.push(c);
+    return c;
+  };
+  afterEach(async () => {
+    for (const c of open) await c.close();
+    open = [];
+  });
+
+  /** The example with the word 태그 (`tag`) without an abbreviation: two attributes not assessable. */
+  const unassessable = (): Files => {
+    const files = exampleCopy();
+    const path = 'dictionary/standard.yaml';
+    const text = files[path]!;
+    const terms = ['', 'terms', ''].join('\n').replace('terms', 'terms:');
+    expect(text.split(terms)).toHaveLength(2);
+    return withFile(
+      files,
+      path,
+      text.replace(
+        terms,
+        ['', '  - id: tag', '    name: 태그', 'terms:', ''].join('\n'),
+      ),
+    );
+  };
+
+  test('two attributes not assessable: checked 25, compliant 4, unassessable 2, rate 16, violationCount 21, total 23', async () => {
+    const c = await start(unassessable());
+    const value = (await c.call('check_naming', {})).structuredContent as Json;
+    expect(value).toMatchObject({
+      checked: 25,
+      compliant: 4,
+      unassessable: 2,
+      rate: 16,
+      violationCount: 21,
+      total: 23,
+    });
+  });
+
+  test('kinds unassessable: total 2, violationCount 21', async () => {
+    const c = await start(unassessable());
+    const value = (await c.call('check_naming', { kinds: ['unassessable'] }))
+      .structuredContent as Json & { violations: Json[] };
+    expect(value).toMatchObject({ total: 2, violationCount: 21 });
+    expect(value.violations.map((v) => v.kind)).toEqual([
+      'unassessable',
+      'unassessable',
+    ]);
+  });
+
+  test('the default page is 100: more violations give 100 and nextCursor "100"', async () => {
+    const lines = [
+      'id: memo',
+      'name: 메모',
+      'physical:',
+      '  name: MEMO',
+      'attributes:',
+    ];
+    for (let i = 0; i < 120; i += 1) {
+      lines.push(
+        `  - id: memo_${i}`,
+        `    name: 메모${i}`,
+        '    domain: number',
+      );
+    }
+    const c = await start(
+      withFile(exampleCopy(), 'entities/memo.yaml', `${lines.join('\n')}\n`),
+    );
+    const value = (await c.call('check_naming', {}))
+      .structuredContent as Json & {
+      violations: Json[];
+    };
+    expect(value.total as number).toBeGreaterThan(100);
+    expect(value.violations).toHaveLength(100);
+    expect(value.nextCursor).toBe('100');
+  });
+
+  test('one error is enough for model-invalid: issueTotal 1', async () => {
+    const c = await start(
+      withFile(
+        exampleCopy(),
+        'entities/bad.yaml',
+        ['id: bad', 'name: 3', 'attributes: []', ''].join('\n'),
+      ),
+    );
+    const error = (
+      (await c.call('check_naming', {})).structuredContent as { error: Json }
+    ).error;
+    expect(error).toMatchObject({
+      code: 'model-invalid',
+      message: 'The model has 1 validation error(s); see validate_model',
+      issueTotal: 1,
+    });
+  });
+});

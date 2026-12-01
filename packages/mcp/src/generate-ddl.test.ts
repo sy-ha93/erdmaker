@@ -311,7 +311,7 @@ describe('generate_ddl', () => {
     expect(fs.counts.writeText).toBe(0);
   });
 
-  test('export-failed carries every DdlIssue of the answer as it is, warnings too; the message counts errors', async () => {
+  test('export-failed carries the errors of the answer only, not its warnings; the message counts them (lead’s ruling, phase 5 review)', async () => {
     const files = {
       ...tagColumnClashFiles(),
       'entities/memo.yaml': manyWarnings(2)['entities/memo.yaml']!,
@@ -328,10 +328,90 @@ describe('generate_ddl', () => {
       error: {
         code: 'export-failed',
         message: 'The DDL was not generated: 1 error(s)',
-        issues: core.issues,
-        issueTotal: 3,
+        issues: [core.issues[2]],
+        issueTotal: 1,
       },
     });
+  });
+
+  test('export-failed after 120 warnings: the one error is in issues and in the text', async () => {
+    const files = {
+      ...tagColumnClashFiles(),
+      'entities/memo.yaml': manyWarnings(120)['entities/memo.yaml']!,
+    };
+    const core = await coreExport(files, 'postgresql');
+    const errors = core.issues.filter((issue) => issue.severity === 'error');
+    expect(errors).toHaveLength(1);
+    expect(core.issues).toHaveLength(121);
+    const c = await start(files);
+    const result = await c.call('generate_ddl', { dialect: 'postgresql' });
+    expect(result.structuredContent).toEqual({
+      error: {
+        code: 'export-failed',
+        message: 'The DDL was not generated: 1 error(s)',
+        issues: errors,
+        issueTotal: 1,
+      },
+    });
+    expect(result.texts).toEqual([
+      [
+        'export-failed: The DDL was not generated: 1 error(s)',
+        'entities/tag.yaml:12:5: attribute "tag_nm" of entity "tag": column name "TAG_NO" is already used by attribute "tag_no" [duplicate-name]',
+      ].join('\n'),
+    ]);
+  });
+
+  test('exactly one line left: startLine 181 with maxLines 1 and startLine 180 with maxLines 2 give nextLine 182', async () => {
+    for (const [startLine, maxLines] of [
+      [181, 1],
+      [180, 2],
+    ] as const) {
+      const value = await ddl({ dialect: 'postgresql', startLine, maxLines });
+      expect(value).toMatchObject({
+        startLine,
+        lines: maxLines,
+        nextLine: 182,
+      });
+    }
+    const last = await ddl({
+      dialect: 'postgresql',
+      startLine: 182,
+      maxLines: 1,
+    });
+    expect(last.lines).toBe(1);
+    expect(Object.hasOwn(last, 'nextLine')).toBe(false);
+  });
+
+  test('the default maxLines is 500: a longer text gives 500 lines and nextLine 501', async () => {
+    const value = await ddl({ dialect: 'postgresql' }, manyWarnings(400));
+    expect(value.totalLines as number).toBeGreaterThan(500);
+    expect(value).toMatchObject({ startLine: 1, lines: 500, nextLine: 501 });
+  });
+
+  test('one error is enough for model-invalid: issueTotal 1', async () => {
+    const c = await start(
+      withFile(
+        exampleCopy(),
+        'entities/bad.yaml',
+        ['id: bad', 'name: 3', 'attributes: []', ''].join('\n'),
+      ),
+    );
+    const result = await c.call('generate_ddl', { dialect: 'postgresql' });
+    const error = (result.structuredContent as { error: Json }).error;
+    expect(error).toMatchObject({
+      code: 'model-invalid',
+      message: 'The model has 1 validation error(s); see validate_model',
+      issueTotal: 1,
+    });
+  });
+
+  test('appendix D.11 in mysql: with the changeset of D.6, 148 lines, 5,115 bytes', async () => {
+    const value = await ddl(
+      { dialect: 'mysql', changeset: D_ID },
+      withFile(exampleCopy(), changesetFile(D_ID), D6_TEXT),
+    );
+    expect(value.totalLines).toBe(148);
+    expect(bytes(value.text as string)).toBe(5115);
   });
 
   test('FR-10: the same files and input give the same result twice', async () => {
