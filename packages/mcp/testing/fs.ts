@@ -182,3 +182,38 @@ export function faultyFs(inner: FileSystemAdapter): FaultyFs {
   });
   return Object.assign(counted, { failWrite, failRemove });
 }
+
+/** A file that appears in `inner` just before a given adapter call. */
+export interface Stray {
+  /** The call it appears before: `<op> <path>` and which of those calls (1 for the first). */
+  before: string;
+  nth: number;
+  path: string;
+  text: string;
+}
+
+/**
+ * A counting adapter over `inner` where `stray.path` is written into
+ * `inner` right before the `nth` call `stray.before`: a file someone else
+ * put there after the server read the model.
+ */
+export function strayFs(inner: FileSystemAdapter, stray: Stray): CountingFs {
+  let seen = 0;
+  const watch = async (call: string) => {
+    if (call !== stray.before) return;
+    seen += 1;
+    if (seen === stray.nth) await inner.writeText(stray.path, stray.text);
+  };
+  return countingFs({
+    async readText(path) {
+      await watch(`readText ${path}`);
+      return inner.readText(path);
+    },
+    async list(dir) {
+      await watch(`list ${dir}`);
+      return inner.list(dir);
+    },
+    writeText: (path, text) => inner.writeText(path, text),
+    remove: (path) => inner.remove(path),
+  });
+}

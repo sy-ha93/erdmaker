@@ -50,6 +50,13 @@ export interface MainDeps {
   onCrash(handler: (error: unknown) => void): void;
 }
 
+/** How long the last stderr line may take before an exit goes on without it (the CLI's wait). */
+const EXIT_WAIT_MS = 1000;
+
+/** The last stderr write, settled when it is out or failed. */
+let written: Promise<void> = Promise.resolve();
+let stderrGuarded = false;
+
 const NODE: MainDeps = {
   stat,
   fileSystem: createNodeFileSystem,
@@ -57,10 +64,22 @@ const NODE: MainDeps = {
     serveStdio(() => factory());
   },
   writeError(line) {
-    process.stderr.write(`${line}\n`);
+    if (!stderrGuarded) {
+      stderrGuarded = true;
+      // A closed log channel (EPIPE) must not end the server.
+      process.stderr.on('error', () => undefined);
+    }
+    written = new Promise((done) => {
+      process.stderr.write(`${line}\n`, () => done());
+    });
   },
   exit(code) {
-    process.exit(code);
+    // As the CLI: the code holds should the process end first; the exit
+    // waits for the line, at most EXIT_WAIT_MS.
+    process.exitCode = code;
+    const timer = setTimeout(() => process.exit(code), EXIT_WAIT_MS);
+    timer.unref();
+    void written.then(() => process.exit(code));
   },
   onCrash(handler) {
     process.on('uncaughtException', handler);

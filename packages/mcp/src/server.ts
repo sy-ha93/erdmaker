@@ -6,7 +6,11 @@ import {
   type CallToolResult,
   type jsonSchemaValidator,
 } from '@modelcontextprotocol/server';
-import { guardAdapter, type ChangesetAuthor } from './changeset/index.js';
+import {
+  guardAdapter,
+  SaveRefused,
+  type ChangesetAuthor,
+} from './changeset/index.js';
 import { clientAuthor } from './client-info.js';
 import { errorResult, ToolFailure, type ToolErrorBody } from './errors.js';
 import { placeless } from './model.js';
@@ -112,6 +116,9 @@ export function createServer(options: ServerOptions): ErdmakerServer {
     try {
       if (error instanceof ToolFailure) {
         body = error.body;
+      } else if (error instanceof SaveRefused) {
+        // FR-11: the files as they are refused the save, not a fault of the server.
+        body = { code: 'io', message: describeError(error) };
       } else {
         const message = describeError(error);
         body = fs.rejectedByAdapter(error)

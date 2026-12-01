@@ -189,43 +189,21 @@ function valueNamesOf(file: string, text: string): Set<string> {
   return names;
 }
 
-/** The name of a member access (`a.b`, `a['b']`), when it is written out. */
-function memberName(node: ts.Node): string | undefined {
-  if (ts.isPropertyAccessExpression(node)) return node.name.text;
-  if (
-    ts.isElementAccessExpression(node) &&
-    ts.isStringLiteralLike(node.argumentExpression)
-  ) {
-    return node.argumentExpression.text;
-  }
-  return undefined;
-}
-
 /**
- * Whether a source text reads a member named `constructor` (`a.constructor`,
- * `a['constructor']`, `{ constructor: x } = a`): one read already gives
- * `Function` of a function. A class's own `constructor()` is no read.
+ * Whether a source text names `constructor` anywhere but in a class's own
+ * `constructor()`: an identifier or a string-like literal of that text, so
+ * `a.constructor`, `a['constructor']`, `{ constructor: x } = a`,
+ * `({ constructor } = a)`, `{ ['constructor']: x }` and
+ * `getOwnPropertyDescriptor(p, 'constructor')` alike (one read gives
+ * `Function` of a function). A name built at run time is not seen.
  */
 function reachesConstructor(file: string, text: string): boolean {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   let found = false;
   const visit = (node: ts.Node): void => {
-    if (memberName(node) === 'constructor') found = true;
     if (
-      ts.isBindingElement(node) &&
-      node.propertyName !== undefined &&
-      (ts.isIdentifier(node.propertyName) ||
-        ts.isStringLiteralLike(node.propertyName)) &&
-      node.propertyName.text === 'constructor'
-    ) {
-      found = true;
-    }
-    if (
-      ts.isBindingElement(node) &&
-      node.propertyName === undefined &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === 'constructor' &&
-      ts.isObjectBindingPattern(node.parent)
+      (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+      node.text === 'constructor'
     ) {
       found = true;
     }
@@ -431,6 +409,14 @@ describe('가져오기 판정기 자체의 시험', () => {
     ['const F = (() => 0).constructor;'],
     ["const F = x['constructor'];"],
     ['const { constructor: F } = () => 0;'],
+    ["const { ['constructor']: F } = f;"],
+    ['({ constructor: F } = f);'],
+    ['({ constructor } = f);'],
+    ["const F = Object.getOwnPropertyDescriptor(proto, 'constructor').value;"],
+    ['const o = { constructor: 1 };'],
+    ['const o = { constructor };'],
+    ["const o = { ['constructor']: 1 };"],
+    ['const n = error.constructor.name;'],
   ])(
     'reaching Function through constructor is refused: %s (3단계 리뷰)',
     (text) => {

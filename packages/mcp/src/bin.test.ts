@@ -2,6 +2,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import {
   cp,
   mkdir,
+  symlink,
   mkdtemp,
   readdir,
   readFile,
@@ -25,6 +26,9 @@ const EXAMPLE_DIR = join(REPO_DIR, 'format/v0/examples/shop');
 const CLI_BIN = join(REPO_DIR, 'packages/cli/dist/bin.js');
 
 const USAGE = 'Usage: erdmaker-mcp [<dir>] [--auto-apply]';
+
+/** The limit of every test that runs a child process. */
+const CHILD_MS = 30_000;
 
 /** The thirteen tools in the order of appendix A. */
 const TOOLS = [
@@ -67,7 +71,14 @@ beforeAll(async () => {
   base = await mkdtemp(join(tmpdir(), 'erdmaker-mcp-'));
 });
 
-afterEach(killAll);
+/** SDK clients over a stdio transport (each owns a child): closed after each test. */
+const clients = new Set<Client>();
+
+afterEach(async () => {
+  for (const client of clients) await client.close().catch(() => undefined);
+  clients.clear();
+  killAll();
+});
 
 afterAll(async () => {
   killAll();
@@ -109,11 +120,17 @@ interface Session {
   end(): Promise<Ended>;
   /** Waits for the child to end without touching stdin. */
   ended: Promise<Ended>;
+  /** The child itself. */
+  child: ChildProcess;
 }
 
 /** Starts the bin with `args` in `cwd` (the repository root by default). */
-function start(args: readonly string[], cwd = REPO_DIR): Session {
-  const child = spawn(process.execPath, [bin, ...args], {
+function start(
+  args: readonly string[],
+  cwd = REPO_DIR,
+  nodeArgs: readonly string[] = [],
+): Session {
+  const child = spawn(process.execPath, [...nodeArgs, bin, ...args], {
     cwd,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -173,6 +190,7 @@ function start(args: readonly string[], cwd = REPO_DIR): Session {
       return ended;
     },
     ended,
+    child,
   };
   return session;
 }
@@ -261,7 +279,7 @@ function runNode(
   });
 }
 
-describe('AC-13 erdmaker-mcp: stdio', () => {
+describe('AC-13 erdmaker-mcp: stdio', { timeout: CHILD_MS }, () => {
   /** One session over a copy of the example: initialize, tools/list, two calls, stdin closed. */
   let dir = '';
   let init: Json = {};
@@ -341,7 +359,7 @@ describe('AC-13 erdmaker-mcp: stdio', () => {
   });
 });
 
-describe('AC-13 erdmaker-mcp: 시작', () => {
+describe('AC-13 erdmaker-mcp: 시작', { timeout: CHILD_MS }, () => {
   test('AC-13 stdin closed at once: exit 0, stdout empty, the start line, nothing written', async () => {
     const dir = await exampleCopy();
     const ended = await start([dir]).end();
@@ -439,7 +457,7 @@ describe('AC-13 erdmaker-mcp: 시작', () => {
   });
 });
 
-describe('AC-14 변경안 폴더와 CLI', () => {
+describe('AC-14 변경안 폴더와 CLI', { timeout: CHILD_MS }, () => {
   test('AC-14 erdmaker validate gives the same output and exit code with and without .erdmaker/', async () => {
     const dir = await exampleCopy();
     const session = start([dir]);
@@ -477,7 +495,7 @@ describe('AC-14 변경안 폴더와 CLI', () => {
   });
 });
 
-describe('2026-07-28 클라이언트', () => {
+describe('2026-07-28 클라이언트', { timeout: CHILD_MS }, () => {
   test('a client pinned to 2026-07-28 over stdio: the author takes the client info of the request envelope', async () => {
     const dir = await exampleCopy();
     const client = new Client({ name: 'modern-client', version: '9.9' }, {
@@ -488,6 +506,7 @@ describe('2026-07-28 클라이언트', () => {
       args: [bin, dir],
       stderr: 'pipe',
     });
+    clients.add(client);
     try {
       await client.connect(transport);
       const result = await client.callTool({
@@ -509,5 +528,96 @@ describe('2026-07-28 클라이언트', () => {
     } finally {
       await client.close();
     }
+  });
+});
+
+describe('6단계 리뷰: 프로세스', { timeout: CHILD_MS }, () => {
+  /** stdout as its JSON-RPC lines; throws on a line that is not one. */
+  const jsonRpcLines = (stdout: string) =>
+    stdout
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => {
+        const message = JSON.parse(line) as Json;
+        expect(message.jsonrpc).toBe('2.0');
+        return message;
+      });
+
+  test.each([
+    [
+      'an exception',
+      "setTimeout(() => { throw new Error('boom\\nx'); }, 50);",
+      'Unexpected error: boom\\nx',
+    ],
+    [
+      'a rejection',
+      "setTimeout(() => { Promise.reject(new RangeError('rej')); }, 50);",
+      'Unexpected error: rej',
+    ],
+    // Node's default turns an unhandled rejection into an uncaught
+    // exception; this mode leaves it to the unhandledRejection handler alone.
+    [
+      'a rejection with --unhandled-rejections=warn-with-error-code',
+      "setTimeout(() => { Promise.reject(new RangeError('rej')); }, 50);",
+      'Unexpected error: rej',
+      ['--unhandled-rejections=warn-with-error-code'],
+    ],
+  ] as [string, string, string, string[]?][])(
+    '%s after the start: exit 2, the start line and one Unexpected error line, stdout JSON-RPC only',
+    async (_name, code, line, flags = []) => {
+      const dir = await exampleCopy();
+      const crash = join(await folder(), 'crash.cjs');
+      // Armed by the first stdout write (the answer to initialize), so the
+      // crash comes after the start and the answer, never before.
+      await writeFile(
+        crash,
+        [
+          'const write = process.stdout.write.bind(process.stdout);',
+          'let armed = true;',
+          'process.stdout.write = (...args) => {',
+          '  const done = write(...args);',
+          '  if (armed) {',
+          '    armed = false;',
+          `    ${code}`,
+          '  }',
+          '  return done;',
+          '};',
+          '',
+        ].join('\n'),
+      );
+      const session = start([dir], REPO_DIR, [...flags, '--require', crash]);
+      const response = await initialize(session);
+      expect(response.result).toBeDefined();
+      const ended = await session.ended;
+      expect(ended.code).toBe(2);
+      expect(ended.signal).toBeNull();
+      expect(ended.stderr).toBe(`${startLine(dir).slice(0, -1)}\n${line}\n`);
+      expect(jsonRpcLines(ended.stdout).map((m) => m.id)).toEqual([1]);
+    },
+  );
+
+  test('a closed stderr does not end the server: initialize answers, stdin closed: exit 0', async () => {
+    const dir = await exampleCopy();
+    const session = start([dir]);
+    session.child.stderr!.destroy();
+    const response = await initialize(session);
+    expect((response.result as Json).serverInfo).toMatchObject({
+      name: 'erdmaker',
+    });
+    const ended = await session.end();
+    expect(ended.code).toBe(0);
+  });
+
+  test('a symbolic link to a model folder starts: the start line names the link, exit 0', async () => {
+    const dir = await exampleCopy();
+    const link = join(await folder(), 'link');
+    await symlink(dir, link, 'dir');
+    const ended = await start([link]).end();
+    expect(ended).toEqual({
+      code: 0,
+      signal: null,
+      stdout: '',
+      stderr: startLine(link),
+    });
   });
 });

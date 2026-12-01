@@ -1,5 +1,5 @@
 import { loadModel, validateModel } from '@erdmaker/core';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { serve, type Connected } from '../testing/connect.js';
 import {
   exampleCopy,
@@ -19,7 +19,7 @@ import {
   over,
   unreadableEntityFiles,
 } from '../testing/fixtures.js';
-import { faultyFs, type CountingFs } from '../testing/fs.js';
+import { faultyFs, strayFs, type CountingFs } from '../testing/fs.js';
 
 type Json = Record<string, unknown>;
 
@@ -524,5 +524,69 @@ describe('apply_changeset: 4단계 리뷰', () => {
       errors: 2,
       warnings: 0,
     });
+  });
+});
+
+/** The lists of `entities` a run of `calls` makes on the example, the save's being the last. */
+async function entityLists(
+  calls: readonly [string, Json][],
+  autoApply: boolean,
+): Promise<number> {
+  const fs = over(exampleCopy());
+  const c = await serve(fs, { autoApply });
+  try {
+    for (const [tool, input] of calls) {
+      expect((await c.call(tool, input)).isError).toBe(false);
+    }
+  } finally {
+    await c.close();
+  }
+  return fs.calls.filter((call) => call === 'list entities').length;
+}
+
+const STRAY = 'entities/delivery.yaml';
+const STRAY_TEXT = [
+  'id: someone',
+  'name: 남의 파일',
+  'attributes: []',
+  '',
+].join('\n');
+const REFUSED = `Cannot save: ${STRAY} already exists and is not part of the model`;
+
+describe('apply_changeset: 6단계 리뷰', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('a file put where the save is to write, after the read: io with the core’s words, no stderr line, the changeset kept', async () => {
+    const calls: [string, Json][] = [
+      ['create_entity', D4],
+      ['apply_changeset', {}],
+    ];
+    const nth = await entityLists(calls, false);
+    const fs = strayFs(memoryFs(exampleCopy()), {
+      before: 'list entities',
+      nth,
+      path: STRAY,
+      text: STRAY_TEXT,
+    });
+    const logged = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const c = await serve(fs);
+    try {
+      expect((await c.call('create_entity', D4)).isError).toBe(false);
+      const changeset = await fs.readText(FILE);
+      const result = await c.call('apply_changeset', {});
+      expect(result.structuredContent).toEqual({
+        error: { code: 'io', message: REFUSED },
+      });
+      expect(logged).not.toHaveBeenCalled();
+      const files = await readAll(fs);
+      expect(files[FILE]).toBe(changeset);
+      expect(files[STRAY]).toBe(STRAY_TEXT);
+    } finally {
+      await c.close();
+    }
   });
 });

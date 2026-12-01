@@ -240,6 +240,8 @@ describe('인자 읽기', () => {
     [['a', 'b'], { ok: false, line: USAGE }],
     [['--auto-apply=1'], { ok: false, line: USAGE }],
     [['-'], { ok: false, line: USAGE }],
+    [['--'], { ok: false, line: USAGE }],
+    [['--', 'd'], { ok: false, line: USAGE }],
   ])('%j → %j', (argv, want) => {
     expect(parseArgs(argv)).toEqual(want);
   });

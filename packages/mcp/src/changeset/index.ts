@@ -13,7 +13,7 @@ export {
   type RecordCheck,
 } from './record.js';
 export { replayChangeset, runBatch, type Replay } from './run.js';
-export { saveModel } from './save.js';
+export { SaveRefused, saveModel } from './save.js';
 export {
   ChangesetIdError,
   chooseChangesetId,
