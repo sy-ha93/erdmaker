@@ -98,3 +98,87 @@ export function malformedListFs(
     },
   };
 }
+
+/** A write the test holds back until it lets it go. */
+export interface Gate {
+  /** Settles when the held write has been asked for. */
+  reached: Promise<void>;
+  /** Lets the held write go on. */
+  release(): void;
+}
+
+/** An adapter whose `writeText` of a gated path waits for the test. */
+export interface GatedFs extends CountingFs {
+  /** Holds the next `writeText` of `path` until `release()`. */
+  gate(path: string): Gate;
+}
+
+/**
+ * A counting adapter over `inner` whose next `writeText` of a gated path
+ * waits until the test releases it (FR-14 "함께 쓰는 대기열").
+ */
+export function gatedFs(inner: FileSystemAdapter): GatedFs {
+  const gates = new Map<string, { reach(): void; released: Promise<void> }>();
+  const counted = countingFs({
+    ...inner,
+    readText: (path) => inner.readText(path),
+    list: (dir) => inner.list(dir),
+    remove: (path) => inner.remove(path),
+    async writeText(path, text) {
+      const gate = gates.get(path);
+      if (gate !== undefined) {
+        gates.delete(path);
+        gate.reach();
+        await gate.released;
+      }
+      return inner.writeText(path, text);
+    },
+  });
+  return Object.assign(counted, {
+    gate(path: string): Gate {
+      let reach = () => {};
+      let release = () => {};
+      const reached = new Promise<void>((resolve) => {
+        reach = resolve;
+      });
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      gates.set(path, { reach, released });
+      return { reached, release };
+    },
+  });
+}
+
+/** An adapter whose `writeText` and `remove` fail on the paths switched on. */
+export interface FaultyFs extends CountingFs {
+  /** Paths whose `writeText` rejects with `EACCES`. */
+  readonly failWrite: Set<string>;
+  /** Paths whose `remove` rejects with `EACCES`. */
+  readonly failRemove: Set<string>;
+}
+
+/** The error the Node adapter passes on for a permission failure. */
+export const deniedError = (op: string, path: string): Error =>
+  Object.assign(new Error(`EACCES: permission denied, ${op} '${path}'`), {
+    code: 'EACCES',
+  });
+
+/** A counting adapter over `inner` with per-path write and remove faults. */
+export function faultyFs(inner: FileSystemAdapter): FaultyFs {
+  const failWrite = new Set<string>();
+  const failRemove = new Set<string>();
+  const counted = countingFs({
+    readText: (path) => inner.readText(path),
+    list: (dir) => inner.list(dir),
+    async writeText(path, text) {
+      if (failWrite.has(path)) throw deniedError('open', path);
+      return inner.writeText(path, text);
+    },
+    async remove(path) {
+      if (failRemove.has(path)) throw deniedError('unlink', path);
+      return inner.remove(path);
+    },
+  });
+  return Object.assign(counted, { failWrite, failRemove });
+}

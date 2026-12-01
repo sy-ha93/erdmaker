@@ -242,3 +242,47 @@ export const over = (files: Readonly<Files>): CountingFs =>
   countingFs(memoryFs(files));
 
 export type { CountingFs, FileSystemAdapter };
+
+/** A text of `n` code units (FR-10's limit is 1,000,000 of them). */
+export const hugeText = (n: number): string => 'a'.repeat(n);
+
+/** The changeset id of appendix D (fixed time and random value). */
+export const D_ID = '20261201t093012z-3f9a1c';
+
+/** Appendix D, call 4. */
+export const D4 = {
+  name: '배송',
+  physical: { name: 'DELIVERY' },
+  title: '배송 엔터티 추가',
+  attributes: [
+    {
+      name: '배송번호',
+      domain: 'number',
+      nullable: false,
+      physical: { name: 'DLVR_NO' },
+      primaryKey: true,
+    },
+    {
+      name: '배송일시',
+      domain: 'datetime',
+      physical: { name: 'DLVR_DTM' },
+    },
+  ],
+};
+
+/** Appendix D, call 5. */
+export const D5 = {
+  kind: 'non-identifying',
+  parent: 'order',
+  child: 'delivery',
+  verbPhrase: { parentToChild: '배송된다' },
+};
+
+/** Appendix D "키 ID의 충돌": the entity `delivery` with no primary key. */
+export const PKLESS_DELIVERY = {
+  name: '배송',
+  physical: { name: 'DELIVERY' },
+  attributes: [
+    { name: '배송순번', id: 'seq', domain: 'number', nullable: false },
+  ],
+};

@@ -166,6 +166,15 @@ export async function readChangeset(
   if (text === undefined) {
     throw await changesetNotFound(fs, opened.picked, `No changeset "${id}"`);
   }
+  return checkedChangeset(text, id, opened);
+}
+
+/** The changeset `id` of an opened model from its text, checked (FR-03). */
+export function checkedChangeset(
+  text: string,
+  id: string,
+  opened: Opened,
+): Changeset {
   const parsed = parseChangeset(text, id, opened.id);
   if (!parsed.ok) {
     throw new ToolFailure({
@@ -280,4 +289,40 @@ export async function seeModel(
     opened,
     view,
   };
+}
+
+/** A changeset read and checked, with its id. */
+export interface Pending {
+  id: string;
+  changeset: Changeset;
+}
+
+/**
+ * The changeset this server object has open for the opened model (FR-05
+ * 3.1, FR-07 1), read and checked. None when there is none or its file went
+ * away; then it is no longer open.
+ */
+export async function openChangeset(
+  fs: FileSystemAdapter,
+  openChangesets: Map<string, string>,
+  opened: Opened,
+): Promise<Pending | undefined> {
+  const { dir } = opened.picked;
+  const id = openChangesets.get(dir);
+  if (id === undefined) return undefined;
+  const text = await readChangesetText(fs, dir, id);
+  if (text === undefined) {
+    openChangesets.delete(dir);
+    return undefined;
+  }
+  return { id, changeset: checkedChangeset(text, id, opened) };
+}
+
+/** The errors and warnings among `issues` (FR-07 6). */
+export function issueCounts(issues: readonly Readonly<Issue>[]): {
+  errors: number;
+  warnings: number;
+} {
+  const errors = issues.filter((issue) => issue.severity === 'error').length;
+  return { errors, warnings: issues.length - errors };
 }

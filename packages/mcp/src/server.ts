@@ -1,11 +1,13 @@
 import type { FileSystemAdapter } from '@erdmaker/core';
 import {
+  CLIENT_INFO_META_KEY,
   fromJsonSchema,
   McpServer,
   type CallToolResult,
   type jsonSchemaValidator,
 } from '@modelcontextprotocol/server';
 import { guardAdapter, type ChangesetAuthor } from './changeset/index.js';
+import { clientAuthor } from './client-info.js';
 import { errorResult, ToolFailure } from './errors.js';
 import { inputProblem } from './input.js';
 import { instructionsFor } from './instructions.js';
@@ -21,6 +23,8 @@ import {
   type ToolDefinition,
 } from './tools/define.js';
 import { DESCRIPTIONS } from './tools/descriptions.js';
+import { applyTool } from './tools/apply.js';
+import { editTools } from './tools/edit.js';
 import { readTools } from './tools/read.js';
 
 /** The options of `createServer` (FR-01). */
@@ -42,6 +46,9 @@ export const SERVER_INFO = Object.freeze({
   name: 'erdmaker',
   version: '0.0.0',
 } as const);
+
+/** The `tool` of the `author` of a changeset the server makes (FR-03). */
+const TOOL = 'erdmaker-mcp';
 
 /** Lets every input through as it is: the handler checks it (decision 3). */
 const PASS_ALL: jsonSchemaValidator = {
@@ -70,11 +77,8 @@ function definitions(autoApply: boolean): ToolDefinition[] {
   const edit = editAnnotations(autoApply);
   return [
     ...readTools,
-    notYet('create_entity', edit),
-    notYet('add_attribute', edit),
-    notYet('create_relationship', edit),
-    notYet('rename', edit),
-    notYet('apply_changeset', APPLY),
+    ...editTools.map((tool) => ({ ...tool, annotations: edit })),
+    { ...applyTool, annotations: APPLY },
     notYet('validate_model', READ_ONLY),
     notYet('check_naming', READ_ONLY),
     notYet('generate_ddl', READ_ONLY),
@@ -109,16 +113,14 @@ export function createServer(options: ServerOptions): ErdmakerServer {
   async function handle(
     tool: ToolDefinition,
     input: Record<string, unknown>,
+    author: () => ChangesetAuthor,
   ): Promise<CallToolResult> {
     fs.startCall();
     const problem = inputProblem(tool.name, input);
     if (problem !== undefined) {
       return errorResult({ code: 'invalid-input', message: problem });
     }
-    const ctx: ToolContext = {
-      ...base,
-      author: (): ChangesetAuthor => ({}),
-    };
+    const ctx: ToolContext = { ...base, author };
     try {
       return await tool.run(input, ctx);
     } catch (error) {
@@ -149,7 +151,19 @@ export function createServer(options: ServerOptions): ErdmakerServer {
             ),
             annotations: tool.annotations,
           },
-          (input) => queue(() => handle(tool, input)),
+          (input, extra) =>
+            queue(() =>
+              handle(tool, input, () => ({
+                tool: TOOL,
+                toolVersion: SERVER_INFO.version,
+                ...clientAuthor(
+                  (
+                    extra.mcpReq.envelope as Record<string, unknown> | undefined
+                  )?.[CLIENT_INFO_META_KEY],
+                  server.server.getClientVersion(),
+                ),
+              })),
+            ),
         );
       }
       return server;
