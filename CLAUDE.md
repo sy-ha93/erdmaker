@@ -10,11 +10,12 @@
 
 ## 지금 상태
 
-모노레포 골격(pnpm 워크스페이스, 패키지 `core`·`cli`·`mcp`·`web`, CI `.github/workflows/ci.yml`)과 모델 파일 형식 초안(`format/v0/`)이 있다. F07(`ddl-import`)까지 들어왔다.
+모노레포 골격(pnpm 워크스페이스, 패키지 `core`·`cli`·`mcp`·`web`, CI `.github/workflows/ci.yml`)과 모델 파일 형식 초안(`format/v0/`)이 있다. F08(`mcp-server`)까지 들어왔다.
 
 - `core`: 형식 v0 모델 폴더를 메모리 모델로 읽고(`loadModel`) 다시 쓴다(`serializeModel`, `writeModel`). 스키마 검사와 파일 간 규칙(R01~R12), 프로젝트에서 모델 찾기(`findModels`, `validateProject`, P01·P02)를 한다. 파일 접근은 어댑터(`FileSystemAdapter`)로만 한다. 기본 진입점은 브라우저와 Node 양쪽에서 돌고, Node용 어댑터는 `@erdmaker/core/node`에 있다. 스키마는 `src/generated/schemas.ts`에 내장한다(생성물이다. 스키마를 고치면 `pnpm --filter @erdmaker/core generate:schemas`).
 - `cli`: `erdmaker validate <dir>`, `erdmaker check-naming <dir>`, `erdmaker export ddl <dir> --dialect <mysql|postgresql>`, `erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]` 넷(아래 "명령").
-- `mcp`, `web`: 아직 비어 있다.
+- `mcp`(F08): stdio MCP 서버와 실행 파일 `erdmaker-mcp`(아래 "명령"). 코어의 공개 함수만 부르는 얇은 층이고 코어는 고치지 않았다. 도구 13개: 읽기 다섯(`list_entities`, `get_entity`, `search_model`, `get_subject_area`, `lookup_term`), 편집 넷(`create_entity`, `add_attribute`, `create_relationship`, `rename`)과 `apply_changeset`, 검증 둘(`validate_model`, `check_naming`), 생성 하나(`generate_ddl`). 편집 도구는 모델 파일을 쓰지 않고 코어 명령을 **변경안** `<모델 폴더>/.erdmaker/changesets/<id>.json`에 쌓는다(한 서버에서 이어진 편집은 같은 변경안에. 처음 쓸 때 `.erdmaker/.gitignore`(`*`)를 없으면 만든다). 받을지는 "쌓인 명령 + 새 명령"을 `batch` 하나로 실행해 정하고, 만든 ID를 명령에 적어 두며 이주로 생긴 속성과 코어가 만든 키는 봉투의 `generated`·`generatedKeys`에 적는다. `apply_changeset`이 지금 파일에 그 `batch`를 다시 실행해 `writeChanges`로 쓰고 변경안 파일을 지운다(맞지 않으면 코어의 거부나 `changeset-stale`이고 파일이 남는다). `--auto-apply`면 변경안 없이 바로 쓴다. 읽기·검증·생성 도구는 파일 그대로를 보고 `changeset`을 주면 그 변경안을 얹은 보기를 본다. 호출마다 모델을 다시 읽고 호출은 하나씩 처리한다. 모델이 여럿이면 `model`(연 폴더 기준의 모델 폴더 경로)로 고른다. 실패는 모두 `isError` 결과이고 `structuredContent.error`에 `code`(코어의 `RejectionCode`와 서버의 `invalid-input`, `model-*`, `changeset-*`, `export-failed`, `io` 등), `message`, `issues`(코어의 `Issue` 그대로)가 있다. 목록은 `limit`·`cursor`로, DDL은 줄로(`startLine`, `maxLines`) 나눈다. 공개 이름은 `createServer({ fs, autoApply?, now?, random? })` 하나이고 메서드 `newMcpServer()`가 도구를 등록한 `McpServer`를 만든다. 변경안을 읽고 쓰고 다시 실행하는 모듈 `packages/mcp/src/changeset/`은 `@erdmaker/core`만 가져온다(F14가 브라우저에서 같은 형식을 쓸 때 코어로 옮길 수 있게. `boundary.test.ts`가 지킨다). 규칙은 `docs/specs/mcp-server.md`와 부록, 결정은 `docs/decisions/mcp-server.md`.
+- `web`: 아직 비어 있다.
 - `core`의 명령 API: `createEditor`가 돌려주는 편집기의 `execute`·`undo`·`redo`가 모델을 고치는 유일한 길이다. 명령은 평범한 JSON이고 종류마다 스키마가 있다(`commandSchemas`). 저장은 `writeChanges`(바뀐 파일만 쓰고 지운다), 새 파일 자리를 피하려면 `listReservedFiles`. 명령은 35종이다: 엔터티·속성·키·주제영역 명령과 `batch`의 17종(F03), 관계·서브타입 9종(`relationship.create`·`update`·`delete`, `subtype.create`·`update`·`delete`·`addMember`·`updateMember`·`removeMember`. F04), 그리고 사전 9종(`word.create`·`update`·`delete`, `term.create`·`update`·`delete`, `domain.create`·`update`·`delete`. F05). 관계를 만들면 부모 키가 자식으로 이주하고(`migratedFrom`), 부모 키가 바뀌면 자식과 손자까지 한 실행 안에서 따라 바뀐다. 롤네임이 필요한지는 실행 전에 순수 함수 `rolenameNeeds`로 물을 수 있다. 규칙은 `docs/specs/core-relationships.md`. 사전 명령은 사전 항목 하나만 바꾸고 엔터티 파일에 옮겨 적지 않으며, `writeChanges`가 사전 파일(모델 폴더 밖의 공용 사전 포함)도 쓴다(규칙은 `docs/specs/core-dictionary.md`).
 - `core`의 사전 조회: 순수 함수 `decomposeTerm`(이름을 사전 단어로 분해한 후보를 정해진 순서로 50개까지. 코어가 하나를 고르지 않는다), `namingFor`(이름의 기준: 적은 용어, 같은 이름의 용어, 분해), `resolveType`(속성의 `physical.types`, 도메인의 `physicalTypes`, 없으면 논리 타입을 `logical`로), `checkNaming`(속성마다 준수·위반·판정 불가와 준수율). `checkNamingProject`는 프로젝트의 모델마다 `validateProject`의 결과에 `checkNaming`을 더한다. 준수 검사는 검증기(`validateModel`)와 따로다. 규칙은 `docs/specs/core-dictionary.md`.
 - `core`의 DDL 내보내기(F06): 순수 함수 `exportDdl(모델, 방언)`이 물리 모델(범위가 `logical`인 것을 뺀다)에서 DDL 글 하나(`text`), 문제(`DdlIssue`, 26개 `code`), 만든 것의 수(`counts`)를 낸다. 검증 오류가 있는 모델과 내보내기 오류가 하나라도 있으면 `text`는 `''`이다. 같은 모델이면 바이트까지 같은 글이다. 내장 방언은 `ddlDialects.mysql`·`ddlDialects.postgresql`(얼려 있다)이고, 방언은 인터페이스 `DdlDialect`라 코어를 고치지 않고 세 번째 방언을 만들어 넘길 수 있다(`cli`의 `third-dialect.test.ts`). `exportDdlProject`는 프로젝트의 모델마다 `validateProject`의 결과에 `ddl`을 더한다(오류 없는 모델에만). 예제의 기대 글은 `packages/core/src/ddl/golden/shop.{postgresql,mysql}.sql`이다. 사전 색인에 도메인의 출처 맵 `domainSources`가 더해졌다. 규칙은 `docs/specs/ddl-export.md`와 부록.
@@ -35,17 +36,17 @@
 
 ## 기술 스택
 
-| 영역        | 선택                                                                                |
-| ----------- | ----------------------------------------------------------------------------------- |
-| 언어        | TypeScript, pnpm 워크스페이스                                                       |
-| 패키지      | `core`(모델·명령·검증), `cli`, `mcp`, `web`                                         |
-| 캔버스      | React Flow (xyflow). 채택 여부는 `spikes/canvas-perf` 판정(백로그 P4) 뒤에 확정한다 |
-| 자동 배치   | elkjs                                                                               |
-| 실행 방식   | PWA. 폴더 접근은 File System Access API, 변경 감지는 FileSystemObserver             |
-| Git 읽기    | 화면은 isomorphic-git, CLI는 시스템의 `git`                                         |
-| SQL 파서    | 코어 안의 자체 파서(의존성 없음. `docs/specs/ddl-import.md`의 결정 1)               |
-| MCP         | 공식 TypeScript SDK, stdio                                                          |
-| 테스트·린트 | Vitest, ESLint, Prettier                                                            |
+| 영역        | 선택                                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| 언어        | TypeScript, pnpm 워크스페이스                                                                                    |
+| 패키지      | `core`(모델·명령·검증), `cli`, `mcp`, `web`                                                                      |
+| 캔버스      | React Flow (xyflow). 채택 여부는 `spikes/canvas-perf` 판정(백로그 P4) 뒤에 확정한다                              |
+| 자동 배치   | elkjs                                                                                                            |
+| 실행 방식   | PWA. 폴더 접근은 File System Access API, 변경 감지는 FileSystemObserver                                          |
+| Git 읽기    | 화면은 isomorphic-git, CLI는 시스템의 `git`                                                                      |
+| SQL 파서    | 코어 안의 자체 파서(의존성 없음. `docs/specs/ddl-import.md`의 결정 1)                                            |
+| MCP         | 공식 TypeScript SDK v2 `@modelcontextprotocol/server` 2.4.0(Apache-2.0), stdio. 입력 검사는 Ajv(코어와 같은 8.x) |
+| 테스트·린트 | Vitest, ESLint, Prettier                                                                                         |
 
 코어는 브라우저와 Node 양쪽에서 돈다. 파일 접근은 어댑터로 분리한다.
 
@@ -57,7 +58,7 @@
 corepack enable pnpm     # 한 번만. package.json의 packageManager에 적힌 pnpm을 쓴다
 pnpm install
 pnpm build
-pnpm test                # pnpm build 뒤에. 약 2분 20초 걸린다
+pnpm test                # pnpm build 뒤에. 약 2분 40초 걸린다
 pnpm lint                # ESLint, prettier --check, 패키지마다 테스트 포함 타입 검사. pnpm build 뒤에
 pnpm format              # prettier --write
 pnpm validate:format     # pnpm build 뒤에. 예제 모델(format/v0/examples/shop)을 형식 v0로 검사
@@ -68,7 +69,7 @@ docker compose -f docker-compose.test.yml down -v         # 끝나면
 
 - 설치는 `pnpm install`로 한다. 루트에서 `npm install`을 쓰지 않는다. 워크스페이스 패키지를 연결하지 않고 `package-lock.json`을 다시 만든다.
 - **`pnpm build`가 먼저다.** `test`, `lint`, `validate:format`은 `packages/*/dist`를 읽는다. 빌드 없이 돌리면 `TS2307`이나 파일 없음으로 실패한다(맞는 실패다).
-- `pnpm test`가 약 2분 20초(2026-12-01에 142초쯤) 걸리는 것은 시간 테스트(`*.perf.test.ts`. F07의 가져오기 둘이 혼자 약 30초) 때문이다. 다른 테스트가 모두 끝난 뒤 한 파일씩 돈다(`vitest.config.ts`의 `perf` 프로젝트). 처리 시간을 비교하므로 다른 일과 겹치면 흔들릴 수 있다.
+- `pnpm test`는 약 2분 40초(2026-12-02에 156초쯤, 200파일 6,572 통과 3 건너뜀) 걸린다. F08 전에는 143초였고 `packages/mcp`의 테스트가 약 13초를 더했다. 시간 테스트(`*.perf.test.ts`. F07의 가져오기 둘이 혼자 약 30초)는 다른 테스트가 모두 끝난 뒤 한 파일씩 돈다(`vitest.config.ts`의 `perf` 프로젝트). 처리 시간을 비교하므로 다른 일과 겹치면 흔들릴 수 있다. F08의 테스트 가운데 긴 것은 363 테이블 모델을 만들어 쓰는 `packages/mcp/src/large.test.ts`(혼자 약 50초)와 빌드한 실행 파일을 자식 프로세스로 띄우는 `bin.test.ts`다. 이 둘이 CPU를 쓰므로 다른 일과 겹친 실행에서는 코어의 시간 한도 5초인 테스트(예: `command/hostile.test.ts`. 혼자 돌면 2초 안쪽)가 넘을 수 있다.
 - `pnpm lint`의 끝은 `pnpm -r typecheck`다. `core`·`cli`·`mcp`의 `src/**/*.test.ts`까지 `tsc --noEmit`으로 본다.
 - `validate:format`은 `node packages/cli/dist/bin.js validate format/v0/examples/shop`이다. `npm run validate:format`도 된다.
 - 스키마(`format/v0/schema/`)를 고치면 `pnpm --filter @erdmaker/core generate:schemas`로 내장 스키마를 다시 만든다. 잊으면 테스트가 실패한다.
@@ -140,6 +141,34 @@ docker compose -f docker-compose.test.yml down -v         # 끝나면
 | 0         | 모델을 썼다(경고와 읽지 못한 문장은 상관없다)                                                                                   |
 | 1         | 가져오기 오류가 있어 쓰지 않았다(예: 읽을 수 있는 `CREATE TABLE`이 없음 `[no-tables]`)                                          |
 | 2         | 가져오지 못함: 위의 사용법 줄, 모르는 방언, 파일과 출력 폴더의 문제, 쓰기 실패, 닫힌 출력, 예기치 못한 오류. stdout은 비어 있다 |
+
+### `erdmaker-mcp [<dir>] [--auto-apply]`
+
+빌드한 뒤 `node packages/mcp/dist/bin.js [<dir>] [--auto-apply]`로 부른다(`packages/mcp`의 `bin` 이름이 `erdmaker-mcp`다. npm 배포는 아직이다). 사람이 치는 명령이 아니라 MCP 클라이언트(Claude Code 등)가 띄우는 stdio 서버다. 규칙은 `docs/specs/mcp-server.md`의 FR-01과 부록 E.
+
+- **인자**: 어느 순서로든 온다. `<dir>`은 없거나 하나이고 없으면 현재 폴더다. 모델 폴더나 프로젝트 폴더이고 모델은 `validate`와 같이 찾는다. 모델이 없어도 시작하고 도구를 부를 때 `no-model`이다. `-`로 시작하는 `<dir>`은 `./-x`처럼 준다.
+- **`--auto-apply`**: 편집 도구가 변경안을 만들지 않고 명령을 바로 실행해 모델 파일을 쓴다(결과에 `applied: true`와 `written`). 기본은 꺼짐이고 그때 편집 도구는 모델 파일을 쓰지 않는다. 켜는 길은 이 인자 하나다(환경 변수나 설정 파일이 없다).
+- **stdout**: MCP 프로토콜의 JSON-RPC 줄만 나간다. 서버의 글은 모두 stderr로 간다.
+- **stderr**: 시작하면 `erdmaker-mcp: serving <dir의 절대 경로> (auto-apply <on|off>)` 한 줄. 그 뒤에는 호출 안의 예기치 못한 오류(도구 오류 `internal`)마다 `Unexpected error in <도구>: <문구>` 한 줄, 프로세스가 죽을 때 `Unexpected error: <문구>` 한 줄뿐이다. 줄은 `validate`와 같은 한 줄 규칙을 따른다. stderr가 닫혀도 서버는 끝나지 않는다.
+- **시작의 실패**(종료 2, stderr에 한 줄, stdout은 비어 있다): `<dir>`이 둘 이상, `--auto-apply`가 둘 이상, `-`로 시작하는 다른 인자(`--`, `--auto-apply=1` 포함), 빈 인자는 `Usage: erdmaker-mcp [<dir>] [--auto-apply]`. 없거나 폴더가 아니면 `Not a folder: <dir>`, 그 밖의 `stat` 실패는 `Cannot read <dir>: <이유>`. 두 줄의 `<dir>`은 준 그대로다.
+- **끝**: stdin이 닫히면 종료 0이다. 그때 처리 중인 호출에는 답하지 않는다. 시작한 뒤 잡히지 않은 예외와 거부는 `Unexpected error: <문구>`와 종료 2다. 호출 하나의 실패는 프로세스를 죽이지 않고 그 호출의 도구 오류가 된다.
+- **서버 정보**: 이름 `erdmaker`, 버전 `0.0.0`, 능력은 `tools`(`listChanged: false`)뿐이다. `instructions`는 부록 E.3의 영어 한 문단이다.
+- **열린 변경안**은 서버 프로세스가 기억한다. 서버를 다시 띄우면 남은 변경안은 `apply_changeset { changeset: <id> }`처럼 ID로 가리킨다(`changeset` 없이 부르면 `changeset-not-found`이고 대기 중인 ID들이 실린다). 버리려면 `<모델 폴더>/.erdmaker/changesets/`의 그 파일을 지운다. `.erdmaker/`는 모델의 일부가 아니라 `validate`·`check-naming`·`export ddl`의 결과가 같다.
+- **Claude Code에 등록**(부록 E.1. `<저장소>`와 `<폴더>`는 절대 경로다. `--` 뒤가 서버의 인자이고, 지우기는 `claude mcp remove erdmaker`):
+
+  ```bash
+  pnpm build
+  claude mcp add erdmaker -- node <저장소>/packages/mcp/dist/bin.js <폴더>
+  # 자동 적용을 켤 때
+  claude mcp add erdmaker -- node <저장소>/packages/mcp/dist/bin.js <폴더> --auto-apply
+  ```
+
+  등록 줄의 꼴은 Claude Code 2.1.333의 `claude mcp add --help`로 확인했다. 등록해 에이전트에게 시켜 보는 것(스펙의 AC-15)과 `.mcp.json`(부록 E.2)은 아직 돌려 보지 않았다.
+
+| 종료 코드 | 뜻                                                                                                                                  |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 0         | stdin이 닫혀 끝났다                                                                                                                 |
+| 2         | 시작하지 못함(위의 사용법 줄, `Not a folder`, `Cannot read`. stdout은 비어 있다)이나 예기치 못한 오류로 끝남(`Unexpected error: …`) |
 
 ## 문서 위치
 

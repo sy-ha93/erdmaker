@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/mcp-server.md](../analysis/mcp-server.md) · **결정 기록**: [docs/decisions/mcp-server.md](../decisions/mcp-server.md) (D-00~D-05)
 **브랜치**: `feature/mcp-server` · **기준 커밋**: `docs/handoff/mcp-server-base.txt`(`5c2d9d1`)
 **기준선**: `docs/handoff/mcp-server-baseline.txt`(테스트 파일 166개(165 통과, 1 건너뜀), 5,539 통과, 3 건너뜀). 리드가 관문 `pre`를 적힌 그대로 돌려 통과했다: 같은 수, `pnpm test` 143초(겹치지 않은 실행. 기준선 파일의 154.24초는 겹친 실행이다)
-**상태**: 진행 중 (단계 6 끝, 다음은 단계 7)
+**상태**: 단계 7 끝 (문서까지. AC-15는 리드가 병합 전에 한다)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 S1~S17은 스펙에 이미 들어갔다(D-05). 그래서 분석 2장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(시제품이 돌린 결과), 3장(구현자가 정해야 했던 모양. 아래 2장의 "계획에서 정한 것"으로 옮겼다), 4장(라이선스), 6장(재사용과 자리), 7장(위험)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 절로 스펙을 찾아 읽는다.
 
@@ -761,10 +761,10 @@ export function main(argv: readonly string[], deps?: MainDeps): Promise<void>; /
 
 **목표**: FR-15의 문서가 고쳐지고 AC-01~AC-26이 닫혔다. · **위험**: 낮음 · **분량**: 0.3일 · **요구사항**: FR-15 · **AC**: AC-15(리드), AC-16을 닫는다
 
-- [ ] 7.1 `CLAUDE.md`: "지금 상태"의 `mcp` 줄, 기술 스택 표의 MCP 행(`@modelcontextprotocol/server` 2.x, Apache-2.0), "명령"에 `### erdmaker-mcp [<dir>] [--auto-apply]` 절(부르기, 시작의 실패와 종료 코드, stdout·stderr, 등록 예 E.1), `pnpm test`의 새로 잰 시간과 날짜. 예의 출력은 실제로 돌린 것. `pnpm exec prettier --write CLAUDE.md`.
-- [ ] 7.2 `docs/planning.md` 5.3절의 MCP 행과 4.1절의 변경안 설명, `docs/format-v0.md`의 `.erdmaker/` 한 줄, `docs/stage1-backlog.md` F08의 상태(F14는 손대지 않는다), `docs/specs/core-commands.md` 3장의 "봉투는 F08·F14가 정한다"에 이 스펙의 FR-03을 가리키는 말(F03의 스펙이고 FR-15가 고치라고 한 곳이다. 이 기능의 스펙 두 파일은 고치지 않는다).
-- [ ] 7.3 **검증**: `bash docs/handoff/mcp-server-gate.sh 7`(단계 6의 실제 수보다 줄지 않음을 본다). 7장 "임시 동작"이 모두 지워졌는지 본다. 커밋(`Document the MCP server`). 스테이징: 다섯 문서와 `docs/plans/mcp-server.md`.
-- [ ] 7.4 **AC-15 (리드, 사람이 한 번)**: 부록 E.1대로 등록하고 "예제 모델에 배송 엔터티를 추가하고 주문과 연결해 줘"를 시킨다. 변경안 파일이 생기는지, 적용 뒤 반영되는지, `erdmaker validate <사본>`이 종료 0인지. 조건 키워드를 받는지, 결과의 글과 `structuredContent` 가운데 무엇을 보이는지, 결과 크기의 한도, `claude mcp add -s project`의 `.mcp.json`과 부록 E.2. 날짜, 버전, 도구의 차례를 결정 기록에(임시 폴더의 경로는 적지 않는다). 끝나면 `claude mcp remove erdmaker`.
+- [x] 7.1 `CLAUDE.md`: "지금 상태"의 `mcp` 줄, 기술 스택 표의 MCP 행(`@modelcontextprotocol/server` 2.x, Apache-2.0), "명령"에 `### erdmaker-mcp [<dir>] [--auto-apply]` 절(부르기, 시작의 실패와 종료 코드, stdout·stderr, 등록 예 E.1), `pnpm test`의 새로 잰 시간과 날짜. 예의 출력은 실제로 돌린 것. `pnpm exec prettier --write CLAUDE.md`.
+- [x] 7.2 `docs/planning.md` 5.3절의 MCP 행과 4.1절의 변경안 설명, `docs/format-v0.md`의 `.erdmaker/` 한 줄, `docs/stage1-backlog.md` F08의 상태(F14는 손대지 않는다), `docs/specs/core-commands.md` 3장의 "봉투는 F08·F14가 정한다"에 이 스펙의 FR-03을 가리키는 말(F03의 스펙이고 FR-15가 고치라고 한 곳이다. 이 기능의 스펙 두 파일은 고치지 않는다).
+- [x] 7.3 **검증**: `bash docs/handoff/mcp-server-gate.sh 7`(단계 6의 실제 수보다 줄지 않음을 본다). 7장 "임시 동작"이 모두 지워졌는지 본다. 커밋(`Document the MCP server`). 스테이징: 다섯 문서와 `docs/plans/mcp-server.md`.
+- [ ] 7.4 **AC-15 (리드, 사람이 한 번. 단계 7의 구현 담당은 하지 않았다. 리드에게 남긴다)**: 부록 E.1대로 등록하고 "예제 모델에 배송 엔터티를 추가하고 주문과 연결해 줘"를 시킨다. 변경안 파일이 생기는지, 적용 뒤 반영되는지, `erdmaker validate <사본>`이 종료 0인지. 조건 키워드를 받는지, 결과의 글과 `structuredContent` 가운데 무엇을 보이는지, 결과 크기의 한도, `claude mcp add -s project`의 `.mcp.json`과 부록 E.2. 날짜, 버전, 도구의 차례를 결정 기록에(임시 폴더의 경로는 적지 않는다). 끝나면 `claude mcp remove erdmaker`.
 - [ ] 7.5 **조건 키워드를 받지 못할 때**(7.4의 결과로만, 리드가 지시할 때만): 스펙 7장의 대안대로 `tools/list`에 내는 스키마에서만 `allOf`·`if`·`then`·`else`·`oneOf`·`not`을 빼고 검사와 `schemas.test.ts`는 온전한 스키마로. `server.test.ts`·`bin.test.ts`에 "낸 스키마에 그 키워드가 없다"와 "검사는 여전히 조건을 본다"를 더한다. 따로 커밋(`Leave the conditional keywords out of the published tool schemas`). 그 뒤 관문 `stage=7`을 다시 돌린다. 분량 약 0.1일.
 
 **관문**: 문서 다섯이 고쳐졌고 열쇠말이 있음, `prettier --check CLAUDE.md`, 단계 6의 실제 수(파일마다·거른 AC마다 포함)보다 줄지 않음.
@@ -1245,6 +1245,8 @@ echo "gate $stage: passed" >&2
 | 4    | 2026-12-02 | 190         | 6,292 | 3      | 163             | 새 파일 아홉: `edit` 46, `commands` 23, `c3` 13, `apply` 18, `auto-apply` 8, `state` 7, `record-flow` 16, `limits` 4, `matrix-edit` 73 통과(하한 44·20·12·18·8·6·14·4·73). 관문 `gate 4: passed` |
 | 5    | 2026-12-02 | 195         | 6,433 | 3      | 164             | 새 파일 다섯: `validate-model` 26, `check-naming` 16, `generate-ddl` 17, `stale-all` 14, `matrix-check` 33 통과(하한 18·12·14·13·33). 관문 `gate 5: passed` |
 | 6    | 2026-12-02 | 202         | 6,524 | 3      | 165             | 새 파일 일곱: `main` 24, `bin` 19, `scenario` 17, `same-result` 27, `large-list` 1, `large-naming` 1, `large-ddl` 1 통과(하한 6·14·14·20·1·1·1). AC-01·03·12·13·14가 그 파일에서 통과. 관문 `gate 6: passed`(셋째 실행. 아래 "시간") |
+| 6 리뷰 | 2026-12-02 | 200         | 6,572 | 3      | 156             | 커밋 `48c4f1e`(단계 6 리뷰 대응) 뒤 리드의 관문 6. 큰 모델 세 파일이 `large.test.ts` 하나가 되어 파일이 둘 줄었다. 이 수를 `docs/handoff/mcp-server-stage6-counts.json`에 적었다(관문 7이 견주는 기준) |
+| 7    | 2026-12-02 | 200         | 6,572 | 3      | 176, 159        | 문서만 바꿨다. 수는 단계 6 리뷰 뒤와 같다. 관문을 두 번 돌려 둘 다 `gate 7: passed`(둘째는 계획의 기록까지 마친 최종 상태). 두 실행 모두 다른 리뷰 작업과 겹쳤다(부하 평균 4~6. 아래 "시간") |
 
 ### 정한 세부
 
@@ -1334,7 +1336,7 @@ echo "gate $stage: passed" >&2
 - [x] 2. `package.test.ts`가 `bin`이 없음을 단언한다(단계 0에서 생김. 단계 6에서 `{ 'erdmaker-mcp': 'dist/bin.js' }`로 바꾼다). **단계 6에서 지웠다**: `package.test.ts`의 "has the bin erdmaker-mcp at dist/bin.js (FR-01)"가 그 값을 단언한다.
 - [x] 3. `ToolContext.author()`가 빈 객체다(단계 3에서 생김. 단계 4에서 `clientAuthor`로 채운다). **단계 4에서 지웠다**: `tool`, `toolVersion`, `clientAuthor(…)`를 돌려준다.
 
-단계 7의 검증 전에 셋 다 지워져 있어야 한다.
+단계 7의 검증 전에 셋 다 지워져 있어야 한다. **단계 7에서 확인했다**: 셋 다 `[x]`이고 지운 단계가 적혀 있다.
 
 ### 깨뜨려 확인한 것
 
@@ -1373,12 +1375,23 @@ echo "gate $stage: passed" >&2
 - 단계 5: 관문의 `pnpm exec vitest run` 164초(겹치지 않음. 단계 4보다 1초 길다). 새 다섯 파일은 합쳐 약 12초(작업자에 나뉘어 돈다. 가장 긴 것은 `validate-model` 약 3.1초, `stale-all` 약 2.8초)다. 기준 143초에서 +21초로 목표 +40초 안이다. 관문 한 번 전체 3분 17초. `- [x] 5.8`은 이 관문과 커밋 뒤의 관문으로 닫았다.
 - 단계 6: 관문의 `pnpm exec vitest run` 165초(셋째 실행. 단계 5보다 1초 길고 기준 143초에서 +22초로 목표 +40초 안이다). 새 일곱 파일만 따로 돌리면 벽시계 약 17초이고 파일마다 `large-naming` 약 19초, `large-ddl` 약 18.5초, `bin` 약 10.6초, `large-list` 약 10초, `same-result` 약 7.3초, `main` 약 1.6초다(작업자에 나뉘어 돈다). 관문 한 번 전체 약 4분. **앞의 두 실행은 실패했다**: 코어의 시간 한도 5초인 테스트가 CPU 경쟁으로 넘었다(첫째: `command/hostile.test.ts`의 "taken: exactly 100000 values" 5.3초와 `ddl-import/tables.test.ts`의 130,000 스키마 5.3초, 테스트 235초. 둘째: 앞의 것 하나 5.5초, 테스트 178초). 그 테스트는 혼자 돌면 1.9초다. 그때 이 컴퓨터에서 리뷰어의 검사와 다른 일(Gradle 데몬 등. 부하 평균 13)이 함께 돌았고, 부하가 내려간 셋째 실행은 통과했다. 큰 모델 세 파일과 `bin`의 자식 프로세스가 CPU를 더 쓰므로 겹친 실행에서 이 코어 테스트가 흔들릴 수 있다(리드에게 알린다). 시간 한도는 고치지 않았다.
 
+- 단계 7: 관문의 `pnpm exec vitest run` 176초(200파일, 6,572 통과, 3 건너뜀). 다른 리뷰 작업과 겹친 실행이다(시작 때 부하 평균 약 2, 끝날 때 약 6). 단계 6 리뷰 뒤 리드의 겹치지 않은 실행은 156초였고 `CLAUDE.md`에는 그 값을 적었다(기준 143초에서 +13초로 목표 +40초 안이다). 실패한 테스트는 없었다(`command/hostile.test.ts`의 "taken: exactly 100000 values"가 3.2초, 한도 5초). 관문 한 번 전체 3분 33초. 계획의 기록을 마친 뒤 둘째 실행: 테스트 159초, 같은 수, 실패 없음, 관문 전체 3분 13초.
+
 ### 의존성과 라이선스 (단계 0)
 
 - **남은 확인 1(잠금 파일의 꼴)**: `pnpm --filter @erdmaker/mcp add`(pnpm 10.34.9) 뒤 `pnpm-lock.yaml`에 `'@modelcontextprotocol/client@2.4.0'`, `'@modelcontextprotocol/core@2.4.0'`, `'@modelcontextprotocol/server@2.4.0'`이 따옴표 안에 적혔고 관문 8의 정규식이 정확히 그 셋을 뽑는다. `zod`는 `4.6.7` 하나다. 잠금 파일의 `packages/mcp` 항목: 의존성 `@modelcontextprotocol/server` `^2.4.0` → `2.4.0`, `ajv` `^8.20.0` → `8.20.0`, devDependency `@modelcontextprotocol/client` `^2.4.0` → `2.4.0`. SDK 셋은 `peerDependencies`·`optionalDependencies`가 없다.
 - **남은 확인 2(오프라인 설치)**: `pnpm install --frozen-lockfile --offline`이 이 컴퓨터에서 종료 0이다("Lockfile is up to date … Already up to date"). 관문 8을 고칠 일이 없다.
 - **라이선스**(잠금 파일의 `snapshots`에서 `@modelcontextprotocol/server`, `ajv`, `@modelcontextprotocol/client`의 의존성을 따라가 설치본의 `package.json`으로 확인): `@modelcontextprotocol/server`·`core`·`client` 2.4.0 Apache-2.0, `zod` 4.6.7 MIT, `ajv` 8.20.0 MIT, `fast-deep-equal` 3.1.3 MIT, `json-schema-traverse` 1.0.0 MIT, `require-from-string` 2.0.2 MIT, `fast-uri` 3.1.9 BSD-3-Clause, 그리고 클라이언트만(테스트): `cross-spawn` 7.0.6 MIT, `eventsource` 3.0.7 MIT, `eventsource-parser` 3.1.1 MIT, `jose` 6.2.19 MIT, `pkce-challenge` 5.0.2 MIT, `path-key` 3.1.1 MIT, `shebang-command` 2.0.0 MIT, `shebang-regex` 3.0.0 MIT, `isexe` 2.0.0 ISC, `which` 2.0.2 ISC. 모두 19개이고 GPL·AGPL·약한 카피레프트·라이선스 없음이 없다. 잠금 파일에 새로 든 것은 SDK 셋, `zod`, `eventsource`, `eventsource-parser`, `jose`, `pkce-challenge`이고 나머지는 이미 있었다.
 - 분석 4장은 `cross-spawn` 7.1.2라 적었지만 잠금 파일은 저장소에 이미 있던 7.0.6을 쓴다(같은 MIT. 클라이언트의 범위 안이다). 결과에 상관없다.
+
+### 단계 7 (문서, 2026-12-02)
+
+- **고친 문서**(FR-15의 다섯): `CLAUDE.md`("지금 상태"의 머리 줄과 `mcp` 줄, `web` 줄을 따로, 기술 스택의 MCP 행, `pnpm test`의 줄 둘, "명령"의 `### erdmaker-mcp [<dir>] [--auto-apply]` 절), `docs/planning.md`(4.1절의 변경안 설명에 자리·수명·자동 적용, 5.3절의 MCP 행을 v2 `@modelcontextprotocol/server` 2.4.0·Apache-2.0으로, 표 아래 "확인하지 않았다"에서 MCP SDK를 뺌), `docs/format-v0.md`(폴더 구조 아래에 `.erdmaker/` 한 문단), `docs/stage1-backlog.md`(F08의 **상태** 줄. F07처럼 "구현 완료, 병합 전"이고 AC-15가 남았다고 적었다. F14는 손대지 않았다), `docs/specs/core-commands.md`(3장 범위의 "봉투는 F08·F14가 정한다"에 `mcp-server.md`의 FR-03을 가리키는 말). 이 기능의 스펙 두 파일, 분석, 결정 기록, `packages/`는 고치지 않았다.
+- **`CLAUDE.md`의 확인**: 적은 것을 계획에서 옮기지 않고 코드와 빌드한 실행 파일로 확인했다. `pnpm build` 뒤 `node packages/mcp/dist/bin.js`로: 사용법 줄(`a b`, `--auto-apply --auto-apply`, `-x`, 빈 인자, `--`, `--auto-apply=1`)이 모두 종료 2·stdout 0바이트, 없는 경로와 파일이 `Not a folder: <준 그대로>`, 읽기 권한 없는 폴더 아래가 `Cannot read <dir>: EACCES: …`·종료 2, 예제와 인자 없음(현재 폴더)이 시작 줄(절대 경로, `auto-apply on/off`)과 닫힌 stdin에 종료 0, `dist/bin.js` 첫 줄이 `#!/usr/bin/env node`. JSON-RPC 세션(임시 폴더의 예제 사본): `initialize`의 `serverInfo`가 `erdmaker`/`0.0.0`, 능력이 `tools.listChanged: false`, `tools/list`가 도구 13개와 그 `annotations`, stdout의 줄이 모두 JSON-RPC, `create_entity`가 변경안 하나와 `.erdmaker/.gitignore`(`*` 줄바꿈)를 쓰고 모델 파일은 그대로이며 그때 `erdmaker validate`가 엔터티 10·종료 0, `--auto-apply`는 `.erdmaker/` 없이 `entities/delivery.yaml`을 씀, 빈 폴더의 `list_entities`가 `no-model`, **새 프로세스에서 `changeset` 없는 `apply_changeset`은 `changeset-not-found`(대기 중인 ID들)이고 ID를 주면 적용되어 변경안 파일이 지워지고 `validate`가 엔터티 11**(그래서 "열린 변경안은 서버 프로세스가 기억한다"를 적었다). 코드에서 읽은 것: `main.ts`(인자, `stat`의 `ENOENT`·`ENOTDIR`, stderr 오류 처리기, `onCrash`), `server.ts`의 `Unexpected error in <도구>` 줄, `errors.ts`의 코드 목록, `schemas/tools.ts`의 쪽 크기, `index.ts`의 `createServer`, `package.json`의 의존성. 설치된 `package.json`에서 `@modelcontextprotocol/server` 2.4.0·Apache-2.0(의존성 `zod`·`@modelcontextprotocol/core` 둘), `ajv` 8.20.0·MIT. `git diff <기준 커밋> HEAD -- packages/core packages/cli`가 비어 있다(코어를 고치지 않음). `claude mcp add --help`·`claude mcp remove --help`(Claude Code 2.1.333)로 등록 줄의 꼴. 시험에 쓴 사본은 세션의 임시 폴더에 두었고 저장소에 남기지 않았다.
+- **수**: `pnpm test`의 수(200파일, 6,572 통과)는 관문 7의 실행과 `docs/handoff/mcp-server-stage6-counts.json`이 같다. 시간은 리드가 준 단계 6 리뷰 뒤의 겹치지 않은 실행(156초)을 `CLAUDE.md`에 적었다. 이번 실행(176초)은 겹쳤다.
+- **형식**: `CLAUDE.md`는 `pnpm exec prettier --check`를 지난다. `docs/` 아래 고친 파일 넷과 이 계획은 고치기 전부터 `prettier --ignore-path /dev/null --check`를 지나지 않던 파일이라 통째로 다시 쓰지 않았다(고친 줄만 손으로 맞췄다).
+- **계획과 다른 것**: 커밋 메시지는 리드의 지시대로 `F08 phase 7: documents`다(7.3의 `Document the MCP server` 대신). 스테이징은 7.3대로 다섯 문서와 이 계획이다.
+- **남긴 것**: 7.4(AC-15, Claude Code에 등록해 사람이 한 번)와 그 결과에 달린 7.5는 리드의 일이라 하지 않았다. `CLAUDE.md`의 등록 절에 "아직 돌려 보지 않았다"고 적었고, AC-15를 마치면 그 문장과 부록 E.2의 확인을 고친다.
 
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
 
@@ -1596,5 +1609,5 @@ echo "gate $stage: passed" >&2
 
 ---
 
-Last Updated: 2026-12-02 01:25
-Status: 진행 중 (단계 6 끝, 단계 7 앞)
+Last Updated: 2026-12-02 02:25
+Status: 단계 7 끝 (AC-15, 7.4는 리드가 병합 전에)
