@@ -193,3 +193,11 @@ Codex가 코어 수준에서 따로 돌려 확인한 것: 부록 B.1의 11건(�
 | 경미: `lookup_term.domains`의 키가 정수 꼴 ID(`10`, `2`)에서 후보의 차례가 아니다                        | 차례를 지키는 객체(Proxy)로 낸다 / 스펙을 JSON 객체의 실제 차례로 고친다 | 스펙을 고친다(FR-08)    | JSON 객체의 키 차례는 클라이언트가 기댈 것이 아니고, 연결 자체(ID → 데이터)는 맞다. Proxy는 결과 객체를 다루는 다른 코드(자르기, 글로 만들기)에 새 위험을 들인다 |
 
 두 지적 모두 코드를 고치지 않았으므로 다시 리뷰할 수정 커밋이 없다.
+
+## D-09: AC-15, Claude Code에 붙여 해 본 것 (2026-12-02)
+
+- **누가 어떻게**: 리드(에이전트)가 이 컴퓨터의 Claude Code 2.1.333을 따로 띄워(`claude -p`, 모델은 Sonnet) 했다. 사람이 터미널에서 친 것이 아니다. 사용자의 Claude Code 설정은 건드리지 않았다: 임시 폴더에서 `claude mcp add -s project erdmaker -- node <저장소>/packages/mcp/dist/bin.js <예제의 사본>`으로 그 폴더의 `.mcp.json`만 만들고 `--mcp-config .mcp.json --strict-mcp-config`로 붙였다. 서버의 도구는 `--allowedTools`로 미리 허용했다.
+- **1회차(도구 13개 모두 허용)**, 시킨 말 "예제 모델에 배송 엔터티를 추가하고 주문과 연결해 줘": 서버가 연결되고 도구 13개가 보였다. 부른 차례는 `list_entities` → `get_entity`×3 → `get_subject_area` → `search_model` → `validate_model`·`check_naming` → `lookup_term`×5 → `get_subject_area` → `create_entity`(변경안이 생김, 명령 7개) → `create_relationship`(같은 변경안, 8개) → `validate_model {changeset}` → `apply_changeset` → `validate_model` → `generate_ddl`. `erdmaker validate <사본>`은 종료 0, 엔터티 11·관계 12. **에이전트는 적용하라는 말이 없었는데도 스스로 적용했다**(도구를 미리 허용했기 때문에 Claude Code의 권한 확인이 없었다).
+- **2회차(AC-15의 두 걸음대로)**: 새 사본에서 `apply_changeset`만 막고(`--disallowedTools`) 같은 말을 시켰다. 변경안 파일 `.erdmaker/changesets/<id>.json`과 `.erdmaker/.gitignore`가 생겼고 모델 파일은 그대로였다(`validate` 종료 0, 엔터티 10). 에이전트는 "아직 반영되지 않았다"고 답했다. 이어 새 세션(새 서버 프로세스)에서 "대기 중인 변경안을 적용해 줘"를 시키니 `apply_changeset {changeset}` → `validate_model` → `get_entity`를 불렀고, 변경안 파일이 지워지고 `validate`가 종료 0, 엔터티 11·관계 12였다. 처음에 `model: "shop"`을 주어 `model-not-found`(`Models: .`)를 받고 고쳐 불렀다.
+- **확인된 것(스펙 7장의 남은 둘)**: 조건 키워드(`allOf`·`if`·`oneOf`)가 든 스키마의 도구를 Claude Code가 받아 불렀다(계획 7.5의 대안은 필요 없었다). 결과의 JSON이 에이전트에게 보였다. 결과 크기의 한도는 재지 않았다.
+- **알아 둘 것**: 서버 쪽에 사람 확인이 없다는 결정(D-01)의 결과가 그대로 보였다. 도구를 미리 허용하면 에이전트가 묻지 않고 적용한다. 사람의 관문은 Claude Code의 권한 확인이고, `apply_changeset`을 허용 목록에 넣지 않는 것이 그 관문을 지키는 길이다. 화면의 수락·거절은 F14다.

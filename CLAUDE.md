@@ -163,7 +163,7 @@ docker compose -f docker-compose.test.yml down -v         # 끝나면
   claude mcp add erdmaker -- node <저장소>/packages/mcp/dist/bin.js <폴더> --auto-apply
   ```
 
-  등록 줄의 꼴은 Claude Code 2.1.333의 `claude mcp add --help`로 확인했다. 등록해 에이전트에게 시켜 보는 것(스펙의 AC-15)과 `.mcp.json`(부록 E.2)은 아직 돌려 보지 않았다.
+  등록 줄의 꼴은 Claude Code 2.1.333의 `claude mcp add --help`로 확인했다. 등록해 에이전트에게 시켜 보는 것(스펙의 AC-15)은 2026-12-02에 같은 버전으로 해 보았다: `claude mcp add -s project`가 쓴 `.mcp.json`으로 붙였고, 예제의 사본에서 변경안이 생기고 적용 뒤 `erdmaker validate`가 종료 0이었다(`docs/decisions/mcp-server.md`의 D-09).
 
 | 종료 코드 | 뜻                                                                                                                                  |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------- |

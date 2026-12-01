@@ -169,7 +169,7 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 
 ### F08 `mcp-server` (3일)
 
-- **상태**: 구현 완료, 병합 전 (2026-12-02). AC-15(Claude Code에 등록해 사람이 한 번 시켜 보기)는 병합 전에 리드가 한다. 스펙·분석·계획·결정 기록은 `docs/specs`, `docs/analysis`, `docs/plans`, `docs/decisions`의 `mcp-server.md`(스펙의 부록은 `docs/specs/mcp-server-appendix.md`). 실행 파일은 `erdmaker-mcp [<dir>] [--auto-apply]`, 도구 13개, 변경안은 `<모델 폴더>/.erdmaker/changesets/<id>.json`이다. 코어는 고치지 않았다. 변경안을 읽고 쓰는 모듈(`packages/mcp/src/changeset/`)은 `@erdmaker/core`만 가져오므로 F14가 그대로 쓰거나 코어로 옮길 수 있다.
+- **상태**: 구현 완료, 병합 전 (2026-12-02). AC-15(Claude Code에 등록해 한 번 시켜 보기)는 2026-12-02에 했다(결정 기록 D-09). 스펙·분석·계획·결정 기록은 `docs/specs`, `docs/analysis`, `docs/plans`, `docs/decisions`의 `mcp-server.md`(스펙의 부록은 `docs/specs/mcp-server-appendix.md`). 실행 파일은 `erdmaker-mcp [<dir>] [--auto-apply]`, 도구 13개, 변경안은 `<모델 폴더>/.erdmaker/changesets/<id>.json`이다. 코어는 고치지 않았다. 변경안을 읽고 쓰는 모듈(`packages/mcp/src/changeset/`)은 `@erdmaker/core`만 가져오므로 F14가 그대로 쓰거나 코어로 옮길 수 있다.
 - **범위**: stdio MCP 서버. 읽기(`list_entities`, `get_entity`, `search_model`, `get_subject_area`, `lookup_term`), 편집(`create_entity`, `add_attribute`, `create_relationship`, `rename`, `apply_changeset`), 검증(`validate_model`, `check_naming`), 생성(`generate_ddl`). 편집 도구는 `.erdmaker/changesets/`에 변경안 파일을 만들고, `apply_changeset`이나 자동 적용 설정으로 반영한다.
 - **제외**: HTTP 전송, DB 도구(`introspect_database` 등), 버전 도구(`commit`, `open_pull_request` 등), `lint`, `generate_migration`.
 - **수용 기준**:

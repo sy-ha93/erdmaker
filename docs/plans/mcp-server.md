@@ -764,7 +764,7 @@ export function main(argv: readonly string[], deps?: MainDeps): Promise<void>; /
 - [x] 7.1 `CLAUDE.md`: "지금 상태"의 `mcp` 줄, 기술 스택 표의 MCP 행(`@modelcontextprotocol/server` 2.x, Apache-2.0), "명령"에 `### erdmaker-mcp [<dir>] [--auto-apply]` 절(부르기, 시작의 실패와 종료 코드, stdout·stderr, 등록 예 E.1), `pnpm test`의 새로 잰 시간과 날짜. 예의 출력은 실제로 돌린 것. `pnpm exec prettier --write CLAUDE.md`.
 - [x] 7.2 `docs/planning.md` 5.3절의 MCP 행과 4.1절의 변경안 설명, `docs/format-v0.md`의 `.erdmaker/` 한 줄, `docs/stage1-backlog.md` F08의 상태(F14는 손대지 않는다), `docs/specs/core-commands.md` 3장의 "봉투는 F08·F14가 정한다"에 이 스펙의 FR-03을 가리키는 말(F03의 스펙이고 FR-15가 고치라고 한 곳이다. 이 기능의 스펙 두 파일은 고치지 않는다).
 - [x] 7.3 **검증**: `bash docs/handoff/mcp-server-gate.sh 7`(단계 6의 실제 수보다 줄지 않음을 본다). 7장 "임시 동작"이 모두 지워졌는지 본다. 커밋(`Document the MCP server`). 스테이징: 다섯 문서와 `docs/plans/mcp-server.md`.
-- [ ] 7.4 **AC-15 (리드, 사람이 한 번. 단계 7의 구현 담당은 하지 않았다. 리드에게 남긴다)**: 부록 E.1대로 등록하고 "예제 모델에 배송 엔터티를 추가하고 주문과 연결해 줘"를 시킨다. 변경안 파일이 생기는지, 적용 뒤 반영되는지, `erdmaker validate <사본>`이 종료 0인지. 조건 키워드를 받는지, 결과의 글과 `structuredContent` 가운데 무엇을 보이는지, 결과 크기의 한도, `claude mcp add -s project`의 `.mcp.json`과 부록 E.2. 날짜, 버전, 도구의 차례를 결정 기록에(임시 폴더의 경로는 적지 않는다). 끝나면 `claude mcp remove erdmaker`.
+- [x] 7.4 **AC-15 (리드, 사람이 한 번. 단계 7의 구현 담당은 하지 않았다. 리드에게 남긴다)**: 부록 E.1대로 등록하고 "예제 모델에 배송 엔터티를 추가하고 주문과 연결해 줘"를 시킨다. 변경안 파일이 생기는지, 적용 뒤 반영되는지, `erdmaker validate <사본>`이 종료 0인지. 조건 키워드를 받는지, 결과의 글과 `structuredContent` 가운데 무엇을 보이는지, 결과 크기의 한도, `claude mcp add -s project`의 `.mcp.json`과 부록 E.2. 날짜, 버전, 도구의 차례를 결정 기록에(임시 폴더의 경로는 적지 않는다). 끝나면 `claude mcp remove erdmaker`.
 - [ ] 7.5 **조건 키워드를 받지 못할 때**(7.4의 결과로만, 리드가 지시할 때만): 스펙 7장의 대안대로 `tools/list`에 내는 스키마에서만 `allOf`·`if`·`then`·`else`·`oneOf`·`not`을 빼고 검사와 `schemas.test.ts`는 온전한 스키마로. `server.test.ts`·`bin.test.ts`에 "낸 스키마에 그 키워드가 없다"와 "검사는 여전히 조건을 본다"를 더한다. 따로 커밋(`Leave the conditional keywords out of the published tool schemas`). 그 뒤 관문 `stage=7`을 다시 돌린다. 분량 약 0.1일.
 
 **관문**: 문서 다섯이 고쳐졌고 열쇠말이 있음, `prettier --check CLAUDE.md`, 단계 6의 실제 수(파일마다·거른 AC마다 포함)보다 줄지 않음.
@@ -1610,4 +1610,4 @@ echo "gate $stage: passed" >&2
 ---
 
 Last Updated: 2026-12-02 02:25
-Status: 단계 7 끝 (AC-15, 7.4는 리드가 병합 전에)
+Status: 단계 7 끝. AC-15는 2026-12-02에 리드가 했다(결정 기록 D-09). 7.5는 필요 없었다(조건 키워드가 든 스키마를 Claude Code가 받았다)

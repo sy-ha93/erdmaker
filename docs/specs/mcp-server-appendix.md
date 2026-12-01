@@ -406,7 +406,7 @@ claude mcp add erdmaker -- node <저장소>/packages/mcp/dist/bin.js <폴더> --
 }
 ```
 
-이 꼴은 돌려 보지 않았다(`claude mcp add -s project`가 쓰는 파일을 AC-15 때 견준다).
+AC-15 때(2026-12-02, Claude Code 2.1.333) `claude mcp add -s project`가 쓴 파일은 이 꼴에 `"type": "stdio"`와 `"env": {}`가 더 있었고, 그 파일로 붙여 도구 13개가 보였다.
 
 ### E.3 서버의 `instructions`
 
