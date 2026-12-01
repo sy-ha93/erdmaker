@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/mcp-server.md](../analysis/mcp-server.md) · **결정 기록**: [docs/decisions/mcp-server.md](../decisions/mcp-server.md) (D-00~D-05)
 **브랜치**: `feature/mcp-server` · **기준 커밋**: `docs/handoff/mcp-server-base.txt`(`5c2d9d1`)
 **기준선**: `docs/handoff/mcp-server-baseline.txt`(테스트 파일 166개(165 통과, 1 건너뜀), 5,539 통과, 3 건너뜀). 리드가 관문 `pre`를 적힌 그대로 돌려 통과했다: 같은 수, `pnpm test` 143초(겹치지 않은 실행. 기준선 파일의 154.24초는 겹친 실행이다)
-**상태**: 대기 (단계 0/7)
+**상태**: 진행 중 (단계 0 끝, 다음은 단계 1/7)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 S1~S17은 스펙에 이미 들어갔다(D-05). 그래서 분석 2장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(시제품이 돌린 결과), 3장(구현자가 정해야 했던 모양. 아래 2장의 "계획에서 정한 것"으로 옮겼다), 4장(라이선스), 6장(재사용과 자리), 7장(위험)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 절로 스펙을 찾아 읽는다.
 
@@ -258,9 +258,9 @@ F06·F07과 같다: 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다.
 
 **목표**: `packages/mcp`가 의존성 넷을 가지고 빌드·타입 검사·테스트에 들어가며, SDK의 쓸 이름이 2장 6대로 풀린다. · **위험**: 중간 · **분량**: 0.25일 · **요구사항**: FR-01(패키지와 의존성), 스펙 7장의 첫 줄 · **AC**: 없다
 
-- [ ] 0.1 **의존성**: `pnpm --filter @erdmaker/mcp add @modelcontextprotocol/server@^2.4.0 ajv@^8.20.0`, `pnpm --filter @erdmaker/mcp add -D @modelcontextprotocol/client@^2.4.0`. `package.json`의 의존성이 FR-01의 넷 그대로인지 본다. 잠금 파일에 든 `@modelcontextprotocol/{server,client,core}`가 모두 `2.4.0`이고 `zod`가 `4.6.7`인지 본다. 다르면 멈추고 알린다(라이선스를 다시 본다). 이어서 `pnpm install --frozen-lockfile --offline`이 이 컴퓨터에서 도는지 본다(6장 "남은 확인"). 루트 `package.json`은 고치지 않는다.
-- [ ] 0.2 **배선**: `tsconfig.test.json`에 `"rootDir": "../.."`, `"include": ["src", "testing"]`. `tsconfig.json`은 그대로. `src/index.ts`는 그대로(0바이트).
-- [ ] 0.3 **도우미**: `packages/mcp/testing/connect.ts`(권고 서명):
+- [x] 0.1 **의존성**: `pnpm --filter @erdmaker/mcp add @modelcontextprotocol/server@^2.4.0 ajv@^8.20.0`, `pnpm --filter @erdmaker/mcp add -D @modelcontextprotocol/client@^2.4.0`. `package.json`의 의존성이 FR-01의 넷 그대로인지 본다. 잠금 파일에 든 `@modelcontextprotocol/{server,client,core}`가 모두 `2.4.0`이고 `zod`가 `4.6.7`인지 본다. 다르면 멈추고 알린다(라이선스를 다시 본다). 이어서 `pnpm install --frozen-lockfile --offline`이 이 컴퓨터에서 도는지 본다(6장 "남은 확인"). 루트 `package.json`은 고치지 않는다.
+- [x] 0.2 **배선**: `tsconfig.test.json`에 `"rootDir": "../.."`, `"include": ["src", "testing"]`. `tsconfig.json`은 그대로. `src/index.ts`는 그대로(0바이트).
+- [x] 0.3 **도우미**: `packages/mcp/testing/connect.ts`(권고 서명):
 
   ```ts
   export interface Called {
@@ -281,10 +281,10 @@ F06·F07과 같다: 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다.
 
   기본 클라이언트 정보는 `{ name: 'claude-code', version: '2.1.333' }`(부록 D.6의 바이트가 그 값이다).
 
-- [ ] 0.4 **테스트**: `src/package.test.ts` "패키지"(4개 이상): `package.json`의 의존성이 넷 그대로(키의 집합과 범위), `private: true`, `license: 'Apache-2.0'`, `type: 'module'`, `bin`이 아직 없음(**임시. 7장 "임시 동작"의 2**. 단계 6에서 `{ 'erdmaker-mcp': 'dist/bin.js' }`로 바꾼다), `ajv/dist/2020.js`의 `Ajv2020`을 `{ allErrors: true, strict: false }`로 만들어 `commandSchemas` 하나를 공통 스키마와 함께 컴파일할 때 `console.*`가 불리지 않음.
-- [ ] 0.5 **테스트**: `src/sdk.test.ts` "SDK 2.4.0"(7개 이상): `fromJsonSchema(스키마, 모두 받는 검사기)`로 등록한 도구에서 (1) `tools/list`가 스키마를 그대로 냄 (2) 처리기가 `{ name: 3, zz: 1 }`을 그대로 받음 (3) `arguments` 없이 부르면 `{}` (4) `structuredContent`와 `isError: true`를 함께 (5) `capabilities: { tools: { listChanged: false } }`가 `false`로 보임 (6) 모르는 도구는 `-32602` (7) `server.server.getClientVersion()`이 클라이언트의 `{ name, version }`.
-- [ ] 0.6 **깨뜨려 확인할 것**: (1) 검사기를 주지 않음 → `sdk.test.ts`의 (2)가 실패 (2) `listChanged: false`를 뺌 → `sdk.test.ts`의 (5)가 실패.
-- [ ] 0.7 **검증**: `bash docs/handoff/mcp-server-gate.sh 0`. 커밋(`Set up the MCP package and its dependencies`). 스테이징: `git add packages/mcp/package.json packages/mcp/tsconfig.test.json packages/mcp/testing/connect.ts packages/mcp/src/package.test.ts packages/mcp/src/sdk.test.ts pnpm-lock.yaml docs/plans/mcp-server.md`.
+- [x] 0.4 **테스트**: `src/package.test.ts` "패키지"(4개 이상): `package.json`의 의존성이 넷 그대로(키의 집합과 범위), `private: true`, `license: 'Apache-2.0'`, `type: 'module'`, `bin`이 아직 없음(**임시. 7장 "임시 동작"의 2**. 단계 6에서 `{ 'erdmaker-mcp': 'dist/bin.js' }`로 바꾼다), `ajv/dist/2020.js`의 `Ajv2020`을 `{ allErrors: true, strict: false }`로 만들어 `commandSchemas` 하나를 공통 스키마와 함께 컴파일할 때 `console.*`가 불리지 않음.
+- [x] 0.5 **테스트**: `src/sdk.test.ts` "SDK 2.4.0"(7개 이상): `fromJsonSchema(스키마, 모두 받는 검사기)`로 등록한 도구에서 (1) `tools/list`가 스키마를 그대로 냄 (2) 처리기가 `{ name: 3, zz: 1 }`을 그대로 받음 (3) `arguments` 없이 부르면 `{}` (4) `structuredContent`와 `isError: true`를 함께 (5) `capabilities: { tools: { listChanged: false } }`가 `false`로 보임 (6) 모르는 도구는 `-32602` (7) `server.server.getClientVersion()`이 클라이언트의 `{ name, version }`.
+- [x] 0.6 **깨뜨려 확인할 것**: (1) 검사기를 주지 않음 → `sdk.test.ts`의 (2)가 실패 (2) `listChanged: false`를 뺌 → `sdk.test.ts`의 (5)가 실패.
+- [x] 0.7 **검증**: `bash docs/handoff/mcp-server-gate.sh 0`. 커밋(`Set up the MCP package and its dependencies`). 스테이징: `git add packages/mcp/package.json packages/mcp/tsconfig.test.json packages/mcp/testing/connect.ts packages/mcp/src/package.test.ts packages/mcp/src/sdk.test.ts pnpm-lock.yaml docs/plans/mcp-server.md`.
 
 **관문**: 새 파일 둘의 하한(5장 표), 잠금 파일의 SDK 판, `package.json`. 단계 1부터 `pnpm-lock.yaml`은 이 커밋 뒤로 바뀌지 않는다.
 
@@ -1224,10 +1224,14 @@ echo "gate $stage: passed" >&2
 | 단계 | 날짜       | 테스트 파일 | 통과  | 건너뜀 | `pnpm test`(초) | 비고                                    |
 | ---- | ---------- | ----------- | ----- | ------ | --------------- | --------------------------------------- |
 | pre  | 2026-12-01 | 166         | 5,539 | 3      | 143             | 리드. 리뷰 1회차 전의 스크립트로 돌렸다 |
+| 0    | 2026-12-01 | 168         | 5,552 | 3      | 143             | 새 파일 둘: `package` 4, `sdk` 9 통과(하한 4·7). 관문 `gate 0: passed` |
 
 ### 정한 세부
 
 - `io`와 `internal`의 가름(2장 24): 리드의 판정(2026-12-01). `io`는 어댑터 호출 자신이 거부한 값(또는 그것을 `cause`로 단 오류)뿐이고, 어댑터가 이상한 값을 돌려주어 코어가 던진 `TypeError`는 `internal`이다. `malformedList`에서 던지는 것은 `loadModel`과 `validateProject`다(리뷰 2회차: `entry.name.endsWith is not a function`). 행렬의 `internal` 행에서 도구마다 받은 문구를 여기 적는다.
+- `testing/connect.ts`(단계 0): 0.3의 서명 그대로이고 기본 클라이언트 정보를 `DEFAULT_CLIENT_INFO`로 낸다. `call(name)`처럼 `args`를 주지 않으면 요청에 `arguments` 키가 없다(`sdk.test.ts`의 "인자 없음"이 이 길을 쓴다). `texts`는 `content`의 `text` 항목만 차례대로 모은다. `close()`는 클라이언트를 닫고 서버를 닫는다.
+- `package.test.ts`(단계 0)가 컴파일하는 명령 스키마는 `attribute.create`다. 기본 설정의 `Ajv2020`이 이 스키마에서 엄격 모드 알림 둘(`allowUnionTypes`)을 쓰므로 `strict: false`를 빼면 테스트가 실패한다. 공통 스키마는 저장소의 `format/v0/schema/common.schema.json`을 읽어 `addSchema`로 준다. 컴파일한 검사기가 맞는 명령을 받고 `name`이 빠진 명령을 `must have required property 'name'`로 거부하는 것도 본다(Ajv 자신의 문구).
+- `sdk.test.ts`(단계 0)는 0.5의 일곱에 둘을 더했다: 2장 6의 이름들이 풀린다(`CLIENT_INFO_META_KEY`가 `io.modelcontextprotocol/clientInfo`, 서버 뿌리의 `InMemoryTransport`, `serveStdio`, 클라이언트 뿌리의 `Client`·`InMemoryTransport`), `connect()`의 기본 클라이언트 정보가 `claude-code`/`2.1.333`. 모르는 도구는 `callTool`이 `code: -32602`인 오류로 거부된다(도구 결과가 아니다). SDK는 2장 6과 스펙 2장의 시제품 줄대로 돌았다(구현자 규칙 6에 걸린 것 없음).
 
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
@@ -1239,9 +1243,31 @@ echo "gate $stage: passed" >&2
 
 ### 깨뜨려 확인한 것
 
+단계 0은 제품 코드가 없어 0.1(의존성)을 먼저 하고 테스트를 썼다. 첫 실행에서 `package.test.ts`의 Ajv 테스트가 실패했다(테스트의 `dataType`을 글로 적은 잘못. 공통 정의는 `{ base }` 객체다. 테스트를 고쳤다). 그 밖의 실패는 아래 변이로 보았다. 변이는 모두 되돌렸다.
+
+| 변이                                                                         | 실패한 테스트                                                                                                   |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 0.6 (1) `fromJsonSchema`에 검사기를 주지 않음(SDK 안의 Ajv)                  | `sdk.test.ts`의 (2) "receives the arguments unchanged"(도구 오류가 됨)와 (3) "receives {}"(처리기가 불리지 않음) |
+| 0.6 (2) `capabilities: { tools: {} }`(`listChanged: false`를 뺌)             | `sdk.test.ts`의 (5) "tools.listChanged: false reaches the client"(받은 값 `{ listChanged: true }`)              |
+| `Ajv2020({ allErrors: true })`(`strict: false`를 뺌)                         | `package.test.ts`의 "compiles a command schema … without writing to the console"                               |
+| `package.json`에 `bin` `{ 'erdmaker-mcp': 'dist/bin.js' }`                   | `package.test.ts`의 "has no bin yet"                                                                            |
+| `package.json`의 `dependencies`에 `yaml`을 더함                              | `package.test.ts`의 "has exactly the dependencies of FR-01"                                                     |
+| `connect.ts`의 기본 클라이언트 판을 `2.1.334`로                              | `sdk.test.ts`의 "connect() sends the client info of appendix D.6 by default"                                    |
+
 ### 시간
 
+- 단계 0: 관문의 `pnpm exec vitest run` 143초(다른 일과 겹치지 않음. 기준 143초와 같다. 새 두 파일은 합쳐 1초 안쪽), 관문 한 번 전체(빌드, 테스트, 린트, 형식, 설치 확인) 2분 51초.
+
+### 의존성과 라이선스 (단계 0)
+
+- **남은 확인 1(잠금 파일의 꼴)**: `pnpm --filter @erdmaker/mcp add`(pnpm 10.34.9) 뒤 `pnpm-lock.yaml`에 `'@modelcontextprotocol/client@2.4.0'`, `'@modelcontextprotocol/core@2.4.0'`, `'@modelcontextprotocol/server@2.4.0'`이 따옴표 안에 적혔고 관문 8의 정규식이 정확히 그 셋을 뽑는다. `zod`는 `4.6.7` 하나다. 잠금 파일의 `packages/mcp` 항목: 의존성 `@modelcontextprotocol/server` `^2.4.0` → `2.4.0`, `ajv` `^8.20.0` → `8.20.0`, devDependency `@modelcontextprotocol/client` `^2.4.0` → `2.4.0`. SDK 셋은 `peerDependencies`·`optionalDependencies`가 없다.
+- **남은 확인 2(오프라인 설치)**: `pnpm install --frozen-lockfile --offline`이 이 컴퓨터에서 종료 0이다("Lockfile is up to date … Already up to date"). 관문 8을 고칠 일이 없다.
+- **라이선스**(잠금 파일의 `snapshots`에서 `@modelcontextprotocol/server`, `ajv`, `@modelcontextprotocol/client`의 의존성을 따라가 설치본의 `package.json`으로 확인): `@modelcontextprotocol/server`·`core`·`client` 2.4.0 Apache-2.0, `zod` 4.6.7 MIT, `ajv` 8.20.0 MIT, `fast-deep-equal` 3.1.3 MIT, `json-schema-traverse` 1.0.0 MIT, `require-from-string` 2.0.2 MIT, `fast-uri` 3.1.9 BSD-3-Clause, 그리고 클라이언트만(테스트): `cross-spawn` 7.0.6 MIT, `eventsource` 3.0.7 MIT, `eventsource-parser` 3.1.1 MIT, `jose` 6.2.19 MIT, `pkce-challenge` 5.0.2 MIT, `path-key` 3.1.1 MIT, `shebang-command` 2.0.0 MIT, `shebang-regex` 3.0.0 MIT, `isexe` 2.0.0 ISC, `which` 2.0.2 ISC. 모두 19개이고 GPL·AGPL·약한 카피레프트·라이선스 없음이 없다. 잠금 파일에 새로 든 것은 SDK 셋, `zod`, `eventsource`, `eventsource-parser`, `jose`, `pkce-challenge`이고 나머지는 이미 있었다.
+- 분석 4장은 `cross-spawn` 7.1.2라 적었지만 잠금 파일은 저장소에 이미 있던 7.0.6을 쓴다(같은 MIT. 클라이언트의 범위 안이다). 결과에 상관없다.
+
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
+
+- 단계 0의 커밋 글은 리드의 지시대로 `F08 phase 0: package, dependencies and wiring`이다(0.7에 적힌 `Set up the MCP package and its dependencies` 대신).
 
 - 계획 리뷰 1회차(Codex, REVISE, 주요 6·경미 3): 리드가 아홉을 모두 받았다. 반영한 자리는 머리말의 목록.
 - `internal`의 사례(리드, 2026-12-01): 이상한 나열을 돌려주는 어댑터를 받아들였다. 가름은 2장 24.
@@ -1249,5 +1275,5 @@ echo "gate $stage: passed" >&2
 
 ---
 
-Last Updated: 2026-12-01
-Status: 대기
+Last Updated: 2026-12-01 22:40
+Status: 진행 중 (단계 0 끝, 단계 1/7 앞)
