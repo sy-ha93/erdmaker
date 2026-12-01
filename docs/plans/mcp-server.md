@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/mcp-server.md](../analysis/mcp-server.md) · **결정 기록**: [docs/decisions/mcp-server.md](../decisions/mcp-server.md) (D-00~D-05)
 **브랜치**: `feature/mcp-server` · **기준 커밋**: `docs/handoff/mcp-server-base.txt`(`5c2d9d1`)
 **기준선**: `docs/handoff/mcp-server-baseline.txt`(테스트 파일 166개(165 통과, 1 건너뜀), 5,539 통과, 3 건너뜀). 리드가 관문 `pre`를 적힌 그대로 돌려 통과했다: 같은 수, `pnpm test` 143초(겹치지 않은 실행. 기준선 파일의 154.24초는 겹친 실행이다)
-**상태**: 진행 중 (단계 5 끝, 다음은 단계 6/7)
+**상태**: 진행 중 (단계 6 끝, 다음은 단계 7)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 S1~S17은 스펙에 이미 들어갔다(D-05). 그래서 분석 2장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(시제품이 돌린 결과), 3장(구현자가 정해야 했던 모양. 아래 2장의 "계획에서 정한 것"으로 옮겼다), 4장(라이선스), 6장(재사용과 자리), 7장(위험)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 절로 스펙을 찾아 읽는다.
 
@@ -743,16 +743,16 @@ export function main(argv: readonly string[], deps?: MainDeps): Promise<void>; /
 // await main(process.argv.slice(2));
 ```
 
-- [ ] 6.1 **구현**: `package.json`의 `"bin": { "erdmaker-mcp": "dist/bin.js" }`, `src/main.ts`, `src/bin.ts`. `package.test.ts`의 `bin` 단언을 그 값으로 바꾼다(7장 "임시 동작"의 2를 지운다). 시작의 실패는 CLI의 `folderProblem` 꼴, 줄은 `oneLine`.
-- [ ] 6.2 **테스트**: `src/main.test.ts` "AC-13 시작과 공장"(6개 이상. 가짜 `deps`): `stat`이 `EACCES`로 거부 → `Cannot read <dir>: EACCES: …`(500 코드 포인트 규칙) 한 줄과 `exit(2)`, `stat`이 `ENOENT` → `Not a folder: <dir>`, 폴더가 아닌 것 → 같은 줄, `serve`가 던짐 → `Unexpected error: <문구>`와 `exit(2)`, 시작 줄 `erdmaker-mcp: serving <절대 경로> (auto-apply on|off)`, **공장**: `serve`가 받은 공장을 두 번 불러 얻은 `McpServer` 둘을 클라이언트에 이어 첫째로 `create_entity`, 둘째로 `changeset` 없이 `add_attribute` → 같은 변경안(`main`이 `createServer`를 한 번만 불렀다는 뜻. FR-01의 "`bin`").
-- [ ] 6.3 **테스트**: `src/bin.test.ts` "AC-13·AC-14 erdmaker-mcp"(14개 이상. 빌드한 파일을 `package.json`의 `bin`으로 찾아 자식 프로세스로. 실패해도 `afterEach`에서 죽인다): JSON-RPC 줄을 직접 써서 `initialize`, `notifications/initialized`, `tools/list`, `tools/call`을 보내고 답을 다 받은 뒤 stdin을 닫음 → 종료 0, stdout의 모든 줄이 JSON-RPC, 도구 13개, `$ref` 없음, `listChanged: false`, stderr가 시작 줄 하나뿐. `--auto-apply`, 인자 순서, `<dir>` 없이(기대 경로는 같은 `cwd`로 띄운 `node -p process.cwd()`가 찍는 글. `realpath`로 정리하지 않는다). **모델 없는 시작**: 빈 임시 폴더로 띄워 시작 줄, `tools/list` 13개, `validate_model {}` → `no-model`. 시작의 실패: 폴더 둘, `--auto-apply` 둘, `-x`, 빈 글 → 사용법 줄, 없는 폴더와 파일 → `Not a folder: <dir>`(모두 종료 2, stdout 0바이트, stderr 한 줄). **AC-14**: 서버로 `create_entity`를 부른 사본과 `.erdmaker/`를 지운 같은 사본에서 `node packages/cli/dist/bin.js validate`의 출력과 종료 코드가 같고 `.gitignore`가 `*\n`.
-- [ ] 6.4 **도우미**: `testing/direct.ts`: `applyDirect(files, commandLists)`(코어만으로 목록마다 `loadModel` → `createEditor` → `batch` → `writeChanges`), `filesWithout(fs, '.erdmaker/')`.
-- [ ] 6.5 **테스트**: `src/scenario.test.ts` "AC-01 수용 시나리오"(14개 이상): 부록 D의 1~12, D.6의 바이트, D.11의 수, MySQL의 수. **FR-13의 5**(`describe('AC-03 …: 기록하는 어댑터')`).
-- [ ] 6.6 **테스트**: `src/same-result.test.ts` "AC-03 코어만 부르는 것: 같은 결과"(20개 이상. FR-13의 3): 다시 실행의 견주기(적용 직전에 읽은 변경안의 `commands`를 `applyDirect`로 다른 사본에 적용 → `.erdmaker/`를 뺀 파일이 바이트까지 같음)를 길마다: 시나리오, `create_entity` 셋, `add_attribute` 셋, `create_relationship`, `rename` 다섯, 손으로 쓴 변경안. **자동 적용은 호출마다**: 위의 편집 길을 `autoApply: true` 서버로 차례로 부르고, **호출마다** 그 호출의 `added`를 직접 적용한 사본의 파일이 서버의 파일과 바이트까지 같음. 이 견주기는 저장된 명령의 충실함만 보므로, 입력에서 명령으로 옮기는 것은 `commands.test.ts`(단계 4)가 본다.
-- [ ] 6.7 **도우미와 테스트**: `testing/large.ts`(`largeFs()`. `syntheticDdl`의 PostgreSQL 글을 빌드한 코어의 `importDdl`과 `writeModel`로). `src/large-list.test.ts`, `src/large-naming.test.ts`, `src/large-ddl.test.ts`("AC-12 큰 모델: …"): 기본 쪽 네 쪽(100·100·100·63), `limit: 500`의 위반을 이은 것이 `checkNaming`과 같음, `maxLines: 2000`의 글을 이은 것이 `exportDdl`과 같음. `beforeAll(…, 120_000)`, 테스트마다 60초, 시간 단언 없음.
-- [ ] 6.8 **마무리**: `boundary.test.ts`에 "있어야 할 것이 있다"(`src/main.ts`가 `@erdmaker/core/node`·`@modelcontextprotocol/server/stdio`를 가져오고, `writeChanges(`가 정확히 한 곳, `.writeText(`·`.remove(`가 `store.ts`에 있음).
-- [ ] 6.9 **깨뜨려 확인할 것**: (1) 시작 줄을 `console.log`로(`bin`, `boundary`) (2) `createServer`를 공장 안에서 부름(`main`의 공장 사례) (3) 적용이 편집기의 모델 대신 다시 읽은 모델을 씀(`same-result`) (4) 자동 적용이 `added`와 다른 명령을 실행함(`same-result`의 호출마다) (5) `nextCursor`를 하나 어긋나게(`large-list`) (6) stdin이 닫혀도 끝나지 않음(`bin`, 관문의 `timeout`) (7) `stat`의 실패를 `Not a folder`로 뭉갬(`main`).
-- [ ] 6.10 **검증**: `bash docs/handoff/mcp-server-gate.sh 6`(단계 6의 실제 수를 거른 AC 수와 함께 `docs/handoff/mcp-server-stage6-counts.json`에 적는다). **`pnpm test`의 시간을 겹치지 않게 재어 7장에 적고 2장 13의 목표와 견준다.** 커밋(`Add the erdmaker-mcp bin and the end-to-end tests`).
+- [x] 6.1 **구현**: `package.json`의 `"bin": { "erdmaker-mcp": "dist/bin.js" }`, `src/main.ts`, `src/bin.ts`. `package.test.ts`의 `bin` 단언을 그 값으로 바꾼다(7장 "임시 동작"의 2를 지운다). 시작의 실패는 CLI의 `folderProblem` 꼴, 줄은 `oneLine`.
+- [x] 6.2 **테스트**: `src/main.test.ts` "AC-13 시작과 공장"(6개 이상. 가짜 `deps`): `stat`이 `EACCES`로 거부 → `Cannot read <dir>: EACCES: …`(500 코드 포인트 규칙) 한 줄과 `exit(2)`, `stat`이 `ENOENT` → `Not a folder: <dir>`, 폴더가 아닌 것 → 같은 줄, `serve`가 던짐 → `Unexpected error: <문구>`와 `exit(2)`, 시작 줄 `erdmaker-mcp: serving <절대 경로> (auto-apply on|off)`, **공장**: `serve`가 받은 공장을 두 번 불러 얻은 `McpServer` 둘을 클라이언트에 이어 첫째로 `create_entity`, 둘째로 `changeset` 없이 `add_attribute` → 같은 변경안(`main`이 `createServer`를 한 번만 불렀다는 뜻. FR-01의 "`bin`").
+- [x] 6.3 **테스트**: `src/bin.test.ts` "AC-13·AC-14 erdmaker-mcp"(14개 이상. 빌드한 파일을 `package.json`의 `bin`으로 찾아 자식 프로세스로. 실패해도 `afterEach`에서 죽인다): JSON-RPC 줄을 직접 써서 `initialize`, `notifications/initialized`, `tools/list`, `tools/call`을 보내고 답을 다 받은 뒤 stdin을 닫음 → 종료 0, stdout의 모든 줄이 JSON-RPC, 도구 13개, `$ref` 없음, `listChanged: false`, stderr가 시작 줄 하나뿐. `--auto-apply`, 인자 순서, `<dir>` 없이(기대 경로는 같은 `cwd`로 띄운 `node -p process.cwd()`가 찍는 글. `realpath`로 정리하지 않는다). **모델 없는 시작**: 빈 임시 폴더로 띄워 시작 줄, `tools/list` 13개, `validate_model {}` → `no-model`. 시작의 실패: 폴더 둘, `--auto-apply` 둘, `-x`, 빈 글 → 사용법 줄, 없는 폴더와 파일 → `Not a folder: <dir>`(모두 종료 2, stdout 0바이트, stderr 한 줄). **AC-14**: 서버로 `create_entity`를 부른 사본과 `.erdmaker/`를 지운 같은 사본에서 `node packages/cli/dist/bin.js validate`의 출력과 종료 코드가 같고 `.gitignore`가 `*\n`.
+- [x] 6.4 **도우미**: `testing/direct.ts`: `applyDirect(files, commandLists)`(코어만으로 목록마다 `loadModel` → `createEditor` → `batch` → `writeChanges`), `filesWithout(fs, '.erdmaker/')`.
+- [x] 6.5 **테스트**: `src/scenario.test.ts` "AC-01 수용 시나리오"(14개 이상): 부록 D의 1~12, D.6의 바이트, D.11의 수, MySQL의 수. **FR-13의 5**(`describe('AC-03 …: 기록하는 어댑터')`).
+- [x] 6.6 **테스트**: `src/same-result.test.ts` "AC-03 코어만 부르는 것: 같은 결과"(20개 이상. FR-13의 3): 다시 실행의 견주기(적용 직전에 읽은 변경안의 `commands`를 `applyDirect`로 다른 사본에 적용 → `.erdmaker/`를 뺀 파일이 바이트까지 같음)를 길마다: 시나리오, `create_entity` 셋, `add_attribute` 셋, `create_relationship`, `rename` 다섯, 손으로 쓴 변경안. **자동 적용은 호출마다**: 위의 편집 길을 `autoApply: true` 서버로 차례로 부르고, **호출마다** 그 호출의 `added`를 직접 적용한 사본의 파일이 서버의 파일과 바이트까지 같음. 이 견주기는 저장된 명령의 충실함만 보므로, 입력에서 명령으로 옮기는 것은 `commands.test.ts`(단계 4)가 본다.
+- [x] 6.7 **도우미와 테스트**: `testing/large.ts`(`largeFs()`. `syntheticDdl`의 PostgreSQL 글을 빌드한 코어의 `importDdl`과 `writeModel`로). `src/large-list.test.ts`, `src/large-naming.test.ts`, `src/large-ddl.test.ts`("AC-12 큰 모델: …"): 기본 쪽 네 쪽(100·100·100·63), `limit: 500`의 위반을 이은 것이 `checkNaming`과 같음, `maxLines: 2000`의 글을 이은 것이 `exportDdl`과 같음. `beforeAll(…, 120_000)`, 테스트마다 60초, 시간 단언 없음.
+- [x] 6.8 **마무리**: `boundary.test.ts`에 "있어야 할 것이 있다"(`src/main.ts`가 `@erdmaker/core/node`·`@modelcontextprotocol/server/stdio`를 가져오고, `writeChanges(`가 정확히 한 곳, `.writeText(`·`.remove(`가 `store.ts`에 있음).
+- [x] 6.9 **깨뜨려 확인할 것**: (1) 시작 줄을 `console.log`로(`bin`, `boundary`) (2) `createServer`를 공장 안에서 부름(`main`의 공장 사례) (3) 적용이 편집기의 모델 대신 다시 읽은 모델을 씀(`same-result`) (4) 자동 적용이 `added`와 다른 명령을 실행함(`same-result`의 호출마다) (5) `nextCursor`를 하나 어긋나게(`large-list`) (6) stdin이 닫혀도 끝나지 않음(`bin`, 관문의 `timeout`) (7) `stat`의 실패를 `Not a folder`로 뭉갬(`main`).
+- [x] 6.10 **검증**: `bash docs/handoff/mcp-server-gate.sh 6`(단계 6의 실제 수를 거른 AC 수와 함께 `docs/handoff/mcp-server-stage6-counts.json`에 적는다). **`pnpm test`의 시간을 겹치지 않게 재어 7장에 적고 2장 13의 목표와 견준다.** 커밋(`Add the erdmaker-mcp bin and the end-to-end tests`).
 
 **관문**: 새 파일 일곱의 하한, AC-01·03·12·13·14가 각각 그 AC의 파일에서 1개 이상, 실행 파일의 확인(5장의 10).
 **위험**: 큰 모델의 세 파일이 함께 돌며 느려져 한도를 넘을 수 있다. 넘으면 한도를 올리지 말고 잰 값과 함께 알린다.
@@ -1246,6 +1246,7 @@ echo "gate $stage: passed" >&2
 | 3    | 2026-12-01 | 181         | 6,056 | 3      | 146             | 새 파일 넷: `server` 24, `model` 27, `read` 43, `matrix-read` 56 통과(하한 12·24·34·56). 관문 `gate 3: passed` |
 | 4    | 2026-12-02 | 190         | 6,292 | 3      | 163             | 새 파일 아홉: `edit` 46, `commands` 23, `c3` 13, `apply` 18, `auto-apply` 8, `state` 7, `record-flow` 16, `limits` 4, `matrix-edit` 73 통과(하한 44·20·12·18·8·6·14·4·73). 관문 `gate 4: passed` |
 | 5    | 2026-12-02 | 195         | 6,433 | 3      | 164             | 새 파일 다섯: `validate-model` 26, `check-naming` 16, `generate-ddl` 17, `stale-all` 14, `matrix-check` 33 통과(하한 18·12·14·13·33). 관문 `gate 5: passed` |
+| 6    | 2026-12-02 | 202         | 6,524 | 3      | 165             | 새 파일 일곱: `main` 24, `bin` 19, `scenario` 17, `same-result` 27, `large-list` 1, `large-naming` 1, `large-ddl` 1 통과(하한 6·14·14·20·1·1·1). AC-01·03·12·13·14가 그 파일에서 통과. 관문 `gate 6: passed`(셋째 실행. 아래 "시간") |
 
 ### 정한 세부
 
@@ -1317,10 +1318,22 @@ echo "gate $stage: passed" >&2
   - 스펙의 수와 같았다: 부록 B.4(예제의 `validate_model {}` 전체, `check_naming {}`의 27·4·0·14.8·23·23, 두 방언의 182줄·6,560바이트와 137줄·4,767바이트), 부록 D의 "깨진 `model.yaml`"(`errors: 5`, 앞 둘, `R12` 셋), AC-17의 둘, **부록 D.11**(D.6의 변경안을 얹은 `generate_ddl { dialect: 'postgresql' }`이 197줄, 테이블 11·컬럼 38·FK 13, 7,061바이트. `generate-ddl.test.ts`가 본다. 단계 6의 시나리오가 다시 본다).
   - 테스트: `matrix-check`의 `validate_model`은 `model-required`를 `{ changeset: 'x' }`, `model-unreadable`을 `{ model: 'a', changeset: 'x' }`로 부르고(1장), 그때 `issues`에는 자리가 없다(리드의 답 8). `stale-all`은 서버로 D.4·D.5를 부른 뒤 `entities/order.yaml`을 지우고 같은 연결로 도구를 부른다(도구마다 새 서버). 표가 도구 13개를 한 번씩 담는지 보는 테스트 하나가 더 있어 이 파일의 `AC-26` 통과는 14개다. 경고 픽스처는 파일 맨 앞의 YAML 주석(`comment` 경고)이다. 새 픽스처: `testing/fixtures.ts`의 `unreadableEntity`, `tagColumnClashFiles`, `tagColumnClash`.
 
+- **단계 6의 세부**(결과를 바꾸지 않는 것. 권고 서명과 다른 것과 더한 것만 적는다):
+  - 파일: `src/main.ts`, `src/bin.ts`(세 줄. `#!/usr/bin/env node`, `main`을 가져와 `process.argv.slice(2)`로 부른다), `testing/direct.ts`, `testing/large.ts`. `package.json`의 `bin`은 `license` 다음에 두었다.
+  - `main.ts`가 내는 것: `USAGE`, `Start`, `parseArgs`, `MainDeps`, `main`. `MainDeps`는 권고의 다섯에 **`onCrash(handler)`**를 더했다(기본은 `process.on('uncaughtException' | 'unhandledRejection', handler)`). FR-01 "예기치 못한 오류로 프로세스가 죽을 때는 `Unexpected error: <문구>` 한 줄, 종료 2"를 시작 뒤(연결 중)의 던짐에도 지키려는 것이고, 등록은 폴더 검사를 지난 뒤 시작 줄 앞이다. 처리기는 시작의 실패와 같은 `fail`(한 줄, `exit(2)`)이다. `main`의 둘째 인자는 `MainDeps` 전부를 받는다(부분을 섞지 않는다. 테스트가 실제 `process`에 처리기를 달지 않게).
+  - 기본 `serve`는 `serveStdio(() => factory())`이고 `onerror`를 주지 않는다(FR-12의 stderr 줄 둘 밖을 쓰지 않는다. SDK는 `onerror`가 없으면 아무것도 쓰지 않는다). 기본 `exit`는 `process.exit(code)`(Linux에서 파이프의 stderr 쓰기는 동기다). 기본 `fileSystem`은 `createNodeFileSystem`이고 **절대 경로**(`path.resolve(<dir>)`, 시작 줄과 같은 값)를 받는다. `stat`과 `Not a folder`·`Cannot read`의 `<dir>`은 준 그대로다.
+  - 인자: `--auto-apply` 밖의 `-`로 시작하는 인자와 빈 글은 그 자리에서 사용법 줄이다(`--auto-apply=1`, `-` 포함). 줄은 모두 `oneLine`을 거친다(시작 줄 포함).
+  - `testing/direct.ts`: `applyDirect(files, commandLists)`는 목록마다 `loadModel(fs, '')` → `createEditor(model)`(`reservedFiles` 없이. FR-13 3의 글 그대로) → `batch` → `writeChanges`이고 코어가 거부하면 던진다. `filesWithout(fs, prefix)`는 어댑터를 받아 `readAll`에서 그 앞말의 경로를 뺀다.
+  - `testing/large.ts`: `largeModel()`이 `{ fs, loaded }`를 준다(권고의 `largeFs()` 대신. 세 파일이 코어의 답(`loadModel`의 모델과 `positions`)을 함께 쓴다). `importDdl`의 `modelId`는 `large`, 방언은 PostgreSQL, 주제영역 초안은 기본(켜짐). `LARGE_SETUP_MS`(120초)와 `LARGE_TEST_MS`(60초)를 낸다. `large-ddl`은 PostgreSQL만 돈다(스펙이 방언을 정하지 않았다).
+  - `bin.test.ts`: JSON-RPC 줄은 `initialize`(`protocolVersion: '2025-06-18'`, 클라이언트 `claude-code`/`2.1.333`) 다음 `notifications/initialized`다. 답은 `id`로 짝짓고 모두 받은 뒤 stdin을 닫는다. 자식은 `afterEach`와 `afterAll`에서 아직 살아 있으면 `SIGKILL`한다. 한 세션(`beforeAll`, 30초)의 결과를 일곱 테스트가 나눠 본다. "없는 폴더"는 임시 폴더 안의 없는 경로, "파일"은 사본 안에서 `cwd`로 띄운 `model.yaml`이다. AC-14는 `create_entity` 뒤 같은 사본에서 `.erdmaker/`를 지우기 전후로 CLI의 `validate`를 견주고(같은 사본이라 경로가 같다), 있던 `.gitignore`(`changesets/\n`)가 그대로인 사례를 더했다.
+  - `scenario.test.ts`: 부록 D의 1~12를 `beforeAll`에서 한 서버(세는 어댑터)로 부르고 테스트마다 한 걸음을 본다. 4의 "파일의 `generated`·`generatedKeys`가 `[]`"는 4까지만 부른 다른 서버로 본다(본 흐름의 파일은 5 뒤의 것이라서다). **MySQL의 수**: 스펙에 MySQL의 값이 없어, 적용 뒤의 `generate_ddl { dialect: 'mysql' }`이 D.11의 셈(테이블 11·컬럼 38·FK 13)과 같고 글과 `counts`가 적용한 파일을 코어의 `exportDdl`로 낸 것과 같다고 본다(아래 "넘기는 해석"). FR-13 5는 세는 어댑터의 `calls`에서 쓰기(`writeText`, `remove`)만 골라, 적용 전에는 `.gitignore`와 변경안 파일 두 번뿐이고, 적용은 `written`의 차례 그대로 쓴 뒤 변경안 파일을 지우며, 그 뒤 쓰기가 없음을 본다.
+  - `same-result.test.ts`: 길은 열셋(시나리오, `create_entity` 셋, `add_attribute` 셋, `create_relationship`, `rename` 다섯)이고 변경안 쪽과 자동 적용 쪽에 하나씩, 그리고 손으로 쓴 변경안(`entity.delete` `tag`, `subjectArea.create` `delivery`) 하나로 27개다. `add_attribute`의 `key.create` 갈래는 예제의 엔터티가 모두 PK를 가져 같은 변경안에서 `create_entity { name: '무키', id: 'nopk' }`를 먼저 부른다. 변경안 쪽은 적용 직전에 어댑터에서 변경안 파일을 읽어 `commands`를 얻는다. 자동 적용 쪽은 호출마다 그때까지의 `added` 목록들을 `applyDirect`로 차례로 적용한 사본과 서버의 파일 전체(`.erdmaker/`가 없으므로 빼지 않는다)를 견준다.
+  - 부록 D.11은 그대로 나왔다(적용 뒤의 파일에서 197줄, 테이블 11·컬럼 38·FK 13, 7,061바이트).
+
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
 - [x] 1. 처리기가 없는 도구가 `Error('not implemented')`를 던진다(단계 3에서 생김. 편집 넷과 `apply_changeset`은 단계 4, 검증·생성 셋은 단계 5에서 지운다). 단언하는 테스트 없음. **단계 4에서 편집 넷과 `apply_changeset`의 것을 지웠다**(`server.ts`의 `notYet`은 `validate_model`, `check_naming`, `generate_ddl` 셋에만 남았다. 단계 5가 지우고 이 칸을 채운다). **단계 5에서 모두 지웠다**: `server.ts`의 `notYet`이 없고 셋은 `src/tools/check.ts`의 `checkTools`다.
-- [ ] 2. `package.test.ts`가 `bin`이 없음을 단언한다(단계 0에서 생김. 단계 6에서 `{ 'erdmaker-mcp': 'dist/bin.js' }`로 바꾼다).
+- [x] 2. `package.test.ts`가 `bin`이 없음을 단언한다(단계 0에서 생김. 단계 6에서 `{ 'erdmaker-mcp': 'dist/bin.js' }`로 바꾼다). **단계 6에서 지웠다**: `package.test.ts`의 "has the bin erdmaker-mcp at dist/bin.js (FR-01)"가 그 값을 단언한다.
 - [x] 3. `ToolContext.author()`가 빈 객체다(단계 3에서 생김. 단계 4에서 `clientAuthor`로 채운다). **단계 4에서 지웠다**: `tool`, `toolVersion`, `clientAuthor(…)`를 돌려준다.
 
 단계 7의 검증 전에 셋 다 지워져 있어야 한다.
@@ -1360,6 +1373,7 @@ echo "gate $stage: passed" >&2
 - 단계 3: 관문의 `pnpm exec vitest run` 146초(겹치지 않음. 새 네 파일은 합쳐 약 3초), 관문 한 번 전체 2분 57초. 첫 실행은 관문 7(`[A-Za-z]:\\`)이 테스트 글의 YAML 조각 `s:\n`을 경로로 읽어 걸렸다. 그 글들을 줄의 배열을 `\n`으로 잇는 꼴로 바꿨다(`read.test.ts`, `testing/fixtures.ts`).
 - 단계 4: 관문의 `pnpm exec vitest run` 163초(다른 일과 겹치지 않음. 리뷰어의 단계 3 검사는 끝난 뒤였다). 단계 3보다 17초 길고 새 아홉 파일이 합쳐 약 27초(작업자에 나뉘어 돈다. 가장 긴 것은 `record-flow` 약 6초, `edit` 약 5초)다. 기준 143초에서 +20초로 목표 +40초 안이다. 관문 한 번 전체 약 4분 30초. `- [x] 4.13`은 이 관문과 커밋 뒤의 관문으로 닫았다.
 - 단계 5: 관문의 `pnpm exec vitest run` 164초(겹치지 않음. 단계 4보다 1초 길다). 새 다섯 파일은 합쳐 약 12초(작업자에 나뉘어 돈다. 가장 긴 것은 `validate-model` 약 3.1초, `stale-all` 약 2.8초)다. 기준 143초에서 +21초로 목표 +40초 안이다. 관문 한 번 전체 3분 17초. `- [x] 5.8`은 이 관문과 커밋 뒤의 관문으로 닫았다.
+- 단계 6: 관문의 `pnpm exec vitest run` 165초(셋째 실행. 단계 5보다 1초 길고 기준 143초에서 +22초로 목표 +40초 안이다). 새 일곱 파일만 따로 돌리면 벽시계 약 17초이고 파일마다 `large-naming` 약 19초, `large-ddl` 약 18.5초, `bin` 약 10.6초, `large-list` 약 10초, `same-result` 약 7.3초, `main` 약 1.6초다(작업자에 나뉘어 돈다). 관문 한 번 전체 약 4분. **앞의 두 실행은 실패했다**: 코어의 시간 한도 5초인 테스트가 CPU 경쟁으로 넘었다(첫째: `command/hostile.test.ts`의 "taken: exactly 100000 values" 5.3초와 `ddl-import/tables.test.ts`의 130,000 스키마 5.3초, 테스트 235초. 둘째: 앞의 것 하나 5.5초, 테스트 178초). 그 테스트는 혼자 돌면 1.9초다. 그때 이 컴퓨터에서 리뷰어의 검사와 다른 일(Gradle 데몬 등. 부하 평균 13)이 함께 돌았고, 부하가 내려간 셋째 실행은 통과했다. 큰 모델 세 파일과 `bin`의 자식 프로세스가 CPU를 더 쓰므로 겹친 실행에서 이 코어 테스트가 흔들릴 수 있다(리드에게 알린다). 시간 한도는 고치지 않았다.
 
 ### 의존성과 라이선스 (단계 0)
 
@@ -1371,6 +1385,7 @@ echo "gate $stage: passed" >&2
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
 
 - 단계 0의 커밋 글은 리드의 지시대로 `F08 phase 0: package, dependencies and wiring`이다(0.7에 적힌 `Set up the MCP package and its dependencies` 대신).
+- 단계 6의 커밋 글은 리드의 지시대로 `F08 phase 6: bin, stdio, scenario and large-model tests`다(6.10의 `Add the erdmaker-mcp bin and the end-to-end tests` 대신). 멈추고 물은 것은 없다(부록 D.11은 그대로 나왔다). 리드에게 넘기는 것: (1) `MainDeps.onCrash`를 더해 시작 뒤의 잡히지 않은 예외와 거부도 `Unexpected error: <문구>`와 종료 2로 했다(FR-01 "끝") (2) "MySQL의 수"는 스펙에 값이 없어 D.11의 셈과 코어의 `exportDdl`의 글로 보았다(단계 5 리뷰가 148줄·5,115바이트를 꼽았으므로 그 리뷰 대응에서 값을 더한다) (3) 위 "시간"의 코어 테스트의 흔들림.
 - 단계 5의 커밋 글은 리드의 지시대로 `F08 phase 5: validate, naming and DDL tools`다(5.8의 `Add validate_model, check_naming and generate_ddl` 대신). 멈추고 물은 것은 없다. 리드에게 넘기는 해석 하나(스펙 글을 글자대로 읽은 것): **`export-failed`의 `issues`**는 `exportDdl` 답의 `issues` 전부(경고 포함)다. FR-09는 `model-invalid`에는 "그 오류를", `export-failed`에는 "`DdlIssue`를 그대로"라고 적어 갈랐다고 읽었다. 문구의 `<n>`은 오류의 수다. 오류와 경고가 함께인 사례를 `generate-ddl.test.ts`가 묶었다(오류만이어야 하면 `check.ts`의 한 줄과 그 테스트를 고친다).
 - 단계 4의 커밋 글은 리드의 지시대로 `F08 phase 4: edit tools, apply and changeset state`다(4.13의 `Add the edit tools, apply_changeset and auto-apply` 대신). 멈추고 물은 것은 없다. 리드에게 넘기는 해석 둘(결과의 모양에 닿지만 스펙 글을 글자대로 읽은 것): (1) `validation` 거부에는 코어가 `index`를 주지 않으므로 `command`가 없다(위 "단계 4의 세부") (2) `apply_changeset`의 지우기가 실패하면 열린 변경안의 맵을 그대로 둔다.
 - 단계 3의 커밋 글은 리드의 지시대로 `F08 phase 3: server object, model view and read tools`다(3.8의 `Add the MCP server object and the read tools` 대신). 멈추고 물은 것은 없다.
@@ -1467,6 +1482,18 @@ echo "gate $stage: passed" >&2
 | 모델이 없는 `validate_model {}`이 성공                                         | `matrix-check.test.ts`의 `validate_model no-model`                                                                |
 | `model-invalid`의 `issues`에 경고도 실음                                       | `check-naming.test.ts`의 "the gate carries the errors of the view, not its warnings"(처음 판에서 살아남아 더했다)   |
 
+단계 6: 테스트 일곱 파일을 먼저 쓰고 `main.ts`·`bin.ts`·`package.json`의 `bin` 없이 돌렸다: `main`은 가져올 모듈이 없어 파일째, `bin`은 `package.json`의 `bin`이 없어 파일째 실패했고 `package`의 `bin`과 `boundary`의 "있어야 할 것"이 실패했다. `scenario`·`same-result`·`large-*`는 이미 있는 서버로 도는 것이라 바로 통과할 길이었고(`large-list`는 테스트의 잘못 하나 — 코어 모델의 항목은 `{ data }`라 `entity.data.id` — 를 고친 뒤 통과), 아래 변이로 보았다. 구현 뒤 실패한 하나도 테스트의 잘못이었다(`bin.test.ts`가 `order`의 `keys` 전체를 PK 하나로 견줬다. 부록 D 2대로 `keys[0]`으로 고쳤다). 변이는 스크립트로 넣고(`bin`에 닿는 것은 빌드한 뒤) 적힌 파일만 돌린 뒤 되돌렸다.
+
+| 변이(단계 6)                                                         | 실패한 테스트                                                                                                                                      |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6.9 (1) 시작 줄을 `console.log`로                                    | `bin.test.ts`의 여섯("every stdout line is a JSON-RPC message …", "stderr is the start line alone", "stdin closed at once …" 외), `boundary.test.ts`의 "console.log is in no product file" |
+| 6.9 (2) `createServer`를 공장 안에서 부름                            | `main.test.ts`의 "the factory called twice: two McpServers over one server object share the open changeset"                                        |
+| 6.9 (3) 적용이 다시 읽은 모델을 씀(`openModel`로 다시 읽은 것)        | `same-result.test.ts`의 변경안 쪽 열넷 전부                                                                                                         |
+| 6.9 (4) 자동 적용의 `added`가 실행한 명령과 다름(`added.slice(0, 1)`) | `same-result.test.ts`의 자동 적용 쪽 다섯(한 호출이 명령을 둘 이상 내는 길. 첫 셋은 시나리오, `create_entity`의 속성 있는 둘)                    |
+| 6.9 (5) `nextCursor`를 하나 어긋나게(`end - 1`)                      | `large-list.test.ts`의 AC-12                                                                                                                        |
+| 6.9 (6) stdin이 닫혀도 끝나지 않음(`setInterval`)                    | `bin.test.ts`의 여섯("stdin closed at once …", "--auto-apply before the folder …", "no folder …" 외)                                               |
+| 6.9 (7) `stat`의 실패를 모두 `Not a folder`로                        | `main.test.ts`의 "stat refused with EACCES …", "the reason of a stat failure is cut at 500 code points"                                            |
+
 - **단계 3 리뷰 대응**(리드가 넘긴 지적. 커밋 `F08: address the phase 3 review`, 단계 4의 커밋 뒤에 따로):
   1. 처리기가 던지지 않게 했다(위 "단계 3의 세부"의 고친 두 문장). 테스트: 쓰기가 폐기된 Proxy·트랩이 던지는 Proxy로 거부하는 어댑터(`internal`, `unknown error`, stderr 한 줄), `vi.doMock`으로 던지게 한 `inputProblem`(`internal`), `guardAdapter`에 `cause` 게터가 던지는 값·`has` 트랩이 던지는 Proxy·폐기된 Proxy(거짓, 던지지 않음).
   2. `changeset`을 준 호출의 도구 오류 `issues`에 자리가 없다. `model.test.ts`의 깨진 `model.yaml` 사례를 `toEqual`로 바꿨다.
@@ -1507,5 +1534,5 @@ echo "gate $stage: passed" >&2
 
 ---
 
-Last Updated: 2026-12-02 01:10
-Status: 진행 중 (단계 5 끝, 단계 6/7 앞)
+Last Updated: 2026-12-02 01:25
+Status: 진행 중 (단계 6 끝, 단계 7 앞)

@@ -45,8 +45,8 @@ describe('패키지', () => {
     expect(pkg.type).toBe('module');
   });
 
-  test('has no bin yet', () => {
-    expect(pkg.bin).toBeUndefined();
+  test('has the bin erdmaker-mcp at dist/bin.js (FR-01)', () => {
+    expect(pkg.bin).toEqual({ 'erdmaker-mcp': 'dist/bin.js' });
   });
 
   test('compiles a command schema with Ajv2020 without writing to the console', () => {

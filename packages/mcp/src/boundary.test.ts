@@ -333,6 +333,23 @@ describe('AC-03 코어만 부르는 것: 가져오기와 쓰는 길 (FR-13의 1�
     expect(holding(needle)).toEqual([]);
   });
 
+  test('what must be there is there: the entry files, their imports, one writeChanges(, the writes in store.ts', () => {
+    expect(productFiles()).toEqual(
+      expect.arrayContaining(['bin.ts', 'main.ts']),
+    );
+    const main = new Set(specifiers(read('main.ts')));
+    expect(main.has('@erdmaker/core/node')).toBe(true);
+    expect(main.has('@modelcontextprotocol/server/stdio')).toBe(true);
+    expect(specifiers(read('bin.ts'))).toEqual(['./main.js']);
+    expect(read('bin.ts').startsWith('#!/usr/bin/env node\n')).toBe(true);
+    const calls = productFiles().flatMap(
+      (file) => read(file).split('writeChanges(').length - 1,
+    );
+    expect(calls.reduce((a, b) => a + b, 0)).toBe(1);
+    expect(read('changeset/store.ts')).toContain('.writeText(');
+    expect(read('changeset/store.ts')).toContain('.remove(');
+  });
+
   test('no needle in any product file, escapes resolved', () => {
     expect(
       productFiles().flatMap((file) => needleProblems(file, read(file))),
