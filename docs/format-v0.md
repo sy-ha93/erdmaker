@@ -15,6 +15,8 @@
   dictionary/*.yaml        단어, 용어, 도메인
 ```
 
+모델 폴더 안의 `.erdmaker/`는 도구의 작업 폴더이고 모델의 일부가 아니다. 지금은 MCP 서버(F08)가 대기 중인 변경안을 `.erdmaker/changesets/<id>.json`에 두고, 처음 쓸 때 `.erdmaker/.gitignore`가 없으면 `*` 한 줄로 만들어 Git에 올리지 않게 한다(있으면 건드리지 않는다). 모델을 읽는 쪽(`loadModel`, 검증, `erdmaker validate`)은 이 폴더를 읽지 않으므로 있어도 결과가 같다. 변경안의 형식은 `docs/specs/mcp-server.md`의 FR-03이다.
+
 예제는 `format/v0/examples/shop/`에 있고, `pnpm build` 뒤에 `npm run validate:format`으로 검사한다.
 
 ## 프로젝트, 모델, 주제영역

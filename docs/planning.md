@@ -190,6 +190,10 @@ AI 기능의 전제는 하나다: 사람이 UI로 하는 모든 편집을 같은
 | 버전 | `diff` |
 
 - 편집 도구는 바로 반영하지 않고 **변경안(changeset)** 을 만든다. 사람이 캔버스에서 diff를 보고 수락하거나 거절한다. 자동 적용은 설정으로 켠다.
+  - **자리**: 변경안은 모델 하나를 고치는 코어 명령의 목록(JSON 파일 하나)이고 `<모델 폴더>/.erdmaker/changesets/<id>.json`에 둔다. 모델의 일부가 아니라 검증과 가져오기가 읽지 않는다. 서버가 처음 쓸 때 `<모델 폴더>/.erdmaker/.gitignore`(`*`)를 없으면 만들어 기본으로 Git에 올리지 않는다.
+  - **수명**: 파일이 있는 동안 대기 중이다. 한 세션의 편집은 같은 변경안에 쌓인다. 적용(`apply_changeset`)은 지금 파일에 명령을 다시 실행해 바뀐 파일만 쓰고 변경안 파일을 지운다. 그사이 파일이 바뀌어 맞지 않으면 코어의 거부를 돌려주고 파일을 남긴다. 거절은 파일을 지우는 것이다(F14의 화면). 적용한 기록은 모델 파일의 Git 이력이다.
+  - **자동 적용**: 서버 인자 `--auto-apply`. 켜면 변경안 없이 바로 모델 파일을 쓴다.
+  - 형식과 규칙은 `docs/specs/mcp-server.md`(F08)의 FR-03·FR-04·FR-07이다.
 - 모델이 텍스트 파일이므로 MCP 없이도 코딩 에이전트가 파일을 직접 고칠 수 있다. 이때는 CLI의 `validate`가 안전망이다.
 
 ### 4.2 내장 에이전트 (2단계)
@@ -325,10 +329,10 @@ v0에 넣지 않은 것: N항 관계, 서브타입의 물리 통합·분리 옵�
 | DBML | [@dbml/core](https://github.com/holistics/dbml) | Apache-2.0 | DBML ↔ SQL 변환 |
 | 스키마 diff | 자체 모델 diff + [sqldef](https://github.com/sqldef/sqldef) 검토 | MIT | 모델 간 diff는 코어가 한다. DB 대상 ALTER 생성에 sqldef(MySQL, PostgreSQL, SQLite, MSSQL)를 검토. [Atlas](https://atlasgo.io/community-edition)는 커뮤니티판에 Oracle·MSSQL 드라이버와 뷰·트리거가 빠져 있어 기본 엔진으로 쓰지 않는다 |
 | Git | isomorphic-git (읽기만) | MIT | 화면이 .git 폴더에서 기준 버전의 파일을 읽어 모델 diff에 쓴다. CLI는 시스템의 git을 쓴다. 쓰기와 인증은 사용자의 Git 클라이언트가 한다. mergetool·difftool 등록은 CLI로 한다(2단계) |
-| MCP | 공식 TypeScript SDK | MIT | stdio. SDK 라이선스는 채택 전에 재확인 |
+| MCP | 공식 TypeScript SDK v2 [`@modelcontextprotocol/server`](https://github.com/modelcontextprotocol/typescript-sdk) 2.4.0 | Apache-2.0 | stdio. F08에서 v1 `@modelcontextprotocol/sdk`(MIT, 1.32.2) 대신 v2를 골랐다: v2가 안정판 줄이고 실행 의존성이 `@modelcontextprotocol/core`와 `zod` 둘뿐이다(v1은 HTTP 서버 프레임워크까지 17개). 입력 검사는 코어와 같은 Ajv(MIT)로 한다. 근거는 `docs/specs/mcp-server.md`의 결정 1 |
 | DB 접속 | CLI 에이전트 (mysql2, pg) | MIT | 카탈로그 조회 쿼리를 방언 플러그인으로 분리 |
 
-isomorphic-git, MCP SDK, mysql2, pg의 라이선스는 이번 조사에서 저장소를 열어 확인하지 않았다. 채택 전에 확인한다.
+isomorphic-git, mysql2, pg의 라이선스는 이번 조사에서 저장소를 열어 확인하지 않았다. 채택 전에 확인한다. MCP SDK는 F08에서 설치된 `package.json`으로 확인했다(2026-12-01).
 
 ## 6. UI 방향
 
