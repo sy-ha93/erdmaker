@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/mcp-server.md](../analysis/mcp-server.md) · **결정 기록**: [docs/decisions/mcp-server.md](../decisions/mcp-server.md) (D-00~D-05)
 **브랜치**: `feature/mcp-server` · **기준 커밋**: `docs/handoff/mcp-server-base.txt`(`5c2d9d1`)
 **기준선**: `docs/handoff/mcp-server-baseline.txt`(테스트 파일 166개(165 통과, 1 건너뜀), 5,539 통과, 3 건너뜀). 리드가 관문 `pre`를 적힌 그대로 돌려 통과했다: 같은 수, `pnpm test` 143초(겹치지 않은 실행. 기준선 파일의 154.24초는 겹친 실행이다)
-**상태**: 진행 중 (단계 4 끝, 다음은 단계 5/7)
+**상태**: 진행 중 (단계 5 끝, 다음은 단계 6/7)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 S1~S17은 스펙에 이미 들어갔다(D-05). 그래서 분석 2장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(시제품이 돌린 결과), 3장(구현자가 정해야 했던 모양. 아래 2장의 "계획에서 정한 것"으로 옮겼다), 4장(라이선스), 6장(재사용과 자리), 7장(위험)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 절로 스펙을 찾아 읽는다.
 
@@ -707,14 +707,14 @@ export const checkTools: readonly ToolDefinition[]; // validate_model, check_nam
 export function countModel(model: ReadonlyModel): ModelCounts;
 ```
 
-- [ ] 5.1 **테스트**: `src/validate-model.test.ts` "validate_model"(18개 이상. `describe`를 AC-10, AC-17, AC-20, AC-24, AC-25로): 부록 B.4의 예제 결과 전체, `model`을 주면 `model: { dir }`뿐, `changeset`을 주면 `{ dir, id, name }`이고 `counts`가 보기의 것이며 `issues`에 자리 없음, 쪽, `countModel`과 `validateProject`의 `counts`. **AC-10**, **AC-17**, **AC-20**, **AC-24**(부록 D의 "깨진 `model.yaml`" 전부). **P02 거르기**(FR-09. 리뷰 1회차 4): 사본 `a`, `b`와 `b/inner/model.yaml`(P02), 같은 `id`의 사본 `c`(`a`와 P01)를 둔 폴더에서 `validate_model { model: 'a' }`의 `issues`에 `a/model.yaml`의 P01만 있고 `b`의 P02와 `c/model.yaml`의 P01이 **없음**, `{ model: 'b' }`에 P02가 있고 P01이 없음, `{}`에 모두.
-- [ ] 5.2 **테스트**: `src/check-naming.test.ts` "check_naming"(12개 이상: 예제의 수, 코어와 같은 위반, `kinds`, 속성 없는 모델의 `rate` 없음, 쪽, AC-17·AC-20·AC-25).
-- [ ] 5.3 **테스트**: `src/generate-ddl.test.ts` "generate_ddl"(14개 이상): 두 방언의 기준 파일과 바이트까지, `totalLines`(182, 137), `content` 둘, `maxLines: 50`의 모든 쪽을 이은 글, `nextLine`, `startLine`이 넘으면 `lines: 0`·`text: ''`, `warnings` 100개와 `warningTotal`, `export-failed`(1장의 `tagColumnClash` 사례와 그 `DdlIssue` 전체), AC-17·AC-20·AC-25.
-- [ ] 5.4 **테스트**: `src/stale-all.test.ts` "AC-26 다시 실행의 거부"(13개 이상. 도구마다 테스트 하나이고 이름에 `AC-26`. 관문이 이 파일의 13개 통과를 센다).
-- [ ] 5.5 **테스트**: `src/matrix-check.test.ts` "C.1 오류 행렬: 검증과 생성"(33개 이상): 1장의 공통 행 × 셋(`validate_model`의 `model-required`·`model-unreadable`은 `changeset`과 함께, `internal`은 `malformedList`이고 `validate_model {}`에서는 `validateProject`가 던진다), `model-invalid` 둘, `export-failed` 하나.
-- [ ] 5.6 **구현**: `src/tools/check.ts`, `src/counts.ts`. 7장 "임시 동작"의 1을 모두 지운다.
-- [ ] 5.7 **깨뜨려 확인할 것**: (1) `check_naming`이 `validateModel`의 답만으로 관문을 봄(`check-naming`의 AC-17) (2) 얹은 보기에서 `positions`를 줌(`check-naming`의 AC-25) (3) `validate_model { model }`이 `id`를 실음(`validate-model`) (4) `rate: null`을 실음(`check-naming`) (5) 끝의 빈 조각을 줄로 셈(`generate-ddl`) (6) `warnings`를 자르지 않음(`generate-ddl`) (7) `model`을 준 `validate_model`이 프로젝트 문제를 거르지 않음(`validate-model`의 P02 거르기).
-- [ ] 5.8 **검증**: `bash docs/handoff/mcp-server-gate.sh 5`. 커밋(`Add validate_model, check_naming and generate_ddl`).
+- [x] 5.1 **테스트**: `src/validate-model.test.ts` "validate_model"(18개 이상. `describe`를 AC-10, AC-17, AC-20, AC-24, AC-25로): 부록 B.4의 예제 결과 전체, `model`을 주면 `model: { dir }`뿐, `changeset`을 주면 `{ dir, id, name }`이고 `counts`가 보기의 것이며 `issues`에 자리 없음, 쪽, `countModel`과 `validateProject`의 `counts`. **AC-10**, **AC-17**, **AC-20**, **AC-24**(부록 D의 "깨진 `model.yaml`" 전부). **P02 거르기**(FR-09. 리뷰 1회차 4): 사본 `a`, `b`와 `b/inner/model.yaml`(P02), 같은 `id`의 사본 `c`(`a`와 P01)를 둔 폴더에서 `validate_model { model: 'a' }`의 `issues`에 `a/model.yaml`의 P01만 있고 `b`의 P02와 `c/model.yaml`의 P01이 **없음**, `{ model: 'b' }`에 P02가 있고 P01이 없음, `{}`에 모두.
+- [x] 5.2 **테스트**: `src/check-naming.test.ts` "check_naming"(12개 이상: 예제의 수, 코어와 같은 위반, `kinds`, 속성 없는 모델의 `rate` 없음, 쪽, AC-17·AC-20·AC-25).
+- [x] 5.3 **테스트**: `src/generate-ddl.test.ts` "generate_ddl"(14개 이상): 두 방언의 기준 파일과 바이트까지, `totalLines`(182, 137), `content` 둘, `maxLines: 50`의 모든 쪽을 이은 글, `nextLine`, `startLine`이 넘으면 `lines: 0`·`text: ''`, `warnings` 100개와 `warningTotal`, `export-failed`(1장의 `tagColumnClash` 사례와 그 `DdlIssue` 전체), AC-17·AC-20·AC-25.
+- [x] 5.4 **테스트**: `src/stale-all.test.ts` "AC-26 다시 실행의 거부"(13개 이상. 도구마다 테스트 하나이고 이름에 `AC-26`. 관문이 이 파일의 13개 통과를 센다).
+- [x] 5.5 **테스트**: `src/matrix-check.test.ts` "C.1 오류 행렬: 검증과 생성"(33개 이상): 1장의 공통 행 × 셋(`validate_model`의 `model-required`·`model-unreadable`은 `changeset`과 함께, `internal`은 `malformedList`이고 `validate_model {}`에서는 `validateProject`가 던진다), `model-invalid` 둘, `export-failed` 하나.
+- [x] 5.6 **구현**: `src/tools/check.ts`, `src/counts.ts`. 7장 "임시 동작"의 1을 모두 지운다.
+- [x] 5.7 **깨뜨려 확인할 것**: (1) `check_naming`이 `validateModel`의 답만으로 관문을 봄(`check-naming`의 AC-17) (2) 얹은 보기에서 `positions`를 줌(`check-naming`의 AC-25) (3) `validate_model { model }`이 `id`를 실음(`validate-model`) (4) `rate: null`을 실음(`check-naming`) (5) 끝의 빈 조각을 줄로 셈(`generate-ddl`) (6) `warnings`를 자르지 않음(`generate-ddl`) (7) `model`을 준 `validate_model`이 프로젝트 문제를 거르지 않음(`validate-model`의 P02 거르기).
+- [x] 5.8 **검증**: `bash docs/handoff/mcp-server-gate.sh 5`. 커밋(`Add validate_model, check_naming and generate_ddl`).
 
 **관문**: 새 파일 다섯의 하한, AC-10·17·20·24·25가 각각 그 AC의 파일에서 1개 이상, AC-26이 `stale-all.test.ts`에서 13개 이상(5장 표).
 
@@ -1245,6 +1245,7 @@ echo "gate $stage: passed" >&2
 | 0·1 리뷰 | 2026-12-01 | 177         | 5,906 | 3      | 147             | 커밋 `465b99f`(단계 0·1 리뷰 대응) 뒤의 관문 2. 기록 셋과 ID 검사의 테스트 42개가 더해졌다. `gate 2: passed` |
 | 3    | 2026-12-01 | 181         | 6,056 | 3      | 146             | 새 파일 넷: `server` 24, `model` 27, `read` 43, `matrix-read` 56 통과(하한 12·24·34·56). 관문 `gate 3: passed` |
 | 4    | 2026-12-02 | 190         | 6,292 | 3      | 163             | 새 파일 아홉: `edit` 46, `commands` 23, `c3` 13, `apply` 18, `auto-apply` 8, `state` 7, `record-flow` 16, `limits` 4, `matrix-edit` 73 통과(하한 44·20·12·18·8·6·14·4·73). 관문 `gate 4: passed` |
+| 5    | 2026-12-02 | 195         | 6,433 | 3      | 164             | 새 파일 다섯: `validate-model` 26, `check-naming` 16, `generate-ddl` 17, `stale-all` 14, `matrix-check` 33 통과(하한 18·12·14·13·33). 관문 `gate 5: passed` |
 
 ### 정한 세부
 
@@ -1305,9 +1306,20 @@ echo "gate $stage: passed" >&2
   - 테스트 도우미: `testing/fs.ts`에 `gatedFs(inner)`(`gate(path)`가 `{ reached, release() }`. 그 경로의 다음 `writeText` 하나를 잡는다), `faultyFs(inner)`(`failWrite`·`failRemove` 경로 모음. 거부는 `EACCES: permission denied, <open|unlink> '<path>'`), `deniedError`. `testing/fixtures.ts`에 `hugeText(n)`, `D_ID`, `D4`, `D5`, `PKLESS_DELIVERY`.
   - `limits.test.ts`의 이분 탐색은 파일마다 한 번만 돈다(약속을 모듈에 둔다). `state.test.ts`는 4.7의 여섯에 `createQueue`를 직접 부르는 사례 하나를 더했다(처리기가 던지지 않아 "실패 뒤 멈춤"이 서버로는 보이지 않는다. 단계 3과 같은 까닭이고, 4.12 (5)를 이 파일에서 잡기 위해서다).
 
+- **단계 5의 세부**(결과를 바꾸지 않는 것. 권고 서명과 다른 것과 더한 것만 적는다):
+  - 파일: `src/tools/check.ts`(`checkTools`: `validate_model`, `check_naming`, `generate_ddl`), `src/counts.ts`(`countModel`. 코어의 비공개 `countModel`과 같은 셈이고 `ModelCounts`는 코어의 공개 타입이다). `server.ts`의 `notYet`을 지웠다(임시 동작 1). 읽기 도구의 `paged`(쪽의 `total`, 목록, `nextCursor`)를 `src/tools/read.ts`에서 `src/paging.ts`로 옮겨 내보냈고(읽기 도구는 그것을 가져온다. 동작은 그대로), `model.ts`가 `noModel()`과 `shownDir`을 내보낸다(`pickModel`도 `noModel()`을 쓴다).
+  - `validate_model`(`changeset` 없음): `model`을 주면 `pickModel`(`findModels`, `model-not-found`) 뒤에 `validateProject(fs, '')`를 한 번 부른다. 안 주면 `validateProject`만 부르고 그 `models`가 비면 `no-model`이다(`findModels`를 따로 부르지 않는다. 행렬의 `internal`은 `validateProject`가 던진 것이다). "그 폴더 아래 파일"은 `file`이 `<dir>/`로 시작하는 것이다(연 폴더 자신을 고르면 모두). `ab/model.yaml`은 `a` 아래가 아니다. `issues`는 거른 프로젝트 문제 다음에 고른 모델(들)의 `issues`를 `validateProject`가 준 차례 그대로 잇고 서버가 정렬하지 않는다. `models[]`의 `errors`·`warnings`는 그 모델의 `issues`만 센 것이다(프로젝트 문제는 맨 위의 `errors`·`warnings`에만 든다. 시제품과 같다). `ok`는 맨 위 `errors`가 0인 것이다.
+  - `validate_model`(`changeset` 있음): `seeModel`의 보기에서 `issues`는 `View.issues` 그대로(읽을 때의 것 다음에 편집기의 것, 자리 없음), `models`는 그 모델 하나이고 `counts`는 `countModel(보기의 모델)`이다.
+  - 관문(`check_naming`, `generate_ddl`): `View.issues`의 오류가 하나라도 있으면 `model-invalid`이고 `issues`는 **오류만**이다(경고는 싣지 않는다. FR-09 "그 오류를"). 경고만 있으면 지난다.
+  - `check_naming`: `checkNaming(보기, View.positions)`(얹은 보기에는 `positions`가 없다). `kinds`는 코어의 차례를 그대로 두고 거른다(`kinds`의 차례로 묶지 않는다). `violationCount`는 거르기 전 전체에서 `unassessable`이 아닌 것의 수다. `rate`가 `null`이면 키가 없다.
+  - `generate_ddl`: **`export-failed`의 `issues`는 `exportDdl`의 답의 `issues` 전부**(오류와 경고. FR-09 "`DdlIssue`를 그대로")이고 문구의 수는 오류만이다(아래 "넘기는 해석"). 줄은 `split('\n')`에서 끝의 빈 조각 하나만 뺀 것이다. `startLine`이 `totalLines`보다 크면(`2 ** 60`처럼 안전한 정수를 넘는 값도) 자르기 전에 빈 쪽으로 본다. `nextLine`은 낸 줄이 있고 `startLine + lines <= totalLines`일 때 `startLine + lines`다. `warnings`는 심각도가 `warning`인 `DdlIssue`(오류가 없으므로 답의 `issues` 전부)의 앞 100개다. 결과는 `ddlResult`(첫 글은 `text`를 뺀 JSON, 둘째는 글 그대로).
+  - 코어에서 받은 값(스펙에 문구가 없는 것. 빌드한 코어를 직접 불러 받았다): `P01`은 `duplicate model id "shop" (also in c/model.yaml)`(`/id`, 2행 1열), `P02`는 `model.yaml inside another model (b/model.yaml)`(1행 1열). `tagColumnClash`의 `duplicate-name`은 `entities/tag.yaml` 12행 5열(1장이 "…"로 둔 필드). 이름 없는 속성 120개의 `physical-name-missing`은 120개이고 첫 것은 6행 5열이다. 행렬의 `internal` 행은 셋 모두 `entry.name.endsWith is not a function`이다(`validate_model {}`는 `validateProject`에서).
+  - 스펙의 수와 같았다: 부록 B.4(예제의 `validate_model {}` 전체, `check_naming {}`의 27·4·0·14.8·23·23, 두 방언의 182줄·6,560바이트와 137줄·4,767바이트), 부록 D의 "깨진 `model.yaml`"(`errors: 5`, 앞 둘, `R12` 셋), AC-17의 둘, **부록 D.11**(D.6의 변경안을 얹은 `generate_ddl { dialect: 'postgresql' }`이 197줄, 테이블 11·컬럼 38·FK 13, 7,061바이트. `generate-ddl.test.ts`가 본다. 단계 6의 시나리오가 다시 본다).
+  - 테스트: `matrix-check`의 `validate_model`은 `model-required`를 `{ changeset: 'x' }`, `model-unreadable`을 `{ model: 'a', changeset: 'x' }`로 부르고(1장), 그때 `issues`에는 자리가 없다(리드의 답 8). `stale-all`은 서버로 D.4·D.5를 부른 뒤 `entities/order.yaml`을 지우고 같은 연결로 도구를 부른다(도구마다 새 서버). 표가 도구 13개를 한 번씩 담는지 보는 테스트 하나가 더 있어 이 파일의 `AC-26` 통과는 14개다. 경고 픽스처는 파일 맨 앞의 YAML 주석(`comment` 경고)이다. 새 픽스처: `testing/fixtures.ts`의 `unreadableEntity`, `tagColumnClashFiles`, `tagColumnClash`.
+
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
-- [ ] 1. 처리기가 없는 도구가 `Error('not implemented')`를 던진다(단계 3에서 생김. 편집 넷과 `apply_changeset`은 단계 4, 검증·생성 셋은 단계 5에서 지운다). 단언하는 테스트 없음. **단계 4에서 편집 넷과 `apply_changeset`의 것을 지웠다**(`server.ts`의 `notYet`은 `validate_model`, `check_naming`, `generate_ddl` 셋에만 남았다. 단계 5가 지우고 이 칸을 채운다).
+- [x] 1. 처리기가 없는 도구가 `Error('not implemented')`를 던진다(단계 3에서 생김. 편집 넷과 `apply_changeset`은 단계 4, 검증·생성 셋은 단계 5에서 지운다). 단언하는 테스트 없음. **단계 4에서 편집 넷과 `apply_changeset`의 것을 지웠다**(`server.ts`의 `notYet`은 `validate_model`, `check_naming`, `generate_ddl` 셋에만 남았다. 단계 5가 지우고 이 칸을 채운다). **단계 5에서 모두 지웠다**: `server.ts`의 `notYet`이 없고 셋은 `src/tools/check.ts`의 `checkTools`다.
 - [ ] 2. `package.test.ts`가 `bin`이 없음을 단언한다(단계 0에서 생김. 단계 6에서 `{ 'erdmaker-mcp': 'dist/bin.js' }`로 바꾼다).
 - [x] 3. `ToolContext.author()`가 빈 객체다(단계 3에서 생김. 단계 4에서 `clientAuthor`로 채운다). **단계 4에서 지웠다**: `tool`, `toolVersion`, `clientAuthor(…)`를 돌려준다.
 
@@ -1347,6 +1359,7 @@ echo "gate $stage: passed" >&2
 - 단계 2: 관문의 `pnpm exec vitest run` 153초(새 세 파일은 합쳐 1초 안쪽. 단계 1보다 9초 긴 것은 리뷰어의 단계 0·1 검사와 같은 때 돌아 겹쳤을 수 있다. 시간 테스트 밖의 차이다), 관문 한 번 전체 3분 4초.
 - 단계 3: 관문의 `pnpm exec vitest run` 146초(겹치지 않음. 새 네 파일은 합쳐 약 3초), 관문 한 번 전체 2분 57초. 첫 실행은 관문 7(`[A-Za-z]:\\`)이 테스트 글의 YAML 조각 `s:\n`을 경로로 읽어 걸렸다. 그 글들을 줄의 배열을 `\n`으로 잇는 꼴로 바꿨다(`read.test.ts`, `testing/fixtures.ts`).
 - 단계 4: 관문의 `pnpm exec vitest run` 163초(다른 일과 겹치지 않음. 리뷰어의 단계 3 검사는 끝난 뒤였다). 단계 3보다 17초 길고 새 아홉 파일이 합쳐 약 27초(작업자에 나뉘어 돈다. 가장 긴 것은 `record-flow` 약 6초, `edit` 약 5초)다. 기준 143초에서 +20초로 목표 +40초 안이다. 관문 한 번 전체 약 4분 30초. `- [x] 4.13`은 이 관문과 커밋 뒤의 관문으로 닫았다.
+- 단계 5: 관문의 `pnpm exec vitest run` 164초(겹치지 않음. 단계 4보다 1초 길다). 새 다섯 파일은 합쳐 약 12초(작업자에 나뉘어 돈다. 가장 긴 것은 `validate-model` 약 3.1초, `stale-all` 약 2.8초)다. 기준 143초에서 +21초로 목표 +40초 안이다. 관문 한 번 전체 3분 17초. `- [x] 5.8`은 이 관문과 커밋 뒤의 관문으로 닫았다.
 
 ### 의존성과 라이선스 (단계 0)
 
@@ -1358,6 +1371,7 @@ echo "gate $stage: passed" >&2
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
 
 - 단계 0의 커밋 글은 리드의 지시대로 `F08 phase 0: package, dependencies and wiring`이다(0.7에 적힌 `Set up the MCP package and its dependencies` 대신).
+- 단계 5의 커밋 글은 리드의 지시대로 `F08 phase 5: validate, naming and DDL tools`다(5.8의 `Add validate_model, check_naming and generate_ddl` 대신). 멈추고 물은 것은 없다. 리드에게 넘기는 해석 하나(스펙 글을 글자대로 읽은 것): **`export-failed`의 `issues`**는 `exportDdl` 답의 `issues` 전부(경고 포함)다. FR-09는 `model-invalid`에는 "그 오류를", `export-failed`에는 "`DdlIssue`를 그대로"라고 적어 갈랐다고 읽었다. 문구의 `<n>`은 오류의 수다. 오류와 경고가 함께인 사례를 `generate-ddl.test.ts`가 묶었다(오류만이어야 하면 `check.ts`의 한 줄과 그 테스트를 고친다).
 - 단계 4의 커밋 글은 리드의 지시대로 `F08 phase 4: edit tools, apply and changeset state`다(4.13의 `Add the edit tools, apply_changeset and auto-apply` 대신). 멈추고 물은 것은 없다. 리드에게 넘기는 해석 둘(결과의 모양에 닿지만 스펙 글을 글자대로 읽은 것): (1) `validation` 거부에는 코어가 `index`를 주지 않으므로 `command`가 없다(위 "단계 4의 세부") (2) `apply_changeset`의 지우기가 실패하면 열린 변경안의 맵을 그대로 둔다.
 - 단계 3의 커밋 글은 리드의 지시대로 `F08 phase 3: server object, model view and read tools`다(3.8의 `Add the MCP server object and the read tools` 대신). 멈추고 물은 것은 없다.
 - 단계 2의 커밋 글은 리드의 지시대로 `F08 phase 2: schemas, input checks and error results`다(2.6의 `Add the tool input schemas and the error results` 대신).
@@ -1430,6 +1444,29 @@ echo "gate $stage: passed" >&2
 | `invalid-command`에도 `stale`을 실음                                         | `apply.test.ts`의 AC-21 셋                                                                                      |
 | `initialize`의 클라이언트 정보를 읽지 않음                                    | `edit.test.ts`의 "the file after D.4 …", AC-02의 바이트 외 하나                                                 |
 
+단계 5: 테스트 다섯 파일을 먼저 썼고 첫 실행에서 74개 가운데 14개만 통과했다(`validate-model`은 `counts.ts`가 없어 파일째 실패, 나머지는 `not implemented`의 `internal`. 통과한 것은 입력 검사 행과 행렬의 `no-model`·`model-*`·`changeset-*`·`io`처럼 처리기 앞이나 `seeModel` 안에서 끝나는 행). 구현 뒤 실패한 하나는 테스트의 잘못이었다(`validate_model`의 `model-unreadable` 행은 `changeset`을 주므로 `issues`에 자리가 없다. 리드의 답 8). 변이는 스크립트로 넣고 적힌 파일만 돌린 뒤 되돌렸다.
+
+| 변이(단계 5)                                                                   | 실패한 테스트                                                                                                     |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| 5.7 (1) `check_naming`의 관문을 `validateModel`의 답만으로                     | `check-naming.test.ts`의 AC-17                                                                                    |
+| 5.7 (2) 얹은 보기에서 `positions`를 줌(`viewOf`)                               | `check-naming.test.ts`의 "AC-25 a changeset: the new attribute’s violation …"                                     |
+| 5.7 (3) `validate_model { model }`이 `id`를 실음                               | `validate-model.test.ts`의 "model given, no changeset …", P02 거르기 둘, AC-24 둘                                  |
+| 5.7 (4) `rate: null`을 실음                                                    | `check-naming.test.ts`의 "no attribute to check: no rate key"                                                     |
+| 5.7 (5) 끝의 빈 조각을 줄로 셈                                                 | `generate-ddl.test.ts`의 두 방언, `maxLines: 50`, 꽉 찬 마지막 쪽, 넘는 `startLine` 외 넷(아홉)                    |
+| 5.7 (6) `warnings`를 자르지 않음                                               | `generate-ddl.test.ts`의 "120 warnings …", "exactly 100 warnings …"                                               |
+| 5.7 (7) `model`을 준 `validate_model`이 프로젝트 문제를 거르지 않음            | `validate-model.test.ts`의 P02 거르기 넷                                                                           |
+| `kinds`의 차례로 묶음                                                          | `check-naming.test.ts`의 "kinds in another order keeps the core’s order …"                                        |
+| "아래"를 `/` 없는 앞부분으로(`startsWith(dir)`)                                | `validate-model.test.ts`의 "a folder whose name starts with the model folder …"                                   |
+| `nextLine`을 하나 늦게 끝냄(`next <= total + 1`)                               | `generate-ddl.test.ts`의 두 방언, `maxLines: 50`, 꽉 찬 마지막 쪽                                                  |
+| `generate_ddl`의 관문을 뺌                                                     | `generate-ddl.test.ts`의 AC-17·AC-25, `matrix-check.test.ts`의 `generate_ddl model-invalid`                        |
+| `violationCount`를 거른 것에서 셈                                              | `check-naming.test.ts`의 `kinds` 둘                                                                               |
+| 얹은 보기의 `counts`를 파일의 모델에서 셈                                      | `validate-model.test.ts`의 "a changeset: model is { dir, id, name } and counts are of the view"                   |
+| 모델 문제를 프로젝트 문제보다 앞에                                             | `validate-model.test.ts`의 "project issues come before the model issues …"                                        |
+| `countModel`이 `words`를 세지 않음                                             | `validate-model.test.ts`의 `countModel` 둘과 `changeset`을 준 넷                                                   |
+| 넘는 `startLine`을 첫 줄부터 자름                                              | `generate-ddl.test.ts`의 "FR-10: two contents …", `maxLines: 50`, 꽉 찬 마지막 쪽                                  |
+| 모델이 없는 `validate_model {}`이 성공                                         | `matrix-check.test.ts`의 `validate_model no-model`                                                                |
+| `model-invalid`의 `issues`에 경고도 실음                                       | `check-naming.test.ts`의 "the gate carries the errors of the view, not its warnings"(처음 판에서 살아남아 더했다)   |
+
 - **단계 3 리뷰 대응**(리드가 넘긴 지적. 커밋 `F08: address the phase 3 review`, 단계 4의 커밋 뒤에 따로):
   1. 처리기가 던지지 않게 했다(위 "단계 3의 세부"의 고친 두 문장). 테스트: 쓰기가 폐기된 Proxy·트랩이 던지는 Proxy로 거부하는 어댑터(`internal`, `unknown error`, stderr 한 줄), `vi.doMock`으로 던지게 한 `inputProblem`(`internal`), `guardAdapter`에 `cause` 게터가 던지는 값·`has` 트랩이 던지는 Proxy·폐기된 Proxy(거짓, 던지지 않음).
   2. `changeset`을 준 호출의 도구 오류 `issues`에 자리가 없다. `model.test.ts`의 깨진 `model.yaml` 사례를 `toEqual`로 바꿨다.
@@ -1470,5 +1507,5 @@ echo "gate $stage: passed" >&2
 
 ---
 
-Last Updated: 2026-12-02 01:00
-Status: 진행 중 (단계 4 끝, 단계 5/7 앞)
+Last Updated: 2026-12-02 01:10
+Status: 진행 중 (단계 5 끝, 단계 6/7 앞)

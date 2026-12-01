@@ -237,6 +237,22 @@ export const duplicateSubjectAreas = (): CountingFs =>
 export const unreadableEntityFiles = (): Files =>
   withFile(exampleCopy(), 'entities/bad.yaml', 'id: bad\nname: 3\n');
 
+export const unreadableEntity = (): CountingFs => over(unreadableEntityFiles());
+
+/**
+ * The example with the second attribute of `entities/tag.yaml` given the
+ * column name `TAG_NO` of the first: valid, but `exportDdl` refuses it
+ * (plan chapter 1, `export-failed`).
+ */
+export const tagColumnClashFiles = (): Files => {
+  const files = exampleCopy();
+  const tag = files['entities/tag.yaml']!;
+  const clashed = tag.replace('name: TAG_NM', 'name: TAG_NO');
+  if (clashed === tag) throw new Error('tagColumnClash: no TAG_NM');
+  return withFile(files, 'entities/tag.yaml', clashed);
+};
+export const tagColumnClash = (): CountingFs => over(tagColumnClashFiles());
+
 /** A counting adapter over `files`. */
 export const over = (files: Readonly<Files>): CountingFs =>
   countingFs(memoryFs(files));

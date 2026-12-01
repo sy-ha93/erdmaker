@@ -37,3 +37,26 @@ export function page<T>(
     ...(end < items.length ? { nextCursor: String(end) } : {}),
   };
 }
+
+/**
+ * The paged part of a result for an input with `limit` and `cursor`:
+ * `total`, the page under `key`, and `nextCursor` when items are left.
+ */
+export function paged<T>(
+  items: readonly T[],
+  input: Record<string, unknown>,
+  size: { default: number },
+  key: string,
+): Record<string, unknown> {
+  const limit = (input.limit as number | undefined) ?? size.default;
+  const {
+    total,
+    items: shown,
+    nextCursor,
+  } = page(items, limit, parseCursor(input.cursor as string | undefined));
+  return {
+    total,
+    [key]: shown,
+    ...(nextCursor === undefined ? {} : { nextCursor }),
+  };
+}

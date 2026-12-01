@@ -32,10 +32,17 @@ export interface Picked {
   shown: string;
 }
 
-const shownDir = (dir: string): string => (dir === '' ? '.' : dir);
+export const shownDir = (dir: string): string => (dir === '' ? '.' : dir);
 
 /** How many folders an error lists (FR-11). */
 const LISTED = 10;
+
+/** `no-model`: the opened folder holds no model (appendix C.2). */
+export const noModel = (): ToolFailure =>
+  new ToolFailure({
+    code: 'no-model',
+    message: 'No model found in the opened folder',
+  });
 
 /**
  * Picks the model of a call (FR-02 1-2): `model` must be one of the
@@ -48,12 +55,7 @@ export async function pickModel(
   model: string | undefined,
 ): Promise<Picked> {
   const { models } = await findModels(fs, '');
-  if (models.length === 0) {
-    throw new ToolFailure({
-      code: 'no-model',
-      message: 'No model found in the opened folder',
-    });
-  }
+  if (models.length === 0) throw noModel();
   const shown = models.map(shownDir);
   if (model !== undefined) {
     const dir = model === '.' ? '' : model;

@@ -19,12 +19,11 @@ import { describeError, oneLine } from './text.js';
 import {
   APPLY,
   editAnnotations,
-  READ_ONLY,
   type ToolContext,
   type ToolDefinition,
 } from './tools/define.js';
-import { DESCRIPTIONS } from './tools/descriptions.js';
 import { applyTool } from './tools/apply.js';
+import { checkTools } from './tools/check.js';
 import { editTools } from './tools/edit.js';
 import { readTools } from './tools/read.js';
 
@@ -63,19 +62,6 @@ const PASS_ALL: jsonSchemaValidator = {
   }),
 };
 
-/** A tool whose handler a later phase of the plan brings. */
-const notYet = (
-  name: ToolName,
-  annotations: ToolDefinition['annotations'],
-): ToolDefinition => ({
-  name,
-  description: DESCRIPTIONS[name],
-  annotations,
-  run() {
-    return Promise.reject(new Error('not implemented'));
-  },
-});
-
 /** The thirteen tools in the order of appendix A. */
 function definitions(autoApply: boolean): ToolDefinition[] {
   const edit = editAnnotations(autoApply);
@@ -83,9 +69,7 @@ function definitions(autoApply: boolean): ToolDefinition[] {
     ...readTools,
     ...editTools.map((tool) => ({ ...tool, annotations: edit })),
     { ...applyTool, annotations: APPLY },
-    notYet('validate_model', READ_ONLY),
-    notYet('check_naming', READ_ONLY),
-    notYet('generate_ddl', READ_ONLY),
+    ...checkTools,
   ];
 }
 

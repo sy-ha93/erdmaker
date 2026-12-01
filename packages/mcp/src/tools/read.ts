@@ -2,7 +2,7 @@ import { namingFor, type ReadonlyModel } from '@erdmaker/core';
 import { compareCodeUnits } from '../changeset/index.js';
 import { successResult, ToolFailure } from '../errors.js';
 import { seeModel } from '../model.js';
-import { page, parseCursor } from '../paging.js';
+import { paged } from '../paging.js';
 import { PAGE_SIZES, SEARCH_KINDS } from '../schemas/tools.js';
 import { DESCRIPTIONS } from './descriptions.js';
 import { READ_ONLY, type ToolDefinition } from './define.js';
@@ -61,22 +61,6 @@ const entitiesIn = (model: ReadonlyModel, ids: readonly string[]): Entity[] => {
   const wanted = new Set(ids);
   return [...model.entities].sort(byId).filter((e) => wanted.has(e.data.id));
 };
-
-/** A page of `items` for an input with `limit` and `cursor`. */
-function paged<T>(
-  items: readonly T[],
-  input: Json,
-  size: { default: number },
-  key: string,
-): Json {
-  const limit = (input.limit as number | undefined) ?? size.default;
-  const {
-    total,
-    items: shown,
-    nextCursor,
-  } = page(items, limit, parseCursor(input.cursor as string | undefined));
-  return { total, [key]: shown, ...optional('nextCursor', nextCursor) };
-}
 
 const listEntities: ToolDefinition = {
   name: 'list_entities',
