@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/mcp-server.md](../analysis/mcp-server.md) · **결정 기록**: [docs/decisions/mcp-server.md](../decisions/mcp-server.md) (D-00~D-05)
 **브랜치**: `feature/mcp-server` · **기준 커밋**: `docs/handoff/mcp-server-base.txt`(`5c2d9d1`)
 **기준선**: `docs/handoff/mcp-server-baseline.txt`(테스트 파일 166개(165 통과, 1 건너뜀), 5,539 통과, 3 건너뜀). 리드가 관문 `pre`를 적힌 그대로 돌려 통과했다: 같은 수, `pnpm test` 143초(겹치지 않은 실행. 기준선 파일의 154.24초는 겹친 실행이다)
-**상태**: 진행 중 (단계 0 끝, 다음은 단계 1/7)
+**상태**: 진행 중 (단계 1 끝, 다음은 단계 2/7)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 S1~S17은 스펙에 이미 들어갔다(D-05). 그래서 분석 2장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(시제품이 돌린 결과), 3장(구현자가 정해야 했던 모양. 아래 2장의 "계획에서 정한 것"으로 옮겼다), 4장(라이선스), 6장(재사용과 자리), 7장(위험)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 절로 스펙을 찾아 읽는다.
 
@@ -427,16 +427,16 @@ export function saveModel(
 ): Promise<{ written: string[]; removed: string[] }>;
 ```
 
-- [ ] 1.1 **도우미**: `packages/mcp/testing/files.ts`: `exampleCopy(prefix?)`(코어 소스의 `exampleFiles()`에 경로 앞을 붙인다), `memoryFs(files)`(**`@erdmaker/core`의** `createMemoryFileSystem`), `D6_TEXT`(부록 D.6의 글 그대로. 1,484바이트), `withFile`, `withoutFile`. `packages/mcp/testing/fs.ts`: `countingFs(inner)`(호출을 센다), `forbiddenFs(inner)`(세고, `readText`·`list`가 불리면 던진다), `reversedFs(inner)`(나열을 거꾸로). 안쪽은 언제나 빌드한 코어의 어댑터다.
-- [ ] 1.2 **테스트**: `src/changeset/envelope.test.ts` "변경안 봉투"(25개 이상): 부록 C.2의 `changeset-invalid` 줄마다 문구 전체와 FR-03의 (1)~(5)의 차례(JSON이 아님, 객체가 아님(배열·`null`·글), `version`이 없음(`none`)·`2`·`"1"`, 표에 없는 키가 빠진 필수 키보다 먼저이고 파일의 키 순서로 첫 것, 빠진 필수 키는 표의 순서, 종류가 다른 키의 세 문구, `author` 안의 표에 없는 키와 `author.<키> must be a string`, `generated`·`generatedKeys`의 항목 문구와 그것이 표의 다른 키를 다 본 뒤라는 것, `model`이 다른 것이 맨 마지막). 지나는 것: `commands: []`, 시각의 꼴이 아닌 `createdAt`, `generated`가 없는 파일. **쓰기**: 부록 D.6의 값을 쓰면 `D6_TEXT`와 바이트까지 같음, 키가 표의 순서, 없는 선택 키를 쓰지 않음, `generated`·`generatedKeys`는 빈 배열이라도 씀, 명령의 키 순서 그대로, `ext`가 그대로.
-- [ ] 1.3 **테스트**: `src/changeset/ids.test.ts` "변경안 ID"(8개 이상): `20261201t093012z-`와 `formatTimestamp`, 0 채움, 패턴이 받는 것과 받지 않는 것(`Fix`, `-a`, 64자, 빈 글), 겹치면 난수를 다시 받고 다섯 번이면 `ChangesetIdError`(문구 전체).
-- [ ] 1.4 **테스트**: `src/changeset/store.test.ts` "변경안 파일"(12개 이상): `listChangesetIds`가 이름 규칙에 맞는 `.json`만(하위 폴더, `X.json`, `a.txt`, `.json` 빼기), `reversedFs`에서도 코드 단위 순, 폴더가 없으면 빈 목록. `writeChangeset`이 `.gitignore`가 없을 때만 `*\n`(쓰는 차례가 `.gitignore` 먼저), 있던 것은 바이트까지 그대로(AC-14의 앞. AC 번호는 달지 않는다). `readChangesetText`는 없으면 `undefined`, 다른 실패는 그대로 던짐. 경로(`shop/.erdmaker/changesets/<id>.json`, `.erdmaker/changesets/<id>.json`). **동기화**: `util.ts`의 `joinPath`와 `compareCodeUnits`가 코어 소스의 것과 같은 답(`..`, 빈 조각, `.`, 앞의 `/`, 서로게이트 쌍과 BMP 글자).
-- [ ] 1.5 **테스트**: `src/changeset/record.test.ts` "기록"(18개 이상. 코어 명령만으로 모델을 만들어 견준다. 스펙 2장의 사례): `generated`(부록 D의 묶음 → 하나, `region` 식별 관계 → 손자 포함 둘, PK에 속성을 더하는 `key.update` → `order_item.ord_div`, 롤네임 속성, 코드 단위 순), `generatedKeys`(PK 없는 자식의 식별 관계 → 하나, `id`를 적은 `key.create` → 없음, `id` 없는 `key.create` → 적힘, 같은 묶음에서 관계를 지우면 없음, `relationship.update`로 `identifying` → 적힘), `checkRecord`(그대로면 통과, AC-18의 사본 → `generated`의 문구 전체와 항목, AC-23의 사본 → `generatedKey`의 문구 전체, 둘 다면 `generated` 먼저, 더 있는 출처·키는 통과, 기록이 없으면 확인하지 않음, 같은 `id`의 엔터티가 둘이면 하나라도 맞으면 통과). AC 번호는 달지 않는다.
-- [ ] 1.6 **테스트**: `src/changeset/run.test.ts` "다시 실행"(8개 이상): 빈 `commands` → 코어의 `invalid-command`(`index` 없음), `order`를 지운 사본 → `not-found`(`commands[4]: …`, `index: 4`), 성공하면 `ids`와 결과 모델, 기록 확인의 실패는 `stale`, `entity.update` 하나는 두 번 다 성공, 준 `reservedFiles`가 편집기에 넘어감. `saveModel`이 `writeChanges`의 답을 그대로.
-- [ ] 1.7 **테스트**: `src/boundary.test.ts` "AC-03 코어만 부르는 것: 가져오기와 쓰는 길"(6개 이상. FR-13의 1·2 글자 그대로): `packages/mcp/src` 아래의 `*.test.ts`가 아닌 **모든** `.ts`의 `import`·`export … from`·`import(…)` 지정자가 허용 목록 안(파일마다의 예외: `@modelcontextprotocol/server/stdio`, `@erdmaker/core/node`, `node:fs/promises`, `node:path`, `node:process`는 `src/bin.ts`와 `src/main.ts`만, `node:crypto`는 `src/random.ts`만, `ajv/dist/2020.js`는 `src/schemas/check.ts`만), 상대 경로는 `src/` 안(그리고 `src/changeset/`은 그 폴더 안)을 가리킴, `packages/mcp/src/testing/`이라는 폴더가 없음, `.writeText(`·`.remove(`는 `src/changeset/store.ts`에만, `writeChanges(`는 `src/changeset/save.ts`에만, `slugify`·`serializeModel`·`writeModel`·`importDdl`·`'yaml'`·`console.log`·`node:child_process`는 어디에도 없음. 판정기 자체의 시험(허용되지 않은 지정자를 담은 글이 걸린다).
-- [ ] 1.8 **구현**: 위의 파일들. `parseChangeset`은 FR-03의 (1)~(5)를 그대로 옮긴다. 기록은 두 모델과 명령 목록을 읽을 뿐이다(FR-04).
-- [ ] 1.9 **깨뜨려 확인할 것**(괄호 안이 실패해야 할 파일): (1) 표에 없는 키를 빠진 키 뒤에 봄(`envelope`) (2) `generated`의 항목을 표의 키 사이에서 봄(`envelope`) (3) `.gitignore`를 언제나 씀(`store`) (4) 목록을 정렬하지 않음(`store`) (5) `generatedKeys`의 (가)를 "그 엔터티에만"으로(`record`) (6) 더 있는 출처도 걸음(`record`) (7) 빈 `generated`를 쓰지 않음(`envelope`) (8) `src/changeset/`에서 `../text.js`를 가져옴(`boundary`) (9) 제품 코드에서 `../testing/files.js`를 가져옴(`boundary`).
-- [ ] 1.10 **검증**: `bash docs/handoff/mcp-server-gate.sh 1`. 커밋(`Add the changeset module`). 스테이징: `src/changeset/`의 새 파일들, `packages/mcp/testing/files.ts`, `packages/mcp/testing/fs.ts`, `packages/mcp/src/boundary.test.ts`, `docs/plans/mcp-server.md`를 경로로 하나씩.
+- [x] 1.1 **도우미**: `packages/mcp/testing/files.ts`: `exampleCopy(prefix?)`(코어 소스의 `exampleFiles()`에 경로 앞을 붙인다), `memoryFs(files)`(**`@erdmaker/core`의** `createMemoryFileSystem`), `D6_TEXT`(부록 D.6의 글 그대로. 1,484바이트), `withFile`, `withoutFile`. `packages/mcp/testing/fs.ts`: `countingFs(inner)`(호출을 센다), `forbiddenFs(inner)`(세고, `readText`·`list`가 불리면 던진다), `reversedFs(inner)`(나열을 거꾸로). 안쪽은 언제나 빌드한 코어의 어댑터다.
+- [x] 1.2 **테스트**: `src/changeset/envelope.test.ts` "변경안 봉투"(25개 이상): 부록 C.2의 `changeset-invalid` 줄마다 문구 전체와 FR-03의 (1)~(5)의 차례(JSON이 아님, 객체가 아님(배열·`null`·글), `version`이 없음(`none`)·`2`·`"1"`, 표에 없는 키가 빠진 필수 키보다 먼저이고 파일의 키 순서로 첫 것, 빠진 필수 키는 표의 순서, 종류가 다른 키의 세 문구, `author` 안의 표에 없는 키와 `author.<키> must be a string`, `generated`·`generatedKeys`의 항목 문구와 그것이 표의 다른 키를 다 본 뒤라는 것, `model`이 다른 것이 맨 마지막). 지나는 것: `commands: []`, 시각의 꼴이 아닌 `createdAt`, `generated`가 없는 파일. **쓰기**: 부록 D.6의 값을 쓰면 `D6_TEXT`와 바이트까지 같음, 키가 표의 순서, 없는 선택 키를 쓰지 않음, `generated`·`generatedKeys`는 빈 배열이라도 씀, 명령의 키 순서 그대로, `ext`가 그대로.
+- [x] 1.3 **테스트**: `src/changeset/ids.test.ts` "변경안 ID"(8개 이상): `20261201t093012z-`와 `formatTimestamp`, 0 채움, 패턴이 받는 것과 받지 않는 것(`Fix`, `-a`, 64자, 빈 글), 겹치면 난수를 다시 받고 다섯 번이면 `ChangesetIdError`(문구 전체).
+- [x] 1.4 **테스트**: `src/changeset/store.test.ts` "변경안 파일"(12개 이상): `listChangesetIds`가 이름 규칙에 맞는 `.json`만(하위 폴더, `X.json`, `a.txt`, `.json` 빼기), `reversedFs`에서도 코드 단위 순, 폴더가 없으면 빈 목록. `writeChangeset`이 `.gitignore`가 없을 때만 `*\n`(쓰는 차례가 `.gitignore` 먼저), 있던 것은 바이트까지 그대로(AC-14의 앞. AC 번호는 달지 않는다). `readChangesetText`는 없으면 `undefined`, 다른 실패는 그대로 던짐. 경로(`shop/.erdmaker/changesets/<id>.json`, `.erdmaker/changesets/<id>.json`). **동기화**: `util.ts`의 `joinPath`와 `compareCodeUnits`가 코어 소스의 것과 같은 답(`..`, 빈 조각, `.`, 앞의 `/`, 서로게이트 쌍과 BMP 글자).
+- [x] 1.5 **테스트**: `src/changeset/record.test.ts` "기록"(18개 이상. 코어 명령만으로 모델을 만들어 견준다. 스펙 2장의 사례): `generated`(부록 D의 묶음 → 하나, `region` 식별 관계 → 손자 포함 둘, PK에 속성을 더하는 `key.update` → `order_item.ord_div`, 롤네임 속성, 코드 단위 순), `generatedKeys`(PK 없는 자식의 식별 관계 → 하나, `id`를 적은 `key.create` → 없음, `id` 없는 `key.create` → 적힘, 같은 묶음에서 관계를 지우면 없음, `relationship.update`로 `identifying` → 적힘), `checkRecord`(그대로면 통과, AC-18의 사본 → `generated`의 문구 전체와 항목, AC-23의 사본 → `generatedKey`의 문구 전체, 둘 다면 `generated` 먼저, 더 있는 출처·키는 통과, 기록이 없으면 확인하지 않음, 같은 `id`의 엔터티가 둘이면 하나라도 맞으면 통과). AC 번호는 달지 않는다.
+- [x] 1.6 **테스트**: `src/changeset/run.test.ts` "다시 실행"(8개 이상): 빈 `commands` → 코어의 `invalid-command`(`index` 없음), `order`를 지운 사본 → `not-found`(`commands[4]: …`, `index: 4`), 성공하면 `ids`와 결과 모델, 기록 확인의 실패는 `stale`, `entity.update` 하나는 두 번 다 성공, 준 `reservedFiles`가 편집기에 넘어감. `saveModel`이 `writeChanges`의 답을 그대로.
+- [x] 1.7 **테스트**: `src/boundary.test.ts` "AC-03 코어만 부르는 것: 가져오기와 쓰는 길"(6개 이상. FR-13의 1·2 글자 그대로): `packages/mcp/src` 아래의 `*.test.ts`가 아닌 **모든** `.ts`의 `import`·`export … from`·`import(…)` 지정자가 허용 목록 안(파일마다의 예외: `@modelcontextprotocol/server/stdio`, `@erdmaker/core/node`, `node:fs/promises`, `node:path`, `node:process`는 `src/bin.ts`와 `src/main.ts`만, `node:crypto`는 `src/random.ts`만, `ajv/dist/2020.js`는 `src/schemas/check.ts`만), 상대 경로는 `src/` 안(그리고 `src/changeset/`은 그 폴더 안)을 가리킴, `packages/mcp/src/testing/`이라는 폴더가 없음, `.writeText(`·`.remove(`는 `src/changeset/store.ts`에만, `writeChanges(`는 `src/changeset/save.ts`에만, `slugify`·`serializeModel`·`writeModel`·`importDdl`·`'yaml'`·`console.log`·`node:child_process`는 어디에도 없음. 판정기 자체의 시험(허용되지 않은 지정자를 담은 글이 걸린다).
+- [x] 1.8 **구현**: 위의 파일들. `parseChangeset`은 FR-03의 (1)~(5)를 그대로 옮긴다. 기록은 두 모델과 명령 목록을 읽을 뿐이다(FR-04).
+- [x] 1.9 **깨뜨려 확인할 것**(괄호 안이 실패해야 할 파일): (1) 표에 없는 키를 빠진 키 뒤에 봄(`envelope`) (2) `generated`의 항목을 표의 키 사이에서 봄(`envelope`) (3) `.gitignore`를 언제나 씀(`store`) (4) 목록을 정렬하지 않음(`store`) (5) `generatedKeys`의 (가)를 "그 엔터티에만"으로(`record`) (6) 더 있는 출처도 걸음(`record`) (7) 빈 `generated`를 쓰지 않음(`envelope`) (8) `src/changeset/`에서 `../text.js`를 가져옴(`boundary`) (9) 제품 코드에서 `../testing/files.js`를 가져옴(`boundary`).
+- [x] 1.10 **검증**: `bash docs/handoff/mcp-server-gate.sh 1`. 커밋(`Add the changeset module`). 스테이징: `src/changeset/`의 새 파일들, `packages/mcp/testing/files.ts`, `packages/mcp/testing/fs.ts`, `packages/mcp/src/boundary.test.ts`, `docs/plans/mcp-server.md`를 경로로 하나씩.
 
 **관문**: 새 파일 여섯의 하한(5장 표).
 **위험**: 기록의 규칙이 코어의 이주와 키 만들기의 결과를 읽는다. 코어의 결과가 스펙 2장의 말과 다르면 구현자 규칙 3이다.
@@ -1225,6 +1225,7 @@ echo "gate $stage: passed" >&2
 | ---- | ---------- | ----------- | ----- | ------ | --------------- | --------------------------------------- |
 | pre  | 2026-12-01 | 166         | 5,539 | 3      | 143             | 리드. 리뷰 1회차 전의 스크립트로 돌렸다 |
 | 0    | 2026-12-01 | 168         | 5,552 | 3      | 143             | 새 파일 둘: `package` 4, `sdk` 9 통과(하한 4·7). 관문 `gate 0: passed` |
+| 1    | 2026-12-01 | 174         | 5,726 | 3      | 144             | 새 파일 여섯: `changeset/envelope` 58, `changeset/ids` 20, `changeset/store` 28, `changeset/record` 25, `changeset/run` 9, `boundary` 34 통과(하한 25·8·12·18·8·6). 관문 `gate 1: passed` |
 
 ### 정한 세부
 
@@ -1232,6 +1233,17 @@ echo "gate $stage: passed" >&2
 - `testing/connect.ts`(단계 0): 0.3의 서명 그대로이고 기본 클라이언트 정보를 `DEFAULT_CLIENT_INFO`로 낸다. `call(name)`처럼 `args`를 주지 않으면 요청에 `arguments` 키가 없다(`sdk.test.ts`의 "인자 없음"이 이 길을 쓴다). `texts`는 `content`의 `text` 항목만 차례대로 모은다. `close()`는 클라이언트를 닫고 서버를 닫는다.
 - `package.test.ts`(단계 0)가 컴파일하는 명령 스키마는 `attribute.create`다. 기본 설정의 `Ajv2020`이 이 스키마에서 엄격 모드 알림 둘(`allowUnionTypes`)을 쓰므로 `strict: false`를 빼면 테스트가 실패한다. 공통 스키마는 저장소의 `format/v0/schema/common.schema.json`을 읽어 `addSchema`로 준다. 컴파일한 검사기가 맞는 명령을 받고 `name`이 빠진 명령을 `must have required property 'name'`로 거부하는 것도 본다(Ajv 자신의 문구).
 - `sdk.test.ts`(단계 0)는 0.5의 일곱에 둘을 더했다: 2장 6의 이름들이 풀린다(`CLIENT_INFO_META_KEY`가 `io.modelcontextprotocol/clientInfo`, 서버 뿌리의 `InMemoryTransport`, `serveStdio`, 클라이언트 뿌리의 `Client`·`InMemoryTransport`), `connect()`의 기본 클라이언트 정보가 `claude-code`/`2.1.333`. 모르는 도구는 `callTool`이 `code: -32602`인 오류로 거부된다(도구 결과가 아니다). SDK는 2장 6과 스펙 2장의 시제품 줄대로 돌았다(구현자 규칙 6에 걸린 것 없음).
+
+- **단계 1의 세부**(결과를 바꾸지 않는 것. 권고 서명은 그대로이고 더한 것만 적는다):
+  - `src/changeset/`의 파일은 4장의 열(`types`, `util`, `ids`, `paths`, `envelope`, `store`, `record`, `run`, `save`, `index`) 그대로다. `paths.ts`에 `changesetsDir(modelDir)`(`<모델>/.erdmaker/changesets`)를 더했고 `index.ts`가 그것도 낸다. `util.ts`의 `normalizePath`는 내보내지 않는다(`joinPath`만).
+  - `parseChangeset`: 키가 있는지는 `Object.hasOwn`으로 본다. 그래서 파일에 적힌 `"__proto__"`는 표에 없는 키다(`unknown key "__proto__"`). `version`의 값은 `JSON.stringify`로 적는다(`null`은 `null`). `generated`·`generatedKeys`는 표의 차례에서 배열인지만 보고, 항목은 표의 키를 다 본 뒤 `generated`의 앞에서부터, 다음에 `generatedKeys`의 앞에서부터 본다. 항목은 "네(셋) 키만 있고 모두 글"인 객체여야 한다. 지난 값은 고치지 않고 그대로 돌려준다.
+  - `serializeChangeset`: `generated`·`generatedKeys`가 `undefined`로 와도 `[]`로 쓴다(FR-03 "언제나 쓴다". 서버의 쓰는 길은 언제나 둘을 준다). `author`는 받은 키 순서 그대로 쓴다(아래 "물은 것"의 1).
+  - `chooseChangesetId`: 변경안 폴더를 한 번 나열해 이름(종류와 상관없이 `<id>.json`)이 있는지 보고, 시도마다 `random()`을 한 번 부르며 다섯 번까지다. `ChangesetIdError`의 `name`은 `ChangesetIdError`다. `internal`로 바꾸는 것은 단계 4다.
+  - `replayChangeset`: 실행이 거부되면 기록을 보지 않는다. 성공한 결과의 `ids`는 코어의 `ids`(없으면 `[]`)다. `createEditor`가 던지는 것(모양이 틀린 모델)은 그대로 던진다.
+  - `recordGenerated`·`recordGeneratedKeys`: 같은 `id`의 엔터티가 둘 이상이면 "읽은 모델의 어느 그 `id` 엔터티"로 본다(스펙의 "같은 엔터티(`id`)"). 결과 모델에 같은 `id`의 엔터티가 둘이라 같은 항목이 두 번 나오면 지우지 않고 둘 다 적는다(코어가 검증 오류로 두는 모델의 일이다).
+  - 2장 24의 `guardAdapter`는 단계 1의 할 일 목록에 없어 넣지 않았다. 단계 3·4가 `src/changeset/store.ts`에 더한다(`.writeText(`·`.remove(`의 자리가 그 파일이라 경계 테스트는 그대로다).
+  - 테스트 도우미: `testing/files.ts`는 1.1의 다섯에 `readAll(fs, dir?)`(어댑터의 `list`·`readText`로 모든 파일을 경로 순으로 읽는다)을 더했다. `exampleCopy`는 코어 소스의 `exampleFiles()`를 상대 경로(`../../core/src/testing/example.js`)로 가져온다. `D6_TEXT`는 부록 D.6의 줄을 배열로 옮겨 `\n`으로 이은 것이다(1,484바이트를 테스트가 센다). `testing/fs.ts`의 `countingFs`는 `counts`(메서드마다), `calls`(`<op> <path>`의 차례), `total()`을 낸다. `forbiddenFs`는 `readText`·`list`를 세고 안쪽을 부르지 않고 거부한다.
+  - `boundary.test.ts`의 판정기: 줄 머리의 `import`·`export`에서 따옴표나 `;` 없이 닿는 `from '<x>'`, 줄 머리의 `import '<x>'`, 어디서든 `import(`를 읽는다(글 안의 `from "…"`은 지정자가 아니다. 처음 판이 오류 문구의 `migrated from "${parentAttribute}"`를 지정자로 읽어 고쳤다). 글자가 아닌 `import(…)`는 걸린다. `yaml`은 `'yaml'`과 `"yaml"` 둘을 찾는다. `src/changeset/`의 열 파일과 `index.ts`가 보이는지도 본다(빈 목록으로 헛돌지 않게).
 
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
@@ -1254,9 +1266,24 @@ echo "gate $stage: passed" >&2
 | `package.json`의 `dependencies`에 `yaml`을 더함                              | `package.test.ts`의 "has exactly the dependencies of FR-01"                                                     |
 | `connect.ts`의 기본 클라이언트 판을 `2.1.334`로                              | `sdk.test.ts`의 "connect() sends the client info of appendix D.6 by default"                                    |
 
+단계 1: 테스트 여섯 파일을 먼저 썼고 첫 실행에서 다섯(`changeset/*`)은 가져올 모듈이 없어 파일째 실패했고 `boundary.test.ts`는 셋(허용 목록, `.writeText(`·`.remove(`, `writeChanges(`)이 실패했다. 구현 뒤 바로 통과한 나머지는 아래 변이(1.9의 아홉)로 보았다. 변이는 스크립트로 넣고 적힌 파일 하나만 돌린 뒤 되돌렸다. 구현 중 고친 테스트 셋: `ids.test.ts`가 `rejects.toThrow(new Error(…))`로 클래스까지 견주던 것(문구를 `toHaveProperty('message', …)`로), `record.test.ts`의 "다른 엔터티의 같은 `id`" 사례가 `tag`에 이미 있는 `pk`를 만들려 해 코어가 `id-taken`으로 거부한 것(새 엔터티 `x`에 `pk`를 두게), 판정기의 정규식(위 "정한 세부").
+
+| 변이(단계 1)                                                                     | 실패한 테스트                                                                                                                         |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.9 (1) 표에 없는 키를 빠진 키 뒤에 봄                                           | `changeset/envelope.test.ts`의 "(4) an unknown key comes before a missing key"                                                         |
+| 1.9 (2) `generated`의 항목을 표의 키 사이(그 차례)에서 봄                        | `changeset/envelope.test.ts`의 "(4) the items of generated come after every key of the table"                                          |
+| 1.9 (3) `.gitignore`를 언제나 씀                                                 | `changeset/store.test.ts`의 "leaves a .gitignore that is there as it is, to the byte" 외 둘                                            |
+| 1.9 (4) 목록을 정렬하지 않음                                                     | `changeset/store.test.ts`의 "the same order when the adapter lists in reverse", "code unit order, not locale order"                    |
+| 1.9 (5) `generatedKeys`의 (가)를 "그 엔터티(같은 `id`의 첫 엔터티)에만"으로      | `changeset/record.test.ts`의 "a key id that any entity of that id had before is not new"                                               |
+| 1.9 (6) 결과 모델에 더 있는 출처도 걸음                                          | `changeset/record.test.ts`의 "more sources and more new keys in the result than written are fine"                                     |
+| 1.9 (7) 빈 `generated`를 쓰지 않음                                               | `changeset/envelope.test.ts`의 "appendix D.6 to the byte" 외 셋                                                                        |
+| 1.9 (8) `src/changeset/store.ts`에서 `../text.js`를 가져옴                       | `boundary.test.ts`의 "every import of every product file is on the allow list"                                                         |
+| 1.9 (9) `src/index.ts`에서 `../testing/files.js`를 가져옴                        | `boundary.test.ts`의 "every import of every product file is on the allow list"                                                         |
+
 ### 시간
 
 - 단계 0: 관문의 `pnpm exec vitest run` 143초(다른 일과 겹치지 않음. 기준 143초와 같다. 새 두 파일은 합쳐 1초 안쪽), 관문 한 번 전체(빌드, 테스트, 린트, 형식, 설치 확인) 2분 51초.
+- 단계 1: 관문의 `pnpm exec vitest run` 144초(겹치지 않음. 새 여섯 파일은 합쳐 1초 안쪽), 관문 한 번 전체 2분 52초.
 
 ### 의존성과 라이선스 (단계 0)
 
@@ -1268,6 +1295,10 @@ echo "gate $stage: passed" >&2
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
 
 - 단계 0의 커밋 글은 리드의 지시대로 `F08 phase 0: package, dependencies and wiring`이다(0.7에 적힌 `Set up the MCP package and its dependencies` 대신).
+- 단계 1의 커밋 글은 리드의 지시대로 `F08 phase 1: changeset module`이다(1.10의 `Add the changeset module` 대신). 1.10의 스테이징 목록에 없는 `src/changeset/index.ts`·`types.ts` 등도 `src/changeset/`의 새 파일이라 함께 넣었다.
+- 단계 1에서 리드에게 넘기는 물음(멈추지 않고 한 가지로 구현했다. 스펙이 정하지 않았고 쓰는 바이트가 달라질 수 있는 것):
+  1. **다시 쓸 때 `author`의 키 순서**: FR-03의 "표의 순서대로 키를 놓고"가 `author` 안의 넷(`tool`, `toolVersion`, `client`, `clientVersion`)에도 걸리는지. 서버가 만드는 `author`는 처음부터 그 순서라 차이는 손으로 쓴 변경안(키 순서가 다른 `author`)에 편집 도구가 이어 통째로 다시 쓸 때뿐이다. 지금은 받은 순서 그대로 쓴다(`ext`와 같은 취급). 표의 순서로 다시 놓으라면 `serializeChangeset` 한 곳을 고치고 테스트 하나를 더한다.
+  2. **`chooseChangesetId`의 "그 이름의 파일이 이미 있으면"**: 같은 이름의 폴더(`<id>.json/`)도 "있다"로 보고 난수를 다시 받는다(쓰면 실패할 자리라서다). 파일만 세라면 한 줄을 고친다.
 
 - 계획 리뷰 1회차(Codex, REVISE, 주요 6·경미 3): 리드가 아홉을 모두 받았다. 반영한 자리는 머리말의 목록.
 - `internal`의 사례(리드, 2026-12-01): 이상한 나열을 돌려주는 어댑터를 받아들였다. 가름은 2장 24.
@@ -1275,5 +1306,5 @@ echo "gate $stage: passed" >&2
 
 ---
 
-Last Updated: 2026-12-01 22:40
-Status: 진행 중 (단계 0 끝, 단계 1/7 앞)
+Last Updated: 2026-12-01 23:05
+Status: 진행 중 (단계 1 끝, 단계 2/7 앞)

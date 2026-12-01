@@ -1,0 +1,105 @@
+import { FileNotFoundError, type FileSystemAdapter } from '@erdmaker/core';
+import { serializeChangeset } from './envelope.js';
+import { changesetIdPrefix, isChangesetId } from './ids.js';
+import { changesetPath, changesetsDir, gitignorePath } from './paths.js';
+import type { Changeset } from './types.js';
+import { compareCodeUnits } from './util.js';
+
+// The only file of the server that writes or removes files through the
+// adapter (FR-13 2); the model itself is written by `save.ts`.
+
+/** How many random values a new id may take before giving up (FR-03). */
+const TRIES = 5;
+
+/**
+ * The ids of a model's changesets: the files right under its changeset
+ * folder named `<id>.json` with `<id>` a changeset id, in code unit order
+ * (the adapter promises no order). None when there is no such folder.
+ */
+export async function listChangesetIds(
+  fs: FileSystemAdapter,
+  modelDir: string,
+): Promise<string[]> {
+  const ids: string[] = [];
+  for (const entry of await fs.list(changesetsDir(modelDir))) {
+    if (entry.kind !== 'file' || !entry.name.endsWith('.json')) continue;
+    const id = entry.name.slice(0, -'.json'.length);
+    if (isChangesetId(id)) ids.push(id);
+  }
+  return ids.sort(compareCodeUnits);
+}
+
+/** The text of a changeset file; `undefined` when there is none. Other failures pass on. */
+export async function readChangesetText(
+  fs: FileSystemAdapter,
+  modelDir: string,
+  id: string,
+): Promise<string | undefined> {
+  try {
+    return await fs.readText(changesetPath(modelDir, id));
+  } catch (error) {
+    if (error instanceof FileNotFoundError) return undefined;
+    throw error;
+  }
+}
+
+/** Five random values gave five names already taken (FR-03). */
+export class ChangesetIdError extends Error {
+  constructor() {
+    super(`Cannot choose a changeset id: ${TRIES} names were taken`);
+    this.name = 'ChangesetIdError';
+  }
+}
+
+/**
+ * A new changeset id, `<YYYYMMDD>t<HHMMSS>z-<random()>`, whose file is not
+ * there yet. Asks `random` again while the name is taken, five times at most.
+ */
+export async function chooseChangesetId(
+  fs: FileSystemAdapter,
+  modelDir: string,
+  date: Date,
+  random: () => string,
+): Promise<string> {
+  const taken = new Set(
+    (await fs.list(changesetsDir(modelDir))).map((entry) => entry.name),
+  );
+  const prefix = changesetIdPrefix(date);
+  for (let i = 0; i < TRIES; i += 1) {
+    const id = `${prefix}${random()}`;
+    if (!taken.has(`${id}.json`)) return id;
+  }
+  throw new ChangesetIdError();
+}
+
+/**
+ * Writes a changeset file whole. Before it, writes `.erdmaker/.gitignore`
+ * as `*` when there is none; one that is there is left as it is (decision 8).
+ */
+export async function writeChangeset(
+  fs: FileSystemAdapter,
+  modelDir: string,
+  id: string,
+  changeset: Changeset,
+): Promise<void> {
+  const ignore = gitignorePath(modelDir);
+  try {
+    await fs.readText(ignore);
+  } catch (error) {
+    if (!(error instanceof FileNotFoundError)) throw error;
+    await fs.writeText(ignore, '*\n');
+  }
+  await fs.writeText(
+    changesetPath(modelDir, id),
+    serializeChangeset(changeset),
+  );
+}
+
+/** Removes a changeset file (FR-07 5). */
+export async function removeChangeset(
+  fs: FileSystemAdapter,
+  modelDir: string,
+  id: string,
+): Promise<void> {
+  await fs.remove(changesetPath(modelDir, id));
+}
