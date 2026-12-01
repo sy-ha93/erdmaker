@@ -140,6 +140,8 @@ const NODE_GLOBALS = new Set([
   'Function',
   'globalThis',
   'Reflect',
+  'global',
+  'self',
 ]);
 
 /** Every identifier and every string literal value of a source text, read by the TypeScript parser. */
@@ -155,6 +157,74 @@ function namesOf(file: string, text: string): Set<string> {
   return names;
 }
 
+/** Whether `node` names a property (a key, a member after a dot), not a value. */
+function isPropertyName(node: ts.Identifier): boolean {
+  const parent = node.parent;
+  if (ts.isPropertyAccessExpression(parent)) return parent.name === node;
+  if (ts.isQualifiedName(parent)) return parent.right === node;
+  if (
+    ts.isPropertyAssignment(parent) ||
+    ts.isPropertyDeclaration(parent) ||
+    ts.isPropertySignature(parent) ||
+    ts.isMethodDeclaration(parent) ||
+    ts.isMethodSignature(parent) ||
+    ts.isGetAccessorDeclaration(parent) ||
+    ts.isSetAccessorDeclaration(parent) ||
+    ts.isEnumMember(parent)
+  ) {
+    return parent.name === node;
+  }
+  return false;
+}
+
+/** The identifiers of a source text that stand for values (not property names, not texts). */
+function valueNamesOf(file: string, text: string): Set<string> {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const names = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && !isPropertyName(node)) names.add(node.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return names;
+}
+
+/** The name of a member access (`a.b`, `a['b']`), when it is written out. */
+function memberName(node: ts.Node): string | undefined {
+  if (ts.isPropertyAccessExpression(node)) return node.name.text;
+  if (
+    ts.isElementAccessExpression(node) &&
+    ts.isStringLiteralLike(node.argumentExpression)
+  ) {
+    return node.argumentExpression.text;
+  }
+  return undefined;
+}
+
+/** Whether a source text calls a `constructor` member or reads `.constructor.constructor` (a way to `Function`). */
+function reachesConstructor(file: string, text: string): boolean {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      memberName(node.expression) === 'constructor'
+    ) {
+      found = true;
+    }
+    if (
+      memberName(node) === 'constructor' &&
+      memberName((node as ts.PropertyAccessExpression).expression) ===
+        'constructor'
+    ) {
+      found = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
 /** What is wrong with the names the product file `file` uses (FR-13 2, FR-12). */
 function nameProblems(file: string, text: string): string[] {
   const problems: string[] = [];
@@ -165,9 +235,13 @@ function nameProblems(file: string, text: string): string[] {
     }
   }
   if (!ENTRY_FILES.includes(file) || file.startsWith(CHANGESET)) {
+    const values = valueNamesOf(file, text);
     for (const name of NODE_GLOBALS) {
-      if (names.has(name))
+      if (values.has(name))
         problems.push(`${file}: ${name} is not allowed here`);
+    }
+    if (reachesConstructor(file, text)) {
+      problems.push(`${file}: a constructor member is not to be called`);
     }
   }
   return problems;
@@ -308,7 +382,7 @@ describe('가져오기 판정기 자체의 시험', () => {
     ).toEqual(['./literal.js']);
   });
 
-  test.each(['eval', 'Function', 'globalThis', 'Reflect'])(
+  test.each(['eval', 'Function', 'globalThis', 'Reflect', 'global', 'self'])(
     '%s is refused outside the entry files and allowed in them',
     (name) => {
       const text = `const x = ${name};`;
@@ -321,6 +395,47 @@ describe('가져오기 판정기 자체의 시험', () => {
       expect(nameProblems('main.ts', text)).toEqual([]);
     },
   );
+
+  test.each([
+    ['const F = (() => 0).constructor.constructor;'],
+    ["const F = x['constructor']['constructor'];"],
+    ["const f = [].constructor('return 1');"],
+    ["const f = o['constructor']('return 1');"],
+  ])(
+    'reaching Function through constructor is refused: %s (3단계 리뷰)',
+    (text) => {
+      expect(nameProblems('errors.ts', text)).toEqual([
+        'errors.ts: a constructor member is not to be called',
+      ]);
+    },
+  );
+
+  test.each([
+    ['const o = { fetch: 1, process: 2, self: 3 };'],
+    ["const t = 'process and fetch and self';"],
+    ['const n = row.process + row.global;'],
+    [
+      'class A { constructor() { this.self = 1; } self = 2; process(): void {} }',
+    ],
+    ['interface I { fetch: number; Reflect(): void }'],
+  ])(
+    'property names and texts are not the globals: %s (3단계 리뷰)',
+    (text) => {
+      expect(nameProblems('errors.ts', text)).toEqual([]);
+    },
+  );
+
+  test.each([
+    ['const p = process.env;', 'process'],
+    ['const { argv } = process;', 'process'],
+    ['const o = { process };', 'process'],
+    ['const g = global;', 'global'],
+    ['f(self);', 'self'],
+  ])('a global in value position is refused: %s (3단계 리뷰)', (text, name) => {
+    expect(nameProblems('errors.ts', text)).toEqual([
+      `errors.ts: ${name} is not allowed here`,
+    ]);
+  });
 
   test.each([
     ['const f = sl\\u0075gify;', 'slugify'],
@@ -524,7 +639,7 @@ describe('가져오기 판정기 자체의 시험', () => {
     ],
     [
       'changeset/store.ts',
-      "const fs = process.getBuiltinModule('node:fs');",
+      "const fs = getBuiltinModule('node:fs');",
       'getBuiltinModule is not allowed here',
     ],
     [

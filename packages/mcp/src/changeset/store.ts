@@ -149,10 +149,10 @@ export function guardAdapter(fs: FileSystemAdapter): GuardedAdapter {
       let at = value;
       for (let depth = 0; depth < CAUSE_DEPTH; depth += 1) {
         if (refused.has(at)) return true;
-        if (typeof at !== 'object' || at === null || !('cause' in at)) {
-          return false;
-        }
         try {
+          if (typeof at !== 'object' || at === null || !('cause' in at)) {
+            return false;
+          }
           at = (at as { cause?: unknown }).cause;
         } catch {
           return false;

@@ -283,9 +283,158 @@ describe('서버', () => {
     expect((await failed).isError).toBe(true);
     expect((await next).isError).toBe(false);
   });
+
+  describe('던질 수 없는 처리기 (3단계 리뷰)', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    /** An adapter whose writes reject with `value`. */
+    const writesRejectWith = (value: unknown): FileSystemAdapter => ({
+      ...memoryFs(exampleCopy()),
+      writeText: () => Promise.reject(value),
+    });
+
+    test.each([
+      [
+        'a revoked Proxy',
+        () => {
+          const { proxy, revoke } = Proxy.revocable({}, {});
+          revoke();
+          return proxy;
+        },
+      ],
+      [
+        'a Proxy whose traps throw',
+        () =>
+          new Proxy(
+            {},
+            {
+              getPrototypeOf() {
+                throw new Error('trap');
+              },
+              has() {
+                throw new Error('trap');
+              },
+              get() {
+                throw new Error('trap');
+              },
+            },
+          ),
+      ],
+    ])(
+      '%s thrown by the adapter is internal with "unknown error", one stderr line',
+      async (_name, make) => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const c = keep(await serve(writesRejectWith(make())));
+        const result = await c.call('create_entity', { name: '가', id: 'ga' });
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent).toEqual({
+          error: { code: 'internal', message: 'unknown error' },
+        });
+        expect(logged.mock.calls).toEqual([
+          ['Unexpected error in create_entity: unknown error'],
+        ]);
+      },
+    );
+
+    test('an input check that throws is internal, not a protocol error', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.resetModules();
+      vi.doMock('./input.js', () => ({
+        inputProblem: () => {
+          throw new Error('the check broke');
+        },
+      }));
+      try {
+        const fresh = await import('./server.js');
+        const c = keep(
+          await connect(
+            fresh
+              .createServer({ ...FIXED, fs: memoryFs(exampleCopy()) })
+              .newMcpServer(),
+          ),
+        );
+        const result = await c.call('list_entities', {});
+        expect(result.structuredContent).toEqual({
+          error: { code: 'internal', message: 'the check broke' },
+        });
+        expect(logged.mock.calls).toEqual([
+          ['Unexpected error in list_entities: the check broke'],
+        ]);
+      } finally {
+        vi.doUnmock('./input.js');
+        vi.resetModules();
+      }
+    });
+
+    test('a refusal of an earlier call is not io later: the message cut at 500, the stderr line on one line', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const shared = new Error(`${'a'.repeat(300)}\n${'b'.repeat(300)}`);
+      const inner = memoryFs(exampleCopy());
+      let lists = 0;
+      const fs: FileSystemAdapter = {
+        ...inner,
+        list(dir) {
+          if (dir !== '') return inner.list(dir);
+          lists += 1;
+          if (lists === 1) return Promise.reject(shared);
+          return Promise.resolve([
+            {
+              get name(): string {
+                throw shared;
+              },
+              kind: 'directory',
+            },
+          ] as never);
+        },
+      };
+      const c = keep(await serve(fs));
+      const message = `${'a'.repeat(300)}\n${'b'.repeat(199)}…`;
+      expect((await c.call('list_entities', {})).structuredContent).toEqual({
+        error: { code: 'io', message },
+      });
+      expect(logged).not.toHaveBeenCalled();
+      expect((await c.call('list_entities', {})).structuredContent).toEqual({
+        error: { code: 'internal', message },
+      });
+      expect(logged.mock.calls).toEqual([
+        [
+          `Unexpected error in list_entities: ${'a'.repeat(300)}\\n${'b'.repeat(199)}…`,
+        ],
+      ]);
+    });
+  });
 });
 
 describe('guardAdapter', () => {
+  test('a cause that throws when read, or an "in" that throws, is not known and throws nothing', () => {
+    const guarded = guardAdapter(memoryFs({}));
+    const getter = {
+      get cause(): unknown {
+        throw new Error('no');
+      },
+    };
+    const trap = new Proxy(
+      {},
+      {
+        has() {
+          throw new Error('no');
+        },
+      },
+    );
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    for (const value of [
+      getter,
+      trap,
+      proxy,
+      new Error('x', { cause: trap }),
+    ]) {
+      expect(guarded.rejectedByAdapter(value)).toBe(false);
+    }
+  });
+
   test('a value the adapter rejected with is known, and passes on unchanged', async () => {
     const fs = guardAdapter(memoryFs({ 'a.txt': 'x' }));
     fs.startCall();

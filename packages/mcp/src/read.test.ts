@@ -10,6 +10,7 @@ import {
 } from '../testing/files.js';
 import { replaceOnce } from '../../core/src/testing/example.js';
 import { changesetFile, handChangeset, over } from '../testing/fixtures.js';
+import { forbiddenFs } from '../testing/fs.js';
 
 const D6_ID = '20261201t093012z-3f9a1c';
 const SHOP = { dir: '.', id: 'shop', name: '쇼핑몰' };
@@ -859,5 +860,211 @@ describe('읽기 도구', () => {
       }
       expect(fs.counts.writeText + fs.counts.remove).toBe(0);
     });
+  });
+});
+
+/** The example with file names that do not follow the ids (3단계 리뷰 5): a sort cannot come from the files. */
+function misfiled(): Files {
+  const files = exampleCopy();
+  const moved: Files = {};
+  const renames: Record<string, string> = {
+    'entities/tag.yaml': 'entities/aaa.yaml',
+    'relationships/order_ships_to.yaml': 'relationships/a.yaml',
+    'subject-areas/sales.yaml': 'subject-areas/a.yaml',
+  };
+  for (const [path, text] of Object.entries(files)) {
+    moved[renames[path] ?? path] = text;
+  }
+  moved['subtypes/a.yaml'] = [
+    'id: zz_kind',
+    'supertype: customer',
+    'members:',
+    '  - id: zz_member',
+    '    entity: corporate_customer',
+    '',
+  ].join('\n');
+  return moved;
+}
+
+describe('읽기 도구: 정렬과 쪽, 나머지 (3단계 리뷰)', () => {
+  let open: Connected[] = [];
+  const start = async (files: Files) => {
+    const c = await serve(over(files));
+    open.push(c);
+    return c;
+  };
+  afterEach(async () => {
+    for (const c of open) await c.close();
+    open = [];
+  });
+  const ok = (result: { isError: boolean; structuredContent: unknown }) => {
+    expect(result.isError).toBe(false);
+    return result.structuredContent as Record<string, unknown>;
+  };
+  const ids = (items: unknown) =>
+    (items as { id: string }[]).map((item) => item.id);
+
+  test('list_entities sorts by id, not by file', async () => {
+    const c = await start(misfiled());
+    expect(ids(ok(await c.call('list_entities', {})).entities)).toEqual(
+      ROWS.map((r) => r.id),
+    );
+    expect(
+      ids(
+        ok(await c.call('list_entities', { subjectArea: 'catalog' })).entities,
+      ),
+    ).toEqual(['category', 'product', 'product_tag', 'tag']);
+  });
+
+  test('get_entity sorts its relationships, subtypes and subject areas by id, not by file', async () => {
+    const c = await start(misfiled());
+    expect(
+      ids(ok(await c.call('get_entity', { entity: 'order' })).relationships),
+    ).toEqual([
+      'customer_places_order',
+      'order_bills_to',
+      'order_contains_item',
+      'order_ships_to',
+    ]);
+    expect(
+      ids(ok(await c.call('get_entity', { entity: 'customer' })).subtypes),
+    ).toEqual(['customer_type', 'zz_kind']);
+    expect(
+      ok(await c.call('get_entity', { entity: 'product' })).subjectAreas,
+    ).toEqual(['catalog', 'sales']);
+  });
+
+  test('get_subject_area without an id lists the subject areas by id, not by file', async () => {
+    const c = await start(misfiled());
+    expect(ids(ok(await c.call('get_subject_area', {})).subjectAreas)).toEqual([
+      'catalog',
+      'party',
+      'sales',
+    ]);
+  });
+
+  test('search_model orders rows of a kind by entity and id, not by file', async () => {
+    const c = await start(misfiled());
+    const results = ok(
+      await c.call('search_model', { query: '그', kinds: ['entity'] }),
+    ).results as { id: string }[];
+    expect(results.map((r) => r.id)).toEqual(['product_tag', 'tag']);
+    const attributes = ok(
+      await c.call('search_model', {
+        query: '번호',
+        kinds: ['attribute'],
+        limit: 200,
+      }),
+    ).results as { entity: string; id: string }[];
+    const keys = attributes.map((r) => `${r.entity}\0${r.id}`);
+    expect(keys).toEqual([...keys].sort());
+    expect(attributes.some((r) => r.entity === 'tag')).toBe(true);
+  });
+
+  test('a last page that is exactly full has no nextCursor', async () => {
+    const c = await start(exampleCopy());
+    const whole = ok(await c.call('list_entities', { limit: 10 }));
+    expect([
+      whole.total,
+      ids(whole.entities).length,
+      'nextCursor' in whole,
+    ]).toEqual([10, 10, false]);
+    const last = ok(await c.call('list_entities', { limit: 5, cursor: '5' }));
+    expect([ids(last.entities).length, 'nextCursor' in last]).toEqual([
+      5,
+      false,
+    ]);
+  });
+
+  test('a cursor not of this tool is invalid-input before any file is read', async () => {
+    const fs = forbiddenFs(memoryFs({}));
+    const c = await serve(fs);
+    open.push(c);
+    expect(
+      (await c.call('list_entities', { cursor: 'x' })).structuredContent,
+    ).toEqual({
+      error: {
+        code: 'invalid-input',
+        message: 'cursor is not one this tool gave',
+      },
+    });
+    expect(fs.total()).toBe(0);
+  });
+
+  test('an entity with no attributes has the row count 0', async () => {
+    const c = await start(
+      withFile(
+        exampleCopy(),
+        changesetFile('mk'),
+        handChangeset([
+          { type: 'entity.create', name: '빈것', id: 'aaa_empty' },
+        ]),
+      ),
+    );
+    const rows = ok(await c.call('list_entities', { changeset: 'mk' }))
+      .entities as {
+      id: string;
+      attributes: number;
+    }[];
+    expect(rows[0]).toEqual({ id: 'aaa_empty', name: '빈것', attributes: 0 });
+  });
+
+  test('lookup_term passes term on: a term that changes the answer', async () => {
+    const { model } = await loadModel(memoryFs(exampleCopy()), '');
+    const withTerm = namingFor(model, { name: '고객번호', term: 'ord_no' });
+    expect(withTerm).not.toEqual(namingFor(model, { name: '고객번호' }));
+    const c = await start(exampleCopy());
+    expect(
+      ok(await c.call('lookup_term', { name: '고객번호', term: 'ord_no' }))
+        .naming,
+    ).toEqual(withTerm);
+  });
+
+  test('missing keeps the order the subject area lists, and a subject area twice is named twice', async () => {
+    const files = exampleCopy();
+    const c = await start({
+      ...files,
+      'subject-areas/catalog.yaml': files[
+        'subject-areas/catalog.yaml'
+      ]!.replace('  - tag\n', '  - tag\n  - zz_ghost\n  - aa_ghost\n'),
+      'subject-areas/x1.yaml': [
+        'id: sa_dup',
+        'name: 하나',
+        'entities:',
+        '  - tag',
+        '',
+      ].join('\n'),
+      'subject-areas/x2.yaml': [
+        'id: sa_dup',
+        'name: 둘',
+        'entities:',
+        '  - tag',
+        '',
+      ].join('\n'),
+    });
+    expect(
+      ok(await c.call('get_subject_area', { subjectArea: 'catalog' })).missing,
+    ).toEqual(['zz_ghost', 'aa_ghost']);
+    expect(
+      ok(await c.call('get_entity', { entity: 'tag' })).subjectAreas,
+    ).toEqual(['catalog', 'sa_dup', 'sa_dup']);
+  });
+
+  test('get_subject_area gives the definition of an area group', async () => {
+    const files = exampleCopy();
+    const c = await start(
+      withFile(
+        files,
+        'model.yaml',
+        files['model.yaml']!.replace(
+          '    name: 기준 정보\n',
+          '    name: 기준 정보\n    definition: 기준이 되는 정보\n',
+        ),
+      ),
+    );
+    expect(ok(await c.call('get_subject_area', {})).areaGroups).toEqual([
+      { id: 'master', name: '기준 정보', definition: '기준이 되는 정보' },
+      { id: 'trade', name: '거래' },
+    ]);
   });
 });

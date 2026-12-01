@@ -212,8 +212,10 @@ export function staleFailure(
 }
 
 /** An issue without its place in the file (decision 31). */
-function placeless(issue: Readonly<Issue>): Issue {
-  const copy: Issue = { ...issue };
+export function placeless<T extends { line?: number; column?: number }>(
+  issue: Readonly<T>,
+): T {
+  const copy = { ...issue } as T;
   delete copy.line;
   delete copy.column;
   return copy;

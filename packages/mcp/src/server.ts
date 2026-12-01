@@ -8,7 +8,8 @@ import {
 } from '@modelcontextprotocol/server';
 import { guardAdapter, type ChangesetAuthor } from './changeset/index.js';
 import { clientAuthor } from './client-info.js';
-import { errorResult, ToolFailure } from './errors.js';
+import { errorResult, ToolFailure, type ToolErrorBody } from './errors.js';
+import { placeless } from './model.js';
 import { inputProblem } from './input.js';
 import { instructionsFor } from './instructions.js';
 import { createQueue } from './queue.js';
@@ -46,6 +47,9 @@ export const SERVER_INFO = Object.freeze({
   name: 'erdmaker',
   version: '0.0.0',
 } as const);
+
+/** The message of a thrown value that cannot be looked at (FR-11). */
+const UNKNOWN = 'unknown error';
 
 /** The `tool` of the `author` of a changeset the server makes (FR-03). */
 const TOOL = 'erdmaker-mcp';
@@ -109,28 +113,58 @@ export function createServer(options: ServerOptions): ErdmakerServer {
     openChangesets: new Map<string, string>(),
   };
 
+  /**
+   * The tool error of what a handler threw (FR-11, plan 2.24): a
+   * `ToolFailure` as it is, an adapter's refusal `io`, anything else
+   * `internal` with one line on stderr. Never throws: a value that cannot
+   * even be looked at is `internal` with `unknown error`.
+   */
+  function failure(
+    tool: ToolDefinition,
+    input: Record<string, unknown>,
+    error: unknown,
+  ): CallToolResult {
+    let body: ToolErrorBody;
+    try {
+      if (error instanceof ToolFailure) {
+        body = error.body;
+      } else {
+        const message = describeError(error);
+        body = fs.rejectedByAdapter(error)
+          ? { code: 'io', message }
+          : { code: 'internal', message };
+      }
+      // Appendix B: a call given a changeset gives issues without places.
+      if (input.changeset !== undefined && body.issues !== undefined) {
+        body = { ...body, issues: body.issues.map(placeless) };
+      }
+    } catch {
+      body = { code: 'internal', message: UNKNOWN };
+    }
+    if (body.code === 'internal') {
+      console.error(
+        oneLine(`Unexpected error in ${tool.name}: ${body.message}`),
+      );
+    }
+    return errorResult(body);
+  }
+
   /** One call: input checks before any file, then the tool, its failures as tool errors. */
   async function handle(
     tool: ToolDefinition,
     input: Record<string, unknown>,
     author: () => ChangesetAuthor,
   ): Promise<CallToolResult> {
-    fs.startCall();
-    const problem = inputProblem(tool.name, input);
-    if (problem !== undefined) {
-      return errorResult({ code: 'invalid-input', message: problem });
-    }
-    const ctx: ToolContext = { ...base, author };
     try {
+      fs.startCall();
+      const problem = inputProblem(tool.name, input);
+      if (problem !== undefined) {
+        return errorResult({ code: 'invalid-input', message: problem });
+      }
+      const ctx: ToolContext = { ...base, author };
       return await tool.run(input, ctx);
     } catch (error) {
-      if (error instanceof ToolFailure) return errorResult(error.body);
-      const message = describeError(error);
-      if (fs.rejectedByAdapter(error)) {
-        return errorResult({ code: 'io', message });
-      }
-      console.error(oneLine(`Unexpected error in ${tool.name}: ${message}`));
-      return errorResult({ code: 'internal', message });
+      return failure(tool, input, error);
     }
   }
 

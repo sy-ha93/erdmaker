@@ -180,6 +180,24 @@ describe('오류의 모양 (FR-10, FR-11)', () => {
     ]);
   });
 
+  test('the DDL success leaves out the keys whose value is undefined too (3단계 리뷰)', () => {
+    const result = ddlResult({
+      model: 'x',
+      nextLine: undefined,
+      lines: 1,
+      text: 'CREATE TABLE t ();\n',
+    });
+    expect(Object.keys(result.structuredContent as object)).toEqual([
+      'model',
+      'lines',
+      'text',
+    ]);
+    expect(result.content).toEqual([
+      { type: 'text', text: '{"model":"x","lines":1}' },
+      { type: 'text', text: 'CREATE TABLE t ();\n' },
+    ]);
+  });
+
   test('a code and a message only: one line, no other key', () => {
     const body: ToolErrorBody = {
       code: 'no-model',

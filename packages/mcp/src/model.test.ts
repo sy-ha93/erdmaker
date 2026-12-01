@@ -22,6 +22,7 @@ import {
   handChangeset,
   over,
   twoCopies,
+  twoCopiesFiles,
   unreadableEntityFiles,
 } from '../testing/fixtures.js';
 import { guardAdapter } from './changeset/store.js';
@@ -199,7 +200,44 @@ describe('모델 고르기와 보기', () => {
         entity: 'tag',
         changeset: 'nope',
       });
-      expect(errorOf(result)).toMatchObject({ code: 'model-unreadable' });
+      expect(errorOf(result)).toEqual({
+        code: 'model-unreadable',
+        message:
+          "Cannot read the model at a: / must have required property 'formatVersion'",
+        issues: [
+          {
+            rule: 'schema',
+            severity: 'error',
+            file: 'a/model.yaml',
+            path: '',
+            message: "/ must have required property 'formatVersion'",
+          },
+          {
+            rule: 'schema',
+            severity: 'error',
+            file: 'a/model.yaml',
+            path: '/name',
+            message: '/name must be string',
+          },
+        ],
+        issueTotal: 2,
+      });
+    });
+
+    test('model-unreadable carries only the issues of model.yaml, not of other files', async () => {
+      const files = withFile(
+        withFile(twoCopiesFiles(), 'a/entities/bad.yaml', 'id: bad\nname: 3\n'),
+        'a/model.yaml',
+        'id: shop\nname: 3\n',
+      );
+      const c = keep(await serve(over(files)));
+      const error = errorOf(await c.call('list_entities', { model: 'a' })) as {
+        issues: { file: string }[];
+      };
+      expect(error.issues.map((issue) => issue.file)).toEqual([
+        'a/model.yaml',
+        'a/model.yaml',
+      ]);
     });
 
     test('the healthy copy next to it is read', async () => {
@@ -402,6 +440,61 @@ describe('모델 고르기와 보기', () => {
       expect(opened.picked).toEqual({ dir: 'shop', shown: 'shop' });
       expect(opened.id).toBe('shop');
       expect(opened.name).toBe('쇼핑몰');
+    });
+  });
+
+  describe('보기의 문제와 예약 경로 (3단계 리뷰)', () => {
+    test('the file view holds the errors of validateModel, with their places', async () => {
+      const example = exampleCopy();
+      const fs = memoryFs(
+        withFile(
+          example,
+          'subject-areas/catalog.yaml',
+          example['subject-areas/catalog.yaml']!.replace(
+            '  - tag\n',
+            '  - tag\n  - ghost\n',
+          ),
+        ),
+      );
+      const opened = await openModel(fs, await pickModel(fs, undefined));
+      const view = await viewOf(fs, opened, undefined);
+      expect(
+        view.issues.map((issue) => [
+          issue.rule,
+          issue.file,
+          issue.line !== undefined,
+        ]),
+      ).toEqual([['R02', 'subject-areas/catalog.yaml', true]]);
+    });
+
+    test('a changeset run on the view takes the reserved paths: entity bad cannot take the unreadable file', async () => {
+      const c = keep(
+        await serve(
+          over(
+            withFile(
+              unreadableEntityFiles(),
+              changesetFile('mk'),
+              handChangeset([
+                { type: 'entity.create', name: '나쁨', id: 'bad' },
+              ]),
+            ),
+          ),
+        ),
+      );
+      const result = await c.call('get_entity', {
+        entity: 'bad',
+        changeset: 'mk',
+      });
+      expect(result.structuredContent).toEqual({
+        error: {
+          code: 'id-taken',
+          message:
+            'commands[0]: entity id "bad" cannot be used: entities/bad.yaml is already in use',
+          index: 0,
+          changeset: 'mk',
+          stale: true,
+        },
+      });
     });
   });
 
