@@ -108,4 +108,37 @@ describe('변경안 ID (FR-03, 결정 6)', () => {
       '20261201t093012z-aa',
     );
   });
+
+  test('a folder of that name is taken too: the next random value', async () => {
+    const fs = memoryFs({
+      '.erdmaker/changesets/20261201t093012z-aaaaaa.json/x': '{}',
+    });
+    const { random, given } = sequence('aaaaaa', 'bbbbbb');
+    expect(await chooseChangesetId(fs, '', NOW, random)).toBe(
+      '20261201t093012z-bbbbbb',
+    );
+    expect(given()).toBe(2);
+  });
+
+  test('a random value that makes no changeset id: a TypeError, nothing asked again', async () => {
+    const { random, given } = sequence('ZZ/../../x', '3f9a1c');
+    await expect(
+      chooseChangesetId(memoryFs({}), 'shop', NOW, random),
+    ).rejects.toThrow(
+      new TypeError('Not a changeset id: "20261201t093012z-ZZ/../../x"'),
+    );
+    expect(given()).toBe(1);
+  });
+
+  test('a date past the year 9999 makes no changeset id: a TypeError', async () => {
+    const { random } = sequence('3f9a1c');
+    await expect(
+      chooseChangesetId(
+        memoryFs({}),
+        '',
+        new Date(Date.UTC(10000, 0, 1)),
+        random,
+      ),
+    ).rejects.toBeInstanceOf(TypeError);
+  });
 });

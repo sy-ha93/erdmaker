@@ -13,6 +13,7 @@ import {
   withoutFile,
 } from '../../testing/files.js';
 import { parseChangeset } from './envelope.js';
+import { recordGenerated, recordGeneratedKeys } from './record.js';
 import { replayChangeset, runBatch } from './run.js';
 import { saveModel } from './save.js';
 import type { Changeset } from './types.js';
@@ -109,6 +110,91 @@ describe('다시 실행 (FR-04)', () => {
     };
     const replay = replayChangeset(model, D6_ID, changeset, []);
     expect(!replay.ok && 'rejected' in replay).toBe(true);
+  });
+
+  test('only generatedKeys no longer holds: stale with the key', async () => {
+    const run = (model: ReadonlyModel, commands: Record<string, unknown>[]) => {
+      const result = createEditor(model).execute({ type: 'batch', commands });
+      if (!result.ok) throw new Error(result.message);
+      return result.model;
+    };
+    const before = run(await load(), [
+      { type: 'entity.create', name: '배송', id: 'delivery' },
+      {
+        type: 'attribute.create',
+        entity: 'delivery',
+        name: '배송순번',
+        id: 'seq',
+        domain: 'number',
+        nullable: false,
+      },
+    ]);
+    const commands = [
+      {
+        type: 'relationship.create',
+        kind: 'identifying',
+        parent: 'order',
+        child: 'delivery',
+        id: 'order_delivery',
+      },
+    ];
+    const after = run(before, commands);
+    const changeset: Changeset = {
+      version: 1,
+      model: 'shop',
+      createdAt: '2026-12-01T09:30:12Z',
+      commands,
+      generated: recordGenerated(before, after),
+      generatedKeys: recordGeneratedKeys(before, after, commands),
+    };
+    expect(changeset.generated).toHaveLength(1);
+    const changed = run(before, [
+      {
+        type: 'relationship.create',
+        kind: 'identifying',
+        parent: 'customer',
+        child: 'delivery',
+        id: 'customer_delivery',
+      },
+    ]);
+    const key = { entity: 'delivery', key: 'pk', kind: 'primary' };
+    expect(replayChangeset(changed, 'c1', changeset, [])).toEqual({
+      ok: false,
+      stale: {
+        ok: false,
+        message:
+          'Changeset c1 no longer gives the same key ids: "delivery.pk" is not a primary key made by this changeset',
+        generatedKey: key,
+      },
+    });
+  });
+
+  test('a run that passes gives the issues of the editor', async () => {
+    const files = exampleCopy();
+    const model = await load({
+      ...files,
+      'subject-areas/catalog.yaml': files[
+        'subject-areas/catalog.yaml'
+      ]!.replace('  - tag', '  - tag\n  - ghost'),
+    });
+    const commands = [
+      { type: 'entity.update', id: 'order', set: { name: '주문서' } },
+    ];
+    const result = createEditor(model).execute({ type: 'batch', commands });
+    if (!result.ok) throw new Error(result.message);
+    expect(result.issues).toHaveLength(1);
+    const replay = replayChangeset(
+      model,
+      'c1',
+      {
+        version: 1,
+        model: 'shop',
+        createdAt: '2026-12-01T09:30:12Z',
+        commands,
+      },
+      [],
+    );
+    expect(replay.ok && replay.issues).toEqual(result.issues);
   });
 
   test('entity.update alone passes twice', async () => {

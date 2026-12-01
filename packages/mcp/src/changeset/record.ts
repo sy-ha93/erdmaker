@@ -9,8 +9,23 @@ import { compareCodeUnits } from './util.js';
 type Entity = ReadonlyModel['entities'][number]['data'];
 type Attribute = NonNullable<Entity['attributes']>[number];
 
-const entitiesWithId = (model: ReadonlyModel, id: string): Entity[] =>
-  model.entities.map((item) => item.data).filter((entity) => entity.id === id);
+/** Each model's entities by id, made once per model (a run reads one model many times). */
+const indexes = new WeakMap<ReadonlyModel, ReadonlyMap<string, Entity[]>>();
+
+function entitiesWithId(model: ReadonlyModel, id: string): readonly Entity[] {
+  let index = indexes.get(model);
+  if (!index) {
+    const made = new Map<string, Entity[]>();
+    for (const { data } of model.entities) {
+      const same = made.get(data.id);
+      if (same) same.push(data);
+      else made.set(data.id, [data]);
+    }
+    index = made;
+    indexes.set(model, index);
+  }
+  return index.get(id) ?? [];
+}
 
 /** Whether some attribute `attribute` of some entity `entity` has the source. */
 function hasSource(
@@ -110,18 +125,23 @@ export function recordGeneratedKeys(
   after: ReadonlyModel,
   commands: readonly Record<string, unknown>[],
 ): GeneratedKey[] {
+  const created = new Set<string>();
+  for (const command of commands) {
+    if (
+      command.type === 'key.create' &&
+      typeof command.entity === 'string' &&
+      typeof command.id === 'string'
+    ) {
+      created.add(`${command.entity}\0${command.id}`);
+    }
+  }
   const found: GeneratedKey[] = [];
   for (const { data: entity } of after.entities) {
     for (const key of entity.keys ?? []) {
       if (hasKey(before, entity.id, key.id)) continue;
-      const created = commands.some(
-        (command) =>
-          command.type === 'key.create' &&
-          command.entity === entity.id &&
-          command.id === key.id,
-      );
-      if (!created)
+      if (!created.has(`${entity.id}\0${key.id}`)) {
         found.push({ entity: entity.id, key: key.id, kind: key.kind });
+      }
     }
   }
   return found.sort(byValues<GeneratedKey>('entity', 'key'));

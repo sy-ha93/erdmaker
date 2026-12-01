@@ -55,6 +55,15 @@ describe('변경안 파일: 자리 (FR-03)', () => {
     );
   });
 
+  test('no path from what is not a changeset id: a TypeError', () => {
+    for (const id of ['../../evil', 'a/b', 'Fix', '', 'a'.repeat(64)]) {
+      expect(() => changesetPath('m', id)).toThrow(TypeError);
+    }
+    expect(() => changesetPath('m', '../../evil')).toThrow(
+      'Not a changeset id: "../../evil"',
+    );
+  });
+
   test('the .gitignore of the changeset folder', () => {
     expect(gitignorePath('shop')).toBe('shop/.erdmaker/.gitignore');
     expect(gitignorePath('')).toBe('.erdmaker/.gitignore');

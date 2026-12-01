@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { D6_TEXT } from '../../testing/files.js';
 import { parseChangeset, serializeChangeset } from './envelope.js';
@@ -393,5 +394,37 @@ describe('변경안 봉투: 쓰기 (FR-03)', () => {
       ok: true,
       changeset: D6_VALUE,
     });
+  });
+});
+
+describe('변경안 봉투: 리뷰 단계 0·1에서 정한 것', () => {
+  test('unknown keys in Object.keys order: an integer-like key comes first (FR-03, spec edit pending)', () => {
+    expect(
+      parseText(
+        '{"version":1,"model":"shop","createdAt":"x","commands":[],"zzz":1,"0":2}',
+      ),
+    ).toEqual(refused('Changeset c1: unknown key "0"'));
+  });
+
+  test('a text that starts with a BOM is not JSON (spec sentence pending)', () => {
+    expect(
+      parseText(
+        '\ufeff{"version":1,"model":"shop","createdAt":"x","commands":[]}',
+      ),
+    ).toEqual(refused('Changeset c1 is not JSON'));
+  });
+
+  test('D6_TEXT is the D.6 block of the appendix, to the byte', () => {
+    const appendix = readFileSync(
+      new URL('../../../../docs/specs/mcp-server-appendix.md', import.meta.url),
+      'utf8',
+    );
+    const open = '<!-- prettier-ignore -->\n```json\n';
+    const start = appendix.indexOf(open);
+    expect(start).toBeGreaterThan(0);
+    const from = start + open.length;
+    const block = appendix.slice(from, appendix.indexOf('```', from));
+    expect(block).toBe(D6_TEXT);
+    expect(Buffer.byteLength(block)).toBe(1484);
   });
 });

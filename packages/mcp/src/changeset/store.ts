@@ -54,6 +54,8 @@ export class ChangesetIdError extends Error {
 /**
  * A new changeset id, `<YYYYMMDD>t<HHMMSS>z-<random()>`, whose file is not
  * there yet. Asks `random` again while the name is taken, five times at most.
+ * Throws a `TypeError` when the id made is not a changeset id (a `random`
+ * or a date that does not give one).
  */
 export async function chooseChangesetId(
   fs: FileSystemAdapter,
@@ -67,6 +69,9 @@ export async function chooseChangesetId(
   const prefix = changesetIdPrefix(date);
   for (let i = 0; i < TRIES; i += 1) {
     const id = `${prefix}${random()}`;
+    if (!isChangesetId(id)) {
+      throw new TypeError(`Not a changeset id: ${JSON.stringify(id)}`);
+    }
     if (!taken.has(`${id}.json`)) return id;
   }
   throw new ChangesetIdError();

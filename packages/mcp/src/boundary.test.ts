@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
 
 /** `packages/mcp/src` on disk. */
@@ -23,20 +24,21 @@ const ONLY_IN: Record<string, readonly string[]> = {
 /** The changeset module takes the core and itself only (decision 28). */
 const CHANGESET = 'changeset/';
 
-/** Every import, re-export and `import()` of a source text; `null` for an `import()` of no literal. */
+/**
+ * Every module a source text names, as TypeScript reads them: imports,
+ * re-exports, `import x = require()`, `import()` and `require()` of a
+ * literal, and triple-slash references; then `null` for each `import(` of
+ * anything but a literal.
+ */
 function specifiers(text: string): (string | null)[] {
-  const found: (string | null)[] = [];
-  const patterns = [
-    // A statement that starts a line with import or export and reaches
-    // `from` with no quote or `;` on the way (a `from` in a text is not one).
-    /^[ \t]*(?:import|export)\b[^;'"]*?\bfrom\s*(['"])([^'"]*)\1/gm,
-    /^[ \t]*import\s*(['"])([^'"]*)\1/gm,
-    /\bimport\s*\(\s*(?:(['"])([^'"]*)\1)?/g,
-  ];
-  for (const pattern of patterns) {
-    for (const match of text.matchAll(pattern)) found.push(match[2] ?? null);
-  }
-  return found;
+  const info = ts.preProcessFile(text, true, true);
+  const found: (string | null)[] = [
+    ...info.importedFiles,
+    ...info.referencedFiles,
+    ...info.typeReferenceDirectives,
+  ].map((file) => file.fileName);
+  const nonLiteral = text.match(/\bimport\s*\(\s*(?![\s'"])/g) ?? [];
+  return [...found, ...nonLiteral.map(() => null)];
 }
 
 /** What is wrong with the imports of the product file `file` (relative to `src`). */
@@ -72,11 +74,68 @@ function importProblems(file: string, text: string): string[] {
   return problems;
 }
 
+/** A TypeScript source that is not a test or a declaration file. */
+function isProductFile(path: string): boolean {
+  return (
+    /\.(ts|mts|cts|tsx)$/.test(path) &&
+    !/\.test\.(ts|mts|cts|tsx)$/.test(path) &&
+    !/\.d\.(ts|mts|cts)$/.test(path)
+  );
+}
+
+/** Where the writing names may appear (FR-13 2). */
+const ONLY_WRITES_IN: Record<string, string> = {
+  writeChanges: 'changeset/save.ts',
+  writeText: 'changeset/store.ts',
+  remove: 'changeset/store.ts',
+};
+
+/** Node's globals: only the entry files may reach the process (FR-12, FR-13 1). */
+const NODE_GLOBALS = new Set([
+  'process',
+  'Buffer',
+  'require',
+  'getBuiltinModule',
+  'fetch',
+]);
+const ENTRY_FILES = ['bin.ts', 'main.ts'];
+
+/** Every identifier and every string literal value of a source text, read by the TypeScript parser. */
+function namesOf(file: string, text: string): Set<string> {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false);
+  const names = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node)) names.add(node.text);
+    else if (ts.isStringLiteralLike(node)) names.add(node.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return names;
+}
+
+/** What is wrong with the names the product file `file` uses (FR-13 2, FR-12). */
+function nameProblems(file: string, text: string): string[] {
+  const problems: string[] = [];
+  const names = namesOf(file, text);
+  for (const [name, place] of Object.entries(ONLY_WRITES_IN)) {
+    if (names.has(name) && file !== place) {
+      problems.push(`${file}: ${name} only in ${place}`);
+    }
+  }
+  if (!ENTRY_FILES.includes(file) || file.startsWith(CHANGESET)) {
+    for (const name of NODE_GLOBALS) {
+      if (names.has(name))
+        problems.push(`${file}: ${name} is not allowed here`);
+    }
+  }
+  return problems;
+}
+
 /** Product files: every `.ts` under `src` but the tests, as paths relative to `src`. */
 function productFiles(): string[] {
   return (readdirSync(SRC, { recursive: true }) as string[])
     .map((path) => path.split('\\').join('/'))
-    .filter((path) => path.endsWith('.ts') && !path.endsWith('.test.ts'))
+    .filter(isProductFile)
     .sort();
 }
 
@@ -116,13 +175,14 @@ describe('AC-03 코어만 부르는 것: 가져오기와 쓰는 길 (FR-13의 1�
     expect(existsSync(`${SRC}testing`)).toBe(false);
   });
 
-  test('.writeText( and .remove( only in src/changeset/store.ts', () => {
+  test('writeText and remove only in src/changeset/store.ts, writeChanges only in src/changeset/save.ts, no Node global outside the entry files', () => {
+    const problems = productFiles().flatMap((file) =>
+      nameProblems(file, read(file)),
+    );
+    expect(problems).toEqual([]);
+    expect(holding('writeChanges(')).toEqual(['changeset/save.ts']);
     expect(holding('.writeText(')).toEqual(['changeset/store.ts']);
     expect(holding('.remove(')).toEqual(['changeset/store.ts']);
-  });
-
-  test('writeChanges( only in src/changeset/save.ts', () => {
-    expect(holding('writeChanges(')).toEqual(['changeset/save.ts']);
   });
 
   test.each([
@@ -158,9 +218,9 @@ describe('가져오기 판정기 자체의 시험', () => {
     ).toEqual([
       '@erdmaker/core',
       './b.js',
+      './side.js',
       '../c.js',
       'yaml',
-      './side.js',
       'node:child_process',
       null,
     ]);
@@ -240,5 +300,120 @@ describe('가져오기 판정기 자체의 시험', () => {
     ['changeset/run.ts', "import { checkRecord } from './record.js';"],
   ])('%s: %s is allowed', (file, text) => {
     expect(importProblems(file, text)).toEqual([]);
+  });
+
+  test.each([
+    [
+      'errors.ts',
+      "import x = require('node:fs');",
+      'node:fs is not allowed here',
+    ],
+    [
+      'errors.ts',
+      "import { a /* ' */, b } from 'node:fs';",
+      'node:fs is not allowed here',
+    ],
+    [
+      'errors.ts',
+      "export { a as 'b' } from 'node:fs';",
+      'node:fs is not allowed here',
+    ],
+    [
+      'errors.ts',
+      'export {\n  // a quote: \'\n  a,\n} from "node:fs";',
+      'node:fs is not allowed here',
+    ],
+    [
+      'errors.ts',
+      "const fs = require('node:fs');",
+      'node:fs is not allowed here',
+    ],
+    ['errors.ts', '/// <reference types="node" />', 'node is not allowed here'],
+  ])(
+    'a bypass of the import reader is caught: %s %s',
+    (file, text, problem) => {
+      expect(importProblems(file, text)).toContain(`${file}: ${problem}`);
+    },
+  );
+
+  test.each(['x.mts', 'x.cts', 'x.tsx', 'changeset/x.mts', 'x.ts'])(
+    '%s is a product file',
+    (path) => {
+      expect(isProductFile(path)).toBe(true);
+    },
+  );
+
+  test.each(['x.test.ts', 'x.test.mts', 'x.d.ts', 'x.js', 'x.json'])(
+    '%s is not a product file',
+    (path) => {
+      expect(isProductFile(path)).toBe(false);
+    },
+  );
+
+  test.each([
+    [
+      'tools/apply.ts',
+      "import { writeChanges as wc } from '@erdmaker/core';",
+      'writeChanges only in changeset/save.ts',
+    ],
+    [
+      'tools/apply.ts',
+      'const { writeText } = fs;',
+      'writeText only in changeset/store.ts',
+    ],
+    [
+      'tools/apply.ts',
+      "await fs['remove'](path);",
+      'remove only in changeset/store.ts',
+    ],
+    [
+      'changeset/save.ts',
+      'const { remove: gone } = fs;',
+      'remove only in changeset/store.ts',
+    ],
+    [
+      'changeset/envelope.ts',
+      "const bytes = Buffer.from('x');",
+      'Buffer is not allowed here',
+    ],
+    [
+      'changeset/store.ts',
+      "const fs = process.getBuiltinModule('node:fs');",
+      'process is not allowed here',
+    ],
+    [
+      'changeset/store.ts',
+      "const fs = process.getBuiltinModule('node:fs');",
+      'getBuiltinModule is not allowed here',
+    ],
+    [
+      'changeset/run.ts',
+      "await fetch('https://example.com');",
+      'fetch is not allowed here',
+    ],
+    [
+      'server.ts',
+      "const fs = require('node:fs');",
+      'require is not allowed here',
+    ],
+    ['server.ts', 'process.stderr.write(x);', 'process is not allowed here'],
+  ])('%s: %s is refused', (file, text, problem) => {
+    expect(nameProblems(file, text)).toContain(`${file}: ${problem}`);
+  });
+
+  test.each([
+    ['main.ts', 'process.stderr.write(x);'],
+    ['bin.ts', 'process.exitCode = 2;'],
+    [
+      'changeset/store.ts',
+      'await fs.writeText(path, text); await fs.remove(path);',
+    ],
+    ['changeset/save.ts', 'return writeChanges(fs, before, after);'],
+    [
+      'tools/apply.ts',
+      'await removeChangeset(fs, dir, id); // writes nothing itself',
+    ],
+  ])('%s: %s is allowed', (file, text) => {
+    expect(nameProblems(file, text)).toEqual([]);
   });
 });

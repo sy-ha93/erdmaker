@@ -1333,6 +1333,26 @@ echo "gate $stage: passed" >&2
   1. **다시 쓸 때 `author`의 키 순서**: FR-03의 "표의 순서대로 키를 놓고"가 `author` 안의 넷(`tool`, `toolVersion`, `client`, `clientVersion`)에도 걸리는지. 서버가 만드는 `author`는 처음부터 그 순서라 차이는 손으로 쓴 변경안(키 순서가 다른 `author`)에 편집 도구가 이어 통째로 다시 쓸 때뿐이다. 지금은 받은 순서 그대로 쓴다(`ext`와 같은 취급). 표의 순서로 다시 놓으라면 `serializeChangeset` 한 곳을 고치고 테스트 하나를 더한다.
   2. **`chooseChangesetId`의 "그 이름의 파일이 이미 있으면"**: 같은 이름의 폴더(`<id>.json/`)도 "있다"로 보고 난수를 다시 받는다(쓰면 실패할 자리라서다). 파일만 세라면 한 줄을 고친다.
 
+- **단계 0·1 리뷰 대응**(리드가 넘긴 지적 열. 커밋 `F08: address the phase 0-1 review`, 단계 2의 커밋 뒤에 따로):
+  1. `record.ts`: 모델마다 `id` → 엔터티 목록의 `Map`을 한 번 만들어(`WeakMap`에 모델을 키로 둔다. 모델은 읽기 전용이다) 찾는다. `recordGeneratedKeys`는 `key.create`의 `entity`·`id`(둘 다 글일 때)를 `Set`(`<entity>\0<id>`)에 한 번 모은다. 시간을 재지 않는 비례 검사를 `record.test.ts`에 더했다: 엔터티 목록을 세는 `Proxy`로 감싼 합성 모델(엔터티 200과 400)에서 기록 둘과 확인이 읽은 항목 수가 200일 때 800 이하이고 400일 때 200일 때의 두 배 이하다(단계 1의 판은 200에서 약 4만 번 읽어 실패한다). `*.perf.test.ts`가 아니고 시간을 단언하지 않으므로 2장 12와 맞는다.
+  2. `changesetPath`와 `chooseChangesetId`가 변경안 ID가 아닌 것(`../../evil`, `Fix`, 빈 글, 64자, 난수 `ZZ/../../x`, 10000년의 시각)에 `TypeError`(`Not a changeset id: <JSON>`)를 던진다. 난수가 틀리면 다시 받지 않는다.
+  3. 표에 없는 키의 차례는 `Object.keys`의 차례 그대로다(정수 같은 키가 먼저: `{…,"zzz":1,"0":2}` → `unknown key "0"`). BOM으로 시작하는 글은 `is not JSON`이다. 둘 다 테스트로 묶었고 **스펙 FR-03에 넣을 문장으로 리드에게 남아 있다**(스펙은 고치지 않았다). 단계 1의 물음 둘(`author`의 키 순서, 폴더도 "있다")은 리드가 받아들였다.
+  4~9. 테스트를 더했다(아래 변이 표). 7의 "경고가 있는 모델"은 모델 검증에 경고 규칙이 없어(경고는 읽을 때의 `comment`뿐이고 편집기의 `issues`에 들지 않는다) 미리 있던 오류(`subject-areas/catalog.yaml`의 없는 엔터티 `ghost`, R02)로 했다. 편집기는 그 모델에서 `entity.update`를 받고 `issues`에 그 오류 하나를 준다.
+  5. `boundary.test.ts`의 판정기: 지정자는 `ts.preProcessFile(text, true, true)`(가져오기, 다시 내보내기, `import x = require()`, 글자인 `import()`·`require()`, 세 빗금 참조)로 읽고, 글자가 아닌 `import(`만 정규식이다. 제품 파일은 `.ts`·`.mts`·`.cts`·`.tsx`(테스트와 `.d.*` 빼고)다. 이름은 `ts.createSourceFile`의 식별자와 글 값으로 읽어 `writeChanges`(`changeset/save.ts`만), `writeText`·`remove`(`changeset/store.ts`만), `process`·`Buffer`·`require`·`getBuiltinModule`·`fetch`(`bin.ts`·`main.ts` 밖 어디에도, `changeset/` 안은 언제나)를 본다. 판정기의 자기 시험에 리뷰가 꼽은 우회(별칭, 구조 분해, 대괄호, 주석 안의 따옴표, 글 이름 내보내기, 확장자 넷, 전역 넷)를 하나씩 넣었다. 판정기의 `typescript`는 루트의 devDependency다(의존성을 더하지 않았다).
+  10. `envelope.test.ts`가 부록의 D.6 블록(`<!-- prettier-ignore -->` 다음의 `json` 블록)을 읽어 `D6_TEXT`와 바이트까지(1,484) 견준다.
+
+| 변이(리뷰 대응)                                                        | 실패한 테스트                                                                                         |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 1 `record.ts`를 단계 1의 판(이차)으로                                  | `changeset/record.test.ts`의 "recording and checking read each entity a fixed number of times"        |
+| 2 `changesetPath`의 ID 검사를 뺌                                       | `changeset/store.test.ts`의 "no path from what is not a changeset id: a TypeError"                    |
+| 2 `chooseChangesetId`의 ID 검사를 뺌                                   | `changeset/ids.test.ts`의 "a random value that makes no changeset id …", "a date past the year 9999 …" |
+| 4 `checkRecord`에서 `hasKey(before, …)`를 뺌                           | `changeset/record.test.ts`의 "a pk made outside …", `changeset/run.test.ts`의 "only generatedKeys …"   |
+| 6 `replayChangeset`이 `{ generated }`만 넘김                           | `changeset/run.test.ts`의 "only generatedKeys no longer holds: stale with the key"                     |
+| 7 `replayChangeset`의 `issues: []`                                     | `changeset/run.test.ts`의 "a run that passes gives the issues of the editor"                           |
+| 8 규칙 (가)가 `kind`도 견줌                                            | `changeset/record.test.ts`의 "a key id the model had as another kind is not new …"                     |
+| 9 파일만 "있다"로 셈                                                   | `changeset/ids.test.ts`의 "a folder of that name is taken too: the next random value"                  |
+| 5 판정기의 우회(자기 시험의 사례마다)                                   | `boundary.test.ts`의 "a bypass of the import reader is caught …", "<파일>: <글> is refused"            |
+
 - 계획 리뷰 1회차(Codex, REVISE, 주요 6·경미 3): 리드가 아홉을 모두 받았다. 반영한 자리는 머리말의 목록.
 - `internal`의 사례(리드, 2026-12-01): 이상한 나열을 돌려주는 어댑터를 받아들였다. 가름은 2장 24.
 - 계획 리뷰 2회차(Codex, REVISE, 주요 3): 리드가 셋을 모두 받았다. (1) 관문의 AC 셈을 그 AC의 MCP 파일로 거르고 자기 시험을 더했다(5장, 2장 22, 6장 위험 14) (2) 편집 셋의 `invalid-command` 행을 `hugeText`로(1장, 4.10) (3) `create_entity`의 `ambiguous-target`을 `duplicateSubjectAreas`로(1장, 4.10). 그리고 `malformedList`에서 던지는 곳을 바로 적었다(1장, 2장 24, 3.1).

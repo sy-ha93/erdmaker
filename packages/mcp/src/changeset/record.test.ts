@@ -688,3 +688,140 @@ describe('기록 확인 (FR-04, 부록 C.2)', () => {
     });
   });
 });
+
+describe('기록: 코어가 만든 키의 다른 경우 (리뷰 단계 0·1)', () => {
+  test('a pk made outside by another identifying relationship: changeset-stale with the key (spec ch. 8)', () => {
+    const before = run(example, KEYLESS_DELIVERY);
+    const commands = [IDENTIFYING_ORDER_DELIVERY];
+    const after = run(before, commands);
+    const record = {
+      generated: recordGenerated(before, after),
+      generatedKeys: recordGeneratedKeys(before, after, commands),
+    };
+    expect(record.generatedKeys).toEqual([DELIVERY_PK]);
+    const changed = run(before, [
+      {
+        type: 'relationship.create',
+        kind: 'identifying',
+        parent: 'customer',
+        child: 'delivery',
+        id: 'customer_delivery',
+      },
+    ]);
+    expect(checkRecord('c1', record, changed, run(changed, commands))).toEqual({
+      ok: false,
+      message:
+        'Changeset c1 no longer gives the same key ids: "delivery.pk" is not a primary key made by this changeset',
+      generatedKey: DELIVERY_PK,
+    });
+  });
+
+  test('a key id the model had as another kind is not new (rule (a) looks at the id only)', () => {
+    const before = run(example, [
+      ...KEYLESS_DELIVERY,
+      {
+        type: 'key.create',
+        entity: 'delivery',
+        kind: 'alternate',
+        attributes: ['seq'],
+        id: 'pk',
+      },
+    ]);
+    const commands = [
+      {
+        type: 'key.update',
+        entity: 'delivery',
+        id: 'pk',
+        set: { kind: 'primary' },
+      },
+    ];
+    const after = run(before, commands);
+    const delivery = after.entities.find(
+      (entity) => entity.data.id === 'delivery',
+    );
+    expect(delivery?.data.keys).toEqual([
+      expect.objectContaining({ id: 'pk', kind: 'primary' }),
+    ]);
+    expect(recordGeneratedKeys(before, after, commands)).toEqual([]);
+  });
+});
+
+describe('기록: 일의 양이 엔터티 수에 비례한다 (리뷰 단계 0·1)', () => {
+  /**
+   * A model of `n` entities whose `entities` list counts the items read
+   * from it. With sources and keys, it is the model after a run; without,
+   * the model before.
+   */
+  function counted(n: number, made: boolean) {
+    const reads = { count: 0 };
+    const entities = Array.from({ length: n }, (_, i) => ({
+      file: `entities/e${i}.yaml`,
+      data: {
+        id: `e${i}`,
+        name: `e${i}`,
+        attributes: [
+          {
+            id: 'a',
+            name: 'a',
+            ...(made
+              ? { migratedFrom: [{ relationship: `r${i}`, attribute: 'p' }] }
+              : {}),
+          },
+        ],
+        keys: made ? [{ id: 'k', kind: 'primary', attributes: ['a'] }] : [],
+      },
+    }));
+    const model = {
+      dir: '',
+      entities: new Proxy(entities, {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) reads.count += 1;
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+      }),
+      relationships: [],
+      subtypes: [],
+      subjectAreas: [],
+      layouts: [],
+      dictionaries: [],
+    } as unknown as ReadonlyModel;
+    return { model, reads };
+  }
+
+  /** The entities read to record a run of `n` entities and check that record. */
+  function work(n: number): number {
+    const before = counted(n, false);
+    const after = counted(n, true);
+    const commands = Array.from({ length: n }, (_, i) => ({
+      type: 'key.create',
+      entity: `e${i}`,
+      kind: 'alternate',
+      attributes: ['a'],
+      id: 'other',
+    }));
+    const generated = recordGenerated(before.model, after.model);
+    const generatedKeys = recordGeneratedKeys(
+      before.model,
+      after.model,
+      commands,
+    );
+    expect(generated).toHaveLength(n);
+    expect(generatedKeys).toHaveLength(n);
+    expect(
+      checkRecord(
+        'c1',
+        { generated, generatedKeys },
+        before.model,
+        after.model,
+      ),
+    ).toEqual({ ok: true });
+    return before.reads.count + after.reads.count;
+  }
+
+  test('recording and checking read each entity a fixed number of times', () => {
+    const small = work(200);
+    const large = work(400);
+    expect(small).toBeLessThanOrEqual(4 * 200);
+    expect(large).toBeLessThanOrEqual(2 * small);
+  });
+});
