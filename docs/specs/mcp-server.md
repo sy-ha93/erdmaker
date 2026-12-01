@@ -1,8 +1,8 @@
 # F08 `mcp-server` 스펙
 
-작성: 2026-12-01 (초안. Codex 리뷰 1회차의 지적 여덟과 2회차의 지적 넷을 반영했다. 3회차 전) · 기준 문서: [stage1-backlog.md](../stage1-backlog.md) F08·F14, [planning.md](../planning.md) 4.1절·5장, [format-v0.md](../format-v0.md), [core-commands.md](./core-commands.md)(F03), [core-relationships.md](./core-relationships.md)(F04), [core-dictionary.md](./core-dictionary.md)(F05), [ddl-export.md](./ddl-export.md)(F06), [core-model-io.md](./core-model-io.md)(F02), [결정 기록](../decisions/mcp-server.md), `CLAUDE.md` · 부록: [mcp-server-appendix.md](./mcp-server-appendix.md)(도구별 입력과 결과, 오류 문구, 변경안 예와 수용 시나리오, 등록 예)
+작성: 2026-12-01 (확정. Codex 리뷰 세 번의 지적 여덟·넷·셋을 반영했다) · 기준 문서: [stage1-backlog.md](../stage1-backlog.md) F08·F14, [planning.md](../planning.md) 4.1절·5장, [format-v0.md](../format-v0.md), [core-commands.md](./core-commands.md)(F03), [core-relationships.md](./core-relationships.md)(F04), [core-dictionary.md](./core-dictionary.md)(F05), [ddl-export.md](./ddl-export.md)(F06), [core-model-io.md](./core-model-io.md)(F02), [결정 기록](../decisions/mcp-server.md), `CLAUDE.md` · 부록: [mcp-server-appendix.md](./mcp-server-appendix.md)(도구별 입력과 결과, 오류 문구, 변경안 예와 수용 시나리오, 등록 예)
 
-- **상태**: Draft (리뷰 2회차 반영, 3회차 대기)
+- **상태**: 확정 (2026-12-01. 리뷰 3회 반영)
 - **브랜치**: `feature/mcp-server`
 - **분량**: 3일
 
@@ -113,7 +113,7 @@ Claude Code 같은 외부 에이전트가 MCP(stdio)로 모델을 읽고, 고칠
 3. `loadModel(fs, <모델 폴더>)`. `model.yaml`이 없어졌거나(`FileNotFoundError`) 읽은 모델에 `manifest`가 없으면(스키마 오류 등으로 빠진 것) `model-unreadable`이고 `issues`에 그 파일의 문제를 싣는다. 어댑터의 다른 실패는 `io`. 이 관문을 거치지 않는 것은 `changeset` 없는 `validate_model` 하나다(아래).
 4. **보기**: `changeset`이 없으면 읽은 모델 그대로다. 있으면 그 변경안을 읽고(FR-03) FR-04의 실행으로 얹는다.
 
-- 3을 지난 호출의 결과에는 언제나 `model: { dir, id, name }`이 있다. `dir`은 2에서 고른 폴더(연 폴더 자신은 `.`), `id`와 `name`은 `model.yaml`의 것이다.
+- 3을 지난 호출의 **성공한** 결과에는 언제나 `model: { dir, id, name }`이 있다(오류 결과는 `{ error }`뿐이고 `model`을 싣지 않는다. FR-11). `dir`은 2에서 고른 폴더(연 폴더 자신은 `.`), `id`와 `name`은 `model.yaml`의 것이다.
 - **`validate_model`의 예외**: `changeset` 없는 `validate_model`은 1과 2만 하고(`model`을 주었을 때. `model-not-found`는 그대로다) 3의 관문 없이 `validateProject`의 답을 낸다(FR-09). `model.yaml`이 깨진 모델도 도구 오류가 아니라 문제가 실린 결과다. 그 결과의 `model`은 `model`을 주지 않았으면 없고, 주었으면 `{ dir }`뿐이다(`model.yaml`이 읽히든 아니든 `id`와 `name`이 없다. 서버는 이 길에서 `loadModel`을 따로 부르지 않는다). `changeset`을 준 `validate_model`은 다른 도구와 같이 1~4를 모두 한다(`model-required`, `model-unreadable`이 난다).
 - 보기의 **문제**는 `loadModel`의 `issues`와 `validateModel`의 것을 합친 것이다. 파일 그대로면 `validateModel(model, positions)`(줄과 칸이 있다), 변경안을 얹었으면 편집기의 `issues`(줄과 칸이 없다)다.
 - **자리(줄과 칸)**: 변경안을 얹은 보기에서 나온 것에는 어느 도구의 것이든 `line`과 `column`이 없다(결정 31). `loadModel`의 `positions`는 파일의 것이라, 명령이 속성을 끼워 넣거나 지우면 같은 JSON 경로가 파일의 다른 줄을 가리키기 때문이다(2장). 그래서 얹은 보기에서는 `checkNaming`과 `exportDdl`에 `positions`를 주지 않고(주지 않으면 두 함수는 자리 없는 답을 낸다. 나머지는 같다. 2장), 문제에 합치는 `loadModel`의 `issues`에서도 `line`과 `column`을 뺀다. 대상은 `file`과 `path`로 찾는다. 파일 그대로의 보기에서는 지금처럼 `positions`를 준다.
@@ -234,7 +234,7 @@ Claude Code 같은 외부 에이전트가 MCP(stdio)로 모델을 읽고, 고칠
 - **`get_entity`**: `entity`(ID) 하나의 저장된 데이터 그대로(`entity`), 그 파일(`file`), 그 엔터티가 부모나 자식인 관계(`relationships`: `id`, `kind`, `parent`, `child`, `name`), 슈퍼타입이거나 멤버인 서브타입(`subtypes`: `id`, `supertype`, 멤버이면 `member`), 든 주제영역의 ID(`subjectAreas`). 없으면 `not-found`(`entity "<id>" does not exist`), 그 ID가 둘 이상이면 `ambiguous-target`이다. 나누지 않는다.
 - **`search_model`**: `query`(1~200자)를 NFKC로 정규화하고 소문자로 바꾼 글이, 대상의 글(같은 처리)에 들어 있으면 맞은 것이다. 대상과 보는 글은 부록 A.1의 표다(엔터티·속성·관계·주제영역·단어·용어·도메인의 `id`, 이름, 물리 쪽 이름, `definition`). `kinds`로 종류를 고른다(기본은 전부). 순서는 `id`·이름·물리 쪽 이름 가운데 하나가 `query`와 통째로 같은 것이 먼저이고, 그 안에서 `kinds` 표의 종류 순, 엔터티 ID 순(속성만), `id` 순이다. 행은 `kind`, `id`, `entity`(속성만), `name`, `physicalName`, `matched`(맞은 필드 이름의 목록)다. 나눈다(기본 50, 최대 200).
 - **`get_subject_area`**: `subjectArea`를 주면 그 주제영역의 `id`, `name`, `group`, `order`, `definition`과 파일, 든 엔터티의 행(`list_entities`와 같은 행과 순서. 나눈다), 그 주제영역의 배치 파일이 있는지(`hasLayout`)다. 모델에 없는 엔터티 ID는 행 없이 `missing`에 싣는다. `subjectArea`가 없으면 모델의 `areaGroups`(매니페스트의 순서)와 주제영역 전부(`id` 순. `id`, `name`, `group`, `order`, `entities`는 수)를 낸다. 주제영역 ID를 알아내는 길이 이것이다.
-- **`lookup_term`**: `name`(논리명)과 선택인 `term`(용어 ID)으로 `namingFor(보기, { name, term })`을 부르고 그 답을 `naming`에 그대로 싣는다(상태 일곱, 후보 50개까지. F05 FR-05). 후보가 가리킨 도메인마다 사전의 그 항목 데이터를 `domains`(ID → 데이터)에 싣는다. 사전에 없는 이름도 오류가 아니다(`status: 'unmatched'`). 서버는 후보를 고르지 않는다.
+- **`lookup_term`**: `name`(논리명)과 선택인 `term`(용어 ID)으로 `namingFor(보기, { name, term })`을 부르고 그 답을 `naming`에 그대로 싣는다(상태 일곱, 후보 50개까지. F05 FR-05). 후보가 가리킨 도메인마다 사전의 그 항목 데이터를 `domains`(ID → 데이터)에 싣는다. 사전에 없는 이름도 오류가 아니다(`status: 'unmatched'`). 서버는 후보를 고르지 않는다. 그 ID의 도메인이 사전에 하나일 때만 싣는다. 없거나 둘 이상이면(`R01`의 겹친 ID) `domains`에 그 키가 없다.
 
 ### FR-09 검증과 생성 도구
 
@@ -302,7 +302,7 @@ Claude Code 같은 외부 에이전트가 MCP(stdio)로 모델을 읽고, 고칠
 
 ### FR-14 테스트
 
-- **단위**: 도구마다 정상 한 가지 이상과 그 도구의 오류(부록 C.1의 "내는 도구" 칸)를 하나씩. 다시 실행의 거부는 `changeset`을 받는 도구(13개 전부)마다 **대표 하나**만 본다: 변경안의 대상 엔터티 파일을 지운 사본에서 그 도구를 `changeset`과 함께 불러 `not-found`, `stale: true`, `changeset`, `index`가 나오고 쓴 파일이 없는지다(편집 도구는 잇기 전 실행에서 걸린다). 코어의 코드와 도구의 모든 짝을 보지는 않는다. 메모리 어댑터(`createMemoryFileSystem`)에 예제를 올려 `createServer`를 메모리 전송으로 잇는다. 시각과 난수는 `now`·`random`으로 고정한다.
+- **단위**: 도구마다 정상 한 가지 이상과 그 도구의 오류(부록 C.1의 "내는 도구" 칸에 그 도구가 적힌 코드마다)를 하나씩. 다시 실행의 거부는 `changeset`을 받는 도구(13개 전부)마다 **대표 하나**만 본다: 변경안의 대상 엔터티 파일을 지운 사본에서 그 도구를 `changeset`과 함께 불러 `not-found`, `stale: true`, `changeset`, `index`가 나오고 쓴 파일이 없는지다(편집 도구는 잇기 전 실행에서 걸린다). 코어의 코드와 도구의 모든 짝을 보지는 않는다. 메모리 어댑터(`createMemoryFileSystem`)에 예제를 올려 `createServer`를 메모리 전송으로 잇는다. 시각과 난수는 `now`·`random`으로 고정한다.
 - **시나리오**: 부록 D의 호출 차례를 SDK 클라이언트로 그대로 보낸다(AC-01). 자동 적용, 낡은 변경안, 여러 모델, 서버를 다시 띄운 뒤 잇기를 같은 방식으로 본다.
 - **리뷰에서 나온 경우**(메모리 어댑터, 예제의 사본. 수용 기준 AC-17~AC-22):
   - 읽지 못한 파일: `entities/bad.yaml`(`id: bad`, `name: 3`)을 더한 사본에서 `generate_ddl`과 `check_naming`이 `model-invalid`다.
