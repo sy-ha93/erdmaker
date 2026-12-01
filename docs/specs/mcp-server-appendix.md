@@ -1,0 +1,389 @@
+# F08 `mcp-server` 스펙 부록
+
+[mcp-server.md](./mcp-server.md)의 부록이다. A는 도구의 입력, B는 결과, C는 오류의 코드와 문구, D는 수용 시나리오와 변경안 파일의 예, E는 등록 예와 서버의 안내 글이다. 본문의 `FR-`와 `AC-`를 그대로 가리킨다.
+
+## A. 도구의 입력
+
+입력은 모두 JSON 객체이고 표에 없는 키는 `invalid-input`이다(`additionalProperties: false`). "필수"가 아닌 필드는 생략한다(`null`을 받지 않는다). 설명 글(`description`)은 영어로 쓴다.
+
+### A.0 공통 필드
+
+| 필드                   | 받는 도구   | 값                     | 뜻                                                                                            |
+| ---------------------- | ----------- | ---------------------- | --------------------------------------------------------------------------------------------- |
+| `model`                | 전부        | 글, 1~4096자           | 연 폴더 기준의 모델 폴더(연 폴더 자신은 `.`). 모델이 하나면 생략한다(FR-02)                   |
+| `changeset`            | 전부        | 형식의 ID 패턴의 글    | 읽기·검증·생성 도구: 얹어 볼 변경안. 편집 도구: 이을 변경안. `apply_changeset`: 적용할 변경안 |
+| `newChangeset`         | 편집 넷     | 불리언                 | `true`면 새 변경안을 만든다. `changeset`과 함께 주지 못한다                                   |
+| `title`, `description` | 편집 넷     | 글, 1~200자 / 1~2000자 | 변경안의 `title`, `description`을 이 값으로 바꾼다                                            |
+| `limit`, `cursor`      | 나누는 도구 | 정수 / 글              | FR-10                                                                                         |
+
+도구의 `annotations`:
+
+| 도구                                                                                                                               | `readOnlyHint` | `destructiveHint` | `idempotentHint` |
+| ---------------------------------------------------------------------------------------------------------------------------------- | -------------- | ----------------- | ---------------- |
+| `list_entities`, `get_entity`, `search_model`, `get_subject_area`, `lookup_term`, `validate_model`, `check_naming`, `generate_ddl` | `true`         |                   | `true`           |
+| `create_entity`, `add_attribute`, `create_relationship`, `rename`                                                                  | `false`        | `false`           | `false`          |
+| `apply_changeset`                                                                                                                  | `false`        | `true`            | `false`          |
+
+편집 넷의 `destructiveHint`는 자동 적용이 켜져 있으면 `true`로 등록한다(그때는 모델 파일을 쓴다).
+
+### A.1 읽기 도구
+
+| 도구               | 필드          | 값                                    | 필수 | 뜻                                                                       |
+| ------------------ | ------------- | ------------------------------------- | ---- | ------------------------------------------------------------------------ |
+| `list_entities`    | `subjectArea` | ID                                    |      | 그 주제영역의 엔터티만                                                   |
+|                    | `limit`       | 1~500, 기본 100                       |      |                                                                          |
+|                    | `cursor`      | 글                                    |      |                                                                          |
+| `get_entity`       | `entity`      | ID                                    | 예   | 엔터티 ID                                                                |
+| `search_model`     | `query`       | 글, 1~200자                           | 예   | 찾을 글                                                                  |
+|                    | `kinds`       | 아래 종류의 배열, 1개 이상, 겹침 없음 |      | 기본은 전부                                                              |
+|                    | `limit`       | 1~200, 기본 50                        |      |                                                                          |
+|                    | `cursor`      | 글                                    |      |                                                                          |
+| `get_subject_area` | `subjectArea` | ID                                    |      | 없으면 주제영역의 목록                                                   |
+|                    | `limit`       | 1~500, 기본 100                       |      | `subjectArea`가 있을 때의 엔터티 행                                      |
+|                    | `cursor`      | 글                                    |      |                                                                          |
+| `lookup_term`      | `name`        | 글, 0~1000자                          | 예   | 논리명. 빈 글과 긴 글의 처리는 `namingFor`의 것이다(`blank`, `too-long`) |
+|                    | `term`        | ID                                    |      | 속성에 적힌 용어 ID                                                      |
+
+`search_model`의 종류와 보는 글(이 순서가 결과의 종류 순이다):
+
+| `kinds`의 값   | 대상     | `id` | 이름(`name`) | 물리 쪽 이름(`physicalName`)                                                             | `definition` |
+| -------------- | -------- | ---- | ------------ | ---------------------------------------------------------------------------------------- | ------------ |
+| `entity`       | 엔터티   | `id` | `name`       | `physical.name`                                                                          | `definition` |
+| `attribute`    | 속성     | `id` | `name`       | `physical.name`                                                                          | `definition` |
+| `relationship` | 관계     | `id` | `name`       | `physical.name`                                                                          | `definition` |
+| `subjectArea`  | 주제영역 | `id` | `name`       |                                                                                          | `definition` |
+| `word`         | 단어     | `id` | `name`       | `abbreviation`, `englishName`(둘 중 하나가 맞으면. 행의 `physicalName`은 `abbreviation`) | `definition` |
+| `term`         | 용어     | `id` | `name`       | `physicalName`                                                                           | `definition` |
+| `domain`       | 도메인   | `id` | `name`       |                                                                                          | `definition` |
+
+글이 아닌 값과 없는 값은 보지 않는다. `matched`에는 `id`, `name`, `physicalName`, `definition` 가운데 맞은 것을 이 순서로 적는다.
+
+### A.2 편집 도구
+
+명령의 필드는 `commandSchemas`의 해당 항목에서 가져오며(결정 2) 규칙은 F03·F04의 부록 A다. 아래는 이름만 적는다.
+
+| 도구                  | 명령에서 온 필드                                                                                                                                                                                                             | 덧필드                                                                                                                                                                                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create_entity`       | `entity.create`의 것: `name`(필수), `id`, `definition`, `note`, `scope`, `nameSource`, `physical`(`name`, `schema`), `ext`, `subjectArea`                                                                                    | `attributes`: 1~200개의 배열. 항목은 `attribute.create`의 필드에서 `entity`와 `before`를 뺀 것(`name` 필수, `id`, `definition`, `note`, `scope`, `term`, `domain` 또는 `dataType`, `nullable`, `default`, `validValues`, `physical`(`name`, `types`), `nameSource`, `ext`)과 `primaryKey`(불리언) |
+| `add_attribute`       | `attribute.create`의 것: `entity`(필수), `name`(필수), `id`, `definition`, `note`, `scope`, `term`, `domain` 또는 `dataType`, `nullable`, `default`, `validValues`, `physical`, `nameSource`, `ext`, `before`                | `primaryKey`(불리언)                                                                                                                                                                                                                                                                              |
+| `create_relationship` | `relationship.create`의 것: `kind`(필수), `parent`(필수), `child`(필수), `id`, `name`, `definition`, `verbPhrase`, `cardinality`, `parentKey`, `referentialIntegrity`, `resolvedBy`, `scope`, `physical`, `ext`, `rolenames` | 없음                                                                                                                                                                                                                                                                                              |
+| `rename`              | 없음(아래)                                                                                                                                                                                                                   | `kind`, `id`, `entity`, `name`, `physicalName`                                                                                                                                                                                                                                                    |
+
+`rename`의 필드:
+
+| 필드           | 값                                                                        | 필수            | 뜻                                                                             |
+| -------------- | ------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------ |
+| `kind`         | `entity`, `attribute`, `key`, `relationship`, `subjectArea`               | 예              | 대상의 종류                                                                    |
+| `id`           | ID                                                                        | 예              | 대상의 ID                                                                      |
+| `entity`       | ID                                                                        | 속성·키일 때    | 그 속성이나 키가 든 엔터티                                                     |
+| `name`         | 그 종류의 `name` 규칙(엔터티·속성·주제영역은 1자 이상의 글, 키·관계는 글) | 둘 중 하나 이상 | 새 논리명                                                                      |
+| `physicalName` | 1자 이상의 글                                                             |                 | 새 물리명(테이블, 컬럼, 인덱스, FK 제약의 이름). `subjectArea`에는 주지 못한다 |
+
+| `kind`         | 명령                                            |
+| -------------- | ----------------------------------------------- |
+| `entity`       | `{ type: 'entity.update', id, set }`            |
+| `attribute`    | `{ type: 'attribute.update', entity, id, set }` |
+| `key`          | `{ type: 'key.update', entity, id, set }`       |
+| `relationship` | `{ type: 'relationship.update', id, set }`      |
+| `subjectArea`  | `{ type: 'subjectArea.update', id, set }`       |
+
+`set`은 `name`만 주면 `{ name }`, `physicalName`만 주면 `{ physical: { name: physicalName } }`, 둘 다 주면 `{ name, physical: { name: physicalName } }`이다.
+
+### A.3 `apply_changeset`
+
+`model`, `changeset`뿐이다(A.0).
+
+### A.4 검증과 생성 도구
+
+| 도구             | 필드        | 값                                                                                           | 필수 | 뜻                |
+| ---------------- | ----------- | -------------------------------------------------------------------------------------------- | ---- | ----------------- |
+| `validate_model` | `limit`     | 1~500, 기본 100                                                                              |      | `issues`의 쪽     |
+|                  | `cursor`    | 글                                                                                           |      |                   |
+| `check_naming`   | `kinds`     | `unknown-word`, `term`, `abbreviation`, `domain`, `unassessable`의 배열, 1개 이상, 겹침 없음 |      | 기본은 전부       |
+|                  | `limit`     | 1~500, 기본 100                                                                              |      | `violations`의 쪽 |
+|                  | `cursor`    | 글                                                                                           |      |                   |
+| `generate_ddl`   | `dialect`   | `ddlDialects`의 키(`mysql`, `postgresql`)                                                    | 예   | 방언              |
+|                  | `startLine` | 1 이상의 정수, 기본 1                                                                        |      | 첫 줄의 번호      |
+|                  | `maxLines`  | 1~2000, 기본 500                                                                             |      | 낼 줄 수          |
+
+## B. 결과
+
+성공한 호출의 `structuredContent`다. 모든 결과의 첫 키는 `model: { dir, id, name }`이다(`validate_model`을 `model` 없이 부른 것만 없다). 값이 없는 선택 키는 싣지 않는다.
+
+### B.1 읽기 도구
+
+| 도구                        | 키                                                                                                                                                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `list_entities`             | `total`, `entities`: 행의 배열, `nextCursor`                                                                                                                                                                                                     |
+| `get_entity`                | `file`, `entity`: 저장된 데이터, `relationships`: `{ id, kind, parent, child, name }`의 배열(`id` 순), `subtypes`: `{ id, supertype, member }`의 배열(`id` 순. `member`는 이 엔터티가 멤버일 때 그 멤버의 `id`), `subjectAreas`: ID의 배열(정렬) |
+| `search_model`              | `total`, `results`: `{ kind, id, entity, name, physicalName, matched }`의 배열, `nextCursor`                                                                                                                                                     |
+| `get_subject_area`(ID 있음) | `file`, `subjectArea`: `{ id, name, group, order, definition }`, `hasLayout`, `total`, `entities`: 행의 배열, `missing`: 모델에 없는 엔터티 ID의 배열(있을 때만), `nextCursor`                                                                   |
+| `get_subject_area`(ID 없음) | `areaGroups`: `{ id, name, definition }`의 배열, `subjectAreas`: `{ id, name, group, order, entities }`의 배열(`entities`는 수)                                                                                                                  |
+| `lookup_term`               | `naming`: `namingFor`의 답(`status`, `candidates`, `truncated`, `unmatched`), `domains`: 도메인 ID → 그 항목의 데이터                                                                                                                            |
+
+엔터티 **행**: `{ id, name, physicalName, schema, scope, attributes }`. `physicalName`은 `physical.name`, `schema`는 `physical.schema`, `scope`는 적힌 값, `attributes`는 속성 수다.
+
+예: 예제에서 `lookup_term { "name": "고객번호" }`의 `naming`은 `{ "status": "term", "candidates": [{ "term": "cust_no", "words": ["cust", "no"], "physicalName": "CUST_NO", "domain": "number" }], "truncated": false, "unmatched": [] }`이고 `domains`에 `number`가 있다. `{ "name": "배송번호" }`는 `{ "status": "unmatched", "candidates": [], "truncated": false, "unmatched": ["배송"] }`이다. `search_model { "query": "주문" }`의 `total`은 12다(엔터티 3, 속성 5, 주제영역 1, 단어 1, 용어 2).
+
+### B.2 편집 도구
+
+| 키                   | 자동 적용 꺼짐                             | 자동 적용 켜짐                   |
+| -------------------- | ------------------------------------------ | -------------------------------- |
+| `applied`            | `false`                                    | `true`                           |
+| `changeset`          | `{ id, file, commands, created }`          | 없음                             |
+| `added`              | 이번에 이은 명령(ID가 적힌 것)의 배열      | 실행한 명령의 배열(ID가 적힌 것) |
+| `pending`            | `{ change, kind, id, file }`의 배열(FR-05) | 없음                             |
+| `written`, `removed` | 없음                                       | `writeChanges`가 돌려준 경로     |
+| `issues`             | 없음                                       | `{ errors, warnings }`           |
+| `result`             | 아래                                       | 아래                             |
+
+`pending`의 `kind`는 `entity`, `relationship`, `subtype`, `subjectArea`, `layout`, `dictionary`다.
+
+`result`(보기에서 읽은, 명령을 얹은 뒤의 데이터):
+
+| 도구                             | `result`                                                                                                                                            |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create_entity`, `add_attribute` | `{ entity: <그 엔터티의 데이터> }`                                                                                                                  |
+| `create_relationship`            | `{ relationship: <그 관계의 데이터>, child: <자식 엔터티의 데이터> }`. 다대다면 `child`가 없다                                                      |
+| `rename`                         | `entity`: `{ entity }`. `attribute`·`key`: `{ entity: <든 엔터티의 데이터> }`. `relationship`: `{ relationship }`. `subjectArea`: `{ subjectArea }` |
+
+### B.3 `apply_changeset`
+
+`{ model, applied: true, changeset, commands, written, removed, issues: { errors, warnings } }`.
+
+### B.4 검증과 생성 도구
+
+| 도구             | 키                                                                                                                                                                                                                                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `validate_model` | `ok`, `errors`, `warnings`, `models`: `{ dir, errors, warnings, counts }`의 배열(`counts`는 `validateProject`의 `ModelCounts`. `changeset`을 얹었으면 보기에서 같은 방식으로 센 것), `total`, `issues`: `Issue`의 배열, `nextCursor`. `model`을 주었거나 `changeset`을 주었으면 `model`도 있다 |
+| `check_naming`   | `checked`, `compliant`, `unassessable`, `rate`, `violationCount`, `total`, `violations`: `NamingViolation`의 배열, `nextCursor`                                                                                                                                                                |
+| `generate_ddl`   | `dialect`, `totalLines`, `startLine`, `lines`, `nextLine`, `counts`, `warnings`: `DdlIssue`의 배열(100개까지), `warningTotal`, `text`                                                                                                                                                          |
+
+예: 예제에서 `validate_model {}`은 `{ "ok": true, "errors": 0, "warnings": 0, "models": [{ "dir": ".", … "counts": { "entities": 10, "relationships": 11, "subtypes": 1, "subjectAreas": 3, "layouts": 2, "words": 5, "terms": 4, "domains": 8 } }], "total": 0, "issues": [] }`(연 폴더가 예제 폴더일 때)이다. `check_naming {}`은 `checked: 27`, `compliant: 4`, `unassessable: 0`, `rate: 14.8`, `violationCount: 23`, `total: 23`이다(`CLAUDE.md`에 적힌 `erdmaker check-naming`의 수). `generate_ddl { "dialect": "postgresql" }`은 `totalLines: 182`, `lines: 182`, `nextLine`이 없고 `text`가 `packages/core/src/ddl/golden/shop.postgresql.sql`과 바이트까지 같다(6,560바이트). `mysql`은 137줄·4,767바이트다.
+
+## C. 오류
+
+### C.1 코드
+
+코어의 것(글자와 문구가 코어 그대로다):
+
+| `code`             | 나온 곳                                                                               | 내는 도구                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `invalid-command`  | `execute`의 입력 검사(F03 FR-03). 명령 1,000개 초과와 빈 `commands`도 이것이다        | 편집 넷, `apply_changeset`, `changeset`을 받은 도구                           |
+| `not-found`        | 명령의 대상이 없다(F03 FR-07). 읽기 도구가 못 찾은 엔터티·주제영역도 같은 문구로 낸다 | 편집 넷, `apply_changeset`, `list_entities`, `get_entity`, `get_subject_area` |
+| `ambiguous-target` | 대상의 ID가 겹친다                                                                    | 위와 같다                                                                     |
+| `id-taken`         | 쓸 수 없는 `id`(F03 FR-05)                                                            | 편집 넷, `apply_changeset`, `changeset`을 받은 도구                           |
+| `validation`       | 거부 규칙(F03 FR-04, F04 FR-09). `issues[].rule`이 `R01`~`R12`나 `schema`다           | 위와 같다                                                                     |
+| `internal`         | 코어의 `internal`, 그리고 서버 처리기의 예기치 못한 예외                              | 전부                                                                          |
+
+`nothing-to-undo`와 `nothing-to-redo`는 서버가 `undo`·`redo`를 부르지 않으므로 나오지 않는다.
+
+서버의 것:
+
+| `code`                | 뜻                                                                      | 내는 도구                                    |
+| --------------------- | ----------------------------------------------------------------------- | -------------------------------------------- |
+| `invalid-input`       | 도구의 입력이 스키마나 덧규칙에 맞지 않는다                             | 전부                                         |
+| `no-model`            | 연 폴더에 모델이 없다                                                   | 전부                                         |
+| `model-required`      | 모델이 여럿인데 `model`이 없다                                          | `validate_model`(`changeset` 없이)을 뺀 전부 |
+| `model-not-found`     | `model`이 찾은 모델 폴더가 아니다                                       | 전부                                         |
+| `model-unreadable`    | `model.yaml`이 없거나 읽히지 않았다                                     | `validate_model`(`changeset` 없이)을 뺀 전부 |
+| `model-invalid`       | 검증 오류가 있는 모델이라 하지 않았다                                   | `check_naming`                               |
+| `changeset-not-found` | 가리킨 변경안 파일이 없거나 가리킬 것이 없다                            | `changeset`을 받는 전부                      |
+| `changeset-invalid`   | 변경안 파일이 FR-03의 검사에 걸렸다                                     | 위와 같다                                    |
+| `export-failed`       | 내보내기에 오류가 있어 글이 없다. `issues[].code`가 `DdlIssue`의 것이다 | `generate_ddl`                               |
+| `io`                  | 어댑터가 실패했다                                                       | 전부                                         |
+
+### C.2 서버의 문구
+
+`<…>`는 값이다. 목록은 10개까지 쉼표와 공백으로 잇고 더 있으면 `, …`를 붙인다. 모델 폴더는 연 폴더 자신을 `.`으로 적는다.
+
+| `code`                | 문구                                                                                                                                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid-input`       | 스키마: `<instancePath 또는 "/"> <Ajv 메시지>`                                                                                                                                                            |
+|                       | `changeset and newChangeset cannot be given together`                                                                                                                                                     |
+|                       | `rename needs name or physicalName`                                                                                                                                                                       |
+|                       | `rename of <kind> needs entity`(속성, 키) / `rename of <kind> does not take entity`(나머지)                                                                                                               |
+|                       | `rename of subjectArea does not take physicalName`                                                                                                                                                        |
+|                       | `cursor is not one this tool gave`                                                                                                                                                                        |
+| `no-model`            | `No model found in the opened folder`                                                                                                                                                                     |
+| `model-required`      | `Several models (<n>): <폴더들>; pass "model"`                                                                                                                                                            |
+| `model-not-found`     | `No model at "<model>". Models: <폴더들>`(모델이 하나도 없으면 `no-model`이 먼저다)                                                                                                                       |
+| `model-unreadable`    | `Cannot read the model at <폴더>: <그 파일의 첫 문제의 message, 없으면 "model.yaml is missing">`                                                                                                          |
+| `model-invalid`       | `The model has <n> validation error(s); see validate_model`                                                                                                                                               |
+| `changeset-not-found` | `No changeset "<id>" for model "<폴더>". Pending: <ID들>` / 가리킨 것이 없을 때 `No open changeset for model "<폴더>". Pending: <ID들>`. 대기 중인 것이 없으면 `Pending: none`                            |
+| `changeset-invalid`   | `Changeset <id> is not JSON`                                                                                                                                                                              |
+|                       | `Changeset <id> is not an object`                                                                                                                                                                         |
+|                       | `Changeset <id> has version <JSON으로 적은 값, 없으면 "none">; this server reads version 1`                                                                                                               |
+|                       | `Changeset <id>: unknown key "<키>"` / `Changeset <id>: <키> is missing` / `Changeset <id>: <키> must be <a string\|an object\|a list of objects>`(`author` 안의 키는 `author.<키>`)                      |
+|                       | `Changeset <id> is for model "<적힌 id>", not "<지금 id>"`                                                                                                                                                |
+| `export-failed`       | `The DDL was not generated: <n> error(s)`                                                                                                                                                                 |
+| `io`                  | 그 오류의 문구(`Cannot save: …`, `Cannot write …` 등)를 500 코드 포인트에서 자른 것. `apply_changeset`의 5단계에서는 앞에 `The model was written, but the changeset file could not be removed: `를 붙인다 |
+| `internal`            | 예외의 문구를 500 코드 포인트에서 자른 것                                                                                                                                                                 |
+
+### C.3 잘못된 입력의 예 (AC-04)
+
+예제의 사본에서, 변경안이 없는 상태로 부른 것이다. 문구는 2026-12-01에 코어에서 받은 그대로다(`invalid-input`의 둘은 같은 스키마 조각을 Ajv 기본 설정으로 돌려 받았다).
+
+| 호출                                                                                     | `code`                | `message`                                                                                                                         | `issues[0]`                                                                                                                                        |
+| ---------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create_entity {}`                                                                       | `invalid-input`       | `/ must have required property 'name'`                                                                                            |                                                                                                                                                    |
+| `create_entity { "name": 3, "bogus": 1 }`                                                | `invalid-input`       | `/ must NOT have additional properties`(둘 가운데 코드 단위 순으로 첫 것. 다른 하나는 `/name must be string`)                     |                                                                                                                                                    |
+| `add_attribute { "entity": "nope", "name": "x" }`                                        | `not-found`           | `commands[0]: entity "nope" does not exist` (`index: 0`)                                                                          |                                                                                                                                                    |
+| `create_entity { "name": "배송", "id": "order" }`                                        | `id-taken`            | `commands[0]: entity id "order" is already used` (`index: 0`)                                                                     |                                                                                                                                                    |
+| `create_entity { "name": "주문2", "physical": { "name": "ORDERS" } }`                    | `validation`          | `The command would break the model: shop/entities/orders.yaml: table name "ORDERS" is already used by "order" in the same schema` | `rule: R11`, `file: shop/entities/orders.yaml`, `path: /physical/name`                                                                             |
+| `add_attribute { "entity": "order", "name": "메모", "domain": "nodomain" }`              | `validation`          | `The command would break the model: shop/entities/order.yaml: attribute "memo": unknown domain "nodomain"`                        | `rule: R02`, `path: /attributes/7/domain`                                                                                                          |
+| `create_relationship { "kind": "non-identifying", "parent": "order", "child": "order" }` | `validation`          | `The command would break the model: relationship "order_order" needs a rolename for "order.ord_no": a self-reference needs one`   | `rule: R04`, `file: shop/relationships/order_order.yaml`. `rolenameNeeds: [{ "attribute": "ord_no", "needed": true, "reason": "self-reference" }]` |
+| `rename { "kind": "attribute", "id": "ord_no", "name": "주문 번호" }`                    | `invalid-input`       | `rename of attribute needs entity`                                                                                                |                                                                                                                                                    |
+| `generate_ddl { "dialect": "oracle" }`                                                   | `invalid-input`       | `/dialect must be equal to one of the allowed values`                                                                             |                                                                                                                                                    |
+| `get_entity { "entity": "nope" }`                                                        | `not-found`           | `entity "nope" does not exist`                                                                                                    |                                                                                                                                                    |
+| `apply_changeset { "changeset": "nope" }`                                                | `changeset-not-found` | `No changeset "nope" for model "shop". Pending: none`                                                                             |                                                                                                                                                    |
+
+표의 `file`은 연 폴더가 예제의 한 단계 위일 때의 것이다(모델 폴더가 `shop`). 연 폴더가 예제 폴더 자신이면 `entities/orders.yaml`처럼 `shop/`이 없다.
+
+도구 오류의 글(FR-11)은 위의 `create_relationship` 줄이면 다음 세 줄이다. 첫 줄은 `<code>: <message>`, 둘째는 `issues`의 한 줄, 셋째는 `rolenameNeeds`의 한 줄이다.
+
+```
+validation: The command would break the model: relationship "order_order" needs a rolename for "order.ord_no": a self-reference needs one
+shop/relationships/order_order.yaml: "order_order": order.ord_no must migrate to exactly one attribute of "order" (found 0) [R04]
+rolename needed for "ord_no": self-reference
+```
+
+## D. 수용 시나리오
+
+연 폴더는 예제의 사본(`format/v0/examples/shop`을 복사한 폴더) 자신이다. 자동 적용은 꺼져 있다. 시각은 `2026-12-01T09:30:12Z`, 난수는 `3f9a1c`로 고정한다. 클라이언트 이름은 테스트 클라이언트의 것이다.
+
+| #   | 호출                                                                                                                                                                                                                                                                                                                        | 볼 것                                                                                                                                                                                                                                                                                                                         |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `search_model { "query": "주문", "kinds": ["entity"] }`                                                                                                                                                                                                                                                                     | `results`에 `{ kind: 'entity', id: 'order', name: '주문', physicalName: 'ORDERS', … }`가 있다                                                                                                                                                                                                                                 |
+| 2   | `get_entity { "entity": "order" }`                                                                                                                                                                                                                                                                                          | `entity.keys[0]`이 `{ id: 'pk', kind: 'primary', attributes: ['ord_no'] }`                                                                                                                                                                                                                                                    |
+| 3   | `lookup_term { "name": "배송번호" }`                                                                                                                                                                                                                                                                                        | `naming.status`가 `unmatched`                                                                                                                                                                                                                                                                                                 |
+| 4   | `create_entity { "name": "배송", "physical": { "name": "DELIVERY" }, "title": "배송 엔터티 추가", "attributes": [{ "name": "배송번호", "domain": "number", "nullable": false, "physical": { "name": "DLVR_NO" }, "primaryKey": true }, { "name": "배송일시", "domain": "datetime", "physical": { "name": "DLVR_DTM" } }] }` | `applied: false`, `changeset: { id: '20261201t093012z-3f9a1c', file: '.erdmaker/changesets/20261201t093012z-3f9a1c.json', commands: 4, created: true }`, `added`의 `id`가 차례로 `delivery`, `dlvr_no`, `dlvr_dtm`, `pk`, `pending`이 `[{ change: 'added', kind: 'entity', id: 'delivery', file: 'entities/delivery.yaml' }]` |
+| 5   | `create_relationship { "kind": "non-identifying", "parent": "order", "child": "delivery", "verbPhrase": { "parentToChild": "배송된다" } }`                                                                                                                                                                                  | 같은 변경안, `commands: 5`, `created: false`, `added[0].id`가 `order_delivery`, `result.child.attributes`의 끝이 `{ id: 'ord_no', name: '주문번호', …, migratedFrom: [{ relationship: 'order_delivery', attribute: 'ord_no' }] }`, `pending`이 둘(`entities/delivery.yaml`, `relationships/order_delivery.yaml`)              |
+| 6   | (파일을 본다)                                                                                                                                                                                                                                                                                                               | 변경안 파일이 아래 글과 같다(`author`만 다르다). `.erdmaker/.gitignore`가 `*\n`. 그 밖의 파일은 예제와 바이트까지 같다                                                                                                                                                                                                        |
+| 7   | `get_entity { "entity": "delivery" }`                                                                                                                                                                                                                                                                                       | `not-found`                                                                                                                                                                                                                                                                                                                   |
+| 8   | `get_entity { "entity": "delivery", "changeset": "20261201t093012z-3f9a1c" }`                                                                                                                                                                                                                                               | 속성 셋(`dlvr_no`, `dlvr_dtm`, `ord_no`)                                                                                                                                                                                                                                                                                      |
+| 9   | `apply_changeset {}`                                                                                                                                                                                                                                                                                                        | `applied: true`, `commands: 5`, `written: ['entities/delivery.yaml', 'relationships/order_delivery.yaml']`, `removed: []`, `issues: { errors: 0, warnings: 0 }`. 변경안 파일이 없다                                                                                                                                           |
+| 10  | `validate_model {}`                                                                                                                                                                                                                                                                                                         | `ok: true`, `models[0].counts.entities`가 11, `relationships`가 12                                                                                                                                                                                                                                                            |
+| 11  | `generate_ddl { "dialect": "postgresql" }`                                                                                                                                                                                                                                                                                  | `totalLines: 197`, `counts`가 테이블 11·컬럼 38·FK 13, `text`가 7,061바이트(스펙 담당의 임시 스크립트에서 받은 값이다. 구현이 다르게 받으면 원인을 본 뒤 이 줄을 고친다)                                                                                                                                                      |
+| 12  | `apply_changeset {}`                                                                                                                                                                                                                                                                                                        | `changeset-not-found`(`No open changeset for model ".". Pending: none`)                                                                                                                                                                                                                                                       |
+
+6의 변경안 파일(코어 명령으로 같은 차례를 돌려 받은 것. `title`과 `author`는 예다):
+
+```json
+{
+  "version": 1,
+  "model": "shop",
+  "title": "배송 엔터티 추가",
+  "createdAt": "2026-12-01T09:30:12Z",
+  "updatedAt": "2026-12-01T09:30:12Z",
+  "author": {
+    "tool": "erdmaker-mcp",
+    "toolVersion": "0.0.0",
+    "client": "claude-code",
+    "clientVersion": "2.1.333"
+  },
+  "commands": [
+    {
+      "type": "entity.create",
+      "name": "배송",
+      "physical": {
+        "name": "DELIVERY"
+      },
+      "id": "delivery"
+    },
+    {
+      "type": "attribute.create",
+      "entity": "delivery",
+      "name": "배송번호",
+      "domain": "number",
+      "nullable": false,
+      "physical": {
+        "name": "DLVR_NO"
+      },
+      "id": "dlvr_no"
+    },
+    {
+      "type": "attribute.create",
+      "entity": "delivery",
+      "name": "배송일시",
+      "domain": "datetime",
+      "physical": {
+        "name": "DLVR_DTM"
+      },
+      "id": "dlvr_dtm"
+    },
+    {
+      "type": "key.create",
+      "entity": "delivery",
+      "kind": "primary",
+      "attributes": ["dlvr_no"],
+      "id": "pk"
+    },
+    {
+      "type": "relationship.create",
+      "kind": "non-identifying",
+      "parent": "order",
+      "child": "delivery",
+      "verbPhrase": {
+        "parentToChild": "배송된다"
+      },
+      "id": "order_delivery"
+    }
+  ]
+}
+```
+
+다른 시나리오(같은 방식으로 본다):
+
+- **낡은 변경안**(AC-07): 4와 5 뒤에 `entities/order.yaml`을 지우고 `apply_changeset {}` → `not-found`, `message`가 `commands[4]: entity "order" does not exist`, `index: 4`, `stale: true`, `changeset`이 그 ID. 변경안 파일은 그대로다.
+- **상관없는 변경**(AC-08): 4와 5 뒤에 `entities/tag.yaml`의 `name`을 밖에서 고치고 `apply_changeset {}` → 성공, `written`이 9와 같고 `tag.yaml`의 고친 이름이 남는다. `validate_model`이 `ok: true`다.
+- **PK에 더하기**: `add_attribute { "entity": "delivery", "name": "배송순번", "primaryKey": true, "changeset": … }` → `added`가 `attribute.create`와 `key.update`(`set.attributes`가 `['dlvr_no', <새 ID>]`)다.
+
+## E. 등록과 안내 글
+
+### E.1 Claude Code에 등록 (AC-15)
+
+배포 전이라 빌드한 파일을 직접 가리킨다. `<저장소>`와 `<폴더>`는 절대 경로다.
+
+```bash
+pnpm build
+claude mcp add erdmaker -- node <저장소>/packages/mcp/dist/bin.js <폴더>
+# 자동 적용을 켤 때
+claude mcp add erdmaker -- node <저장소>/packages/mcp/dist/bin.js <폴더> --auto-apply
+```
+
+`claude mcp add [options] <name> <commandOrUrl> [args...]`의 꼴과 `--` 뒤가 서버의 인자라는 것은 Claude Code 2.1.333의 도움말에서 확인했다. 등록해서 호출해 보는 것은 AC-15다.
+
+### E.2 `.mcp.json` (프로젝트에 두는 설정)
+
+```json
+{
+  "mcpServers": {
+    "erdmaker": {
+      "command": "node",
+      "args": ["<저장소>/packages/mcp/dist/bin.js", "<폴더>"]
+    }
+  }
+}
+```
+
+이 꼴은 돌려 보지 않았다(`claude mcp add -s project`가 쓰는 파일을 AC-15 때 견준다).
+
+### E.3 서버의 `instructions`
+
+뜻은 다음이고 글자는 구현이 다듬는다(영어, 한 문단씩).
+
+```
+erdmaker serves the data models (logical and physical) stored as files in one folder.
+Read with list_entities, get_entity, search_model, get_subject_area and lookup_term.
+Edit with create_entity, add_attribute, create_relationship and rename: these do not change
+the model files. They append core commands to a pending changeset under
+<model>/.erdmaker/changesets/ and return its id. Later edits in this session go to the same
+changeset and see the earlier ones. Call apply_changeset to write the changeset to the model
+files, then validate_model. Pass "changeset" to a read tool to see the model with a pending
+changeset applied. Ids never change: rename changes names only. When the folder holds several
+models, pass "model" (a folder path the error lists). Errors carry a code and, for rule
+violations, the rule id (R01–R12, P01, P02) of docs/format-v0.md.
+```
+
+자동 적용이 켜져 있으면 "these do not change the model files … Call apply_changeset …" 대신 "these write the model files at once (auto-apply is on)"로 바꾼다.
