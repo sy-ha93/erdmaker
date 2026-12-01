@@ -1,4 +1,4 @@
-import type { FileSystemAdapter } from '@erdmaker/core';
+import type { FileEntry, FileSystemAdapter } from '@erdmaker/core';
 
 /** The four adapter methods. */
 export type Op = 'readText' | 'writeText' | 'list' | 'remove';
@@ -73,6 +73,28 @@ export function reversedFs(inner: FileSystemAdapter): FileSystemAdapter {
     remove: (path) => inner.remove(path),
     async list(dir) {
       return (await inner.list(dir)).reverse();
+    },
+  };
+}
+
+/**
+ * `inner` whose listing of `dir` also holds `{ name: 42, kind: 'file' }`:
+ * the adapter gives back a strange value and refuses nothing (plan 2.24).
+ * On `entities` of a model, `findModels` and `listReservedFiles` still end
+ * and `loadModel` and `validateProject` throw a `TypeError`.
+ */
+export function malformedListFs(
+  inner: FileSystemAdapter,
+  dir: string,
+): FileSystemAdapter {
+  return {
+    readText: (path) => inner.readText(path),
+    writeText: (path, text) => inner.writeText(path, text),
+    remove: (path) => inner.remove(path),
+    async list(at) {
+      const entries = await inner.list(at);
+      if (at !== dir) return entries;
+      return [...entries, { name: 42, kind: 'file' } as unknown as FileEntry];
     },
   };
 }

@@ -1,5 +1,8 @@
+import type { FileSystemAdapter } from '@erdmaker/core';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import type { McpServer } from '@modelcontextprotocol/server';
+import { createServer, type ServerOptions } from '../src/index.js';
+import { memoryFs, type Files } from './files.js';
 
 /** What a test looks at in one `tools/call` result. */
 export interface Called {
@@ -51,4 +54,36 @@ export async function connect(
       await server.close();
     },
   };
+}
+
+/** The time and the random value of appendix D, fixed for every test. */
+export const FIXED = {
+  now: () => new Date('2026-12-01T09:30:12Z'),
+  random: () => '3f9a1c',
+};
+
+/** A connection to a new server object's `McpServer`, with the adapter it was given. */
+export interface Served<
+  F extends FileSystemAdapter = FileSystemAdapter,
+> extends Connected {
+  fs: F;
+}
+
+/**
+ * `createServer` over `source` (files go to a memory adapter of the built
+ * core) with the fixed time and random value, its `newMcpServer()` linked
+ * to a new client.
+ */
+export async function serve<F extends FileSystemAdapter = FileSystemAdapter>(
+  source: F | Readonly<Files>,
+  options: Omit<ServerOptions, 'fs'> = {},
+  info?: { name: string; version: string },
+): Promise<Served<F>> {
+  const fs = (
+    typeof (source as F).readText === 'function'
+      ? source
+      : memoryFs(source as Files)
+  ) as F;
+  const server = createServer({ ...FIXED, ...options, fs });
+  return { ...(await connect(server.newMcpServer(), info)), fs };
 }

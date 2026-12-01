@@ -17,10 +17,12 @@ export { saveModel } from './save.js';
 export {
   ChangesetIdError,
   chooseChangesetId,
+  guardAdapter,
   listChangesetIds,
   readChangesetText,
   removeChangeset,
   writeChangeset,
+  type GuardedAdapter,
 } from './store.js';
 export type {
   Changeset,

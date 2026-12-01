@@ -108,3 +108,57 @@ export async function removeChangeset(
 ): Promise<void> {
   await fs.remove(changesetPath(modelDir, id));
 }
+
+/** The adapter a server object holds: the one it was given, watched (plan 2.24). */
+export interface GuardedAdapter extends FileSystemAdapter {
+  /** Forgets the refusals of the call before. */
+  startCall(): void;
+  /** Whether `value`, or a value of its `cause` chain, is one the adapter refused with in this call. */
+  rejectedByAdapter(value: unknown): boolean;
+}
+
+/** How far down a `cause` chain `rejectedByAdapter` looks. */
+const CAUSE_DEPTH = 32;
+
+/**
+ * `fs` with each refusal noted: the four methods pass on what `fs` gives
+ * and what it refuses with, unchanged (so the core still knows its
+ * `FileNotFoundError`). A tool error is `io` only when the value caught
+ * came from the adapter (FR-11); an error over a value the adapter gave
+ * back is not one.
+ */
+export function guardAdapter(fs: FileSystemAdapter): GuardedAdapter {
+  let refused = new Set<unknown>();
+  const watch = async <T>(call: () => Promise<T>): Promise<T> => {
+    try {
+      return await call();
+    } catch (error) {
+      refused.add(error);
+      throw error;
+    }
+  };
+  return {
+    readText: (path) => watch(() => fs.readText(path)),
+    writeText: (path, text) => watch(() => fs.writeText(path, text)),
+    list: (dir) => watch(() => fs.list(dir)),
+    remove: (path) => watch(() => fs.remove(path)),
+    startCall() {
+      refused = new Set();
+    },
+    rejectedByAdapter(value) {
+      let at = value;
+      for (let depth = 0; depth < CAUSE_DEPTH; depth += 1) {
+        if (refused.has(at)) return true;
+        if (typeof at !== 'object' || at === null || !('cause' in at)) {
+          return false;
+        }
+        try {
+          at = (at as { cause?: unknown }).cause;
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    },
+  };
+}

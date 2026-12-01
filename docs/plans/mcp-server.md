@@ -5,7 +5,7 @@
 **분석 보고서**: [docs/analysis/mcp-server.md](../analysis/mcp-server.md) · **결정 기록**: [docs/decisions/mcp-server.md](../decisions/mcp-server.md) (D-00~D-05)
 **브랜치**: `feature/mcp-server` · **기준 커밋**: `docs/handoff/mcp-server-base.txt`(`5c2d9d1`)
 **기준선**: `docs/handoff/mcp-server-baseline.txt`(테스트 파일 166개(165 통과, 1 건너뜀), 5,539 통과, 3 건너뜀). 리드가 관문 `pre`를 적힌 그대로 돌려 통과했다: 같은 수, `pnpm test` 143초(겹치지 않은 실행. 기준선 파일의 154.24초는 겹친 실행이다)
-**상태**: 진행 중 (단계 2 끝, 다음은 단계 3/7)
+**상태**: 진행 중 (단계 3 끝, 다음은 단계 4/7)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석의 S1~S17은 스펙에 이미 들어갔다(D-05). 그래서 분석 2장의 "권고"는 낡았다. 분석에서 지금도 쓰는 것은 1장(시제품이 돌린 결과), 3장(구현자가 정해야 했던 모양. 아래 2장의 "계획에서 정한 것"으로 옮겼다), 4장(라이선스), 6장(재사용과 자리), 7장(위험)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 절로 스펙을 찾아 읽는다.
 
@@ -619,14 +619,14 @@ export interface ToolDefinition {
 export const readTools: readonly ToolDefinition[];
 ```
 
-- [ ] 3.1 **도우미**: `testing/connect.ts`에 `serve(files | fs, options?)`(어댑터와 `createServer`를 만들어 이은 `Connected`와 어댑터)를 더한다. `testing/fs.ts`에 `malformedListFs(inner, dir)`(그 폴더의 나열에 `{ name: 42, kind: 'file' }`을 섞어 **돌려준다**. 거부하지 않는다. `entities/`에 걸면 `findModels`와 `listReservedFiles`는 그대로 끝나고 `loadModel`과 `validateProject`가 `TypeError`를 던진다)를 더한다. `testing/fixtures.ts`에 1장의 이름 붙은 픽스처를 둔다.
-- [ ] 3.2 **테스트**: `src/server.test.ts` "서버"(12개 이상): `tools/list`의 이름 13개(부록 A의 차례), `annotations`가 부록 A.0 그대로(자동 적용이 켜지면 편집 넷의 `destructiveHint: true`), 입력 스키마에 `$ref`가 없음, 서버 정보, 능력의 `tools.listChanged: false`이고 다른 능력이 없음, `instructions` 두 판, 모르는 도구는 `-32602`, 대기열(한 서버에 겹쳐 보낸 호출 둘: 첫째의 어댑터 호출이 다 끝난 뒤 둘째가 시작한다). `guardAdapter`(함수를 직접): 어댑터가 거부한 값과 그것을 `cause`로 단 오류는 `rejectedByAdapter`가 참, 어댑터가 돌려준 값 때문에 난 `TypeError`와 다른 호출의 거부는 거짓, 거부한 값이 바뀌지 않고 그대로 다시 던져짐(`FileNotFoundError`가 그대로 `FileNotFoundError`).
-- [ ] 3.3 **테스트**: `src/model.test.ts` "모델 고르기와 보기"(24개 이상): `.`이 연 폴더, `./a`·`a/`는 다른 글이라 `model-not-found`, 모델이 없으면 `no-model`이 `model-not-found`보다 먼저, 사라진 `model.yaml`은 `model.yaml is missing`과 `issues` 없음(2장 19), 성공한 결과의 첫 키가 `model`이고 `{ dir, id, name }`. **보기**: `D6_TEXT`를 얹은 `get_entity { entity: 'delivery', changeset }`이 속성 셋, `changeset-not-found`의 열한 개 대기(10개와 `, …`)와 `none`, `model`이 다른 변경안, 낡은 변경안(`order.yaml`을 지운 사본: `not-found`, `index: 4`, `stale: true`), 빈 `commands`(`invalid-command`, `stale`·`index` 없음. AC-21의 얹어 읽기), 얹은 보기의 문제에 `line`·`column`이 없음(`viewOf`를 직접), `list_entities { model: 'a' }`가 깨진 `a`에서 `model-unreadable`(AC-24의 앞). **예약 경로**: `openModel`이 준 `reservedFiles`가 `listReservedFiles`의 답과 `loadModel`의 오류가 가리키는 파일의 합(그 함수를 직접 부르는 테스트. 서버의 통합 사례는 단계 4의 4.2). 어느 호출도 `writeText`·`remove`를 부르지 않는다. AC 번호는 달지 않는다.
-- [ ] 3.4 **테스트**: `src/read.test.ts` "읽기 도구"(34개 이상. 정상 사례. 오류는 행렬로. AC 번호는 달지 않는다): **`list_entities`**: 10행의 `id` 순, 행의 키(2장 15), `subjectArea` 거르기, 쪽(`limit: 3`의 네 쪽, `nextCursor`, `total`), 넘는 `cursor`는 빈 쪽, `cursor: '01'`·`'x'`·`'1000000000'`은 `invalid-input`(`cursor is not one this tool gave`). **`get_entity`**: 부록 D의 2, `file`, `relationships`, `subtypes`(슈퍼타입·멤버), `subjectAreas`. **`search_model`**: `{ query: '주문' }`의 `total` 11과 구성(엔터티 3, 속성 4: `order`의 `ord_dtm`·`ord_no`·`total_amt`와 `order_item`의 `ord_no`, 주제영역 1, 단어 1, 용어 2), 부록 D의 1의 차례, 통째로 같은 것 먼저, 종류의 차례, 속성은 엔터티 ID 순, NFKC와 소문자, 단어의 `matched`(2장 16), 기본 쪽 50. **`get_subject_area`**: ID 없이 `areaGroups`와 `subjectAreas`, ID로 `subjectArea`·`file`·`hasLayout`·행·쪽, `missing`. **`lookup_term`**: 부록 B.1의 두 예, `term`을 준 경우, 빈 글과 1,000자 넘는 글의 상태, 같은 ID의 도메인이 둘이면 `domains`에 그 키가 없음. **얹은 보기**: 다섯 도구가 `changeset`을 받아 얹은 모델에서 답함(AC-09의 앞). 같은 입력에서 결과가 두 번 같음.
-- [ ] 3.5 **테스트**: `src/matrix-read.test.ts` "C.1 오류 행렬: 읽기"(56개 이상): 1장 "C.1 오류 행렬"의 공통 행 × 읽기 다섯(`io`는 `listDenied`, `internal`은 `malformedList`)과 도구 자신의 행 여섯(`duplicateSubjectAreas`, `duplicateEntities`).
-- [ ] 3.6 **구현**: 위의 파일들. 등록은 2장 4대로 13개 모두(처리기가 없는 것은 **임시. 7장 "임시 동작"의 1**). 처리기는 `queue(() => run(…))`를 거치고, 호출마다 `fs.startCall()` → 입력 검사(`checkInput`과 덧규칙)를 **어댑터를 부르기 전에** → 실행 → `ToolFailure`는 `errorResult`, 잡은 값이 `fs.rejectedByAdapter(…)`이면 `io`, 아니면 `internal`과 stderr 한 줄(2장 24). `author()`는 단계 4에서 채운다(**임시. 7장 "임시 동작"의 3**: 지금은 빈 객체). 등록은 "낼 스키마"와 "검사할 스키마"를 한 곳에서 고르게 둔다(지금은 같은 것. 6장 위험 3).
-- [ ] 3.7 **깨뜨려 확인할 것**: (1) 대기열을 `McpServer`마다 둠(이 단계에서는 못 잡는다. 단계 4의 `state`가 잡는지 그때 본다) (2) `model`의 `./a`를 정리해 받음(`model`) (3) 얹은 보기에서 `positions`를 그대로 넘김(`model`) (4) `search_model`이 정의까지 통째로 같은 것에 넣음(`read`) (5) `changesets`를 정렬하지 않음(`matrix-read`의 `changeset-not-found`) (6) `cursor`의 앞 0을 받음(`read`) (7) 입력 검사 전에 `findModels`를 부름(`matrix-read`의 `invalid-input`: 어댑터 호출 0번) (8) `reservedFiles`에서 문제의 파일을 뺌(`model`) (9) `findModels`·`loadModel`에서 잡은 것을 모두 `io`로(`matrix-read`의 `internal`) (10) `TypeError`만 `internal`로, 그 밖의 `Error`는 `io`로(`server`의 `guardAdapter`, `matrix-read`의 `io`·`internal`).
-- [ ] 3.8 **검증**: `bash docs/handoff/mcp-server-gate.sh 3`. 커밋(`Add the MCP server object and the read tools`).
+- [x] 3.1 **도우미**: `testing/connect.ts`에 `serve(files | fs, options?)`(어댑터와 `createServer`를 만들어 이은 `Connected`와 어댑터)를 더한다. `testing/fs.ts`에 `malformedListFs(inner, dir)`(그 폴더의 나열에 `{ name: 42, kind: 'file' }`을 섞어 **돌려준다**. 거부하지 않는다. `entities/`에 걸면 `findModels`와 `listReservedFiles`는 그대로 끝나고 `loadModel`과 `validateProject`가 `TypeError`를 던진다)를 더한다. `testing/fixtures.ts`에 1장의 이름 붙은 픽스처를 둔다.
+- [x] 3.2 **테스트**: `src/server.test.ts` "서버"(12개 이상): `tools/list`의 이름 13개(부록 A의 차례), `annotations`가 부록 A.0 그대로(자동 적용이 켜지면 편집 넷의 `destructiveHint: true`), 입력 스키마에 `$ref`가 없음, 서버 정보, 능력의 `tools.listChanged: false`이고 다른 능력이 없음, `instructions` 두 판, 모르는 도구는 `-32602`, 대기열(한 서버에 겹쳐 보낸 호출 둘: 첫째의 어댑터 호출이 다 끝난 뒤 둘째가 시작한다). `guardAdapter`(함수를 직접): 어댑터가 거부한 값과 그것을 `cause`로 단 오류는 `rejectedByAdapter`가 참, 어댑터가 돌려준 값 때문에 난 `TypeError`와 다른 호출의 거부는 거짓, 거부한 값이 바뀌지 않고 그대로 다시 던져짐(`FileNotFoundError`가 그대로 `FileNotFoundError`).
+- [x] 3.3 **테스트**: `src/model.test.ts` "모델 고르기와 보기"(24개 이상): `.`이 연 폴더, `./a`·`a/`는 다른 글이라 `model-not-found`, 모델이 없으면 `no-model`이 `model-not-found`보다 먼저, 사라진 `model.yaml`은 `model.yaml is missing`과 `issues` 없음(2장 19), 성공한 결과의 첫 키가 `model`이고 `{ dir, id, name }`. **보기**: `D6_TEXT`를 얹은 `get_entity { entity: 'delivery', changeset }`이 속성 셋, `changeset-not-found`의 열한 개 대기(10개와 `, …`)와 `none`, `model`이 다른 변경안, 낡은 변경안(`order.yaml`을 지운 사본: `not-found`, `index: 4`, `stale: true`), 빈 `commands`(`invalid-command`, `stale`·`index` 없음. AC-21의 얹어 읽기), 얹은 보기의 문제에 `line`·`column`이 없음(`viewOf`를 직접), `list_entities { model: 'a' }`가 깨진 `a`에서 `model-unreadable`(AC-24의 앞). **예약 경로**: `openModel`이 준 `reservedFiles`가 `listReservedFiles`의 답과 `loadModel`의 오류가 가리키는 파일의 합(그 함수를 직접 부르는 테스트. 서버의 통합 사례는 단계 4의 4.2). 어느 호출도 `writeText`·`remove`를 부르지 않는다. AC 번호는 달지 않는다.
+- [x] 3.4 **테스트**: `src/read.test.ts` "읽기 도구"(34개 이상. 정상 사례. 오류는 행렬로. AC 번호는 달지 않는다): **`list_entities`**: 10행의 `id` 순, 행의 키(2장 15), `subjectArea` 거르기, 쪽(`limit: 3`의 네 쪽, `nextCursor`, `total`), 넘는 `cursor`는 빈 쪽, `cursor: '01'`·`'x'`·`'1000000000'`은 `invalid-input`(`cursor is not one this tool gave`). **`get_entity`**: 부록 D의 2, `file`, `relationships`, `subtypes`(슈퍼타입·멤버), `subjectAreas`. **`search_model`**: `{ query: '주문' }`의 `total` 11과 구성(엔터티 3, 속성 4: `order`의 `ord_dtm`·`ord_no`·`total_amt`와 `order_item`의 `ord_no`, 주제영역 1, 단어 1, 용어 2), 부록 D의 1의 차례, 통째로 같은 것 먼저, 종류의 차례, 속성은 엔터티 ID 순, NFKC와 소문자, 단어의 `matched`(2장 16), 기본 쪽 50. **`get_subject_area`**: ID 없이 `areaGroups`와 `subjectAreas`, ID로 `subjectArea`·`file`·`hasLayout`·행·쪽, `missing`. **`lookup_term`**: 부록 B.1의 두 예, `term`을 준 경우, 빈 글과 1,000자 넘는 글의 상태, 같은 ID의 도메인이 둘이면 `domains`에 그 키가 없음. **얹은 보기**: 다섯 도구가 `changeset`을 받아 얹은 모델에서 답함(AC-09의 앞). 같은 입력에서 결과가 두 번 같음.
+- [x] 3.5 **테스트**: `src/matrix-read.test.ts` "C.1 오류 행렬: 읽기"(56개 이상): 1장 "C.1 오류 행렬"의 공통 행 × 읽기 다섯(`io`는 `listDenied`, `internal`은 `malformedList`)과 도구 자신의 행 여섯(`duplicateSubjectAreas`, `duplicateEntities`).
+- [x] 3.6 **구현**: 위의 파일들. 등록은 2장 4대로 13개 모두(처리기가 없는 것은 **임시. 7장 "임시 동작"의 1**). 처리기는 `queue(() => run(…))`를 거치고, 호출마다 `fs.startCall()` → 입력 검사(`checkInput`과 덧규칙)를 **어댑터를 부르기 전에** → 실행 → `ToolFailure`는 `errorResult`, 잡은 값이 `fs.rejectedByAdapter(…)`이면 `io`, 아니면 `internal`과 stderr 한 줄(2장 24). `author()`는 단계 4에서 채운다(**임시. 7장 "임시 동작"의 3**: 지금은 빈 객체). 등록은 "낼 스키마"와 "검사할 스키마"를 한 곳에서 고르게 둔다(지금은 같은 것. 6장 위험 3).
+- [x] 3.7 **깨뜨려 확인할 것**: (1) 대기열을 `McpServer`마다 둠(이 단계에서는 못 잡는다. 단계 4의 `state`가 잡는지 그때 본다) (2) `model`의 `./a`를 정리해 받음(`model`) (3) 얹은 보기에서 `positions`를 그대로 넘김(`model`) (4) `search_model`이 정의까지 통째로 같은 것에 넣음(`read`) (5) `changesets`를 정렬하지 않음(`matrix-read`의 `changeset-not-found`) (6) `cursor`의 앞 0을 받음(`read`) (7) 입력 검사 전에 `findModels`를 부름(`matrix-read`의 `invalid-input`: 어댑터 호출 0번) (8) `reservedFiles`에서 문제의 파일을 뺌(`model`) (9) `findModels`·`loadModel`에서 잡은 것을 모두 `io`로(`matrix-read`의 `internal`) (10) `TypeError`만 `internal`로, 그 밖의 `Error`는 `io`로(`server`의 `guardAdapter`, `matrix-read`의 `io`·`internal`).
+- [x] 3.8 **검증**: `bash docs/handoff/mcp-server-gate.sh 3`. 커밋(`Add the MCP server object and the read tools`).
 
 **관문**: 새 파일 넷의 하한(5장 표).
 **위험**: SDK의 처리기 서명(`ctx`의 모양)과 `registerTool`의 인자. 단계 0의 `sdk.test.ts`가 먼저 본 것과 다르면 구현자 규칙 6. 코어가 어댑터의 거부를 `cause` 없이 바꿔 던지면 구현자 규칙 8.
@@ -1242,6 +1242,7 @@ echo "gate $stage: passed" >&2
 | 0    | 2026-12-01 | 168         | 5,552 | 3      | 143             | 새 파일 둘: `package` 4, `sdk` 9 통과(하한 4·7). 관문 `gate 0: passed` |
 | 1    | 2026-12-01 | 174         | 5,726 | 3      | 144             | 새 파일 여섯: `changeset/envelope` 58, `changeset/ids` 20, `changeset/store` 28, `changeset/record` 25, `changeset/run` 9, `boundary` 34 통과(하한 25·8·12·18·8·6). 관문 `gate 1: passed` |
 | 2    | 2026-12-01 | 177         | 5,864 | 3      | 153             | 새 파일 셋: `schemas/schemas` 68, `schemas/check` 43, `errors` 27 통과(하한 15·12·18). 관문 `gate 2: passed` |
+| 3    | 2026-12-01 | 181         | 6,056 | 3      | 146             | 새 파일 넷: `server` 24, `model` 27, `read` 43, `matrix-read` 56 통과(하한 12·24·34·56). 관문 `gate 3: passed` |
 
 ### 정한 세부
 
@@ -1271,6 +1272,21 @@ echo "gate $stage: passed" >&2
   - `errors.ts`: `ToolFailure`(이름 `ToolFailure`, `message`는 몸통의 것). `errorResult`·`errorText`는 받은 몸통을 바꾸지 않고, 키를 FR-11 표의 차례로 놓고, 값이 없는 키와 **빈 `issues`**(그리고 그때의 `issueTotal`)를 뺀다(표의 "문제가 있을 때"). `issueTotal`은 몸통에 있으면 그 값, 없으면 자르기 전 `issues`의 수다. 글의 줄은 `\n`으로 잇고 끝에 줄바꿈이 없다. 줄의 차례는 첫 줄, 문제 20개, `… <n> more`, `rolenameNeeds`, `stale`의 끝 줄이다. `successResult`·`ddlResult`에는 `isError` 키가 없다.
   - `text.ts`의 `oneLine`, `MAX_MESSAGE`, `describeError`, `issueLine`, `ddlIssueLine`은 CLI의 것을 옮겨 적었다(`errors.test.ts`가 CLI 소스를 상대 경로 `../../cli/src/main.js`로 가져와 견준다. U+0000~U+3000 하나씩과 앞뒤 글자를 붙인 것).
   - Ajv 자신의 문구로 받은 것(스펙이 꼴만 정한 것): `/kinds must NOT have duplicate items (items ## 0 and 1 are identical)`(계획 2.2의 `## 1 and 0`과 다르다. 아래 "고친 기대값"), `/limit must be <= 500`, `/limit must be >= 1`, `/limit must be integer`, `/query must NOT have fewer than 1 characters`, `/name must NOT have more than 1000 characters`, `/model must NOT have more than 4096 characters`, `/changeset must match pattern "^[a-z0-9][a-z0-9_-]{0,62}$"`, `/cursor must be string`, `/kinds must NOT have fewer than 1 items`, `/kind must be equal to one of the allowed values`.
+
+- **단계 3의 세부**(결과를 바꾸지 않는 것. 권고 서명과 다른 것과 더한 것만 적는다):
+  - 파일: `src/server.ts`, `src/queue.ts`, `src/instructions.ts`, `src/model.ts`, `src/paging.ts`, `src/tools/define.ts`, `src/tools/read.ts`, `src/index.ts`는 3장의 열 그대로다. 더한 것: `src/input.ts`(`inputProblem(tool, input)`: `checkInput`의 스키마 문구가 먼저이고, 없으면 서버의 덧규칙을 부록 C.2의 차례로 본다. 리드의 답 6. 덧규칙은 `changeset and newChangeset …`, `rename`의 셋, `cursor`의 다섯이고 편집 도구의 것도 지금 들어 있다. 그 단언은 단계 4의 `c3`·`edit`이 한다), `src/tools/descriptions.ts`(도구 13개의 영어 설명을 한 곳에). `src/random.ts`는 단계 4의 열에 있지만 `createServer`의 기본 `random`이 그것이라 이 단계에서 만들었다(`randomHex6`. 경계 테스트의 `node:crypto` 한 곳 그대로).
+  - `ToolDefinition.run`은 언제나 `CallToolResult`를 돌려준다(권고의 `Record | CallToolResult` 대신. 읽기 도구는 `successResult`를 스스로 부르고 단계 5의 `generate_ddl`은 `ddlResult`를 부른다). 처리기가 던지는 `ToolFailure`는 `errorResult`, 그 밖은 2장 24의 가름이다. 처리기가 아직 없는 여덟은 `server.ts`의 `notYet`이 만든다(임시 동작 1).
+  - 처리 한 번: 대기열 안에서 `fs.startCall()` → `inputProblem`(어댑터를 부르지 않는다) → `tool.run` → 잡은 것의 가름. `io`·`internal`의 `message`는 `describeError(잡은 값)`(500 코드 포인트)이고 `internal`만 `console.error(oneLine('Unexpected error in <도구>: <문구>'))` 한 줄을 쓴다.
+  - `guardAdapter`(`src/changeset/store.ts`): 네 메서드를 `async` 감싸개로 넘겨 어댑터가 동기로 던진 것도 거부로 적는다. 기록은 `Set`이고 `startCall()`이 새것으로 바꾼다(호출은 대기열에서 하나씩이라 하나로 된다). `rejectedByAdapter`는 값 자신, 다음에 `cause` 키가 있는 동안 그 사슬을 32단계까지 본다(고리는 거기서 끝난다. `cause`를 읽다 던지면 거짓). `src/changeset/index.ts`가 `guardAdapter`와 `GuardedAdapter`를 낸다.
+  - `src/model.ts`가 권고 밖으로 더 내는 것: `changesetNotFound(fs, picked, head)`(단계 4의 `No open changeset …`도 이것을 쓴다), `readChangeset(fs, opened, id)`, `staleFailure(id, replay)`, `seeModel(fs, input)`(고르기 → 읽기 → 보기를 한 번에. `head`가 결과의 `model`), 타입 `ModelHead`·`Seen`. `View.positions`의 타입은 `LoadResult['positions']`다(코어가 `FilePositions`를 내지 않는다).
+  - `openModel`: `loadModel`이 `FileNotFoundError`를 던지면 `model.yaml is missing`(`issues` 없음), 매니페스트가 없으면 `issues`가 `<폴더>/model.yaml`인 문제(읽은 그대로라 `line`·`column`이 있다)이고 문구는 그 첫 것이다. `reservedFiles`는 `listReservedFiles`의 답과 `loadModel`의 문제 가운데 **오류**의 `file`을 합쳐 겹침 없이 코드 단위 순으로 둔다(주석 경고의 파일은 모델에 든 파일이라 넣지 않는다). 변경안이 없는 읽기 도구도 `openModel`에서 `listReservedFiles`를 부른다(권고대로 언제나).
+  - `changeset-not-found`는 대기 중인 것이 없어도 `changesets: []`를 싣는다(FR-11 표의 "있는 때"). 얹은 보기의 `issues`는 `loadModel`의 것과 편집기의 것 모두 `line`·`column`을 뺀 사본이다.
+  - 읽기 도구: 엔터티 행의 `name`도 값이 없으면 키를 뺀다(스키마상 언제나 있다). `get_entity.subjectAreas`는 겹침을 지우지 않는다(같은 ID의 주제영역 둘이면 두 번). `get_subject_area`의 `missing`은 주제영역에 적힌 차례 그대로다. `search_model`은 사전 파일을 읽은 차례로 단어 → 용어 → 도메인을 보고, 정렬은 "같음", `SEARCH_KINDS`의 자리, 엔터티 ID, ID의 안정 정렬이다(모두 같으면 모델의 차례). `lookup_term.domains`의 키 차례는 후보에 처음 나온 차례다.
+  - `instructions`: 부록 E.3의 줄을 공백으로 이은 한 문단이다. 자동 적용이 켜지면 `these do not change the model files.`부터 `then validate_model.`까지를 `these write the model files at once (auto-apply is on). Call validate_model after editing.`로 바꾼다(E.3의 "대신 … 로 바꾼다"에 `validate_model`을 부를 곳을 남겼다. 글자는 구현이 정한다).
+  - 등록: `fromJsonSchema(listedSchema(도구), 모두 받는 검사기)`. `listedSchema`는 지금 `toolInputSchemas()`의 것이고 `checkInput`이 컴파일하는 것과 같은 객체다(6장 위험 3의 자리). 얼린 스키마를 SDK에 넘겨도 `tools/list`가 그대로 냈다.
+  - 행렬의 `internal` 행에서 받은 문구: 읽기 다섯 모두 `entry.name.endsWith is not a function`(1장의 값과 같다).
+  - 테스트 도우미: `testing/connect.ts`에 `FIXED`(`now`, `random`), `Served`(연결과 어댑터), `serve(files | fs, options?, info?)`. `testing/fs.ts`에 `malformedListFs(inner, dir)`. `testing/fixtures.ts`에 1장의 이름(`emptyFs`, `twoCopies`, `brokenManifestA`, `withPending`, `brokenChangeset`, `idCollision`, `listDenied`, `malformedList`, `duplicateEntities`, `duplicateSubjectAreas`)과 `unreadableEntityFiles`(단계 5의 `unreadableEntity`의 파일), 그리고 `changesetText`, `changesetFile`, `handChangeset`, `COLLISION_ID`(`collide`), `over(files)`, 파일만 내는 `*Files`. 픽스처는 모두 세는 어댑터(`countingFs`)를 돌려주어 "쓴 파일 없음"을 센다. `withPending`은 `reversedFs`를 거쳐 서버가 스스로 정렬해야 통과한다(메모리 어댑터의 나열은 이미 정렬돼 있다). `idCollision`은 빌드한 코어의 명령과 `writeChanges`로 `delivery`(D.4)와 밖의 `ord_no`를 쓴 파일에 손으로 쓴 변경안 `collide`(관계와 `attribute.update`, `generated` 하나)를 둔다. `hugeText`와 `tagColumnClash`는 쓰는 단계(4, 5)에서 더한다.
+  - `matrix-read`의 자신의 행 가운데 `not-found` 셋은 `twoCopies`에 `model: 'a'`를 주어 부른다(모델을 준 길도 함께 지난다).
 
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
@@ -1312,6 +1328,7 @@ echo "gate $stage: passed" >&2
 - 단계 0: 관문의 `pnpm exec vitest run` 143초(다른 일과 겹치지 않음. 기준 143초와 같다. 새 두 파일은 합쳐 1초 안쪽), 관문 한 번 전체(빌드, 테스트, 린트, 형식, 설치 확인) 2분 51초.
 - 단계 1: 관문의 `pnpm exec vitest run` 144초(겹치지 않음. 새 여섯 파일은 합쳐 1초 안쪽), 관문 한 번 전체 2분 52초.
 - 단계 2: 관문의 `pnpm exec vitest run` 153초(새 세 파일은 합쳐 1초 안쪽. 단계 1보다 9초 긴 것은 리뷰어의 단계 0·1 검사와 같은 때 돌아 겹쳤을 수 있다. 시간 테스트 밖의 차이다), 관문 한 번 전체 3분 4초.
+- 단계 3: 관문의 `pnpm exec vitest run` 146초(겹치지 않음. 새 네 파일은 합쳐 약 3초), 관문 한 번 전체 2분 57초. 첫 실행은 관문 7(`[A-Za-z]:\\`)이 테스트 글의 YAML 조각 `s:\n`을 경로로 읽어 걸렸다. 그 글들을 줄의 배열을 `\n`으로 잇는 꼴로 바꿨다(`read.test.ts`, `testing/fixtures.ts`).
 
 ### 의존성과 라이선스 (단계 0)
 
@@ -1323,6 +1340,7 @@ echo "gate $stage: passed" >&2
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
 
 - 단계 0의 커밋 글은 리드의 지시대로 `F08 phase 0: package, dependencies and wiring`이다(0.7에 적힌 `Set up the MCP package and its dependencies` 대신).
+- 단계 3의 커밋 글은 리드의 지시대로 `F08 phase 3: server object, model view and read tools`다(3.8의 `Add the MCP server object and the read tools` 대신). 멈추고 물은 것은 없다.
 - 단계 2의 커밋 글은 리드의 지시대로 `F08 phase 2: schemas, input checks and error results`다(2.6의 `Add the tool input schemas and the error results` 대신).
 - 단계 2의 고친 기대값: 2.2의 겹친 `kinds` 문구 `(items ## 1 and 0 are identical)`은 Ajv 8.20.0이 실제로 `(items ## 0 and 1 are identical)`을 낸다. `kinds`의 `items`에 `type`이 없어 Ajv가 짝마다 견주는 길(`i`가 뒤, `j`가 앞, 문구 틀 `items ## ${j} and ${i}`)을 타기 때문이다(`ajv/dist/vocabularies/validation/uniqueItems.js`로 확인). 스펙은 이 문구를 적지 않았다(Ajv 자신의 문구).
 - 단계 2에서 리드에게 넘기는 물음(멈추지 않았다. 단계 2의 결과는 바뀌지 않고 단계 3·4가 정해야 한다):
@@ -1353,11 +1371,28 @@ echo "gate $stage: passed" >&2
 | 9 파일만 "있다"로 셈                                                   | `changeset/ids.test.ts`의 "a folder of that name is taken too: the next random value"                  |
 | 5 판정기의 우회(자기 시험의 사례마다)                                   | `boundary.test.ts`의 "a bypass of the import reader is caught …", "<파일>: <글> is refused"            |
 
+단계 3: 테스트 네 파일을 먼저 썼고 첫 실행에서 넷 모두 가져올 모듈(`createServer`, `guardAdapter`, `model.ts`)이 없어 119개가 실패했다. 구현 뒤 실패한 하나는 테스트의 잘못이었다(`search_model`의 "태그"에서 `product_tag`의 정의에도 "태그"가 있다. 기대값을 고쳤다). 바로 통과한 나머지는 3.7의 변이와 더한 변이로 보았다. 변이는 스크립트로 넣고 적힌 파일만 돌린 뒤 되돌렸다. 3.7 (10)은 처음 쓴 테스트로 잡히지 않아(행렬의 `io` 픽스처는 `Error`, `internal` 픽스처는 `TypeError`라 클래스로 갈라도 답이 같다) `server.test.ts`에 클래스를 엇갈린 두 사례를 더했다. 처리기가 언제나 결과를 돌려주어(던지지 않는다) 대기열의 "실패 뒤에도 다음"은 서버로는 보이지 않으므로 `createQueue`를 직접 부르는 두 사례를 더했다.
+
+| 변이(단계 3)                                                                      | 실패한 테스트                                                                                                       |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 3.7 (1) 대기열을 `newMcpServer` 안에서 만듦                                       | 이 단계에서는 없다(계획대로. 한 `McpServer`의 호출은 여전히 하나씩이다). 단계 4의 `state`가 잡는지 그때 본다           |
+| 3.7 (2) `model`의 앞 `./`와 끝 `/`를 떼고 받음                                    | `model.test.ts`의 `"./a" is not "a" …`, `"a/" is not "a" either`                                                    |
+| 3.7 (3) 얹은 보기에서 `positions`를 그대로 넘김                                   | `model.test.ts`의 "a view with a changeset has no positions …"                                                      |
+| 3.7 (4) `search_model`이 정의까지 통째로 같은 것에 넣음                           | `read.test.ts`의 "a definition that is the whole query is not \"the same\""                                         |
+| 3.7 (5) `changesets`를 정렬하지 않음(`listChangesetIds`의 정렬을 뺌)               | `matrix-read.test.ts`의 `<도구> changeset-not-found auto-apply off` 다섯                                             |
+| 3.7 (6) `cursor`의 앞 0을 받음(`/^[0-9]{1,9}$/`)                                  | `read.test.ts`의 "a cursor with a leading zero is not one this tool gave"                                           |
+| 3.7 (7) 입력 검사 전에 `findModels`를 부름                                        | `matrix-read.test.ts`의 `<도구> invalid-input auto-apply off` 다섯(어댑터 호출 0번)                                  |
+| 3.7 (8) `reservedFiles`에서 문제의 파일을 뺌                                      | `model.test.ts`의 "reservedFiles are listReservedFiles and the files of the read errors"                            |
+| 3.7 (9) 잡은 것을 모두 `io`로                                                     | `matrix-read.test.ts`의 `<도구> internal auto-apply off` 다섯                                                        |
+| 3.7 (10) `TypeError`만 `internal`, 그 밖은 `io`                                   | `server.test.ts`의 "a refusal of the adapter is io, whatever its class", "an Error over a value … is internal …". `matrix-read.test.ts`는 통과한다(위) |
+| `rejectedByAdapter`가 `cause`를 따라가지 않음                                     | `server.test.ts`의 "an error with a rejected value as its cause is known"                                           |
+| 대기열이 실패한 일 뒤에 멈춤(`last = run`)                                        | `server.test.ts`의 "a task that rejects passes its rejection on and the next still runs"                            |
+
 - 계획 리뷰 1회차(Codex, REVISE, 주요 6·경미 3): 리드가 아홉을 모두 받았다. 반영한 자리는 머리말의 목록.
 - `internal`의 사례(리드, 2026-12-01): 이상한 나열을 돌려주는 어댑터를 받아들였다. 가름은 2장 24.
 - 계획 리뷰 2회차(Codex, REVISE, 주요 3): 리드가 셋을 모두 받았다. (1) 관문의 AC 셈을 그 AC의 MCP 파일로 거르고 자기 시험을 더했다(5장, 2장 22, 6장 위험 14) (2) 편집 셋의 `invalid-command` 행을 `hugeText`로(1장, 4.10) (3) `create_entity`의 `ambiguous-target`을 `duplicateSubjectAreas`로(1장, 4.10). 그리고 `malformedList`에서 던지는 곳을 바로 적었다(1장, 2장 24, 3.1).
 
 ---
 
-Last Updated: 2026-12-01 23:40
-Status: 진행 중 (단계 2 끝, 단계 3/7 앞)
+Last Updated: 2026-12-01 23:59
+Status: 진행 중 (단계 3 끝, 단계 4/7 앞)
