@@ -249,24 +249,24 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 
 **목표**: `packages/web`이 FR-01의 의존성·스크립트·설정을 갖고, `pnpm build`·`pnpm test`(구성요소 시험 포함)·`pnpm lint`·`pnpm test:e2e`에 들어가며, 빌드한 페이지가 뜬다. CI에 작업 `e2e`가 생긴다. · **위험**: 🟡 · **분량**: 1.0일 · **요구사항**: FR-01 전부, FR-16의 `<html lang="ko">`, FR-20의 CI · **AC**: 없다(AC-27을 먼저)
 
-- [ ] 1.1 **의존성**(이 세 줄로만. 범위 글자는 관문이 그대로 본다):
+- [x] 1.1 **의존성**(이 세 줄로만. 범위 글자는 관문이 그대로 본다):
   ```bash
   pnpm --filter @erdmaker/web add @xyflow/react@^13.0.3 react@^19.3.1 react-dom@^19.3.1 zustand@^5.0.15
   pnpm --filter @erdmaker/web add -D @vitejs/plugin-react@^6.3.0 @types/react@^19.3.3 @types/react-dom@^19.3.0 happy-dom@^21.0.4 @testing-library/react@^16.3.3 @testing-library/dom@^10.4.2 @testing-library/user-event@^14.6.14
   pnpm add -Dw @playwright/test@^1.65.2 eslint-plugin-react-hooks@^7.1.1
   ```
   잠금 파일의 새 이름@판을 분석의 `docs/reference/web-viewer-analysis/lock-delta.txt`(88개)와 견준다. 다른 것이 있으면 그 라이선스를 보고(GPL·AGPL이면 멈춘다) 7장에 적는다. `zustand`가 잠금의 `packages:` 절에서 한 판(React Flow와 같은 것)인지 본다(`snapshots:` 절의 peer 조합 키는 같은 판을 또 적은 것이라 세지 않는다. 관문의 8도 그렇게 센다). `pnpm install --frozen-lockfile --offline`이 도는지 본다.
-- [ ] 1.2 **스크립트**: `packages/web`의 `dev`·`build`·`preview`·`typecheck`(FR-01 그대로), 루트의 `test:e2e`(`playwright test -c packages/web --project=e2e`), `test:e2e:perf`(`playwright test -c packages/web --project=perf`).
-- [ ] 1.3 **TypeScript**: `tsconfig.json`에 `jsx: "react-jsx"`, `types: ["vite/client"]`, `exclude: ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test-setup.ts", "src/testing", "src/fs/testing"]`(`rootDir`·`lib`·`moduleResolution`은 그대로). `tsconfig.test.json`: `extends: "./tsconfig.json"`, `rootDir: "../.."`, `types: ["node", "vite/client"]`, `allowImportingTsExtensions: true`(`noEmit`이므로 된다), `include: ["src", "e2e", "build", "vite.config.ts", "playwright.config.ts"]`, `exclude: []`.
-- [ ] 1.4 **Vite**: `vite.config.ts`에 `base: './'`, `server: { port: 4310, strictPort: true }`, `preview: { port: 4311, strictPort: true }`, `@vitejs/plugin-react`, `build.chunkSizeWarningLimit: 1000`. 예제 플러그인은 단계 2, SW 플러그인은 단계 9.
-- [ ] 1.5 **Vitest**: `vitest.config.ts`에 프로젝트 `web-dom`(분석 3.3의 블록에 `setupFiles: ['packages/web/src/test-setup.ts']`를 더한다. `unit`·`perf`는 그대로). `src/test-setup.ts`(2장 16): `import { cleanup } from '@testing-library/react'; import { afterEach } from 'vitest'; afterEach(() => { cleanup(); });`.
-- [ ] 1.6 **ESLint와 Prettier**: `eslint.config.js`에 `eslint-plugin-react-hooks`의 `configs.flat['recommended-latest']`를 `files: ['packages/web/src/**/*.{ts,tsx}']`로, `packages/web/public/sw.js`에 전역 블록(2장 9), `globalIgnores`에 `packages/web/test-results/**`, `packages/web/playwright-report/**`(있는 `'spikes/**'`는 그대로. 관문의 7은 더한 줄만 본다). `.gitignore`와 `.prettierignore`에 `packages/web/test-results/`, `packages/web/playwright-report/`.
-- [ ] 1.7 **Playwright**: `packages/web/playwright.config.ts`(2장 9. `testDir: 'e2e'`, `use: { channel: 'chromium', baseURL: 'http://localhost:4311/' }`, `webServer: { command: 'pnpm --filter web preview', url: 'http://localhost:4311/', reuseExistingServer: false, timeout: 30_000 }`, 프로젝트 `e2e`(`testIgnore: /perf\.spec\.ts/`)와 `perf`(`testMatch: /perf\.spec\.ts/`)). `pnpm exec playwright install chromium`(이 컴퓨터에 없으면).
-- [ ] 1.8 **CI**: `.github/workflows/ci.yml`의 끝에 작업 `e2e`: `check`와 같은 머리(체크아웃, Node 22, `corepack enable pnpm`, `pnpm install --frozen-lockfile`) 뒤 `pnpm build`, `pnpm exec playwright install --with-deps chromium`, `pnpm test:e2e`. `timeout-minutes: 30`(첫 실행이 느릴 수 있다). 실패 때 산출물 올리기는 넣지 않는다(액션의 판을 이 저장소에서 확인한 적이 없다. 리드가 PR에서 정한다). `test:e2e:perf`는 넣지 않는다.
-- [ ] 1.9 **빈 화면**: `git mv packages/web/src/main.ts packages/web/src/main.tsx`. `index.html`에 `<html lang="ko">`, `<div id="root">`, `<script type="module" src="/src/main.tsx">`. `main.tsx`가 `createRoot`로 `App`을 그린다. `App.tsx`는 임시로 제품 이름 `erdmaker` 하나를 보인다(**임시 1**: 단계 3이 상태에 따른 화면으로 바꾼다). `src/styles.css`에 Design System의 글꼴·바탕(결정 20).
-- [ ] 1.10 **테스트**: `src/package.test.ts` "패키지"(6개 이상): 의존성 다섯과 devDependency 일곱의 키와 범위, 스크립트 넷, `private`·`license`·`type`, 루트의 스크립트 둘, `tsconfig.json`의 `jsx`·`types`. `src/ui/boot.test.tsx` "첫 화면"(2개 이상): happy-dom에서 `App`이 그려지고 오류가 없음, `document.documentElement.lang`을 바꾸지 않음(두 시험이 각각 그리므로 `test-setup.ts`의 `cleanup`이 없으면 둘째 시험의 역할 조회가 둘을 찾는다). `e2e/boot.spec.ts` "빌드한 페이지"(2개 이상): `/`가 200이고 `html[lang=ko]`, 콘솔 오류 0.
-- [ ] 1.11 **깨뜨려 확인할 것**: (1) `web-dom` 프로젝트를 빼면 `boot.test.tsx`가 돌지 않아 관문이 파일 수로 실패 (2) `setupFiles`를 빼면 `boot.test.tsx`의 둘째 시험이 실패(관문의 8도 실패) (3) react-hooks 블록을 `packages/web/**`로 넓히면 `e2e/` 픽스처가 생기는 단계에서 린트가 실패한다는 것을 7장에 적는다(분석 W8. 지금은 픽스처가 없다).
-- [ ] 1.12 **검증**: `bash docs/handoff/web-viewer-gate.sh 1`. 커밋(`Set up the web package, its tests and the e2e job`). 스테이징: `git add packages/web/package.json packages/web/tsconfig.json packages/web/tsconfig.test.json packages/web/index.html packages/web/vite.config.ts packages/web/playwright.config.ts packages/web/src/main.tsx packages/web/src/main.ts packages/web/src/ui/App.tsx packages/web/src/styles.css packages/web/src/test-setup.ts packages/web/src/package.test.ts packages/web/src/ui/boot.test.tsx packages/web/e2e/boot.spec.ts package.json pnpm-lock.yaml vitest.config.ts eslint.config.js .gitignore .prettierignore .github/workflows/ci.yml docs/plans/web-viewer.md`.
+- [x] 1.2 **스크립트**: `packages/web`의 `dev`·`build`·`preview`·`typecheck`(FR-01 그대로), 루트의 `test:e2e`(`playwright test -c packages/web --project=e2e`), `test:e2e:perf`(`playwright test -c packages/web --project=perf`).
+- [x] 1.3 **TypeScript**: `tsconfig.json`에 `jsx: "react-jsx"`, `types: ["vite/client"]`, `exclude: ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test-setup.ts", "src/testing", "src/fs/testing"]`(`rootDir`·`lib`·`moduleResolution`은 그대로). `tsconfig.test.json`: `extends: "./tsconfig.json"`, `rootDir: "../.."`, `types: ["node", "vite/client"]`, `allowImportingTsExtensions: true`(`noEmit`이므로 된다), `include: ["src", "e2e", "build", "vite.config.ts", "playwright.config.ts"]`, `exclude: []`.
+- [x] 1.4 **Vite**: `vite.config.ts`에 `base: './'`, `server: { port: 4310, strictPort: true }`, `preview: { port: 4311, strictPort: true }`, `@vitejs/plugin-react`, `build.chunkSizeWarningLimit: 1000`. 예제 플러그인은 단계 2, SW 플러그인은 단계 9.
+- [x] 1.5 **Vitest**: `vitest.config.ts`에 프로젝트 `web-dom`(분석 3.3의 블록에 `setupFiles: ['packages/web/src/test-setup.ts']`를 더한다. `unit`·`perf`는 그대로). `src/test-setup.ts`(2장 16): `import { cleanup } from '@testing-library/react'; import { afterEach } from 'vitest'; afterEach(() => { cleanup(); });`.
+- [x] 1.6 **ESLint와 Prettier**: `eslint.config.js`에 `eslint-plugin-react-hooks`의 `configs.flat['recommended-latest']`를 `files: ['packages/web/src/**/*.{ts,tsx}']`로, `packages/web/public/sw.js`에 전역 블록(2장 9), `globalIgnores`에 `packages/web/test-results/**`, `packages/web/playwright-report/**`(있는 `'spikes/**'`는 그대로. 관문의 7은 더한 줄만 본다). `.gitignore`와 `.prettierignore`에 `packages/web/test-results/`, `packages/web/playwright-report/`.
+- [x] 1.7 **Playwright**: `packages/web/playwright.config.ts`(2장 9. `testDir: 'e2e'`, `use: { channel: 'chromium', baseURL: 'http://localhost:4311/' }`, `webServer: { command: 'pnpm --filter web preview', url: 'http://localhost:4311/', reuseExistingServer: false, timeout: 30_000 }`, 프로젝트 `e2e`(`testIgnore: /perf\.spec\.ts/`)와 `perf`(`testMatch: /perf\.spec\.ts/`)). `pnpm exec playwright install chromium`(이 컴퓨터에 없으면).
+- [x] 1.8 **CI**: `.github/workflows/ci.yml`의 끝에 작업 `e2e`: `check`와 같은 머리(체크아웃, Node 22, `corepack enable pnpm`, `pnpm install --frozen-lockfile`) 뒤 `pnpm build`, `pnpm exec playwright install --with-deps chromium`, `pnpm test:e2e`. `timeout-minutes: 30`(첫 실행이 느릴 수 있다). 실패 때 산출물 올리기는 넣지 않는다(액션의 판을 이 저장소에서 확인한 적이 없다. 리드가 PR에서 정한다). `test:e2e:perf`는 넣지 않는다.
+- [x] 1.9 **빈 화면**: `git mv packages/web/src/main.ts packages/web/src/main.tsx`. `index.html`에 `<html lang="ko">`, `<div id="root">`, `<script type="module" src="/src/main.tsx">`. `main.tsx`가 `createRoot`로 `App`을 그린다. `App.tsx`는 임시로 제품 이름 `erdmaker` 하나를 보인다(**임시 1**: 단계 3이 상태에 따른 화면으로 바꾼다). `src/styles.css`에 Design System의 글꼴·바탕(결정 20).
+- [x] 1.10 **테스트**: `src/package.test.ts` "패키지"(6개 이상): 의존성 다섯과 devDependency 일곱의 키와 범위, 스크립트 넷, `private`·`license`·`type`, 루트의 스크립트 둘, `tsconfig.json`의 `jsx`·`types`. `src/ui/boot.test.tsx` "첫 화면"(2개 이상): happy-dom에서 `App`이 그려지고 오류가 없음, `document.documentElement.lang`을 바꾸지 않음(두 시험이 각각 그리므로 `test-setup.ts`의 `cleanup`이 없으면 둘째 시험의 역할 조회가 둘을 찾는다). `e2e/boot.spec.ts` "빌드한 페이지"(2개 이상): `/`가 200이고 `html[lang=ko]`, 콘솔 오류 0.
+- [x] 1.11 **깨뜨려 확인할 것**: (1) `web-dom` 프로젝트를 빼면 `boot.test.tsx`가 돌지 않아 관문이 파일 수로 실패 (2) `setupFiles`를 빼면 `boot.test.tsx`의 둘째 시험이 실패(관문의 8도 실패) (3) react-hooks 블록을 `packages/web/**`로 넓히면 `e2e/` 픽스처가 생기는 단계에서 린트가 실패한다는 것을 7장에 적는다(분석 W8. 지금은 픽스처가 없다).
+- [x] 1.12 **검증**: `bash docs/handoff/web-viewer-gate.sh 1`. 커밋(`Set up the web package, its tests and the e2e job`). 스테이징: `git add packages/web/package.json packages/web/tsconfig.json packages/web/tsconfig.test.json packages/web/index.html packages/web/vite.config.ts packages/web/playwright.config.ts packages/web/src/main.tsx packages/web/src/main.ts packages/web/src/ui/App.tsx packages/web/src/styles.css packages/web/src/test-setup.ts packages/web/src/package.test.ts packages/web/src/ui/boot.test.tsx packages/web/e2e/boot.spec.ts package.json pnpm-lock.yaml vitest.config.ts eslint.config.js .gitignore .prettierignore .github/workflows/ci.yml docs/plans/web-viewer.md`.
 
 **관문**: 단계 1부터 의존성·설정의 검사(5장의 8. `setupFiles`와 `test-setup.ts` 포함), `pnpm test:e2e`, 파일 하한. 단계 2부터 `pnpm-lock.yaml`은 이 커밋 뒤로 바뀌지 않고, 루트 설정은 커밋하지 않은 변경이 없어야 한다.
 
@@ -500,8 +500,15 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 | 단계 | 날짜 | Vitest 파일 | 통과 | 건너뜀 | `pnpm test`(초) | PW 파일 · 통과 | `test:e2e`(초) | 비고 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | pre | | | | | | — | — | 리드 |
+| 1 | 2026-12-02 | 202 | 6,582 | 3 | 163 | 1 · 2 | 130 | 웹 +2파일 +10. 관문 한 번 325초 |
 
 ### 정한 세부
+
+- (단계 1) 프로젝트 `perf`에 `workers: 1`을 적었다. Playwright 1.65의 `TestProject` 타입에 `workers?: number | string`이 있어 `as never`가 필요 없다(2장 9의 대안은 쓰지 않았다).
+- (단계 1) `boot.test.tsx`와 `boot.spec.ts`는 제품 이름 같은 임시 1의 글을 단언하지 않는다(2장 "제약": 뒤 단계가 바꿀 임시 동작). 단언은 그 뒤에도 참인 것만: `#root`(happy-dom은 렌더 컨테이너)에 그려진 요소가 있음, 콘솔 오류·페이지 오류 0, `lang`, 응답 200. 정리의 확인은 역할 조회 대신 `document.body.childElementCount === 1`(앞 시험의 컨테이너가 남으면 2)로 한다. 단계 3의 안내 화면(happy-dom에는 폴더 API가 없다)에서도 그대로 통과한다.
+- (단계 1) `main.tsx`는 `StrictMode`로 그린다. `#root`가 없으면 던진다.
+- (단계 1) `styles.css`는 결정 20의 글꼴 두 벌을 변수(`--font-sans`, `--font-mono`)로, 본문 13px, 바탕 `#f6f8fb`, 글자 `#1c2433`만 둔다. 나머지 색은 단계 8의 `theme.ts`와 함께.
+- (단계 1) ESLint의 `globalIgnores`는 `packages/web/test-results/**`, `packages/web/playwright-report/**`. `public/sw.js` 블록의 전역은 2장 9의 일곱(`self`, `caches`, `fetch`, `Request`, `Response`, `URL`, `console`).
 
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
@@ -514,13 +521,29 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 
 ### 깨뜨려 확인한 것
 
+- (단계 1) `vitest.config.ts`에서 `web-dom` 프로젝트를 빼면 `vitest run packages/web`이 1파일 8개만 돌았다(`boot.test.tsx`가 빠져 관문 12의 `src/ui/boot.test.tsx: 0 passed, want 2`와 파일 수로 실패하는 꼴). 되돌림.
+- (단계 1) `setupFiles`를 빼면 `boot.test.tsx`의 둘째 시험이 `expected 2 to be 1`로 실패했다(관문 8도 `packages/web/src/test-setup.ts` 글이 없어 실패). 되돌림.
+- (단계 1) `packages/web/package.json`의 `zustand` 범위를 `^5.1.0`으로 바꾸면 `package.test.ts`의 의존성 시험이 실패했다. 되돌림.
+- (단계 1) react-hooks 블록이 걸리는지: `src/ui/`에 조건 안의 `useState`를 둔 파일을 넣으면 `react-hooks/rules-of-hooks` 오류가 났다(파일은 지웠다). 블록을 `packages/web/**`로 넓히면 Playwright 픽스처의 `await use(…)`가 `rules-of-hooks` 오류가 된다(분석 W8). 지금은 `e2e/`에 픽스처가 없어 드러나지 않으므로 적어만 둔다(픽스처가 생기는 단계 2~4에서 범위를 넓히면 린트가 실패한다).
+
 ### 시간
 
+- (단계 1) 관문 `1` 한 번 325초(빌드, `pnpm test` 163초, 린트, `test:e2e` 130초). 웹의 Vitest 두 파일은 합쳐 약 0.5초(`--project unit --project web-dom packages/web`)라 `pnpm test`의 기준(156초)과의 차이는 흔들림이다.
+- (단계 1) `test:e2e`의 첫 실행이 2분 8초(시험 둘은 0.2초씩), 곧바로 다시 돌리면 2.7초였다. 관문 안의 실행(`test-results`를 지우고 돈다)도 130초였다. 분석 3.6의 "첫 실행 2.3분"과 같은 꼴이고 원인은 아직 모른다. 한도는 늘리지 않았다(시험 시간이 아니라 시험 전이다. 6장 5). 관문은 다른 일과 겹치지 않게 돌렸다.
+- (단계 1) 리드가 6장 "남은 확인" 셋을 볼 자리: 관문 8의 잠금 무늬(`packages:` 절의 `^  react@19.3.1:` 꼴, zustand 한 판)와 오프라인 설치, 관문 11·12의 Playwright JSON(`PLAYWRIGHT_JSON_OUTPUT_FILE`, `suites[].file`, `specs[].tests[].status`)이 이 첫 실행에서 모두 통과했다(`playwright e2e: expected 2, unexpected 0, flaky 0, skipped 0`, 파일 하한 `e2e:boot.spec.ts` 2).
+
 ### 의존성과 라이선스 (단계 1)
+
+- 계획의 세 줄로 설치했다. pnpm 10.34.9가 `package.json`의 범위 글자를 받은 판으로 다시 써(`zustand` `^5.1.0`, `@vitejs/plugin-react` `^6.3.1`) 계획의 글자로 되돌렸고, `@vitejs/plugin-react`는 그새 나온 6.3.1로 풀려 분석이 확인한 6.3.0으로 고정했다(`pnpm --filter @erdmaker/web add -D @vitejs/plugin-react@6.3.0` 뒤 범위를 `^6.3.0`으로, `pnpm install`). 리드의 답(P-07).
+- 잠금 파일 +825/−2줄. `packages:` 절의 새 이름@판 87개가 분석의 `lock-delta.txt`와 같고, 하나만 다르다: `electron-to-chromium` 1.5.497(분석 1.5.496. ISC, 린트 전용 `browserslist`의 데이터. 리드가 그대로 받기로 했다). 87개의 라이선스: MIT 67, ISC 12, Apache-2.0 5, BSD-2-Clause 1, BSD-3-Clause 1, CC-BY-4.0 1(`caniuse-lite`). GPL·AGPL 없음.
+- `zustand`는 `packages:` 절에 한 판(5.1.0). `pnpm install --frozen-lockfile --offline`이 돈다.
+- Playwright 1.65.2의 Chromium(Chrome for Testing 159.0.8154.6, revision 1255)은 이 컴퓨터에 이미 있었다.
 
 ### 성능 (단계 9)
 
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
+
+- (단계 1) **P-07**: 계획의 `pnpm add`가 범위 글자를 받은 판으로 다시 쓰고 `@vitejs/plugin-react`를 6.3.1로 풀어 관문 8의 글자·판(`^5.0.15`, `^6.3.0`, 잠금 `6.3.0`)과 어긋났다. 리드의 답: 범위 글자는 계획 그대로, 잠금은 6.3.0으로 고정, `electron-to-chromium` 1.5.497은 받는다(위 "의존성과 라이선스").
 
 - 계획 리뷰 1회차(Codex, REVISE 7건) 반영(2026-12-02): 관문 7의 루트 설정은 더한 줄만, 관문 8의 판 세기는 `packages:` 절만, 단계 3에서 `reopen-folder`를 권한 요청까지 진짜로 이음과 G1의 주소 단언을 단계 5로, AC-28의 목록·검색·주소 브라우저 사례(단계 8), 스펙 이관과 다시 고정의 절차(10.0), P-02의 표시 이름과 P-03의 두 사례, `test-setup.ts`와 시험의 정리 규칙(2장 16).
 - 계획 리뷰 2회차(Codex, REVISE 2건) 반영(2026-12-02): FR-19의 이름을 `src/fs/` 안에만 두고 상태·화면은 `requestReadAccess`·`queryReadAccess`·`getOpfsRoot` 같은 중립 이름만 씀(2장 2·17, 3.3~3.6, 4.1. 컨트롤러의 `win`에서 `showDirectoryPicker`도 뺐다), P-03 (나)를 `about:blank`의 CDP `Storage.clearDataForOrigin`(IndexedDB만)으로 바꾸고 `deleteDatabase`와 IndexedDB의 `versionchange` 닫기를 뺌(9.4, 관문 10).
@@ -528,4 +551,4 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 ---
 
 Last Updated: 2026-12-02
-Status: ⏳ Pending
+Status: 🔄 In Progress (단계 1/10 완료)

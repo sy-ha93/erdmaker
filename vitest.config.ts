@@ -16,6 +16,15 @@ export default defineConfig({
         },
       },
       {
+        test: {
+          name: 'web-dom',
+          include: ['packages/web/src/**/*.test.tsx'],
+          environment: 'happy-dom',
+          setupFiles: ['packages/web/src/test-setup.ts'],
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
         // After every other test file, one file at a time: the time tests
         // compare durations and must not compete for the processor.
         test: {

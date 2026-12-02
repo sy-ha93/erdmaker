@@ -1,0 +1,18 @@
+/* Font files are not bundled (spec decision 20): the system's fonts are used. */
+:root {
+  --font-sans: Pretendard, 'Noto Sans KR', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'D2Coding', Consolas, monospace;
+  --color-canvas: #f6f8fb;
+  --color-text: #1c2433;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-canvas);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
