@@ -274,17 +274,17 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 
 **목표**: `createHandleFileSystem`이 부록 A의 줄마다 적힌 대로이고, `probeRoot`가 셋을 가르며, 기억의 키-값 저장소와 예제 번들이 있고, 경계 검사가 선다. · **위험**: 🟢 · **분량**: 1.0일 · **요구사항**: FR-02, FR-04(번들), FR-08(키-값), FR-19 · **AC**: AC-17, AC-26, AC-12(자동 몫) · **독립 리뷰 대상** · **따르는 답**: P-01(2장 7)
 
-- [ ] 2.1 `src/fs/dom.d.ts`: 분석 3.2의 것만(`queryPermission`·`requestPermission`, `FileSystemObserver`와 기록 타입, `getAsFileSystemHandle`, `showDirectoryPicker`).
-- [ ] 2.2 `src/fs/path.ts`: 정규화(FR-02), 연 폴더 밖, 있을 수 없는 경로(4,096자, 32단, NUL, `\`, 255바이트)와 쓰기의 `TypeError` 문구(부록 A의 꼴).
-- [ ] 2.3 `src/fs/handle-fs.ts`: `createHandleFileSystem(root)`. `readText`는 `getFile()` → `arrayBuffer()` → `TextDecoder('utf-8', { ignoreBOM: true })`(`File.text()`를 쓰지 않는다는 주석. 분석 2장 1), `list` 정렬, `writeText`의 부모 만들기·`abort`, `remove`의 종류 먼저 보기, 오류의 바꿈(FR-02 "오류").
-- [ ] 2.4 `src/fs/probe.ts`: `probeRoot(root)`(FR-02 "루트의 생사").
-- [ ] 2.5 `src/state/kv.ts`(인터페이스와 메모리 구현), `src/fs/idb.ts`(2장 12).
-- [ ] 2.6 `src/fs/testing/fake-handle.ts`: 부록 A 끝 문단의 흉내(권한 손잡이와 부른 기록(`requestPermission`이 언제 불렸는지), 루트 지우기 손잡이, `size`·`lastModified`, `DOMException`의 `name`).
-- [ ] 2.7 `build/example.ts`와 `vite.config.ts`의 예제 플러그인(2장 10).
-- [ ] 2.8 **테스트**: `src/fs/path.test.ts` "경로"(20개 이상): 코어의 `normalizePath`(상대 경로로 가져온다)와 표본 15개·만든 입력(`''`, `.`, `..`, `a//b`, `./a/../..` 등)에서 같은 답, 한도 다섯의 경계. `src/fs/handle-fs.test.ts` "`AC-17` 어댑터"(40개 이상): 부록 A의 줄마다 하나 이상(가짜 핸들), BOM·CRLF·틀린 바이트의 글. `src/fs/probe.test.ts`(5개 이상): `alive`, `missing`(지운 루트), `denied`(권한 손잡이, `NotAllowedError`), 살아 있는 루트의 없는 하위 폴더는 `alive`. `src/example-bundle.test.ts`(3개 이상): `exampleJson`의 키가 29개이고 코드 단위 순이며 글이 `exampleFiles()`와 바이트까지 같다. `src/boundary.test.ts` "`AC-26`·`AC-12` 경계"(8개 이상. MCP의 것을 베낀다): `src/fs/` 밖의 원본(시험과 시험 도우미 빼고)에 FR-19의 이름 열하나가 글자로 없음, 원본이 코어에서 `@erdmaker/core`만 가져옴(`@erdmaker/core/node`·상대 경로 없음), `src/testing/`·`src/fs/testing/`·`src/test-setup.ts`를 제품 코드가 가져오지 않음, `git`·`.git`·`isomorphic-git` 없음, `FileSystemAdapter`를 구현하는 것이 `createHandleFileSystem` 하나(AC-12. `readText`·`writeText`·`list`·`remove`를 함께 정의한 객체가 `src/fs/handle-fs.ts` 밖에 없음), 일부러 `src/ui/x.tsx`에 `showDirectoryPicker`를 쓴 글과 `src/state/x.ts`에 `import { requestPermission } from '../fs/open'`을 쓴 글을 검사 함수가 잡고(AC-26), `import { requestReadAccess } from '../fs/open'`은 통과시킴(2장 17).
-- [ ] 2.9 **PW**: `e2e/adapter.spec.ts` "`AC-17` OPFS의 어댑터"(3개 이상): 2장 7의 길로 (1) 예제의 29 파일을 어댑터로 쓰고 읽은 글이 저장소의 글과 같음(시험이 Node에서 읽어 넘긴다) (2) BOM 넷(스펙 7장 1의 바이트)을 `navigator.storage`로 쓰고 어댑터로 읽은 글이 Node의 `readFileSync(…, 'utf8')`과 같음 (3) 거꾸로 만든 이름들의 `list`가 코드 단위 순. 도우미 `e2e/support/opfs.ts`(OPFS에 파일 묶음 쓰기·지우기).
-- [ ] 2.10 **깨뜨려 확인할 것**: (1) `ignoreBOM`을 뺀다 → `handle-fs.test.ts`와 `adapter.spec`의 BOM 사례가 실패 (2) `list`의 정렬을 뺀다 → 둘 다 실패 (3) `probeRoot`가 `NotFoundError`를 `alive`로 → `probe.test.ts` 실패 (4) `src/ui/App.tsx`에 `indexedDB` 한 줄 → `boundary.test.ts` 실패(관문 10의 이름 검사도 실패).
-- [ ] 2.11 **검증**: 관문 2. 커밋(`Add the browser file adapter and the boundary check`). 스테이징은 3장 표의 단계 2 파일, `packages/web/vite.config.ts`, `docs/plans/web-viewer.md`.
+- [x] 2.1 `src/fs/dom.d.ts`: 분석 3.2의 것만(`queryPermission`·`requestPermission`, `FileSystemObserver`와 기록 타입, `getAsFileSystemHandle`, `showDirectoryPicker`).
+- [x] 2.2 `src/fs/path.ts`: 정규화(FR-02), 연 폴더 밖, 있을 수 없는 경로(4,096자, 32단, NUL, `\`, 255바이트)와 쓰기의 `TypeError` 문구(부록 A의 꼴).
+- [x] 2.3 `src/fs/handle-fs.ts`: `createHandleFileSystem(root)`. `readText`는 `getFile()` → `arrayBuffer()` → `TextDecoder('utf-8', { ignoreBOM: true })`(`File.text()`를 쓰지 않는다는 주석. 분석 2장 1), `list` 정렬, `writeText`의 부모 만들기·`abort`, `remove`의 종류 먼저 보기, 오류의 바꿈(FR-02 "오류").
+- [x] 2.4 `src/fs/probe.ts`: `probeRoot(root)`(FR-02 "루트의 생사").
+- [x] 2.5 `src/state/kv.ts`(인터페이스와 메모리 구현), `src/fs/idb.ts`(2장 12).
+- [x] 2.6 `src/fs/testing/fake-handle.ts`: 부록 A 끝 문단의 흉내(권한 손잡이와 부른 기록(`requestPermission`이 언제 불렸는지), 루트 지우기 손잡이, `size`·`lastModified`, `DOMException`의 `name`).
+- [x] 2.7 `build/example.ts`와 `vite.config.ts`의 예제 플러그인(2장 10).
+- [x] 2.8 **테스트**: `src/fs/path.test.ts` "경로"(20개 이상): 코어의 `normalizePath`(상대 경로로 가져온다)와 표본 15개·만든 입력(`''`, `.`, `..`, `a//b`, `./a/../..` 등)에서 같은 답, 한도 다섯의 경계. `src/fs/handle-fs.test.ts` "`AC-17` 어댑터"(40개 이상): 부록 A의 줄마다 하나 이상(가짜 핸들), BOM·CRLF·틀린 바이트의 글. `src/fs/probe.test.ts`(5개 이상): `alive`, `missing`(지운 루트), `denied`(권한 손잡이, `NotAllowedError`), 살아 있는 루트의 없는 하위 폴더는 `alive`. `src/example-bundle.test.ts`(3개 이상): `exampleJson`의 키가 29개이고 코드 단위 순이며 글이 `exampleFiles()`와 바이트까지 같다. `src/boundary.test.ts` "`AC-26`·`AC-12` 경계"(8개 이상. MCP의 것을 베낀다): `src/fs/` 밖의 원본(시험과 시험 도우미 빼고)에 FR-19의 이름 열하나가 글자로 없음, 원본이 코어에서 `@erdmaker/core`만 가져옴(`@erdmaker/core/node`·상대 경로 없음), `src/testing/`·`src/fs/testing/`·`src/test-setup.ts`를 제품 코드가 가져오지 않음, `git`·`.git`·`isomorphic-git` 없음, `FileSystemAdapter`를 구현하는 것이 `createHandleFileSystem` 하나(AC-12. `readText`·`writeText`·`list`·`remove`를 함께 정의한 객체가 `src/fs/handle-fs.ts` 밖에 없음), 일부러 `src/ui/x.tsx`에 `showDirectoryPicker`를 쓴 글과 `src/state/x.ts`에 `import { requestPermission } from '../fs/open'`을 쓴 글을 검사 함수가 잡고(AC-26), `import { requestReadAccess } from '../fs/open'`은 통과시킴(2장 17).
+- [x] 2.9 **PW**: `e2e/adapter.spec.ts` "`AC-17` OPFS의 어댑터"(3개 이상): 2장 7의 길로 (1) 예제의 29 파일을 어댑터로 쓰고 읽은 글이 저장소의 글과 같음(시험이 Node에서 읽어 넘긴다) (2) BOM 넷(스펙 7장 1의 바이트)을 `navigator.storage`로 쓰고 어댑터로 읽은 글이 Node의 `readFileSync(…, 'utf8')`과 같음 (3) 거꾸로 만든 이름들의 `list`가 코드 단위 순. 도우미 `e2e/support/opfs.ts`(OPFS에 파일 묶음 쓰기·지우기).
+- [x] 2.10 **깨뜨려 확인할 것**: (1) `ignoreBOM`을 뺀다 → `handle-fs.test.ts`와 `adapter.spec`의 BOM 사례가 실패 (2) `list`의 정렬을 뺀다 → 둘 다 실패 (3) `probeRoot`가 `NotFoundError`를 `alive`로 → `probe.test.ts` 실패 (4) `src/ui/App.tsx`에 `indexedDB` 한 줄 → `boundary.test.ts` 실패(관문 10의 이름 검사도 실패).
+- [x] 2.11 **검증**: 관문 2. 커밋(`Add the browser file adapter and the boundary check`). 스테이징은 3장 표의 단계 2 파일, `packages/web/vite.config.ts`, `docs/plans/web-viewer.md`.
 
 ### 단계 3: 파일 층 II — 감시, 모으기, 여는 길, 시작·안내 화면
 
@@ -501,6 +501,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | pre | | | | | | — | — | 리드 |
 | 1 | 2026-12-02 | 202 | 6,582 | 3 | 163 | 1 · 2 | 130 | 웹 +2파일 +10. 관문 한 번 325초 |
+| 2 | 2026-12-02 | 207 | 6,755 | 3 | 158 | 2 · 7 | 129 | 웹 +5파일 +173(`path` 49, `handle-fs` 60, `probe` 10, `example-bundle` 4, `boundary` 50), PW `adapter` 5. 관문 한 번 323초 |
 
 ### 정한 세부
 
@@ -509,6 +510,16 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 1) `main.tsx`는 `StrictMode`로 그린다. `#root`가 없으면 던진다.
 - (단계 1) `styles.css`는 결정 20의 글꼴 두 벌을 변수(`--font-sans`, `--font-mono`)로, 본문 13px, 바탕 `#f6f8fb`, 글자 `#1c2433`만 둔다. 나머지 색은 단계 8의 `theme.ts`와 함께.
 - (단계 1) ESLint의 `globalIgnores`는 `packages/web/test-results/**`, `packages/web/playwright-report/**`. `public/sw.js` 블록의 전역은 2장 9의 일곱(`self`, `caches`, `fetch`, `Request`, `Response`, `URL`, `console`).
+- (단계 2) `src/fs/path.ts`: `normalizeSegments`·`normalizePath`(코어와 같은 답), `locate(path, folder)`가 `inside`(토막들)·`outside`·`impossible`(쓰기가 던질 `TypeError`)을 낸다. 검사 차례는 Node 어댑터와 같이 길이 → NUL → `\` → 255바이트 토막(정규화 **전**의 토막. Node의 `badPath`와 같다) → 정규화 → 밖(`..`) → 32단(정규화 **뒤**에 센다. `list`는 토막 모두, 나머지는 마지막을 뺀 수). 그래서 있을 수 없는 경로가 밖인 경로보다 먼저다(`../a\0`는 쓰기에서 `TypeError`). NUL·`\`는 경로 전체에서 본다(Node와 같다).
+- (단계 2) 쓰기의 `TypeError` 문구: 부록 A가 적은 둘(`… its path is longer than 4096 characters`, `… its path has more than 32 folders`. 경로는 200자까지)과, 적지 않은 셋은 Node 어댑터의 꼴을 따랐다: `A path cannot hold a NUL character: <path>`, `A path cannot hold a backslash: <path>`(Node의 "on Windows"를 뺐다. 어디서나이므로), `Cannot write <path>: the name <name> is longer than 255 bytes`.
+- (단계 2) `writeText('')`와 `remove('')`: 연 폴더는 폴더이므로 `Cannot write : it is not a regular file`, `Cannot remove : it is not a file`로 거부한다(부록 A의 "폴더 위"·"폴더"의 줄. Node도 둘 다 거부한다). 폴더 위 쓰기는 `getFileHandle(name, { create: true })`의 `TypeMismatchError`를 그 문구로 바꾸고(`cause`에 원래 오류), 부모를 만들다 파일을 만난 `TypeMismatchError`는 그대로 던진다. `remove`는 `getFileHandle(name)`으로 종류를 보고(`TypeMismatchError`면 폴더) 그 뒤에 `removeEntry`를 부른다.
+- (단계 2) `list`는 Node 어댑터처럼 그 이름으로는 다시 넘길 수 없는 항목을 뺀다: 이름이 있을 수 없는 것, `dir/name`이 4,096자를 넘는 것(Node와 같은 `4096 - dir.length - 1`), 폴더가 이미 32단이면 하위 폴더.
+- (단계 2) `probeRoot`에서 `queryPermission` 자체가 거부하면 그대로 거부한다(스펙이 정하지 않은 경우. 진짜 OPFS·고른 폴더에서 거부를 본 적이 없다).
+- (단계 2) 기억: `src/state/kv.ts`의 `createMemoryKeyValueStore(entries?)`는 값을 복제하지 않는다(가짜 핸들이 같은 객체로 돌아와야 한다). `src/fs/idb.ts`의 `createIdbKeyValueStore(factory = globalThis.indexedDB)`는 여는 것을 한 번만 하고, 팩토리가 없거나 열기가 실패·막힘이면 기억 없이 돈다. `get`·`put`은 어떤 경우에도 거부하지 않는다(트랜잭션 실패도 `undefined`·무시). 단위 시험은 없다(Node에 IndexedDB가 없다. 진짜는 단계 5의 PW `reopen`·`models`).
+- (단계 2) 가짜 핸들 `src/fs/testing/fake-handle.ts`의 `createFakeFolder(files, name)`: 핸들은 부를 때마다 루트에서 경로로 항목을 찾는다(진짜 OPFS처럼 지웠다 같은 이름으로 만들면 옛 핸들이 다시 산다). 손잡이: `permission`(`granted`가 아니면 모든 호출이 `NotAllowedError`), `requestAnswer`, `calls`(`queryPermission`, `requestPermission`, `removeEntry <경로>`, `abort <경로>`. 부른 **때** 적는다), `removeRoot()`·`restoreRoot()`, `failNext(지점, 오류)`, `files()`·`text()`·`put()`·`makeFolder()`·`delete()`. 이름 검사는 Chromium처럼 `''`·`.`·`..`·`/`·`\`만 `TypeError`이고 NUL은 받는다(OPFS가 받는다). 목록은 만든 차례다.
+- (단계 2) 예제: `build/example.ts`의 `exampleJson(dir)`은 객체를 내고, 플러그인 `erdmaker-example`(`vite.config.ts` 안)이 `JSON.stringify`해 개발 서버의 `…/example-shop.json`과 빌드의 `emitFile`로 낸다. `example-bundle.test.ts`는 `vite.config.ts`를 가져와 그 플러그인의 `generateBundle`을 가짜 `emitFile`로 불러 본다.
+- (단계 2) `adapter.spec`의 묶음(P-01): `e2e/support/adapter-bundle.ts`가 Vite `build()`를 `write: false`, `lib.formats: ['iife']`, `name: '__adapterUnderTest'`로 불러 메모리에서 글을 받는다(임시 폴더도 쓰지 않는다. 약 0.1초). 시험은 계획의 셋에 둘을 더했다: 부록 A의 줄 21개를 진짜 OPFS에서 가짜 핸들의 시험과 같은 기대로 보는 것, 지운 연 폴더의 `list('')`가 `[]`이고 파일이 없는 것. 진짜 OPFS의 답이 모두 가짜 핸들과 같았다(폴더 위 `getFileHandle(create)`·파일을 지나는 `getDirectoryHandle(create)`가 `TypeMismatchError`).
+- (단계 2) 경계 검사(`boundary.test.ts`)가 보는 것: FR-19의 열하나를 `src/fs/` 밖 원본의 **글자**로(주석·문자열 포함), 가져오기(`@erdmaker/` 가운데 `@erdmaker/core`만, `src` 밖 상대 경로 없음, Node 모듈(`node:*`와 내장 이름) 없음, 시험·`testing/`·`fs/testing/`·`test-setup` 없음, 이름에 `git` 낱말이 든 꾸러미 없음, 글자가 아닌 `import()` 없음), Git(글 `'git'`과 `.git` 안으로의 경로 글 없음. 글 `'.git'` 하나만 `src/fs/watch.ts`에 허용한다(단계 3의 거르기). `package.json`의 의존성에 Git 꾸러미 없음), AC-12(`readText`·`writeText`·`list`·`remove`를 모두 정의한 객체 글자·클래스가 `src/fs/handle-fs.ts`에 하나뿐이고 다른 원본에 없음, `createMemoryFileSystem`·`createNodeFileSystem`이라는 글이 없음). 원본은 `src` 아래 스크립트 가운데 시험 전용(`*.test.*`, `testing/`, `fs/testing/`, `test-setup`)을 뺀 것(`.d.ts` 포함)이다.
 
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
@@ -525,12 +536,17 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 1) `setupFiles`를 빼면 `boot.test.tsx`의 둘째 시험이 `expected 2 to be 1`로 실패했다(관문 8도 `packages/web/src/test-setup.ts` 글이 없어 실패). 되돌림.
 - (단계 1) `packages/web/package.json`의 `zustand` 범위를 `^5.1.0`으로 바꾸면 `package.test.ts`의 의존성 시험이 실패했다. 되돌림.
 - (단계 1) react-hooks 블록이 걸리는지: `src/ui/`에 조건 안의 `useState`를 둔 파일을 넣으면 `react-hooks/rules-of-hooks` 오류가 났다(파일은 지웠다). 블록을 `packages/web/**`로 넓히면 Playwright 픽스처의 `await use(…)`가 `rules-of-hooks` 오류가 된다(분석 W8). 지금은 `e2e/`에 픽스처가 없어 드러나지 않으므로 적어만 둔다(픽스처가 생기는 단계 2~4에서 범위를 넓히면 린트가 실패한다).
+- (단계 2) `handle-fs.ts`에서 `ignoreBOM: true`를 빼면 `handle-fs.test.ts` 4개(BOM 표본 셋과 "BOM이 남는다")와 `adapter.spec`의 BOM 사례가 실패했다. 되돌림.
+- (단계 2) `list`의 정렬을 빼면 `handle-fs.test.ts` 3개와 `adapter.spec` 2개(거꾸로 만든 이름, 부록 A의 줄의 마지막 `list('')`)가 실패했다(진짜 OPFS의 차례도 정렬이 아니다). 되돌림.
+- (단계 2) `probeRoot`가 `NotFoundError`에 `alive`를 내면 `probe.test.ts`의 "지운 폴더는 missing"이 실패했다. 되돌림.
+- (단계 2) `src/ui/App.tsx`에 `globalThis.indexedDB` 한 줄을 넣으면 `boundary.test.ts`의 "AC-26: no file API name outside src/fs"가 `ui/App.tsx: indexedDB is for src/fs only`로 실패했고, 관문 10의 `git grep`(같은 무늬)도 그 줄을 찾았다. 되돌림.
 
 ### 시간
 
 - (단계 1) 관문 `1` 한 번 325초(빌드, `pnpm test` 163초, 린트, `test:e2e` 130초). 웹의 Vitest 두 파일은 합쳐 약 0.5초(`--project unit --project web-dom packages/web`)라 `pnpm test`의 기준(156초)과의 차이는 흔들림이다.
 - (단계 1) `test:e2e`의 첫 실행이 2분 8초(시험 둘은 0.2초씩), 곧바로 다시 돌리면 2.7초였다. 관문 안의 실행(`test-results`를 지우고 돈다)도 130초였다. 분석 3.6의 "첫 실행 2.3분"과 같은 꼴이고 원인은 아직 모른다. 한도는 늘리지 않았다(시험 시간이 아니라 시험 전이다. 6장 5). 관문은 다른 일과 겹치지 않게 돌렸다.
 - (단계 1) 리드가 6장 "남은 확인" 셋을 볼 자리: 관문 8의 잠금 무늬(`packages:` 절의 `^  react@19.3.1:` 꼴, zustand 한 판)와 오프라인 설치, 관문 11·12의 Playwright JSON(`PLAYWRIGHT_JSON_OUTPUT_FILE`, `suites[].file`, `specs[].tests[].status`)이 이 첫 실행에서 모두 통과했다(`playwright e2e: expected 2, unexpected 0, flaky 0, skipped 0`, 파일 하한 `e2e:boot.spec.ts` 2).
+- (단계 2) 관문 `2` 한 번 323초(`pnpm test` 158초, `test:e2e` 129초). 웹의 Vitest 일곱 파일은 합쳐 약 1.5초. `adapter.spec` 혼자는 약 3초(시험 다섯이 0.15~0.5초)이고, 관문의 `test:e2e` 129초는 단계 1과 같은 시험 전의 기다림이다.
 
 ### 의존성과 라이선스 (단계 1)
 
@@ -551,4 +567,4 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 ---
 
 Last Updated: 2026-12-02
-Status: 🔄 In Progress (단계 1/10 완료)
+Status: 🔄 In Progress (단계 2/10 완료)
