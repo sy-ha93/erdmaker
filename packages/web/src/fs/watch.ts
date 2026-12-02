@@ -74,11 +74,6 @@ export interface WatchDeps {
   probe?: (root: FileSystemDirectoryHandle) => Promise<RootState>;
   /** Told each time the way of watching is settled. */
   onKind?: (kind: WatchKind) => void;
-  /**
-   * Told once, right after the first signal, when watching first holds (the
-   * observer registered, or the first scan done).
-   */
-  onReady?: () => void;
   /** Told once when the folder is gone or no longer readable; watching has stopped. */
   onLost?: (state: Exclude<RootState, 'alive'>) => void;
 }
@@ -111,16 +106,6 @@ export function watchFolder(
   let observer: Pick<FileSystemObserver, 'observe' | 'disconnect'> | undefined;
   let timer: number | undefined;
   let last: string | undefined;
-  let ready = false;
-
-  /** The signal once watching holds, and the first time `onReady`. */
-  function held(): void {
-    onSignal();
-    if (!ready) {
-      ready = true;
-      deps.onReady?.();
-    }
-  }
 
   function stop(): void {
     if (stopped) return;
@@ -172,7 +157,7 @@ export function watchFolder(
     }
     if (stopped || observer !== current) return;
     deps.onKind?.('observer');
-    held();
+    onSignal();
   }
 
   function take(records: readonly FileSystemChangeRecord[]): void {
@@ -221,8 +206,7 @@ export function watchFolder(
     // and this scan shows only by reading again, so it is one signal too.
     const before = last;
     last = next;
-    if (before === undefined) held();
-    else if (next !== before) onSignal();
+    if (before === undefined || next !== before) onSignal();
     scheduleScan();
   }
 

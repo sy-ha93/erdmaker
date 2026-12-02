@@ -16,7 +16,7 @@ import { dropPaths } from './support/drop';
 import { exampleText } from './support/example';
 import { erdReady, idleState, whenIdle } from './support/idle';
 import { removeOpfsFolder, toNumbers, writeOpfsFiles } from './support/opfs';
-import { expectWithinLimit, LIMIT } from './support/poll';
+import { expectWithinLimit, LIMIT, watchHeld } from './support/poll';
 
 const EXAMPLE = 'example-shop';
 
@@ -84,6 +84,7 @@ async function dropCopy(page: Page, dir: string): Promise<string> {
   await erdReady(page);
   await dropPaths(page, [copy]);
   await expect.poll(async () => (await idleState(page)).status).toBe('ready');
+  await watchHeld(page);
   expect((await idleState(page)).folder).toEqual({
     kind: 'picked',
     name: 'shop',
@@ -123,6 +124,7 @@ function countNavigations(page: Page): () => number {
 /** The example open with sales shown and order chosen, ready to be changed. */
 async function openForChange(page: Page): Promise<void> {
   await openExample(page);
+  await watchHeld(page);
   await openArea(page, 'sales');
   await page.getByTestId('entity-row-order').click();
   await whenIdle(page);

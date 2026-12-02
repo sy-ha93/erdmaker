@@ -70,8 +70,6 @@ interface Rig {
   signals: number;
   /** Signals while starting: the one once watching holds. */
   started?: number;
-  /** How many times `onReady` was told. */
-  ready?: number;
   kinds: WatchKind[];
   lost: RootState[];
   stop: () => void;
@@ -110,7 +108,6 @@ async function setUp(
     clock,
     folder,
     signals: 0,
-    ready: 0,
     kinds: [],
     lost: [],
     stop: () => undefined,
@@ -126,9 +123,6 @@ async function setUp(
       observer: options.observer,
       probe: options.probe,
       onKind: (kind) => made.kinds.push(kind),
-      onReady: () => {
-        made.ready! += 1;
-      },
       onLost: (state) => made.lost.push(state),
     },
   );
@@ -169,12 +163,10 @@ describe('AC-11 감시와 훑기', () => {
       const r = await setUp({ observer: fake.type });
       expect(r.kinds).toEqual(['observer']);
       expect(r.started).toBe(1);
-      expect(r.ready).toBe(1);
-      // The way back after an errored record is a signal, not a second ready.
+      // The way back after an errored record is one signal.
       fake.emit(record('errored', ''));
       await r.clock.flush();
       expect(r.signals).toBe(1);
-      expect(r.ready).toBe(1);
     });
 
     test('observes the opened folder recursively and says it is watching', async () => {
@@ -470,10 +462,8 @@ describe('AC-11 감시와 훑기', () => {
     test('the first scan is one signal (the baseline); a scan that finds nothing new is none', async () => {
       const r = await setUp({ observer: undefined });
       expect(r.started).toBe(1);
-      expect(r.ready).toBe(1);
       await r.clock.advance(SCAN_INTERVAL * 4);
       expect(r.signals).toBe(0);
-      expect(r.ready).toBe(1);
     });
 
     test('FR-07: a file changed before the first scan ends is read again without further events', async () => {

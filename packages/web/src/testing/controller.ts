@@ -166,7 +166,6 @@ export function setUpController(options: HarnessOptions = {}): Harness {
       watches.push(watch);
       deps.onKind?.('observer');
       // The real watcher's first signal is left out: tests signal by hand.
-      deps.onReady?.();
       return () => {
         watch.stopped = true;
       };

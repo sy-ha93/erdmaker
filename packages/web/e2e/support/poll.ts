@@ -30,3 +30,25 @@ export async function expectWithinLimit<T>(
     .poll(() => page.evaluate(read), { timeout, intervals: [100] })
     .toEqual(expected);
 }
+
+/**
+ * Waits, within the limit of FR-07, for the one reload that follows once
+ * watching holds (the observer registered or the first scan done), then for
+ * idle. `whenIdle()` alone does not wait for it: watching is future work
+ * (FR-18, appendix I.1). A test that counts reloads from here starts after it.
+ */
+export async function watchHeld(page: Page): Promise<void> {
+  const timeout = await changeLimit(page);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () => (window as unknown as { __erd: PageErd }).__erd.state().reloads,
+        ),
+      { timeout, intervals: [100] },
+    )
+    .toBeGreaterThanOrEqual(1);
+  await page.evaluate(() =>
+    (window as unknown as { __erd: PageErd }).__erd.whenIdle(),
+  );
+}

@@ -194,8 +194,6 @@ interface Session {
   /** What the last read gave, to tell a reload that changed nothing (FR-07). */
   lastRead?: string;
   stopWatch?: () => void;
-  /** Watching has begun and has not yet held: its first signal is still to come (FR-07). */
-  watchStarting?: boolean;
   collector?: SignalCollector;
   /** Notice kinds the user closed while this folder is open. */
   closed: Set<NoticeKind>;
@@ -689,7 +687,6 @@ export function createController(deps: ControllerDeps): Controller {
     s.stopWatch = undefined;
     s.collector?.stop();
     s.collector = undefined;
-    s.watchStarting = false;
     clearRetries();
   }
 
@@ -703,7 +700,6 @@ export function createController(deps: ControllerDeps): Controller {
       reload,
     });
     s.collector = collector;
-    s.watchStarting = true;
     s.stopWatch = files.watch(
       s.root,
       () => {
@@ -717,10 +713,6 @@ export function createController(deps: ControllerDeps): Controller {
           if (session === s && gens.isCurrentFolder(s.held)) {
             store.setState({ watch });
           }
-        },
-        onReady: () => {
-          s.watchStarting = false;
-          notify();
         },
         onLost: () => {
           if (session === s && gens.isCurrentFolder(s.held)) folderLost(s);
@@ -1425,7 +1417,6 @@ export function createController(deps: ControllerDeps): Controller {
     for (const task of tasks) if (gens.isCurrent(task.held)) return true;
     return (
       (session?.collector?.pending() ?? false) ||
-      session?.watchStarting === true ||
       [...retries.values()].some((retry) => gens.isCurrent(retry.held)) ||
       memoryWriter.busy()
     );

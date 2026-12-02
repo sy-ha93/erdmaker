@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createMemoryFileSystem } from '@erdmaker/core';
 import { createDeferredFileSystem } from '../testing/deferred-fs';
 import { folderFromDrop } from '../fs/open';
+import { createFakeFolder } from '../fs/testing/fake-handle';
+import { SCAN_INTERVAL, watchFolder } from '../fs/watch';
 import {
   addFolder,
   fakeHandle,
@@ -754,29 +756,82 @@ describe('마지막 Codex 리뷰', () => {
     ]);
   });
 
-  test('FR-07: whenIdle waits until watching holds and its first signal is in', async () => {
-    let ready: (() => void) | undefined;
+  /**
+   * A controller watching through the real watcher, scanning (no observer),
+   * over a fake folder whose reads the test can make fail; the model is read
+   * through a memory adapter of the same files.
+   */
+  function withRealWatcher(
+    files: Record<string, string>,
+    doc?: DocumentVisibilityState,
+  ) {
     const h = setUp({
       files: {
-        watch: (_root, _signal, deps) => {
-          deps.onKind?.('polling');
-          ready = deps.onReady;
-          return () => undefined;
-        },
+        watch: (root, onSignal, deps) =>
+          watchFolder(root, onSignal, { ...deps, observer: undefined }),
       },
     });
-    const { root } = addFolder(h, 'shop', example());
-    h.picks.push(root);
-    await h.store.getState().openFolder();
-    let idle = false;
-    void h.controller.whenIdle().then(() => {
-      idle = true;
+    if (doc !== undefined) h.doc.setVisibility(doc);
+    const folder = createFakeFolder(files, 'shop');
+    h.adapters.set(folder.root, createMemoryFileSystem(files));
+    return { h, folder };
+  }
+
+  const unreadable = () => new DOMException('busy', 'NotReadableError');
+
+  test('FR-18: opened while hidden, whenIdle does not wait for the first scan; once visible it reads again', async () => {
+    const { h, folder } = withRealWatcher(example(), 'hidden');
+    await h.openPicked(folder.root);
+    expect(h.store.getState()).toMatchObject({
+      status: 'ready',
+      watch: 'polling',
+      reloads: 0,
     });
-    await h.clock.advance(5_000);
-    expect(h.store.getState().status).toBe('ready');
-    expect(idle).toBe(false);
-    ready?.();
-    await h.clock.advance(100);
-    expect(idle).toBe(true);
+    h.doc.setVisibility('visible');
+    await h.settle();
+    // Becoming visible is one reload (FR-07), the first scan's signal another.
+    await h.clock.advance(SCAN_INTERVAL);
+    await h.settle();
+    expect(h.store.getState()).toMatchObject({ status: 'ready', reloads: 2 });
+  });
+
+  test('FR-18: first scans that keep failing on a living folder do not hold whenIdle; the first that succeeds reads again', async () => {
+    const { h, folder } = withRealWatcher(example());
+    for (let i = 0; i < 3; i++) folder.failNext('getFile', unreadable());
+    await h.openPicked(folder.root);
+    expect(h.store.getState()).toMatchObject({
+      status: 'ready',
+      watch: 'polling',
+      reloads: 0,
+      folderLost: false,
+    });
+    // The second and third scans fail too; whenIdle still answers.
+    await h.clock.advance(SCAN_INTERVAL * 2);
+    await h.settle();
+    expect(h.store.getState().reloads).toBe(0);
+    await h.clock.advance(SCAN_INTERVAL);
+    await h.settle();
+    expect(h.store.getState()).toMatchObject({
+      status: 'ready',
+      reloads: 1,
+      folderLost: false,
+    });
+  });
+
+  test('FR-18: a folder with no model is idle while its first scan fails; the first that succeeds reads again', async () => {
+    const { h, folder } = withRealWatcher({ 'notes.txt': 'x' });
+    folder.failNext('getFile', unreadable());
+    await h.openPicked(folder.root);
+    expect(h.store.getState()).toMatchObject({
+      status: 'no-model',
+      watch: 'polling',
+      reloads: 0,
+    });
+    await h.clock.advance(SCAN_INTERVAL);
+    await h.settle();
+    expect(h.store.getState()).toMatchObject({
+      status: 'no-model',
+      reloads: 1,
+    });
   });
 });
