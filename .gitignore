@@ -9,5 +9,7 @@ docs/reference/
 
 # yyy-workflow 실행 상태: 실행 중에만 쓰는 파일
 docs/.yyy-workflow-state.json
+
+# Playwright 산출물 (packages/web/playwright.config.ts)
 packages/web/test-results/
 packages/web/playwright-report/

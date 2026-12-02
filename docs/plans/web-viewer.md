@@ -28,7 +28,7 @@
 
 **작업 규칙**: `git add -A`, `git add .`, `git commit -a`, `git clean`을 쓰지 않는다. 스테이징은 경로를 하나씩 적는다(단계마다 적은 경로. 폴더 하나를 통째로 적을 때는 그 폴더 아래가 모두 이 단계의 것인지 `git status --short <폴더>`로 먼저 본다). 단계마다 커밋 하나이고 영어 명령형이다. push와 PR은 리드가 한다. 비공개 프로젝트의 이름, 경로, 스키마를 어떤 파일(테스트, 커밋 글, 이 계획의 7장)에도 적지 않는다. `packages/web`에 로컬 경로(`/home/…`, `/Users/…`, 드라이브 문자 경로)와 `spikes`라는 글을 쓰지 않는다(관문의 7이 `packages/web` 전부와, 루트 설정 파일은 기준 커밋에 견줘 **더한 줄**을 본다. 시험의 문자열에 `C:\x` 같은 꼴이 필요하면 글자를 이어 붙여 만든다. P4의 `summarize`를 옮길 때 출처 주석에 `spikes/`를 적지 않는다). 테스트의 임시 폴더는 `os.tmpdir()` 아래에 `mkdtemp`로 만들고 끝나면 지운다.
 
-**이 컴퓨터의 제약**: `pnpm test`는 약 2분 40초다. 무거운 일(코어의 `*.perf.test.ts`, MCP의 `large.test.ts`·`bin.test.ts`, `pnpm test:e2e:perf`, 리뷰어의 전체 테스트)을 관문 실행과 겹치지 않는다(관문의 0이 다른 vitest·playwright 프로세스를 보면 멈춘다). 포트 4310(개발 서버)과 4311(미리보기, Playwright의 `webServer`)은 `strictPort`라 관문 전에 비어 있어야 한다(관문의 0이 `ss -Htln`으로 본다. 이 WSL에서는 `/dev/tcp`로 붙어 보면 멎는다). 새 Playwright 시험 파일의 첫 실행이 약 2.3분 걸린 적이 있다(분석 3.6. 원인 모름. 다시 돌리면 몇 초). 첫 실행이 느려도 시험의 한도를 늘리지 말고 한 번 더 돌려 본 뒤 7장에 적는다.
+**이 컴퓨터의 제약**: `pnpm test`는 약 2분 40초다. 무거운 일(코어의 `*.perf.test.ts`, MCP의 `large.test.ts`·`bin.test.ts`, `pnpm test:e2e:perf`, 리뷰어의 전체 테스트)을 관문 실행과 겹치지 않는다(관문의 0이 다른 vitest·playwright 프로세스를 보면 멈춘다). 포트 4310(개발 서버)과 4311(미리보기, Playwright의 `webServer`)은 `strictPort`라 관문 전에 비어 있어야 한다(관문의 0이 `ss -Htln`으로 본다. 이 WSL에서는 `/dev/tcp`로 붙어 보면 멎는다. 아래와 같은 원인이다). `pnpm test:e2e`가 시험 전에 약 2분 기다릴 때가 있다(분석 3.6의 "첫 실행 2.3분"). 원인은 이 WSL(`networkingMode=mirrored`)이 한동안 아무도 듣지 않은 `127.0.0.1` 포트로 간 SYN을 RST 없이 버려, Playwright가 서버를 띄우기 전에 4311이 비었는지 붙어 보는 것이 커널의 SYN 재시도(`tcp_syn_retries=6`, 127초)를 다 기다리는 것이다(단계 1 리뷰가 재현. 7장 "시간"). 시험 파일이나 브라우저와 상관없고 CI 러너와도 무관하다(닫힌 포트에 RST를 준다). 시험의 한도는 늘리지 않는다. 이 컴퓨터에서 줄이려면 `sudo sysctl -w net.ipv4.tcp_syn_retries=2`(약 7초)이고, 방금 쓴 포트는 잠시 바로 거부되므로 곧바로 다시 돌리면 몇 초다.
 
 ## 1. 요구사항 요약
 
@@ -546,6 +546,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 1) 관문 `1` 한 번 325초(빌드, `pnpm test` 163초, 린트, `test:e2e` 130초). 웹의 Vitest 두 파일은 합쳐 약 0.5초(`--project unit --project web-dom packages/web`)라 `pnpm test`의 기준(156초)과의 차이는 흔들림이다.
 - (단계 1) `test:e2e`의 첫 실행이 2분 8초(시험 둘은 0.2초씩), 곧바로 다시 돌리면 2.7초였다. 관문 안의 실행(`test-results`를 지우고 돈다)도 130초였다. 분석 3.6의 "첫 실행 2.3분"과 같은 꼴이고 원인은 아직 모른다. 한도는 늘리지 않았다(시험 시간이 아니라 시험 전이다. 6장 5). 관문은 다른 일과 겹치지 않게 돌렸다.
 - (단계 1) 리드가 6장 "남은 확인" 셋을 볼 자리: 관문 8의 잠금 무늬(`packages:` 절의 `^  react@19.3.1:` 꼴, zustand 한 판)와 오프라인 설치, 관문 11·12의 Playwright JSON(`PLAYWRIGHT_JSON_OUTPUT_FILE`, `suites[].file`, `specs[].tests[].status`)이 이 첫 실행에서 모두 통과했다(`playwright e2e: expected 2, unexpected 0, flaky 0, skipped 0`, 파일 하한 `e2e:boot.spec.ts` 2).
+- (단계 1 리뷰) 위 "`test:e2e` 첫 실행 2분 8초, 원인은 아직 모른다"의 원인: 이 WSL은 `networkingMode=mirrored`이고, 한동안 아무도 듣지 않은 `127.0.0.1` 포트로의 SYN을 RST 없이 버린다. Playwright의 `webServer`는 `reuseExistingServer: false`라 서버를 띄우기 전에 `http://localhost:4311/`이 비었는지 붙어 보는데, 그 연결이 커널의 SYN 재시도(`tcp_syn_retries=6` → 1+2+4+8+16+32+64 = 127초)를 다 기다린 뒤 `ETIMEDOUT`이 되고서야 서버를 띄운다(리뷰어의 로그: `HTTP GET` 17:06:00 → `connect ETIMEDOUT 127.0.0.1:4311` 17:08:07 → 1초 뒤 200, 시험 0.3초). 방금 듣던 포트는 잠시 `ECONNREFUSED`(2~3 ms)라 곧바로 다시 돌리면 몇 초이고, 몇 분 비우면 다시 느려진다. 시험 파일 수·브라우저 첫 실행과 상관없고 `webServer.timeout`(30초)에도 걸리지 않는다. GitHub의 ubuntu 러너는 닫힌 포트에 RST를 주므로 CI `e2e`와 무관하다. 시험의 한도는 늘리지 않는다(계획 머리의 "이 컴퓨터의 제약"을 고쳤다). 관문 1·2의 `test:e2e` 129~130초도 이것이다.
 - (단계 2) 관문 `2` 한 번 323초(`pnpm test` 158초, `test:e2e` 129초). 웹의 Vitest 일곱 파일은 합쳐 약 1.5초. `adapter.spec` 혼자는 약 3초(시험 다섯이 0.15~0.5초)이고, 관문의 `test:e2e` 129초는 단계 1과 같은 시험 전의 기다림이다.
 
 ### 의존성과 라이선스 (단계 1)
@@ -560,6 +561,8 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
 
 - (단계 1) **P-07**: 계획의 `pnpm add`가 범위 글자를 받은 판으로 다시 쓰고 `@vitejs/plugin-react`를 6.3.1로 풀어 관문 8의 글자·판(`^5.0.15`, `^6.3.0`, 잠금 `6.3.0`)과 어긋났다. 리드의 답: 범위 글자는 계획 그대로, 잠금은 6.3.0으로 고정, `electron-to-chromium` 1.5.497은 받는다(위 "의존성과 라이선스").
+
+- (단계 1 리뷰, FAIL minor 2와 info) "Address the stage 1 review" 커밋: (1) `eslint.config.js`의 react-hooks 블록을 프리셋을 먼저 펼치고 `files`를 뒤에 두는 순서로 바꿨다(프리셋이 나중 판에서 `files`를 가져도 범위가 덮이지 않게). `package.test.ts`에 ESLint의 `calculateConfigForFile`로 `src/ui/App.tsx`에는 `react-hooks/rules-of-hooks`가 있고 `e2e/boot.spec.ts`에는 react-hooks 규칙이 하나도 없음을 단언하는 시험을 더했다(깨뜨려 확인: 범위를 `packages/web/**/*.{ts,tsx}`로 넓히면 그 시험이 실패했다. 되돌림). (2) 첫 `test:e2e` 2분의 원인을 계획 머리와 7장 "시간"에 적었다. (3) info: `.gitignore`의 Playwright 두 줄을 빈 줄과 제 주석으로 뗐고, `package.test.ts`가 `vite.config.ts`의 `react()` 플러그인을 원본 글로 본다(깨뜨려 확인: `plugins`에서 `react()`를 빼면 실패했다. 되돌림). `package.test.ts`는 8개에서 10개가 됐다.
 
 - 계획 리뷰 1회차(Codex, REVISE 7건) 반영(2026-12-02): 관문 7의 루트 설정은 더한 줄만, 관문 8의 판 세기는 `packages:` 절만, 단계 3에서 `reopen-folder`를 권한 요청까지 진짜로 이음과 G1의 주소 단언을 단계 5로, AC-28의 목록·검색·주소 브라우저 사례(단계 8), 스펙 이관과 다시 고정의 절차(10.0), P-02의 표시 이름과 P-03의 두 사례, `test-setup.ts`와 시험의 정리 규칙(2장 16).
 - 계획 리뷰 2회차(Codex, REVISE 2건) 반영(2026-12-02): FR-19의 이름을 `src/fs/` 안에만 두고 상태·화면은 `requestReadAccess`·`queryReadAccess`·`getOpfsRoot` 같은 중립 이름만 씀(2장 2·17, 3.3~3.6, 4.1. 컨트롤러의 `win`에서 `showDirectoryPicker`도 뺐다), P-03 (나)를 `about:blank`의 CDP `Storage.clearDataForOrigin`(IndexedDB만)으로 바꾸고 `deleteDatabase`와 IndexedDB의 `versionchange` 닫기를 뺌(9.4, 관문 10).

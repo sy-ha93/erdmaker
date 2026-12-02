@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ESLint } from 'eslint';
 import { describe, expect, test } from 'vitest';
 
 const WEB = join(import.meta.dirname, '..');
@@ -78,5 +79,27 @@ describe('패키지', () => {
         'src/fs/testing',
       ]),
     );
+  });
+
+  test('the React hooks rules lint the app source but not the Playwright files', async () => {
+    const eslint = new ESLint({ cwd: ROOT });
+    const hookRules = async (file: string) => {
+      const config = (await eslint.calculateConfigForFile(join(WEB, file))) as {
+        rules?: Record<string, unknown>;
+      };
+      return Object.keys(config.rules ?? {}).filter((rule) =>
+        rule.startsWith('react-hooks/'),
+      );
+    };
+    expect(await hookRules('src/ui/App.tsx')).toContain(
+      'react-hooks/rules-of-hooks',
+    );
+    expect(await hookRules('e2e/boot.spec.ts')).toEqual([]);
+  });
+
+  test('vite.config.ts uses the React plugin', () => {
+    const config = readFileSync(join(WEB, 'vite.config.ts'), 'utf8');
+    expect(config).toContain("import react from '@vitejs/plugin-react';");
+    expect(config).toMatch(/plugins: \[react\(\)/);
   });
 });

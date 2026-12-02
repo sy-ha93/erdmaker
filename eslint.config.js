@@ -19,9 +19,10 @@ export default defineConfig(
   js.configs.recommended,
   tseslint.configs.recommended,
   {
-    // Only the app source: Playwright fixtures call `use(…)`, which rules-of-hooks takes for a hook.
-    files: ['packages/web/src/**/*.{ts,tsx}'],
     ...reactHooks.configs.flat['recommended-latest'],
+    // Only the app source: Playwright fixtures call `use(…)`, which rules-of-hooks takes for a hook.
+    // Set after the preset so that a preset with its own `files` cannot widen it.
+    files: ['packages/web/src/**/*.{ts,tsx}'],
   },
   {
     files: ['packages/web/public/sw.js'],
