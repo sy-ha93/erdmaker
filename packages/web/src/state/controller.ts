@@ -487,7 +487,8 @@ export function createController(deps: ControllerDeps): Controller {
     if (s.found === undefined || state.loaded === null) return;
     const { address, missing } = readAddress(hash, s.found.models);
     if (address !== undefined && address.model !== state.model) {
-      void selectModel(address.model, address).catch(failed);
+      const shown = address;
+      void settled(() => selectModel(shown.model, shown))();
       return;
     }
     applyAddress(address, missing);
@@ -538,6 +539,17 @@ export function createController(deps: ControllerDeps): Controller {
   /** Throws `Stale` when `held` is no longer current. */
   function check(held: Held): void {
     if (!gens.isCurrent(held)) throw new Stale();
+  }
+
+  /**
+   * Runs `write` only while `held` is current (FR-08, appendix I.1 "적기
+   * 전"): the one way work touches the state, the bands, the address or the
+   * session after an await, catch branches included. Returns whether it ran.
+   */
+  function commit(held: Held, write: () => void): boolean {
+    if (disposed || !gens.isCurrent(held)) return false;
+    write();
+    return true;
   }
 
   /** Waits `ms`; the wait ends early when the folder changes (then `Stale`). */
@@ -792,36 +804,53 @@ export function createController(deps: ControllerDeps): Controller {
         memory: remembered ?? emptyState(),
         closed: new Set(),
       };
-      session = s;
-      store.setState({
-        rightPanelWidth: s.memory.rightPanelWidth ?? RIGHT_PANEL_WIDTH,
+      const begun = commit(held, () => {
+        session = s;
+        store.setState({
+          rightPanelWidth: s.memory.rightPanelWidth ?? RIGHT_PANEL_WIDTH,
+        });
       });
-      await openModels(held, s);
+      if (begun) await openModels(held, s);
     } catch (error) {
-      if (error instanceof Stale || !gens.isCurrent(held)) return;
-      failed(error);
+      // Never thrown on: `onFolderGranted` calls this with `void` (FR-07).
+      failed(held, error);
     }
   }
 
   /** An unforeseen failure of the current work: shown as the reload band, never thrown (FR-07). */
-  function failed(error: unknown): void {
-    if (disposed || error instanceof Stale) return;
-    store.setState({
-      ...(store.getState().status === 'loading'
-        ? { status: 'model-error' as const }
-        : {}),
-      notices: showNotice(store.getState().notices, {
-        kind: 'reload-error',
-        reason: reason(error),
+  function failed(held: Held, error: unknown): void {
+    if (error instanceof Stale) return;
+    commit(held, () =>
+      store.setState({
+        ...(store.getState().status === 'loading'
+          ? { status: 'model-error' as const }
+          : {}),
+        notices: showNotice(store.getState().notices, {
+          kind: 'reload-error',
+          reason: reason(error),
+        }),
       }),
-    });
+    );
   }
 
-  /** `action` as the screen calls it, with `void`: it never rejects. */
+  /**
+   * `action` as the screen calls it, with `void`: it never rejects. Its
+   * failure belongs to the generations once its synchronous part has run (a
+   * folder it began is its own); a newer choice drops it.
+   */
   function settled<A extends unknown[]>(
     action: (...args: A) => Promise<void>,
   ): (...args: A) => Promise<void> {
-    return (...args) => action(...args).catch(failed);
+    return (...args) => {
+      let running: Promise<void>;
+      try {
+        running = action(...args);
+      } catch (error) {
+        running = Promise.reject(error);
+      }
+      const held = gens.current();
+      return running.catch((error: unknown) => failed(held, error));
+    };
   }
 
   /** Finds the models and reads the chosen one (FR-03 "연 뒤", FR-06). */
@@ -832,69 +861,78 @@ export function createController(deps: ControllerDeps): Controller {
     let missing: 'model' | undefined;
     try {
       found = await attempt(held, s, () => findModels(s.fs, ''));
-      check(held);
       if (found.models.length === 0) {
         const state = await probe(s);
-        check(held);
         if (state !== 'alive') throw new Lost(state);
-        s.found = found;
-        s.lastRead = JSON.stringify([found.models]);
-        store.setState({ status: 'no-model' });
-        remember();
-        startWatching(s);
+        commit(held, () => {
+          s.found = found;
+          s.lastRead = JSON.stringify([found.models]);
+          store.setState({ status: 'no-model' });
+          remember();
+          startWatching(s);
+        });
         return;
       }
-      const hash = keptAddress;
-      keptAddress = null;
-      const from = hash === null ? {} : readAddress(hash, found.models);
-      address = from.address;
-      missing = from.missing;
+      const chosen = commit(held, () => {
+        const hash = keptAddress;
+        keptAddress = null;
+        const from = hash === null ? {} : readAddress(hash, found.models);
+        address = from.address;
+        missing = from.missing;
+      });
+      if (!chosen) return;
       const last = s.memory.lastModel;
       const dir =
         address?.model ??
         (last !== undefined && found.models.includes(last)
           ? last
           : found.models[0]);
-      store.setState({ models: modelList(s, found), model: dir });
+      commit(held, () =>
+        store.setState({ models: modelList(s, found), model: dir }),
+      );
       try {
         read = await attempt(held, s, () => readModel(s, found, dir));
       } catch (error) {
         if (error instanceof Stale || error instanceof Lost) throw error;
-        check(held);
         // P-11: the model could not be read; watching may bring it back.
-        s.found = found;
-        store.setState({
-          status: 'model-error',
-          notices: showNotice(store.getState().notices, {
-            kind: 'reload-error',
-            reason: reason(error),
-          }),
+        commit(held, () => {
+          s.found = found;
+          openFailed(error);
+          startWatching(s);
         });
-        startWatching(s);
         return;
       }
-      check(held);
     } catch (error) {
-      if (error instanceof Stale) throw error;
+      if (error instanceof Stale) return;
       if (error instanceof Lost) {
-        lostOnOpen(s, error.state);
+        const { state } = error;
+        commit(held, () => lostOnOpen(s, state));
         return;
       }
-      check(held);
-      // P-11: the folder is there but could not be read; the next signal tries again.
-      store.setState({
-        status: 'model-error',
-        notices: showNotice(store.getState().notices, {
-          kind: 'reload-error',
-          reason: reason(error),
-        }),
+      // P-11, P-16: the folder is there but could not be read; the next signal tries again.
+      commit(held, () => {
+        openFailed(error);
+        startWatching(s);
       });
-      startWatching(s);
       return;
     }
-    showModel(s, read);
-    applyAddress(address, missing);
-    startWatching(s);
+    const shown = read;
+    commit(held, () => {
+      showModel(s, shown);
+      applyAddress(address, missing);
+      startWatching(s);
+    });
+  }
+
+  /** The folder was opened but its model could not be read (P-11, P-16). */
+  function openFailed(error: unknown): void {
+    store.setState({
+      status: 'model-error',
+      notices: showNotice(store.getState().notices, {
+        kind: 'reload-error',
+        reason: reason(error),
+      }),
+    });
   }
 
   async function openFolder(): Promise<void> {
@@ -914,11 +952,15 @@ export function createController(deps: ControllerDeps): Controller {
   ): Promise<void> {
     // Asked within the drop event: the items stop answering once it ends.
     const dropping = files.folderFromDrop(items);
+    const held = gens.current();
     const handle = await dropping.catch((): 'not-folder' => 'not-folder');
     if (disposed) return;
     if (handle === 'not-folder') {
-      if (store.getState().status === 'start')
-        store.setState({ dropRefused: true });
+      commit(held, () => {
+        if (store.getState().status === 'start') {
+          store.setState({ dropRefused: true });
+        }
+      });
       return;
     }
     await openRoot(
@@ -942,14 +984,15 @@ export function createController(deps: ControllerDeps): Controller {
         root = await files.copyExample(json, opfs);
         check(held);
       } catch (error) {
-        if (error instanceof Stale || !gens.isCurrent(held)) return;
         // Back to the start screen with the reason (P-15).
-        store.setState({
-          ...clearedModel(),
-          status: 'start',
-          folder: null,
-          exampleError: reason(error),
-        });
+        commit(held, () =>
+          store.setState({
+            ...clearedModel(),
+            status: 'start',
+            folder: null,
+            exampleError: reason(error),
+          }),
+        );
         return;
       }
       await loadFolder(held, root, folder, 'reset');
@@ -1000,20 +1043,24 @@ export function createController(deps: ControllerDeps): Controller {
       } catch (error) {
         if (error instanceof Stale) return;
         if (error instanceof Lost) {
-          folderLost(s);
+          commit(held, () => folderLost(s));
           return;
         }
-        store.setState({
-          switching: null,
-          notices: showNotice(store.getState().notices, {
-            kind: 'reload-error',
-            reason: reason(error),
+        commit(held, () =>
+          store.setState({
+            switching: null,
+            notices: showNotice(store.getState().notices, {
+              kind: 'reload-error',
+              reason: reason(error),
+            }),
           }),
-        });
+        );
         return;
       }
-      showModel(s, read);
-      if (address !== undefined) applyAddress(address, undefined);
+      commit(held, () => {
+        showModel(s, read);
+        if (address !== undefined) applyAddress(address, undefined);
+      });
     });
   }
 
@@ -1057,20 +1104,23 @@ export function createController(deps: ControllerDeps): Controller {
     } catch (error) {
       if (dropped(s, held)) return;
       if (error instanceof Lost) {
-        folderLost(s);
+        commit(held, () => folderLost(s));
         return;
       }
-      store.setState({
-        notices: showNotice(store.getState().notices, {
-          kind: 'reload-error',
-          reason: reason(error),
+      commit(held, () =>
+        store.setState({
+          notices: showNotice(store.getState().notices, {
+            kind: 'reload-error',
+            reason: reason(error),
+          }),
         }),
-      });
+      );
       return;
     }
     // Checked right before writing (FR-08): microtasks have run since the last check.
     if (dropped(s, held)) return;
-    applyReload(s, task, result);
+    const read = result;
+    commit(held, () => applyReload(s, task, read));
   }
 
   /** Whether a reload holding `held` is overtaken; one dropped for a newer model counts as a signal (FR-08). */
@@ -1128,10 +1178,10 @@ export function createController(deps: ControllerDeps): Controller {
       // Another model now, or one unreadable until now (P-11): it shows with
       // its remembered view and the generation of models rises (FR-08).
       task.held = gens.nextModel();
+      // The model shown is no longer in the list: the switch and the shown
+      // model are the first choices of the read (FR-07).
       const moved =
-        state.model !== null &&
-        state.loaded !== null &&
-        !found.models.includes(state.model)
+        state.model !== null && state.loaded !== null
           ? showNotice(notices, { kind: 'model-moved', from: state.model })
           : notices;
       showModel(s, read, {
@@ -1197,22 +1247,26 @@ export function createController(deps: ControllerDeps): Controller {
           await openRoot(folder.handle, folder, 'keep');
           return;
         }
+        commit(held, () =>
+          store.setState({
+            remembered: {
+              name: folder.name,
+              handle: folder.handle,
+              access: state === 'denied' ? 'denied' : 'missing',
+            },
+          }),
+        );
+        return;
+      }
+      commit(held, () =>
         store.setState({
           remembered: {
             name: folder.name,
             handle: folder.handle,
-            access: state === 'denied' ? 'denied' : 'missing',
+            access: access === 'prompt' ? 'prompt' : 'denied',
           },
-        });
-        return;
-      }
-      store.setState({
-        remembered: {
-          name: folder.name,
-          handle: folder.handle,
-          access: access === 'prompt' ? 'prompt' : 'denied',
-        },
-      });
+        }),
+      );
     });
   }
 

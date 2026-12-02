@@ -305,6 +305,30 @@ describe('AC-11 감시와 훑기', () => {
       expect(r.signals).toBe(2);
     });
 
+    test('a living folder whose new observer cannot be made scans, with one signal for the gap (P-14)', async () => {
+      const fake = fakeObserverType();
+      let made = 0;
+      class ThrowingSecond extends (fake.type as unknown as new (
+        callback: (records: FileSystemChangeRecord[]) => void,
+      ) => object) {
+        constructor(callback: (records: FileSystemChangeRecord[]) => void) {
+          made += 1;
+          if (made === 2) {
+            throw new DOMException('Not supported', 'NotSupportedError');
+          }
+          super(callback);
+        }
+      }
+      const r = await setUp({
+        observer: ThrowingSecond as unknown as ObserverType,
+      });
+      fake.emit(record('errored', ''));
+      await r.clock.flush();
+      expect(made).toBe(2);
+      expect(r.kinds).toEqual(['observer', 'polling']);
+      expect(r.signals).toBe(1);
+    });
+
     test('the probe decides: errored is not itself a signal, the way back is one (P-14)', async () => {
       const fake = fakeObserverType();
       let probes = 0;

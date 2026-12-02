@@ -157,19 +157,19 @@ export interface MemoryWriterDeps {
 }
 
 /**
- * Writes the memory one write at a time, each 500 ms after the last change
- * (FR-08). A write holds the folder generation it was asked in and checks it
- * right before each `put`: one asked for an older folder never writes. A
+ * Writes the memory 500 ms after the last change (FR-08), one write at a time
+ * for each folder generation. A write holds the folder generation it was asked
+ * in and checks it right before each `put`: one asked for an older folder
+ * never writes again. A write of an older folder still under way does not hold
+ * up the current folder's: that one starts at once, with its own state. A
  * refused `put` is ignored (appendix C: no memory then).
  */
 export function createMemoryWriter(deps: MemoryWriterDeps): MemoryWriter {
   const { clock } = deps;
   let timer: number | undefined;
   let held: number | undefined;
-  let writing: Promise<void> | undefined;
-  /** The folder generation of the write under way. */
-  let writingFolder: number | undefined;
-  let again = false;
+  /** The writes under way, by folder generation; `again` asks for one more. */
+  const runs = new Map<number, { again: boolean }>();
   let stopped = false;
 
   async function write(folder: number): Promise<void> {
@@ -188,31 +188,31 @@ export function createMemoryWriter(deps: MemoryWriterDeps): MemoryWriter {
     }
   }
 
+  function run(folder: number): void {
+    const state = { again: false };
+    runs.set(folder, state);
+    void write(folder).finally(() => {
+      if (state.again && !stopped) {
+        run(folder);
+        return;
+      }
+      runs.delete(folder);
+      deps.onSettled();
+    });
+  }
+
   function fire(): void {
     timer = undefined;
     const folder = held;
     held = undefined;
     if (folder === undefined) return;
-    if (writing !== undefined) {
-      // One write at a time: this one follows the running one.
-      again = true;
-      held = folder;
-      // Waiting behind a write of an older folder is not busy: say so.
-      deps.onSettled();
+    const under = runs.get(folder);
+    if (under !== undefined) {
+      // One write at a time for a folder: this one follows the running one.
+      under.again = true;
       return;
     }
-    writingFolder = folder;
-    writing = write(folder).finally(() => {
-      writing = undefined;
-      writingFolder = undefined;
-      if (again && held !== undefined && !stopped) {
-        again = false;
-        fire();
-        return;
-      }
-      again = false;
-      deps.onSettled();
-    });
+    run(folder);
   }
 
   return {
@@ -226,18 +226,16 @@ export function createMemoryWriter(deps: MemoryWriterDeps): MemoryWriter {
       if (timer !== undefined) clock.clearTimeout(timer);
       timer = undefined;
       held = undefined;
-      again = false;
+      for (const state of runs.values()) state.again = false;
       deps.onSettled();
     },
-    busy: () =>
-      timer !== undefined ||
-      (writing !== undefined && writingFolder === deps.folderGeneration()),
+    busy: () => timer !== undefined || runs.has(deps.folderGeneration()),
     stop() {
       stopped = true;
       if (timer !== undefined) clock.clearTimeout(timer);
       timer = undefined;
       held = undefined;
-      again = false;
+      for (const state of runs.values()) state.again = false;
     },
   };
 }
