@@ -57,6 +57,7 @@ import { createSignalCollector, type SignalCollector } from './signals';
 import {
   createAppStore,
   RIGHT_PANEL_WIDTH,
+  clampPanelWidth,
   type AppState,
   type AppStore,
 } from './store';
@@ -392,6 +393,10 @@ export function createController(deps: ControllerDeps): Controller {
       ),
       selectModel: settled((dir: string) => selectModel(dir)),
       reopenLost: settled(() => reopenLost()),
+      reread: settled(() => {
+        session?.collector?.signal();
+        return Promise.resolve();
+      }),
     },
   });
 
@@ -840,7 +845,9 @@ export function createController(deps: ControllerDeps): Controller {
       const begun = commit(held, () => {
         session = s;
         store.setState({
-          rightPanelWidth: s.memory.rightPanelWidth ?? RIGHT_PANEL_WIDTH,
+          rightPanelWidth: clampPanelWidth(
+            s.memory.rightPanelWidth ?? RIGHT_PANEL_WIDTH,
+          ),
         });
       });
       if (begun) await openModels(held, s);

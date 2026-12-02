@@ -356,19 +356,19 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 
 **목표**: 오른쪽 패널의 속성·검증 탭과 너비 조절, 상태 화면 전부, 명암·키보드·크기가 스펙대로이고, 감시·주소·검색·깨진 모델의 끝에서 끝 시험과 AC-28의 목록·검색·주소 세 길의 브라우저 시험이 돈다. · **위험**: 🟡 · **분량**: 1.5일 · **요구사항**: FR-10(오른쪽 너비, 문제 수 버튼이 검증 탭으로), FR-15, FR-16, FR-07(PW 한도), FR-14(드러내기의 세 길) · **AC**: AC-11, AC-15, AC-20, AC-21, AC-22, AC-24, AC-25, AC-28 · **따르는 답**: P-05(읽는 중의 200 ms), P-06(라디오)
 
-- [ ] 8.1 `src/ui/right/`: `RightPanel`(`panel-tab-attributes`·`panel-tab-issues`, `role="tablist"`), `AttributesTab`(`entity-empty`, `entity-header`, `entity-area-link-<id>`(드러내기), `attr-table`(`<th scope="col">`, `attr-row-<id>`, `data-highlighted`, 타입 칸 두 줄), `key-list`, `relationship-list`·`relationship-row-<id>`(드러내기)), `IssuesTab`(`issue-list`, `issue-row-<n>`, `issue-more`, `issue-empty`. 오류 먼저, 200건), `Resizer`(`right-panel-resizer`, `role="separator"`, 320~720, 화살표 16px, 기억).
-- [ ] 8.2 `src/ui/screens/`: `screen-loading`(200 ms. P-05: 처음 열기와 모델 전환 모두 같은 구성요소, 같은 규칙), `screen-no-model`, `screen-model-error`, `canvas-empty`·`clear-filter`, `screen-error`(오류 경계, 500자, "다시 읽기").
-- [ ] 8.3 `src/ui/theme.ts`(Design System의 밝은 테마 값), 초점 고리 2px, 크기(36~40, 44), 아이콘 버튼의 `aria-label`.
-- [ ] 8.4 **테스트**(시험마다 새 저장소·컨트롤러, 2장 16): `src/ui/RightPanel.test.tsx`(12개 이상: `order`의 속성 일곱과 열 여섯, `논리`·`물리` 표시, 타입 칸, 키 목록(AK·IE가 있는 엔터티), 관계 목록, 링크를 누르면 드러내기), `src/ui/IssuesTab.test.tsx`(5개 이상: 차례, 줄의 꼴, 200건과 나머지, 문제 없음), `src/ui/Screens.test.tsx` "`AC-24` 상태 화면"(8개 이상: 화면 여섯, 200 ms 안이면 읽는 중이 안 보임(처음 열기와 전환 둘 다), `folder-lost`에서도 마지막 모델과 띠, 빈 탭과 필터 풀기), `src/ui/testids.test.tsx` "`AC-25` data-testid"(15개 이상: 부록 D에서 확인이 "구성요소"인 줄마다 그 상태를 만들어 모두 있는지. 줄의 목록을 시험 안에 표로 옮겨 적는다), `src/ui/contrast.test.ts` "`AC-25` 명암"(3개 이상: 쓰는 색 쌍마다 4.5 이상. WCAG 상대 휘도 공식).
-- [ ] 8.5 **PW**. AC-28의 사례는 모두 같은 것을 확인한다: 이름 전환 라디오(`role="radio"`의 `aria-checked`)가 요구대로인지, `node-<id>`가 있고 `data-selected`인지, 그 뒤 기억이 쓰이기를 기다려(`whenIdle`) 새로고침하면 바뀐 이름 설정이 남는지(`order` 대조는 처음 설정 그대로). 논리 전용 엔터티를 더한 사본은 도우미 `e2e/support/logical-copy.ts`가 예제 사본에 `scope: logical` 엔터티 하나(`catalog` 영역)를 더해 OPFS에 쓴다(저장소의 예제는 고치지 않는다).
+- [x] 8.1 `src/ui/right/`: `RightPanel`(`panel-tab-attributes`·`panel-tab-issues`, `role="tablist"`), `AttributesTab`(`entity-empty`, `entity-header`, `entity-area-link-<id>`(드러내기), `attr-table`(`<th scope="col">`, `attr-row-<id>`, `data-highlighted`, 타입 칸 두 줄), `key-list`, `relationship-list`·`relationship-row-<id>`(드러내기)), `IssuesTab`(`issue-list`, `issue-row-<n>`, `issue-more`, `issue-empty`. 오류 먼저, 200건), `Resizer`(`right-panel-resizer`, `role="separator"`, 320~720, 화살표 16px, 기억).
+- [x] 8.2 `src/ui/screens/`: `screen-loading`(200 ms. P-05: 처음 열기와 모델 전환 모두 같은 구성요소, 같은 규칙), `screen-no-model`, `screen-model-error`, `canvas-empty`·`clear-filter`, `screen-error`(오류 경계, 500자, "다시 읽기").
+- [x] 8.3 `src/ui/theme.ts`(Design System의 밝은 테마 값), 초점 고리 2px, 크기(36~40, 44), 아이콘 버튼의 `aria-label`.
+- [x] 8.4 **테스트**(시험마다 새 저장소·컨트롤러, 2장 16): `src/ui/RightPanel.test.tsx`(12개 이상: `order`의 속성 일곱과 열 여섯, `논리`·`물리` 표시, 타입 칸, 키 목록(AK·IE가 있는 엔터티), 관계 목록, 링크를 누르면 드러내기), `src/ui/IssuesTab.test.tsx`(5개 이상: 차례, 줄의 꼴, 200건과 나머지, 문제 없음), `src/ui/Screens.test.tsx` "`AC-24` 상태 화면"(8개 이상: 화면 여섯, 200 ms 안이면 읽는 중이 안 보임(처음 열기와 전환 둘 다), `folder-lost`에서도 마지막 모델과 띠, 빈 탭과 필터 풀기), `src/ui/testids.test.tsx` "`AC-25` data-testid"(15개 이상: 부록 D에서 확인이 "구성요소"인 줄마다 그 상태를 만들어 모두 있는지. 줄의 목록을 시험 안에 표로 옮겨 적는다), `src/ui/contrast.test.ts` "`AC-25` 명암"(3개 이상: 쓰는 색 쌍마다 4.5 이상. WCAG 상대 휘도 공식).
+- [x] 8.5 **PW**. AC-28의 사례는 모두 같은 것을 확인한다: 이름 전환 라디오(`role="radio"`의 `aria-checked`)가 요구대로인지, `node-<id>`가 있고 `data-selected`인지, 그 뒤 기억이 쓰이기를 기다려(`whenIdle`) 새로고침하면 바뀐 이름 설정이 남는지(`order` 대조는 처음 설정 그대로). 논리 전용 엔터티를 더한 사본은 도우미 `e2e/support/logical-copy.ts`가 예제 사본에 `scope: logical` 엔터티 하나(`catalog` 영역)를 더해 OPFS에 쓴다(저장소의 예제는 고치지 않는다).
   - `e2e/url.spec.ts` "`AC-15`·`AC-28` 주소"(6개 이상): `AC-15` 셋: `table/order`(선택, `node-order`, 표의 일곱), `area/catalog`, `area/party/table/order`(바깥 상자). `AC-28` 셋: (1) 새 세션의 `table/product_tag`(논리명에서 물리명으로, 새로고침 뒤 기억) (2) 논리 전용 사본의 `table/<논리 전용 id>`(물리명에서 논리명으로) (3) `order` 대조: 물리명·논리명 각각에서 `table/order`로 가도 설정 그대로.
   - `e2e/search.spec.ts` "`AC-21`·`AC-28` 검색과 목록"(8개 이상): `AC-21` 셋: `주문`의 차례, 363 테이블의 흔한 낱말 50건과 `search-more`, 속성 결과 → 선택과 `data-highlighted`. `AC-28` 다섯: (1) 논리명에서 목록의 `entity-row-product_tag`를 누름 → 물리명, `node-product_tag` 선택, 새로고침 뒤 기억 (2) 논리명에서 `product_tag`를 검색해 누름 → 같음 (3) 논리 전용 사본, 물리명에서 목록의 그 줄을 누름 → 논리명 (4) 같은 사본, 물리명에서 검색해 누름 → 논리명 (5) `order` 대조: 목록과 검색으로 눌러도 설정 그대로.
   - `e2e/watch.spec.ts` "`AC-11`·`AC-24` 밖에서 고치기"(8개 이상): OPFS(시험이 직접 쓴다)와 끌어놓은 임시 폴더(Node가 고친다) 각각 (가)~(라), 무시하는 폴더 셋(`reloads` 그대로), 같은 내용(`revision` 그대로), 탐색 수 0과 탭·선택·뷰포트 그대로, 훑기(`FileSystemObserver`를 지운 페이지, 한도 8초), AC-24 (나)(다)(OPFS). 단언은 `e2e/support/poll.ts`의 되풀이(감시 3초, 훑기 8초).
   - `e2e/broken.spec.ts` "`AC-22`"(2개 이상): 엔터티 파일을 어긋나게 → 그 엔터티 없이, `issues-button`의 오류 수, 검증 탭의 줄. `model.yaml`을 깸 → `screen-model-error`. 고치면 돌아옴.
   - `e2e/a11y.spec.ts` "`AC-25` 접근성"(3개 이상): 목록 줄·탭·트리 줄의 높이 44 이상, Tab으로 닿는 대상의 초점 고리, `aria-label`.
   - `e2e/canvas.spec.ts`에 AC-20의 주제영역 링크 사례를 더한다.
-- [ ] 8.6 **깨뜨려 확인할 것**: (1) 감시의 모으기를 1초로 → `watch.spec`은 통과할 수 있으나 `signals.test.ts`가 실패(둘이 다른 것을 본다는 확인) (2) 오류 경계를 뺌 → `Screens.test.tsx` 실패 (3) 목록 줄을 40px로 → `a11y.spec` 실패 (4) 속성 표가 이름 설정을 따름 → `RightPanel.test.tsx` 실패 (5) 목록의 클릭이 드러내기를 거치지 않고 선택만 바꿈 → `search.spec`의 AC-28 (1)(3) 실패 (6) 드러내기가 이름 설정을 기억에 쓰지 않음 → AC-28 사례의 새로고침 단언 실패.
-- [ ] 8.7 **검증**: 관문 8. 커밋(`Add the right panel, the state screens and accessibility`).
+- [x] 8.6 **깨뜨려 확인할 것**: (1) 감시의 모으기를 1초로 → `watch.spec`은 통과할 수 있으나 `signals.test.ts`가 실패(둘이 다른 것을 본다는 확인) (2) 오류 경계를 뺌 → `Screens.test.tsx` 실패 (3) 목록 줄을 40px로 → `a11y.spec` 실패 (4) 속성 표가 이름 설정을 따름 → `RightPanel.test.tsx` 실패 (5) 목록의 클릭이 드러내기를 거치지 않고 선택만 바꿈 → `search.spec`의 AC-28 (1)(3) 실패 (6) 드러내기가 이름 설정을 기억에 쓰지 않음 → AC-28 사례의 새로고침 단언 실패.
+- [x] 8.7 **검증**: 관문 8. 커밋(`Add the right panel, the state screens and accessibility`).
 
 ### 단계 9: PWA와 성능
 
@@ -433,6 +433,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 
 파일 표와 AC 표는 스크립트 안(`counts.cjs`)에 있고 이 계획의 1장·4장과 같다. 고치면 둘을 함께 고친다.
 
+- (단계 8) (1) 모으기를 1초로(`GATHER_QUIET`) 하면 `signals.test.ts` 8개가 실패하고 `watch.spec`은 8개 모두 통과했다(둘이 다른 것을 본다). (2) `App`에서 오류 경계를 빼면 `Screens.test.tsx`의 앱 경계 시험, 경계가 오류를 잡지 않게(`getDerivedStateFromError`가 다시 던짐) 하면 두 시험이 실패했다. 200 ms를 0으로 하면 `Screens.test.tsx` 2개가 실패했다. (3) 목록 줄을 40px로 하면 `a11y.spec`의 크기 시험이 실패했다. (4) 속성 표가 이름 설정을 따르게 하면 `RightPanel.test.tsx` 3개가 실패했다. (5) 목록 줄의 클릭이 `select`만 하면 `search.spec`의 AC-28 (1)~(4)가 실패했다(검색 결과도 같은 `EntityRow`를 쓴다). (6) 드러내기가 탭의 `display`에 이름 설정을 쓰지 않게(위의 `names`만) 하면 `url.spec`의 AC-28 (1)(2)와 `search.spec`의 AC-28 (1)~(4)가 새로고침 뒤 단언에서 실패했다. 모두 되돌림.
 ### 시간
 
 기준은 리드의 `pre`다. 아래는 목표이고 단계 4·8에서 겹치지 않게 재어 7장에 적는다.
@@ -507,6 +508,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 | 5 | 2026-12-02 | 227 | 7,126 | 3 | 159 | 8 · 18 | 134 | 웹 +9파일 +125(`url` 55, `reveal` 14, `tree` 6, `filter` 6, `search` 11, `Shell` 5, `TopBar` 9, `LeftPanel` 11, `Notices` 7, `generation` +1), PW `tree` 2, `models` 1, `reopen` 2, `dictionary` 2. 관문 한 번 330초 |
 | 6 | 2026-12-02 | 236 | 7,288 | 3 | 162 | 8 · 18 | 133 | 웹 +8파일 +90(`nodes` 25, `types` 9, `grid` 6, `ghosts` 8, `routes` 16, `markers` 9, `subtype` 7, `cull` 8, `debug` +2). PW는 그대로. 관문 한 번 332초 |
 | 7 | 2026-12-02 | 238 | 7,331 | 3 | 161 | 12 · 34 | 192 | 웹 +2파일 +43(`TabBar` 7, `viewport` 13, `filter` +5, 나머지 18은 "Address the stage 5 review" 커밋의 것. `Shell`은 바꿔 수 그대로), PW `example` 2, `canvas` 7, `structure` 5, `filter` 2. 관문 한 번 392초 |
+| 8 | 2026-12-02 | 243 | 7,401 | 3 | 163 | 17 · 62 | 209 | 웹 +5파일 +56(`RightPanel` 16, `IssuesTab` 6, `Screens` 12, `testids` 18, `contrast` 4), PW `url` 6, `search` 8, `watch` 8, `broken` 2, `a11y` 3, `canvas` +1. 관문 한 번 412초 |
 
 ### 정한 세부
 
@@ -567,16 +569,20 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 7) 서브타입의 React Flow 노드 ID는 처음부터 `subtype:<서브타입 id>`다(P-35. `view()`가 같은 ID를 내도록 옮기는 것은 "Address the stage 6 review" 커밋).
 - (단계 7) 구조 검사의 363 테이블은 `e2e/support/big.ts`(합성 스키마 → `importDdl(…, { modelId: 'big', subjectAreas: false })` → `serializeModel`, OPFS)를 `#/m/./all/table/acct_addr`(전체 탭, 배율 1)로 연다. (마)의 장면 셋(`e2e/support/scenes.ts`)은 부록 E.7의 (a)~(c)를 작은 모델로 쓰고, 선이 없는 `camera` 엔터티를 `#/m/./area/s/table/camera`로 드러내 화면을 놓는다(캔버스 너비는 예제를 먼저 열어 잰다). 장면마다 끝 상자가 DOM에 없음(React Flow가 그리지 않음)과 선의 `<g>`가 있고 캔버스와 겹침을 본다.
 - (단계 7) 시험의 수: `TabBar` 7, `viewport` 13, `filter` +5(`AC-04`), `Shell`은 임시 5의 시험을 "탭 줄과 캔버스" 시험으로 바꿈(수 그대로). PW `example` 2, `canvas` 7, `structure` 5, `filter` 2. 구성요소 시험은 `vi.mock('./canvas/Canvas')`로 캔버스를 대역으로 둔다(2장 5).
+- (단계 8) 리드의 답 **P-36~P-44**(`pending-spec`): P-36 속성 표의 키 칸은 `PK`(P-32의 첫 기본 키)·`FK`(`migratedFrom`)·`AK`(`alternate` 키에 듦)를 그 차례로 공백으로 잇는다(IE는 적지 않는다). P-37 관계 목록은 그 엔터티가 부모나 자식인 관계를 `model.relationships`의 차례로, 이름 설정·범위와 상관없이(상대가 없는 것은 건너뜀) 관계마다 한 줄: 몫("부모"·"자식"·"재귀"), 종류("식별"·"비식별"·"다대다"), 상대 엔터티 버튼(열린 탭의 이름 설정에 따른 이름. 드러내기. 재귀면 자신), 동사구(부모·재귀면 `parentToChild`, 자식이면 `childToParent`). P-38 주제영역 링크는 `entities`에 그 엔터티를 둔 영역을 트리 차례로, 누르면 `revealEntity(E, { tab })`. P-39 `screen-model-error`는 글과 문제 줄(검증 탭과 같은 꼴, `issue-*` 없음). P-40 `screen-no-model`의 두 버튼은 `open-folder`·`open-example`. P-41 오류 경계는 `App` 안의 화면 전체를 감싸는 하나이고 문구는 앞 500자, "다시 읽기"는 경계를 풀고 감시 신호 하나(저장소 동작 `reread`. 폴더를 잃었으면 아무것도 하지 않는다). P-42 처음 열기와 전환의 "읽는 중"은 200 ms 뒤 캔버스 자리에 "`<폴더 이름>` 읽는 중"이고 전환 때는 캔버스 위에 덮는다. P-43 빈 탭은 열린 탭에 엔터티 상자가 없을 때 캔버스 위에 덮고, 필터가 있고 풀면 상자가 생길 때만 `clear-filter`. P-44 구분선은 `ArrowLeft` +16·`ArrowRight` −16, 320~720로 자르고 포인터로 끈다. 기억한 너비도 자른다. 화면에서 `resolveType`을 부르는 곳은 `src/view/types.ts`의 비공개 `resolvedType` 하나이고 `typeText`와 표의 둘째 줄(`physicalTypeText`)이 그것을 쓴다.
+- (단계 8) 오른쪽 패널 `src/ui/right/`: `RightPanel`(탭 둘, 좌우 화살표로 옮김, `tabpanel`), `AttributesTab`(머리: 논리명은 제목, 그 아래 `<dl>`에 물리명(`physical.name`, 없으면 ID. 논리 전용이고 물리명이 없으면 줄 없음), ID, 스키마(있을 때), 범위("논리·물리"·"논리 전용"·"물리 전용"), 정의(있을 때), 그리고 "주제영역" 링크들), `AttrTable`(물리명 칸은 속성의 `physical.name`, 없으면 ID, 그 범위가 논리 전용이면 빈 칸. 타입 칸 첫 줄은 `typeText(…, 'logical')`), `KeyList`(키 종류, 키 ID, 속성 논리명들을 `, `로. AK·IE가 없으면 그리지 않는다), `RelationshipList`, `IssuesTab`(심각도 "오류"·"경고", 자리는 줄이 없으면 `<file>`만(CLI와 같다), 문구는 `lang="en"`), `Resizer`(`aria-valuenow/min/max`, `aria-orientation="vertical"`, 패널 왼쪽 가장자리 8px). 순수 계산은 새 제품 파일 `src/view/panel.ts`(`keyMarks`, `keyLines`, `relationshipLines`, `areasHolding`, `orderedIssues`, `issuePlace`, `severityText`, `ISSUE_LIMIT`). 저장소에 `setRightPanelWidth`(`clampPanelWidth`)와 동작 `reread`를 더했다.
+- (단계 8) 상태 화면 `src/ui/screens/`: `Loading`(읽는 동안만 그려지고 그릴 때마다 제 200 ms를 잰다. 구성요소 시험은 진짜 시간을 쓴다), `NoModel`, `ModelError`, `EmptyTab`(`tabMembers`의 상자 수), `ErrorBoundary`(`role="alert"`. 버튼에 testid 없음). `Shell`의 캔버스 자리는 `ready`면 탭 줄과 `canvas-stage`(캔버스와 빈 탭 덮개), 그 밖에는 상태 화면이고, 읽는 중은 그 위에 덮는다. `theme.ts`는 Design System의 밝은 색과 글자·바탕 쌍 열하나다. `<a>`(React Flow 표시의 링크)와 링크 버튼·패널 탭에도 초점 고리를 더했다.
+- (단계 8) 시험의 수: `RightPanel` 16, `IssuesTab` 6, `Screens` 12, `testids` 18, `contrast` 4(웹의 Vitest 43파일 829개). `TabBar.test.tsx`의 탭 모으기를 `tab-bar` 안으로 좁혔다(오른쪽 패널에도 `role="tab"`이 생겼다). PW `url` 6, `search` 8, `watch` 8, `broken` 2, `a11y` 3, `canvas` +1(AC-20 주제영역 링크). 새 도우미 `e2e/support/logical-copy.ts`(논리 전용 `wish`를 `catalog`에 더한 사본, OPFS 폴더 `logical-copy`). `watch.spec`의 줄 글은 `page.evaluate`에 인자로 ID를 넘겨 되풀이해 본다(닫힘을 넘길 수 없다). 끌어놓은 진짜 폴더는 `os.tmpdir()`의 `mkdtemp`에 예제를 복사해 Node가 고치고 끝나면 지운다. 무시하는 폴더는 쓴 뒤 1.5초를 기다려 `reloads`가 그대로인지 본다. "겹친 신호가 한 번으로 모인다"는 시간에 기대므로 PW에 두지 않았다(단위 `signals.test.ts`).
 
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
 1. ~~`App.tsx`가 제품 이름만 보인다(단계 1 → 3).~~ 단계 3에서 지웠다(`status`에 따라 안내·시작 화면).
 2. ~~시작 화면의 `open-folder`·`open-example`·끌어놓기가 아무것도 하지 않고(끌어놓기는 덮개만 보였다 놓으면 사라진다), `reopen-folder`는 권한 요청(`requestReadAccess`)까지만 하고 허락 뒤 모델을 읽지 않는다(`onFolderGranted`가 빈 함수. 단계 3 → 4).~~ 단계 4에서 지웠다(컨트롤러에 이음).
 3. ~~`__erd.view()`의 `nodes`·`edges`가 빈 배열이다(단계 4 → 6).~~ 단계 6에서 지웠다(`buildView`).
-4. ~~`ready`에서 모델 이름 한 줄만 보인다(단계 4 → 5).~~ 단계 5에서 지웠다(`Shell`). 아래의 `loading`·`no-model`·`model-error` 한 줄은 캔버스 자리로 옮겨 단계 8까지 남는다. 단계 4의 `App.tsx`의 `ModelLine`은 `loading`("`<폴더>` 읽는 중"), `no-model`("`<폴더>`에 model.yaml이 있는 폴더가 없다"), `model-error`("모델을 읽지 못했다")도 한 줄로 보인다(단계 8의 상태 화면이 바꾼다).
+4. ~~`ready`에서 모델 이름 한 줄만 보인다(단계 4 → 5).~~ 단계 5에서 지웠다(`Shell`). ~~아래의 `loading`·`no-model`·`model-error` 한 줄은 캔버스 자리로 옮겨 단계 8까지 남는다.~~ 단계 8에서 지웠다(상태 화면). 단계 4의 `App.tsx`의 `ModelLine`은 `loading`("`<폴더>` 읽는 중"), `no-model`("`<폴더>`에 model.yaml이 있는 폴더가 없다"), `model-error`("모델을 읽지 못했다")도 한 줄로 보인다(단계 8의 상태 화면이 바꾼다).
 5. ~~캔버스 자리에 열린 탭 이름 한 줄(단계 5 → 7).~~ 단계 7에서 지웠다(탭 줄과 캔버스). `loading`·`no-model`·`model-error`의 한 줄은 단계 8까지 남는다.
 6. ~~`fit-view`가 아무것도 하지 않는다(단계 5 → 7).~~ 단계 7에서 지웠다(저장소의 `fitView` → 캔버스가 맞춘다).
-7. 오른쪽 패널이 너비만 있는 빈 상자다(단계 5 → 8). `issues-button`은 상태 `rightTab`만 바꾼다.
+7. ~~오른쪽 패널이 너비만 있는 빈 상자다(단계 5 → 8). `issues-button`은 상태 `rightTab`만 바꾼다.~~ 단계 8에서 지웠다(속성·검증 탭과 구분선).
 8. ~~드러내기의 가운데 두기는 상태 `focus`에 요청만 남긴다(단계 5 → 7).~~ 단계 7에서 지웠다(캔버스가 `focus`를 받아 가운데 둔다).
 
 ### 깨뜨려 확인한 것
@@ -620,6 +626,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 5) 관문 `5` 한 번 330초(`pnpm test` 159초, `test:e2e` 134초). 웹의 Vitest 27파일 554개는 합쳐 약 3초. 새 PW 시험 일곱은 1.1~4.6초씩이고 `test:e2e`의 나머지는 앞 단계와 같은 시험 전의 SYN 기다림이다. 첫 관문 둘은 0초에 멈췄다: 시험 글의 `physical:\n`·`dictionaries:\n`이 경로 무늬 `[A-Za-z]:\\`에 걸렸고(`withSchema`와 줄 배열로 고쳤다), 한 번은 JSON 보고서를 쓴 `.vitest/`가 남아 있었다(지웠다).
 - (단계 6) 관문 `6` 한 번 332초(`pnpm test` 162초, `test:e2e` 133초). 웹의 `src/view` 11파일 111개는 합쳐 1초 안쪽이다. `test:e2e`는 앞 단계와 같은 시험 전의 SYN 기다림이다(PW 시험은 바뀌지 않았다).
 - (단계 7) 관문 `7` 한 번 392초(`pnpm test` 161초, `test:e2e` 192초). 웹 Vitest의 새 시험은 합쳐 1초 안쪽이다. 새 PW 시험 16개 가운데 363 테이블을 OPFS에 쓰는 것 다섯(`structure` 넷, `filter` 하나)이 각 13~15초이고(쓰기와 읽기), 나머지는 1~4초다. `test:e2e`의 나머지는 앞 단계와 같은 시험 전의 SYN 기다림이다.
+- (단계 8) 관문 `8` 한 번 412초(`pnpm test` 163초, `test:e2e` 209초). 웹 Vitest의 새 시험 다섯 파일은 합쳐 약 2초(`Screens`의 읽는 중 시험이 진짜 200 ms를 기다린다). 새 PW 시험 가운데 `search`의 363 테이블 시험이 약 12초, `watch`의 훑기 시험이 약 7초, 나머지는 2~4.5초다. 첫 관문은 0초에 멈췄다: `IssuesTab.test.tsx`의 정규식 `yaml:\d`가 로컬 경로 무늬(`[A-Za-z]:\`)에 걸려 `(:[0-9]+){2}`로 고쳤다.
 
 ### 의존성과 라이선스 (단계 1)
 
@@ -657,8 +664,9 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 6 리뷰) 관문 `7` 한 번 392초(`pnpm test` 161초, `test:e2e` 192초), Vitest 238파일 7,345 통과(+14: `nodes` +3, `subtype` +6, `routes` +4, `markers` +1), PW 34. 첫 관문은 0초에 멈췄다: 시험의 `physical:\n` 글이 관문의 로컬 경로 무늬(`[A-Za-z]:\\`)에 걸려 `lines(…)`로 바꿨다.
 - 계획 리뷰 1회차(Codex, REVISE 7건) 반영(2026-12-02): 관문 7의 루트 설정은 더한 줄만, 관문 8의 판 세기는 `packages:` 절만, 단계 3에서 `reopen-folder`를 권한 요청까지 진짜로 이음과 G1의 주소 단언을 단계 5로, AC-28의 목록·검색·주소 브라우저 사례(단계 8), 스펙 이관과 다시 고정의 절차(10.0), P-02의 표시 이름과 P-03의 두 사례, `test-setup.ts`와 시험의 정리 규칙(2장 16).
 - 계획 리뷰 2회차(Codex, REVISE 2건) 반영(2026-12-02): FR-19의 이름을 `src/fs/` 안에만 두고 상태·화면은 `requestReadAccess`·`queryReadAccess`·`getOpfsRoot` 같은 중립 이름만 씀(2장 2·17, 3.3~3.6, 4.1. 컨트롤러의 `win`에서 `showDirectoryPicker`도 뺐다), P-03 (나)를 `about:blank`의 CDP `Storage.clearDataForOrigin`(IndexedDB만)으로 바꾸고 `deleteDatabase`와 IndexedDB의 `versionchange` 닫기를 뺌(9.4, 관문 10).
+- (단계 8) **P-36~P-44**(`pending-spec`): 오른쪽 패널·상태 화면의 아홉 해석(Q1~Q9)을 물었고 모두 제안대로 답을 받았다(위 "정한 세부"). 구조 물음(`resolveType`을 부르는 자리)도 제안대로 `src/view/types.ts`의 비공개 함수 하나다. 계획과 달라진 점: 새 제품 파일 `src/view/panel.ts`·`src/ui/right/AttrTable.tsx`·`KeyList.tsx`·`RelationshipList.tsx`, 시험 도우미 `e2e/support/logical-copy.ts`. `a11y.spec`의 셋째 시험은 처음에 `role="status"`가 하나라고 보았으나 띠가 없는 첫 화면에서는 0이라 그 단언을 빼고 `lang`만 본다(띠의 역할은 단위 시험이 본다). `broken.spec`의 오류 수는 1로 두었으나 빠진 엔터티를 가리키는 참조 오류도 세어져 6이라, 버튼 글이 상태의 수와 같은지와 `tag.yaml:3:1 [schema]` 줄을 본다.
 
 ---
 
 Last Updated: 2026-12-02
-Status: 🔄 In Progress (단계 7/10 완료)
+Status: 🔄 In Progress (단계 8/10 완료)

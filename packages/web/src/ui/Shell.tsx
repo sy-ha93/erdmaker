@@ -1,13 +1,17 @@
 import { Canvas } from './canvas/Canvas';
 import { LeftPanel } from './LeftPanel';
 import { Notices } from './Notices';
+import { RightPanel } from './right/RightPanel';
+import { EmptyTab } from './screens/EmptyTab';
+import { Loading } from './screens/Loading';
+import { ModelError } from './screens/ModelError';
+import { NoModel } from './screens/NoModel';
 import { useApp } from './store-context';
 import { TabBar } from './TabBar';
 import { TopBar } from './TopBar';
 
 /** The four regions of an opened folder (FR-10, Design System). */
 export function Shell() {
-  const width = useApp((state) => state.rightPanelWidth);
   return (
     <div className="app-shell" data-testid="app-shell">
       <TopBar />
@@ -17,42 +21,31 @@ export function Shell() {
         <main className="canvas-region" data-testid="canvas-region">
           <CanvasPlace />
         </main>
-        <aside
-          className="right-panel"
-          data-testid="right-panel"
-          style={{ width }}
-        />
+        <RightPanel />
       </div>
     </div>
   );
 }
 
-/**
- * The canvas region: the tab bar and the canvas once a model is shown;
- * until the state screens come (stage 8), what is happening in one line.
- */
+/** The canvas region: the tab bar and the canvas, or a state screen (FR-16). */
 function CanvasPlace() {
   const status = useApp((state) => state.status);
-  const text = useApp((state) => {
-    const folder = state.folder?.name ?? '';
-    switch (state.status) {
-      case 'loading':
-        return `${folder} 읽는 중`;
-      case 'no-model':
-        return `${folder}에 model.yaml이 있는 폴더가 없다`;
-      case 'model-error':
-        return '모델을 읽지 못했다';
-      default:
-        return '';
-    }
-  });
-  if (status === 'ready') {
-    return (
-      <>
-        <TabBar />
-        <Canvas />
-      </>
-    );
-  }
-  return <p className="canvas-place">{text}</p>;
+  const switching = useApp((state) => state.switching !== null);
+  const reading = status === 'loading' || switching;
+  return (
+    <div className="canvas-place">
+      {status === 'ready' && (
+        <>
+          <TabBar />
+          <div className="canvas-stage">
+            <Canvas />
+            <EmptyTab />
+          </div>
+        </>
+      )}
+      {status === 'no-model' && <NoModel />}
+      {status === 'model-error' && <ModelError />}
+      {reading && <Loading />}
+    </div>
+  );
 }

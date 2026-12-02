@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { change, openApp, renderWith, tearDownApps } from '../testing/app';
@@ -12,9 +12,9 @@ vi.mock('./canvas/Canvas', () => ({
 
 afterEach(tearDownApps);
 
-/** The tab bar's tabs as `data-testid`s, in order. */
+/** The tab bar's tabs as `data-testid`s, in order (the right panel has tabs too). */
 const tabIds = () =>
-  screen
+  within(screen.getByTestId('tab-bar'))
     .getAllByRole('tab')
     .map((element) => element.getAttribute('data-testid'));
 

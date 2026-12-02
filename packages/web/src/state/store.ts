@@ -25,6 +25,13 @@ export { ALL_TAB } from './tabs';
 
 /** The right panel's width when nothing is remembered (FR-10). */
 export const RIGHT_PANEL_WIDTH = 420;
+/** How narrow and how wide the right panel can be dragged (FR-10). */
+export const RIGHT_PANEL_MIN = 320;
+export const RIGHT_PANEL_MAX = 720;
+
+/** A right panel width kept within its bounds (P-44). */
+export const clampPanelWidth = (width: number): number =>
+  Math.min(RIGHT_PANEL_MAX, Math.max(RIGHT_PANEL_MIN, Math.round(width)));
 
 /**
  * A remembered picked folder the start screen offers to open again (FR-03
@@ -54,6 +61,8 @@ export interface AppActions {
   selectModel(dir: string): Promise<void>;
   /** Asks again for the lost folder and opens it (FR-07 "다시 열기"). */
   reopenLost(): Promise<void>;
+  /** Reads the opened folder again, as one watch signal (P-41 "다시 읽기"). */
+  reread(): Promise<void>;
 }
 
 /** The right panel's tabs (FR-15). */
@@ -127,6 +136,8 @@ export interface AppState extends AppActions {
   fitView(): void;
   /** What the canvas's viewport is at (FR-14 "단계"). */
   setZoom(zoom: number, tier: AppState['tier']): void;
+  /** Sets the right panel's width, kept within 320~720 (FR-10). */
+  setRightPanelWidth(width: number): void;
 }
 
 export type AppStore = StoreApi<AppState>;
@@ -212,6 +223,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       openDropped: actions.openDropped ?? nothing,
       selectModel: actions.selectModel ?? nothing,
       reopenLost: actions.reopenLost ?? nothing,
+      reread: actions.reread ?? nothing,
 
       async reopenRemembered() {
         const remembered = get().remembered;
@@ -303,6 +315,11 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       setZoom(zoom, tier) {
         const state = get();
         if (state.zoom !== zoom || state.tier !== tier) set({ zoom, tier });
+      },
+
+      setRightPanelWidth(width) {
+        const rightPanelWidth = clampPanelWidth(width);
+        if (get().rightPanelWidth !== rightPanelWidth) set({ rightPanelWidth });
       },
     };
   });

@@ -161,6 +161,30 @@ test.describe('AC-18·AC-19·AC-20·AC-25 캔버스', () => {
     expect(await ghosts()).toEqual([]);
   });
 
+  test('AC-20: a ghost chosen in sales shows its area link, which opens that area with it chosen', async ({
+    page,
+  }) => {
+    await openArea(page, 'sales');
+    await page.getByTestId('ghost-category').click();
+    await whenIdle(page);
+    await expect(page.getByTestId('entity-header')).toContainText('카테고리');
+    await page.getByTestId('entity-area-link-catalog').click();
+    await expect
+      .poll(async () => {
+        const state = await idleState(page);
+        return [state.activeTab, state.selection];
+      })
+      .toEqual(['catalog', { entity: 'category' }]);
+    await expect(page.getByTestId('tab-area-catalog')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByTestId('node-category')).toHaveAttribute(
+      'data-selected',
+      'true',
+    );
+  });
+
   test('AC-25: the canvas parts are there, and clicking a box selects it, the background lets go', async ({
     page,
   }) => {

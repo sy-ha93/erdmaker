@@ -33,6 +33,27 @@ function domainOf(model: ReadonlyModel, id: string) {
 }
 
 /**
+ * What the core resolves the attribute's type to for the model's DBMS. The
+ * screen's only call of `resolveType` (appendix E.1, P-44): the canvas's
+ * type text and the attribute table's second line share it.
+ */
+function resolvedType(model: ReadonlyModel, attribute: Attribute) {
+  return resolveType(model, attribute, dbmsOf(model));
+}
+
+/**
+ * The attribute table's second type line (FR-15): the physical type's text
+ * when the core resolves one, else `undefined`.
+ */
+export function physicalTypeText(
+  model: ReadonlyModel,
+  attribute: Attribute,
+): string | undefined {
+  const resolved = resolvedType(model, attribute);
+  return resolved.kind === 'physical' ? resolved.text : undefined;
+}
+
+/**
  * An attribute's type text on the canvas (appendix E.1). The logical view
  * shows the domain's name (its ID when the dictionary lacks it), else the
  * logical type; the physical view shows what `resolveType` gives for the
@@ -49,7 +70,7 @@ export function typeText(
     }
     return attribute.type === undefined ? '' : logicalTypeText(attribute.type);
   }
-  const resolved = resolveType(model, attribute, dbmsOf(model));
+  const resolved = resolvedType(model, attribute);
   if (resolved.kind === 'physical') return resolved.text;
   if (resolved.kind === 'logical') return logicalTypeText(resolved.type);
   return '';

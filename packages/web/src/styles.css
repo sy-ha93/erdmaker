@@ -250,15 +250,250 @@ button {
   background-size: 20px 20px;
 }
 
-.canvas-place {
-  margin: 16px;
+.canvas-place,
+.canvas-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The state screens (FR-16) in the canvas region, or over the canvas. */
+.state-screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  overflow: auto;
+  color: #5a6577;
+  text-align: center;
+}
+
+.state-screen p {
+  margin: 0;
+}
+
+.state-screen.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: rgb(246 248 251 / 0.9);
+}
+
+.state-screen .issue-list {
+  max-width: 720px;
+  text-align: left;
+}
+
+.state-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* The right panel (FR-15) and its divider (FR-10). */
+.right-panel {
+  position: relative;
+  display: flex;
+  flex: none;
+  min-width: 0;
+  border-left: 1px solid #dde3ec;
+  background: #ffffff;
+}
+
+.right-panel-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  z-index: 20;
+  width: 8px;
+  cursor: col-resize;
+}
+
+.right-panel-resizer:focus-visible {
+  outline: 2px solid #3868e9;
+  outline-offset: -2px;
+}
+
+.right-panel-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.panel-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid #dde3ec;
+}
+
+.panel-content {
+  flex: 1;
+  padding: 12px;
+  overflow: auto;
+}
+
+.panel-empty,
+.panel-more {
+  margin: 0;
   color: #5a6577;
 }
 
-.right-panel {
-  flex: none;
-  border-left: 1px solid #dde3ec;
-  background: #ffffff;
+.panel-more {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.entity-header-name {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.entity-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+}
+
+.entity-facts dt {
+  color: #5a6577;
+  font-size: 12px;
+}
+
+.entity-facts dd {
+  margin: 0;
+}
+
+.entity-areas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.entity-areas-label {
+  color: #5a6577;
+  font-size: 12px;
+}
+
+.link-button {
+  min-height: 36px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #2f5bd6;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-button:focus-visible,
+.tab-button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #3868e9;
+  outline-offset: -2px;
+}
+
+.attr-table {
+  width: 100%;
+  margin: 12px 0;
+  border-collapse: collapse;
+}
+
+.attr-table th,
+.attr-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid #dde3ec;
+  text-align: left;
+  vertical-align: top;
+}
+
+.attr-table th {
+  color: #5a6577;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.attr-table tr[data-highlighted='true'] td {
+  background: #e9effd;
+}
+
+.attr-key {
+  color: #5a6577;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.attr-type span {
+  display: block;
+}
+
+.attr-type-physical {
+  color: #5a6577;
+  font-size: 11px;
+}
+
+.panel-section-title {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.key-list,
+.relationship-list,
+.issue-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key-line,
+.relationship-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.key-kind,
+.relationship-role,
+.relationship-kind {
+  color: #5a6577;
+  font-size: 12px;
+}
+
+.issue-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid #dde3ec;
+}
+
+.issue-severity {
+  font-weight: 700;
+}
+
+.issue-row.error .issue-severity {
+  color: #6b4500;
+}
+
+.issue-place {
+  color: #5a6577;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.issue-rule {
+  color: #5a6577;
 }
 
 .tree,

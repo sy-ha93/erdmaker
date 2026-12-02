@@ -1,6 +1,7 @@
 import { useRef, type DragEvent, type ReactNode } from 'react';
 import type { AppStore } from '../state/store';
 import { DropOverlay } from './DropOverlay';
+import { ErrorBoundary } from './screens/ErrorBoundary';
 import { Shell } from './Shell';
 import { StartScreen } from './StartScreen';
 import { StoreContext, useApp } from './store-context';
@@ -9,7 +10,9 @@ import { UnsupportedScreen } from './UnsupportedScreen';
 export function App({ store }: { store: AppStore }) {
   return (
     <StoreContext value={store}>
-      <Screen />
+      <ErrorBoundary onReread={() => void store.getState().reread()}>
+        <Screen />
+      </ErrorBoundary>
     </StoreContext>
   );
 }
