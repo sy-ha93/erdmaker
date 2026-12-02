@@ -1,12 +1,12 @@
 # F09 `web-viewer` 구현 계획
 
-**작성일**: 2026-12-02 (계획 리뷰 1회차 반영: Codex REVISE 7건과 리드의 판정)
+**작성일**: 2026-12-02 (계획 리뷰 1회차(Codex REVISE 7건)와 2회차(2건) 반영)
 **스펙**: [docs/specs/web-viewer.md](../specs/web-viewer.md) (FR-01~FR-21, AC-01~AC-30, 결정 1~29), [부록](../specs/web-viewer-appendix.md) A~I. 고정한 커밋은 `docs/handoff/web-viewer-spec.txt`(`2ea6aa1`. 단계 10에서 리드가 다시 고정한다. 4장 10.0)
 **분석 보고서**: [docs/analysis/web-viewer.md](../analysis/web-viewer.md) (W1~W17은 스펙에 들어갔다. D-07) · **결정 기록**: [docs/decisions/web-viewer.md](../decisions/web-viewer.md) (D-00~D-08)
 **브랜치**: `feature/web-viewer` · **기준 커밋**: `docs/handoff/web-viewer-base.txt`(`e28d64d`, F08을 병합한 `main`)
 **기준선**: `CLAUDE.md`의 값(테스트 파일 200개, 6,572 통과, 3 건너뜀, `pnpm test` 약 156초)을 관문에 적었다. 리드가 단계 0에서 `pre`를 겹치지 않게 돌려 확인하고, 다르면 관문의 `BASE`와 이 줄을 고친다
-**리드의 답**: `docs/handoff/web-viewer-pending-spec.md`의 P-01~P-06(2026-12-02). 이 계획은 그 답을 따른다(6장 "스펙에서 걸린 것")
-**상태**: ⏳ 계획 (리뷰 2회차 전)
+**리드의 답**: `docs/handoff/web-viewer-pending-spec.md`의 P-01~P-06(2026-12-02. P-03은 2회차에 고쳐졌다). 이 계획은 그 답을 따른다(6장 "스펙에서 걸린 것")
+**상태**: ⏳ 계획 (리뷰 3회차 전)
 
 스펙과 분석이 다르면 스펙을 따른다. 분석에서 지금도 쓰는 것은 1장(시제품이 돌린 것), 3장(통합 사실. 아래 2장 "계획에서 정한 것"으로 옮겼다), 4장(코어의 공개 이름과 시험이 다시 쓸 것), 5장(예제의 숫자), 7장(위험)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 절로 스펙을 찾아 읽는다.
 
@@ -20,7 +20,7 @@
 4. 스펙(`docs/specs/web-viewer.md`, `docs/specs/web-viewer-appendix.md`), 분석 보고서, `packages/core/`·`packages/cli/`·`packages/mcp/`(한 글자도. AC-27), `format/`, `spikes/`를 고쳐야 통과한다. **구현자는 이것들을 어떤 경우에도 고치지 않는다**(스펙에 답을 옮기는 것은 리드의 일이다. 4장 10.0). `spikes/`는 추적되지 않는 폴더다. 읽지도 쓰지도 스테이징하지도 않는다(해시가 `docs/handoff/web-viewer-spikes-before.sha256`에 있다).
 5. 앞 기능의 테스트(`docs/handoff/web-viewer-prior-tests.list`의 204개)를 고쳐야 통과한다.
 6. 의존성을 더해야 한다(FR-01의 목록 밖. `globals`, `fake-indexeddb`, `jsdom`, `vite-plugin-pwa`, `idb-keyval`, `elkjs`, `isomorphic-git`은 더하지 않는다).
-7. React Flow 13.0.3, happy-dom 21, Playwright 1.65가 분석 3장·스펙 2장과 다르게 돈다(예: `ViewportPortal`의 좌표, `onlyRenderVisibleElements`의 동작, `getInstallabilityErrors`의 값).
+7. React Flow 13.0.3, happy-dom 21, Playwright 1.65가 분석 3장·스펙 2장과 다르게 돈다(예: `ViewportPortal`의 좌표, `onlyRenderVisibleElements`의 동작, `getInstallabilityErrors`의 값, CDP `Storage.clearDataForOrigin`의 동작).
 
 리드의 답은 `docs/handoff/web-viewer-pending-spec.md`에 번호를 붙여 모은다(F08의 `mcp-server-pending-spec.md`와 같은 꼴: 항목마다 자리(FR·AC·부록), 답, 물은 단계). 답은 받은 때부터 스펙의 일부로 따른다. **스펙 파일에 옮기는 것은 단계 10의 첫 일(10.0)이고 리드가 한다**: 리드의 커밋 하나가 답과 승인한 AC 좁히기만 본문·부록에 옮기고, 리드가 `web-viewer-spec.txt`를 그 커밋으로 다시 고정한 뒤 관문 10을 다시 돈다. 관문은 언제나 고정한 커밋과 견주며 스펙의 변경을 통째로 허용하는 길은 없다. 구현자는 답을 받으면 그 항목 번호를 7장 "멈추고 물은 것"에 적는다.
 
@@ -36,7 +36,7 @@
 | --- | --- | --- |
 | FR-01 | 패키지, 의존성, 스크립트, Vite·TS·ESLint·Prettier·Vitest·Playwright 설정, CI `e2e` | 1(`package`, `boot`, PW `boot`). 관문의 8이 설정을 본다 |
 | FR-02 | 브라우저 어댑터, 경로, 한도, `probeRoot` | 2(`path`, `handle-fs`, `probe`, PW `adapter`) |
-| FR-03 | 여는 길 넷, 기억, 권한, 공용 사전의 띠 | 3(`open`, `StartScreen`. `reopen-folder` → `requestPermission`까지), 4(`controller`, `notices`), 5(PW `reopen`, `dictionary`), 4(PW `drop`) |
+| FR-03 | 여는 길 넷, 기억, 권한, 공용 사전의 띠 | 3(`open`, `StartScreen`. `reopen-folder` → 파일 층의 `requestReadAccess`까지), 4(`controller`, `notices`), 5(PW `reopen`, `dictionary`), 4(PW `drop`) |
 | FR-04 | 예제 번들과 열기 | 2(`example-bundle`), 3(`open`), 4(`controller`), 7(PW `example`) |
 | FR-05 | 시작 화면과 안내 화면 | 3(`StartScreen`, PW `unsupported`) |
 | FR-06 | 모델 고르기·읽기·보이기·전환, IDEF1X 띠 | 4(`controller`), 5(PW `models`) |
@@ -52,7 +52,7 @@
 | FR-16 | 상태 화면, 명암, 키보드, 크기, 글 | 3(시작·안내), 8(`Screens`, `contrast`, `testids`, PW `a11y`) |
 | FR-17 | 매니페스트, 서비스 워커, 버전 | 9(`pwa-build`, PW `pwa`) |
 | FR-18 | `window.__erd` | 4(`debug`. `view()`는 단계 6까지 임시), 6(`view()`) |
-| FR-19 | 경계 검사 | 2(`boundary`) |
+| FR-19 | 경계 검사 | 2(`boundary`. 단계 3부터 상태·화면은 파일 층의 중립 이름만. 2장 17), 관문 10의 이름 뒷받침 검사 |
 | FR-20 | 테스트 전부 | 1~9. 성능은 9(PW `perf`), `agent-browser`는 리드(단계 10 뒤), 사람은 부록 H |
 | FR-21 | 문서 | 10 |
 
@@ -72,7 +72,7 @@ AC 하나는 단계 하나에서 닫는다. "먼저"는 그 단계 전에 그 AC
 | AC-06 | `e2e/pwa.spec.ts`(P-03의 두 사례 모두) | | 9 | |
 | AC-07 | — | | 10 뒤 | **사람 H4**(리드가 사용자와) |
 | AC-08 | `e2e/drop.spec.ts` | | 4 | |
-| AC-09 | `src/ui/StartScreen.test.tsx`, `e2e/reopen.spec.ts` | 3(`StartScreen`: 진짜로 이은 `reopen-folder` → `requestPermission`) | 5 | |
+| AC-09 | `src/ui/StartScreen.test.tsx`, `e2e/reopen.spec.ts` | 3(`StartScreen`: 진짜로 이은 `reopen-folder` → `requestReadAccess`) | 5 | |
 | AC-10 | — | | 10 뒤 | **사람 H1, H2** |
 | AC-11 | `src/fs/watch.test.ts`, `src/state/signals.test.ts`, `src/state/reload.test.ts`, `e2e/watch.spec.ts` | 3(`watch`, `signals`), 4(`reload`) | 8 | 리드 AB S5 |
 | AC-12 | `src/boundary.test.ts` | | 2(자동 몫) | 리드: 모든 PW·AB가 세 길로 들어가는지 단계 10 뒤 확인 |
@@ -123,7 +123,7 @@ AC 하나는 단계 하나에서 닫는다. "먼저"는 그 단계 전에 그 AC
 | # | 항목 | 고른 것 | 이유 |
 | --- | --- | --- | --- |
 | 1 | 폴더 | FR-01의 다섯(`src/fs/`, `src/state/`, `src/view/`, `src/ui/`, `src/debug.ts`)에 더해: `src/testing/`(단위 시험 도우미. 제품 코드가 가져오지 않는다. `boundary.test.ts`가 본다), `src/test-setup.ts`(16), `build/`(Vite 플러그인이 부르는 Node 모듈: `example.ts`, `sw.ts`), `public/`, `e2e/`와 `e2e/support/`, `e2e/perf/`. 가짜 핸들은 스펙대로 `src/fs/testing/fake-handle.ts` | AC-30의 시험이 `vite.config.ts`를 가져오면 플러그인까지 딸려 온다(분석 3.5). `build/`는 `tsconfig.json`의 `include`(`src`)에 들지 않아 화면의 빌드에 끼지 않는다 |
-| 2 | 상태의 틀 | zustand의 `createStore`(vanilla) 하나에 부록 F의 `state()`가 요약하는 값을 둔다. 상태를 바꾸는 일(폴더 열기, 모델 고르기, 다시 읽기, 기억 쓰기, 세대)은 **컨트롤러**(`src/state/controller.ts`의 `createController(deps)`)가 맡고, React는 선택자로 구독만 한다. 컨트롤러가 받는 `deps`: `kv`(부록 C의 `KeyValueStore`), `win`(`isSecureContext`, `showDirectoryPicker`, `location`, `history`, `addEventListener`), `doc`(`visibilityState`, 이벤트), `clock`(`setTimeout`·`clearTimeout`·`now`), `frames`(두 프레임을 기다리는 함수), `opfsRoot()`, `fsFor(handle)`(기본 `createHandleFileSystem`), `watch`(기본 `watchFolder`), `fetchExample()`. 컨트롤러는 `dispose()`를 가진다: 감시를 멈추고, `win`·`doc`에 건 듣는 것을 모두 떼고, 예약한 일(모으기, 훑기, 기억 쓰기, 300 ms 다시 읽기)을 모두 물린다 | 단위 시험이 모든 바깥(시계, 문서, 핸들, IndexedDB, 감시)을 대역으로 바꾼다(부록 I.2). React 밖의 `window.__erd`, 주소, 감시가 같은 저장소를 본다(결정 2). `dispose()`는 시험의 정리(16)가 쓴다 |
+| 2 | 상태의 틀 | zustand의 `createStore`(vanilla) 하나에 부록 F의 `state()`가 요약하는 값을 둔다. 상태를 바꾸는 일(폴더 열기, 모델 고르기, 다시 읽기, 기억 쓰기, 세대)은 **컨트롤러**(`src/state/controller.ts`의 `createController(deps)`)가 맡고, React는 선택자로 구독만 한다. 컨트롤러가 받는 `deps`: `kv`(부록 C의 `KeyValueStore`), `win`(`isSecureContext`, `location`, `history`, `addEventListener`. 파일 API의 속성은 읽지 않는다), `doc`(`visibilityState`, 이벤트), `clock`(`setTimeout`·`clearTimeout`·`now`), `frames`(두 프레임을 기다리는 함수), 그리고 **파일 층 `files`**(기본값은 모두 `src/fs/`가 내보내는 것: `isSupported(win)`, `pickFolder(win)`, `folderFromDrop(items)`, `queryReadAccess(handle)`, `requestReadAccess(handle)`, `getOpfsRoot()`, `openOpfs(name)`, `copyExample(json, root)`, `probeRoot(root)`, `fsFor(handle)`(= `createHandleFileSystem`), `watch`(= `watchFolder`)), `fetchExample()`. 컨트롤러는 `dispose()`를 가진다: 감시를 멈추고, `win`·`doc`에 건 듣는 것을 모두 떼고, 예약한 일(모으기, 훑기, 기억 쓰기, 300 ms 다시 읽기)을 모두 물린다 | 단위 시험이 모든 바깥(시계, 문서, 핸들, IndexedDB, 감시)을 대역으로 바꾼다(부록 I.2). React 밖의 `window.__erd`, 주소, 감시가 같은 저장소를 본다(결정 2). 파일 API의 이름은 `src/fs/` 안에만 있다(17). `dispose()`는 시험의 정리(16)가 쓴다 |
 | 3 | 단위 시험의 어댑터 | 컨트롤러 시험의 어댑터는 `@erdmaker/core`의 `createMemoryFileSystem`(빌드한 코어) 위에 둔다. 코어 원본의 `testing/` 도우미가 만든 어댑터를 컨트롤러에 주지 않는다. 미룬 약속 어댑터(`src/testing/deferred-fs.ts`)는 그 위를 감싼다 | 코어 원본과 빌드가 각각 `FileNotFoundError`를 가져, 원본의 어댑터가 던진 것을 빌드의 `loadModel`이 `instanceof`로 알아보지 못한다(F08 계획 2장 5) |
 | 4 | 시간 | 단위 시험은 `vi.useFakeTimers()`를 쓰지 않고 `deps.clock`에 가짜 시계(`src/testing/clock.ts`: `advance(ms)`가 차례로 울린다, `pending()`이 남은 예약 수)를 준다. 두 프레임도 대역(`frames`)이다 | 부록 I.3의 `T + 2,999`·`T + 3,000`·`T + 3,299`·`T + 3,300` 같은 경계를 흔들림 없이 본다. zustand·React가 실제 타이머를 쓰는 것과 섞이지 않는다 |
 | 5 | 캔버스와 구성요소 시험 | 구성요소 시험(`*.test.tsx`)은 캔버스를 그리지 않는다: `src/ui/canvas/Canvas.tsx`를 `vi.mock`으로 `<div data-testid="canvas-stub">`로 바꾼다. 부록 D에서 확인이 "PW"인 것은 구성요소 시험이 단언하지 않는다 | 스펙 FR-20 "캔버스는 여기서 그리지 않는다(자리만 대역)" |
@@ -133,11 +133,12 @@ AC 하나는 단계 하나에서 닫는다. "먼저"는 그 단계 전에 그 AC
 | 9 | 설정의 세부 | `vite.config.ts`: `build.chunkSizeWarningLimit: 1000`(코드 나누기를 하지 않는다). `playwright.config.ts`: `reuseExistingServer: false`, `retries: 0`, `forbidOnly: !!process.env.CI`, `timeout: 60_000`, `outputDir: 'test-results'`, 리포터 `list`. 프로젝트 `perf`는 파일 하나(`perf.spec.ts`)라 기본 설정에서도 작업자 하나로 돈다. `workers`를 프로젝트에 적는 것이 타입에서 막히면(시제품이 `as never`로 넘겼다) 적지 않고 파일 안에서 `test.describe.configure({ mode: 'serial' })`로 둔다. ESLint의 `public/sw.js` 블록은 전역을 손으로 적는다(`self`, `caches`, `fetch`, `Request`, `Response`, `URL`, `console`. `globals` 패키지를 더하지 않는다). 기준에 있는 `globalIgnores`의 `'spikes/**'`는 그대로 둔다(새로 더하는 줄에는 `spikes`를 쓰지 않는다). SW 틀의 자리 표시는 글자 `'__ERDMAKER_VERSION__'`, `'__ERDMAKER_FILES__'`다(식별자로 두면 `no-undef`. 분석 3.4). 어댑터가 잡아서 다른 오류로 던질 때는 `new Error(…, { cause })`(`preserve-caught-error`) | 분석 3.4~3.6 |
 | 10 | 예제 JSON | `build/example.ts`의 `exampleJson(dir)`이 `format/v0/examples/shop` 아래 파일을 모두 읽어 경로의 코드 단위 순으로 `{ 경로: 글 }`을 낸다(Node `readFileSync(…, 'utf8')`. BOM을 떼지 않는다). 개발 서버는 미들웨어로 `/example-shop.json`, 빌드는 `emitFile`로 `example-shop.json` | FR-04. 분석 3.5에서 두 길을 확인했다 |
 | 11 | 서비스 워커의 등록 | `src/pwa.ts`의 `registerServiceWorker()`가 `import.meta.env.PROD`일 때만 `navigator.serviceWorker.register('./sw.js')`. 실패는 조용히 넘긴다(`console.warn` 한 줄) | FR-17. `navigator.serviceWorker`는 FR-19의 금지 목록에 없다 |
-| 12 | 기억의 저장소 | `src/state/kv.ts`에 인터페이스와 메모리 구현(`createMemoryKeyValueStore`. 단위 시험이 쓴다). IndexedDB 구현은 `src/fs/idb.ts`의 `createIdbKeyValueStore()`(DB `erdmaker` 버전 1, 저장소 `kv`). 열기가 거부되면 `get`은 `undefined`, `put`은 아무것도 하지 않는다. 연결에 `versionchange`가 오면 닫는다(P-03의 `deleteDatabase`가 막히지 않게) | 부록 C "IndexedDB를 못 쓰면 기억 없이 돈다". `indexedDB`는 `src/fs/`에만(FR-19) |
+| 12 | 기억의 저장소 | `src/state/kv.ts`에 인터페이스와 메모리 구현(`createMemoryKeyValueStore`. 단위 시험이 쓴다). IndexedDB 구현은 `src/fs/idb.ts`의 `createIdbKeyValueStore()`(DB `erdmaker` 버전 1, 저장소 `kv`). 열기가 거부되면 `get`은 `undefined`, `put`은 아무것도 하지 않는다 | 부록 C "IndexedDB를 못 쓰면 기억 없이 돈다". `indexedDB`는 `src/fs/`에만(FR-19) |
 | 13 | 감시와 모으기의 나눔 | `src/fs/watch.ts`의 `watchFolder(root, onSignal, deps)`는 **신호를 내는 것**까지(감시·거르기·`errored`·훑기·서명. 종류를 `onKind('observer'\|'polling'\|'off')`로 알린다). **모으기**(300 ms, 가장 길게 2초, 다시 읽는 동안 온 신호의 줄 세우기, `visibilitychange`·`focus`)는 `src/state/signals.ts`의 `createSignalCollector(deps)`다. 둘 다 멈추는 함수를 돌려준다 | 파일 API는 `src/fs/`, 시간 규칙은 `src/state/`에 있어 FR-19와 시험이 각각 닫힌다 |
 | 14 | `pnpm test`에 더하는 시간 (목표) | +15초 이하. 웹의 단위·구성요소 시험은 메모리 어댑터와 예제(29 파일)만 쓴다. 363 테이블은 PW에서만 쓴다(단위의 검색 한도 시험은 합성 엔터티 60개를 손으로 만든다) | `pnpm test`는 이미 약 2분 40초다 |
 | 15 | PW의 픽스처 | 363 테이블 모델은 시험 안에서 만든다(`e2e/support/big.ts`: `syntheticDdl(syntheticSchema(SYNTHETIC_SEED, 363, schemas), 'postgresql')` → `importDdl(…, { modelId: 'big', modelName: 'big', subjectAreas: false })` → `serializeModel`). 파일을 저장소에 두지 않는다. OPFS에 쓰는 것은 `page.evaluate`가 `navigator.storage.getDirectory()`로 한다(시험 코드이므로 FR-19의 대상이 아니다) | 분석 2장 3, 4.3 |
 | 16 | 시험의 정리 | `src/test-setup.ts`를 `vitest.config.ts`의 `web-dom` 프로젝트 `setupFiles`(`['packages/web/src/test-setup.ts']`)에 둔다. 내용은 `afterEach(() => cleanup())`(`@testing-library/react`의 `cleanup`, `vitest`의 `afterEach`) 하나다. 그 밖에 **시험마다** 새 저장소(`createAppStore`)와 새 컨트롤러·가짜 시계·가짜 문서를 만들고(파일의 꼭대기나 `beforeAll`에서 만들어 나눠 쓰지 않는다), 그 시험의 `afterEach`(또는 시험 끝)에서 컨트롤러의 `dispose()`, 감시·모으기의 멈추기, 구독 해제를 부른다. 컨트롤러를 쓰는 시험 파일은 정리 뒤 `clock.pending()`이 0이고 가짜 문서에 남은 듣는 것이 0인지 한 번 단언한다. `unit` 프로젝트(`*.test.ts`)도 같은 규칙이다(그쪽은 DOM이 없어 `cleanup`만 빠진다). `test-setup.ts`는 `tsconfig.json`의 `exclude`에 두고 제품 코드가 가져오지 않는다(`boundary.test.ts`) | 구성요소 시험에서 DOM·구독이 남으면 겹친 역할 조회나 늦은 상태 갱신으로 순서에 따라 실패한다(계획 리뷰 1회차 7) |
+| 17 | 파일 층의 중립 이름(FR-19) | FR-19의 열하나(`showDirectoryPicker`, `getAsFileSystemHandle`, `getFileHandle`, `getDirectoryHandle`, `createWritable`, `removeEntry`, `FileSystemObserver`, `navigator.storage`, `queryPermission`, `requestPermission`, `indexedDB`)는 `src/fs/` 안의 원본에만 쓴다. `src/fs/`가 바깥에 내보내는 함수·타입·필드의 이름에는 그 낱말이 들지 않는다: 권한은 `queryReadAccess(handle)`·`requestReadAccess(handle)`, OPFS 뿌리는 `getOpfsRoot()`, 지원 판정은 `isSupported(win)`, 고르기는 `pickFolder(win)`, 끌어놓기는 `folderFromDrop(items)`. `src/state/`·`src/ui/`·`src/debug.ts`는 이 이름만 가져오고, 가져오기 구문·변수·주석·문자열에도 열하나를 쓰지 않는다(`boundary.test.ts`는 글자로 본다). 시험 파일(`*.test.ts(x)`)과 `src/testing/`·`src/fs/testing/`은 FR-19의 대상이 아니다 | 계획 리뷰 2회차 1. 경계 검사의 예외를 늘리지 않는다 |
 
 ### 제약
 
@@ -146,6 +147,7 @@ AC 하나는 단계 하나에서 닫는다. "먼저"는 그 단계 전에 그 AC
 - **테스트를 먼저 쓴다.** 단계마다 테스트를 쓰고 구현 전에 실패를 본다. 쓰자마자 통과하는 것은 "깨뜨려 확인할 것"으로 실패를 본다.
 - **단계의 테스트는 그 단계까지 있는 것만 단언한다.** 뒤 단계가 바꿀 임시 동작(7장 "임시 동작")을 단언하지 않는다. 단언이 뒤 단계의 기능(예: 주소)에 기대면 그 단언은 그 기능이 생기는 단계에서 더한다(예: G1의 주소 단언은 단계 5).
 - **시험은 서로 상태를 나누지 않는다**(2장 16).
+- **파일 API의 이름은 `src/fs/` 안에만**(2장 17).
 - **화면의 글은 한국어, 코어의 문구는 그대로**(검증 탭의 문구는 영어).
 - 예제 폴더(`format/v0/examples/shop`)에 쓰지 않는다. 끌어놓기 시험은 임시 폴더의 사본을 쓴다.
 - 정렬은 코드 단위 순뿐이다(`localeCompare`를 쓰지 않는다).
@@ -207,7 +209,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 
 ### 파괴적 작업
 
-없다. 화면은 사용자가 연 폴더에 쓰지 않는다(FR-03의 읽기 권한). OPFS의 `example-shop/`을 지우고 다시 쓰는 것은 출처 전용 저장소이고 스펙이 정한 동작이다(FR-04). `pwa.spec`의 `indexedDB.deleteDatabase`는 시험의 비영속 컨텍스트 안이다.
+없다. 화면은 사용자가 연 폴더에 쓰지 않는다(FR-03의 읽기 권한). OPFS의 `example-shop/`을 지우고 다시 쓰는 것은 출처 전용 저장소이고 스펙이 정한 동작이다(FR-04). `pwa.spec`의 CDP `Storage.clearDataForOrigin`(IndexedDB만)은 시험의 비영속 컨텍스트 안이다.
 
 ### 되돌리기
 
@@ -222,7 +224,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 | 0 | 기준선과 관문(리드) | 0.1 | — | — |
 | 1 | 틀: 의존성, 설정, Vitest `web-dom`과 정리 파일, Playwright, CI `e2e`, 빈 화면 | 1.0 | 2 · 1 · 10 | 1 |
 | 2 | 파일 층 I: 경로, 어댑터, `probeRoot`, 키-값, 예제 번들, 경계 검사 | 1.0 | 5 · 1 · 79 | 2 |
-| 3 | 파일 층 II: 감시와 훑기, 모으기, 여는 길, 저장소의 뼈대, 시작·안내 화면, `reopen-folder`의 권한 요청 | 1.0 | 4 · 1 · 52 | 2 |
+| 3 | 파일 층 II: 감시와 훑기, 모으기, 여는 길과 중립 이름, 저장소의 뼈대, 시작·안내 화면, `reopen-folder`의 권한 요청 | 1.0 | 4 · 1 · 52 | 2 |
 | 4 | 컨트롤러: 열기·읽기·전환, 세대, 다시 읽기, 기억, 알림, `window.__erd` | 1.25 | 6 · 1 · 60 | 3 |
 | 5 | 주소, 화면 틀, 상단 바, 알림 띠, 트리, 필터, 목록, 검색, 드러내기, G1의 주소 단언 | 1.25 | 9 · 4 · 95 | 3 |
 | 6 | 캔버스의 계산: 상자, 타입, 격자, 바깥 상자, 길, 끝 기호, 서브타입, 고르기, `view()` | 1.0 | 8 · 0 · 71 | 4 |
@@ -239,7 +241,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - [ ] 0.1 `bash docs/handoff/web-viewer-gate.sh pre`를 다른 일과 겹치지 않게 돌린다. 테스트 파일 수, 통과 수, 건너뜀 수, `pnpm test`의 초를 7장 "기준선과 단계별 수"에 적는다. `CLAUDE.md`의 값(200, 6,572, 3)과 다르면 관문의 `BASE`를 고친다.
 - [ ] 0.2 `docs/handoff/web-viewer-prior-tests.list`가 기준 커밋의 추적된 테스트 파일 전부인지 본다: `git ls-tree -r --name-only "$(cat docs/handoff/web-viewer-base.txt)" | grep -E '\.(test|dbtest)\.tsx?$' | LC_ALL=C sort | diff - docs/handoff/web-viewer-prior-tests.list`가 비어야 한다(계획 단계에서는 셸을 쓰지 못해 작업 폴더에서 모았다. 204개).
 - [ ] 0.3 헛돌지 않음(하나씩 넣고 관문이 0이 아닌지 본 뒤 되돌린다): `packages/core/src/`에 빈 새 파일, 목록의 테스트 파일 하나에 한 줄, `docs/specs/web-viewer.md`에 한 줄, `packages/web/src/x.ts`에 `'/home/x'`, 계획 밖의 문서(예: `README.md`) 한 줄을 **커밋한 것**, 포트 4311을 연 채(`python3 -m http.server 4311`), `spikes/` 아래 파일 하나의 시각만 바꾼 것(해시는 같아야 하므로 통과)과 한 바이트 바꾼 것(실패. 바로 되돌린다). 스크립트가 돌 때마다 먼저 도는 자기 시험 넷(바뀐 경로, 경로 무늬와 "더한 줄" 거르기, 잠금의 `packages:` 절 세기, AC 셈기)이 통과하는지 본다. 결과를 7장에 적는다.
-- [ ] 0.4 `docs/handoff/web-viewer-pending-spec.md`에 P-01~P-06이 있는지 본다(2026-12-02의 답).
+- [ ] 0.4 `docs/handoff/web-viewer-pending-spec.md`에 P-01~P-06이 있는지 본다(2026-12-02의 답. P-03은 CDP로 지우는 판).
 
 **관문**: `pre`와 같다(파일 수와 통과 수가 기준과 정확히 같다).
 
@@ -276,39 +278,39 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - [ ] 2.2 `src/fs/path.ts`: 정규화(FR-02), 연 폴더 밖, 있을 수 없는 경로(4,096자, 32단, NUL, `\`, 255바이트)와 쓰기의 `TypeError` 문구(부록 A의 꼴).
 - [ ] 2.3 `src/fs/handle-fs.ts`: `createHandleFileSystem(root)`. `readText`는 `getFile()` → `arrayBuffer()` → `TextDecoder('utf-8', { ignoreBOM: true })`(`File.text()`를 쓰지 않는다는 주석. 분석 2장 1), `list` 정렬, `writeText`의 부모 만들기·`abort`, `remove`의 종류 먼저 보기, 오류의 바꿈(FR-02 "오류").
 - [ ] 2.4 `src/fs/probe.ts`: `probeRoot(root)`(FR-02 "루트의 생사").
-- [ ] 2.5 `src/state/kv.ts`(인터페이스와 메모리 구현), `src/fs/idb.ts`(2장 12. `versionchange`에 연결을 닫는다).
-- [ ] 2.6 `src/fs/testing/fake-handle.ts`: 부록 A 끝 문단의 흉내(권한 손잡이, 루트 지우기 손잡이, `size`·`lastModified`, `DOMException`의 `name`).
+- [ ] 2.5 `src/state/kv.ts`(인터페이스와 메모리 구현), `src/fs/idb.ts`(2장 12).
+- [ ] 2.6 `src/fs/testing/fake-handle.ts`: 부록 A 끝 문단의 흉내(권한 손잡이와 부른 기록(`requestPermission`이 언제 불렸는지), 루트 지우기 손잡이, `size`·`lastModified`, `DOMException`의 `name`).
 - [ ] 2.7 `build/example.ts`와 `vite.config.ts`의 예제 플러그인(2장 10).
-- [ ] 2.8 **테스트**: `src/fs/path.test.ts` "경로"(20개 이상): 코어의 `normalizePath`(상대 경로로 가져온다)와 표본 15개·만든 입력(`''`, `.`, `..`, `a//b`, `./a/../..` 등)에서 같은 답, 한도 다섯의 경계. `src/fs/handle-fs.test.ts` "`AC-17` 어댑터"(40개 이상): 부록 A의 줄마다 하나 이상(가짜 핸들), BOM·CRLF·틀린 바이트의 글. `src/fs/probe.test.ts`(5개 이상): `alive`, `missing`(지운 루트), `denied`(권한 손잡이, `NotAllowedError`), 살아 있는 루트의 없는 하위 폴더는 `alive`. `src/example-bundle.test.ts`(3개 이상): `exampleJson`의 키가 29개이고 코드 단위 순이며 글이 `exampleFiles()`와 바이트까지 같다. `src/boundary.test.ts` "`AC-26`·`AC-12` 경계"(8개 이상. MCP의 것을 베낀다): `src/fs/` 밖의 원본에 금지 이름 열하나가 없음, 원본이 코어에서 `@erdmaker/core`만 가져옴(`@erdmaker/core/node`·상대 경로 없음), `src/testing/`·`src/fs/testing/`·`src/test-setup.ts`를 제품 코드가 가져오지 않음, `git`·`.git`·`isomorphic-git` 없음, `FileSystemAdapter`를 구현하는 것이 `createHandleFileSystem` 하나(AC-12. `readText`·`writeText`·`list`·`remove`를 함께 정의한 객체가 `src/fs/handle-fs.ts` 밖에 없음), 일부러 `src/ui/x.tsx`에 `showDirectoryPicker`를 쓴 글을 검사 함수가 잡음(AC-26).
+- [ ] 2.8 **테스트**: `src/fs/path.test.ts` "경로"(20개 이상): 코어의 `normalizePath`(상대 경로로 가져온다)와 표본 15개·만든 입력(`''`, `.`, `..`, `a//b`, `./a/../..` 등)에서 같은 답, 한도 다섯의 경계. `src/fs/handle-fs.test.ts` "`AC-17` 어댑터"(40개 이상): 부록 A의 줄마다 하나 이상(가짜 핸들), BOM·CRLF·틀린 바이트의 글. `src/fs/probe.test.ts`(5개 이상): `alive`, `missing`(지운 루트), `denied`(권한 손잡이, `NotAllowedError`), 살아 있는 루트의 없는 하위 폴더는 `alive`. `src/example-bundle.test.ts`(3개 이상): `exampleJson`의 키가 29개이고 코드 단위 순이며 글이 `exampleFiles()`와 바이트까지 같다. `src/boundary.test.ts` "`AC-26`·`AC-12` 경계"(8개 이상. MCP의 것을 베낀다): `src/fs/` 밖의 원본(시험과 시험 도우미 빼고)에 FR-19의 이름 열하나가 글자로 없음, 원본이 코어에서 `@erdmaker/core`만 가져옴(`@erdmaker/core/node`·상대 경로 없음), `src/testing/`·`src/fs/testing/`·`src/test-setup.ts`를 제품 코드가 가져오지 않음, `git`·`.git`·`isomorphic-git` 없음, `FileSystemAdapter`를 구현하는 것이 `createHandleFileSystem` 하나(AC-12. `readText`·`writeText`·`list`·`remove`를 함께 정의한 객체가 `src/fs/handle-fs.ts` 밖에 없음), 일부러 `src/ui/x.tsx`에 `showDirectoryPicker`를 쓴 글과 `src/state/x.ts`에 `import { requestPermission } from '../fs/open'`을 쓴 글을 검사 함수가 잡고(AC-26), `import { requestReadAccess } from '../fs/open'`은 통과시킴(2장 17).
 - [ ] 2.9 **PW**: `e2e/adapter.spec.ts` "`AC-17` OPFS의 어댑터"(3개 이상): 2장 7의 길로 (1) 예제의 29 파일을 어댑터로 쓰고 읽은 글이 저장소의 글과 같음(시험이 Node에서 읽어 넘긴다) (2) BOM 넷(스펙 7장 1의 바이트)을 `navigator.storage`로 쓰고 어댑터로 읽은 글이 Node의 `readFileSync(…, 'utf8')`과 같음 (3) 거꾸로 만든 이름들의 `list`가 코드 단위 순. 도우미 `e2e/support/opfs.ts`(OPFS에 파일 묶음 쓰기·지우기).
-- [ ] 2.10 **깨뜨려 확인할 것**: (1) `ignoreBOM`을 뺀다 → `handle-fs.test.ts`와 `adapter.spec`의 BOM 사례가 실패 (2) `list`의 정렬을 뺀다 → 둘 다 실패 (3) `probeRoot`가 `NotFoundError`를 `alive`로 → `probe.test.ts` 실패 (4) `src/ui/App.tsx`에 `indexedDB` 한 줄 → `boundary.test.ts` 실패.
+- [ ] 2.10 **깨뜨려 확인할 것**: (1) `ignoreBOM`을 뺀다 → `handle-fs.test.ts`와 `adapter.spec`의 BOM 사례가 실패 (2) `list`의 정렬을 뺀다 → 둘 다 실패 (3) `probeRoot`가 `NotFoundError`를 `alive`로 → `probe.test.ts` 실패 (4) `src/ui/App.tsx`에 `indexedDB` 한 줄 → `boundary.test.ts` 실패(관문 10의 이름 검사도 실패).
 - [ ] 2.11 **검증**: 관문 2. 커밋(`Add the browser file adapter and the boundary check`). 스테이징은 3장 표의 단계 2 파일, `packages/web/vite.config.ts`, `docs/plans/web-viewer.md`.
 
 ### 단계 3: 파일 층 II — 감시, 모으기, 여는 길, 시작·안내 화면
 
-**목표**: 감시와 훑기가 거른 신호를 내고, 모으기가 한도대로 다시 읽기를 부르며, 여는 길 넷의 파일 쪽 동작과 권한 절차가 있고, 시작·안내 화면이 저장소의 상태로 그려지며, `reopen-folder`를 누르면 진짜로 권한을 요청한다. · **위험**: 🟢 · **분량**: 1.0일 · **요구사항**: FR-03(여는 길, 권한), FR-05, FR-07(감시, 거르기, `errored`, 훑기, 모으기), FR-16(시작·안내), 결정 11 · **AC**: AC-16(AC-09, AC-11을 먼저)
+**목표**: 감시와 훑기가 거른 신호를 내고, 모으기가 한도대로 다시 읽기를 부르며, 여는 길 넷의 파일 쪽 동작과 권한 절차가 중립 이름으로 있고, 시작·안내 화면이 저장소의 상태로 그려지며, `reopen-folder`를 누르면 진짜로 권한을 요청한다. · **위험**: 🟢 · **분량**: 1.0일 · **요구사항**: FR-03(여는 길, 권한), FR-05, FR-07(감시, 거르기, `errored`, 훑기, 모으기), FR-16(시작·안내), FR-19(2장 17), 결정 11 · **AC**: AC-16(AC-09, AC-11을 먼저)
 
 - [ ] 3.1 `src/fs/watch.ts`(2장 13): 거르기 규칙(FR-07. `moved`는 두 경로, `unknown`은 신호), `errored` → `probeRoot` → 잃음/다시 걸기/훑기, 훑기(앞 훑기가 끝난 뒤 3초, 숨겨진 문서면 쉼, 서명 `size`·`lastModified`, 세 이름의 폴더에 들어가지 않음, `.crswap` 안 셈). 멈추는 함수가 감시와 예약한 훑기를 모두 물린다.
 - [ ] 3.2 `src/state/signals.ts`(2장 13): 300 ms·2초, 읽는 동안 온 신호의 줄, `visibilitychange`(보이게 될 때만)·`focus`를 신호 하나로. 멈추는 함수가 타이머와 듣는 것을 모두 뗀다.
-- [ ] 3.3 `src/fs/open.ts`: `isSupported(win)`(결정 11), `pickFolder(win)`(`{ id: 'erdmaker', mode: 'read' }`. `AbortError`는 `null`), `folderFromDrop(items)`(첫 폴더. 파일뿐이면 `'not-folder'`), `copyExample(json, opfsRoot)`(`example-shop/`을 지우고 어댑터의 `writeText`로), `openOpfs(name)`, `checkPermission(handle)`·`requestPermission(handle)`(읽기).
-- [ ] 3.4 `src/state/store.ts`: 상태의 모양(부록 F `state()`의 필드를 담는 것, 그리고 시작 화면이 쓰는 기억한 폴더의 핸들과 권한 상태)과 `createAppStore(deps)`. 처음 `status`는 지원 여부에 따라 `unsupported`·`start`. 저장소의 동작 `reopenRemembered()`: 기억한 `picked` 핸들로 **`await` 전에** `requestPermission(handle)`(`src/fs/open.ts`)을 부르고, 결과가 `granted`면 `deps.onFolderGranted(handle)`을 부른다. `denied`면 시작 화면 그대로다. `deps.onFolderGranted`의 기본은 아무것도 하지 않는 함수이고 단계 4의 컨트롤러가 그 자리에 읽기를 넣는다.
-- [ ] 3.5 `src/ui/App.tsx`를 `status`에 따라 고르게 바꾸고(**임시 1을 지운다**), `StartScreen.tsx`(제품 이름 22px, 한 줄 설명, `open-folder`, `open-example`, `reopen-folder`, 끌어놓기 안내), `UnsupportedScreen.tsx`(`screen-unsupported`, 버튼 없음), `DropOverlay.tsx`(`drop-overlay`). **`reopen-folder`의 클릭 처리기는 이 단계에서 저장소의 `reopenRemembered()`에 진짜로 잇는다**(사용자 활성화가 있는 클릭 안에서 권한을 요청해야 하므로. AC-09). 권한을 얻은 뒤의 모델 읽기와 `open-folder`·`open-example`·끌어놓기의 동작은 단계 4가 채운다(**임시 2**).
-- [ ] 3.6 **테스트**: `src/fs/watch.test.ts` "`AC-11` 감시와 훑기"(20개 이상. 가짜 감시·가짜 핸들·가짜 시계): 점으로 시작하는 YAML을 고치고 지운 기록이 신호, `.git`·`.erdmaker`·`node_modules` 아래와 `.crswap`은 아님, `moved`의 두 경로, `unknown`, `errored`의 세 갈래(잃음이면 다시 걸지 않음, `alive`면 한 번 다시 걸고 거부되면 훑기), 부록 I.3의 가짜 시계 시험 그대로, 숨겨진 문서는 훑지 않음, 멈춘 뒤 `clock.pending()`이 0. `src/state/signals.test.ts` "`AC-11` 모으기"(10개 이상): 300 ms, 2초 상한, 겹친 신호와 `visibilitychange`·`focus`가 다시 읽기 한 번, 읽는 동안 온 신호는 끝난 뒤 한 번 더, 멈춘 뒤 듣는 것과 예약이 0. `src/fs/open.test.ts`(12개 이상): 지원 판정 넷, `AbortError`, 끌어놓은 것의 첫 폴더와 파일뿐, 예제 복사가 지우고 다시 씀(먼저 있던 파일이 남지 않음), 권한 세 갈래. `src/ui/StartScreen.test.tsx` "`AC-16`·`AC-09` 시작 화면"(9개 이상. 시험마다 새 저장소): 버튼 둘과 안내 줄, 기억한 `picked`의 `prompt`면 `reopen-folder`, **진짜 저장소와 진짜 `src/fs/open.ts`로 `reopen-folder`를 누르면 가짜 핸들의 `requestPermission`이 그 클릭 처리기 안에서(같은 호출 스택. 핸들이 `await` 전에 불렸는지 기록) 한 번**, 허락되면 `onFolderGranted`가 그 핸들로 한 번, 거부되면 시작 화면 그대로이고 `onFolderGranted`가 0번, `unsupported`면 `screen-unsupported`만 있고 `button`이 0개, 끌고 들어오는 동안 `drop-overlay`.
+- [ ] 3.3 `src/fs/open.ts`(2장 17의 중립 이름으로만 내보낸다): `isSupported(win)`(결정 11), `pickFolder(win)`(`{ id: 'erdmaker', mode: 'read' }`. `AbortError`는 `null`), `folderFromDrop(items)`(첫 폴더. 파일뿐이면 `'not-folder'`), `getOpfsRoot()`, `copyExample(json, opfsRoot)`(`example-shop/`을 지우고 어댑터의 `writeText`로), `openOpfs(name)`, `queryReadAccess(handle)`(안에서 `handle.queryPermission({ mode: 'read' })`), `requestReadAccess(handle)`(안에서 `handle.requestPermission({ mode: 'read' })`을 **자기 몸의 첫 문장에서 `await` 없이** 부르고 그 약속을 돌려준다. 그래서 부른 쪽의 호출 스택 안에서 권한 요청이 나간다). 반환값은 `'granted' | 'denied' | 'prompt'`. 실제 `handle.requestPermission`·`queryPermission`은 이 파일 밖에 없다.
+- [ ] 3.4 `src/state/store.ts`: 상태의 모양(부록 F `state()`의 필드를 담는 것, 그리고 시작 화면이 쓰는 기억한 폴더의 핸들과 권한 상태)과 `createAppStore(deps)`. `deps`는 2장 2의 파일 층 `files` 가운데 `isSupported`·`requestReadAccess`와 `onFolderGranted`다(기본은 `src/fs/open.ts`의 것과 빈 함수). 처음 `status`는 `files.isSupported(win)`에 따라 `unsupported`·`start`. 저장소의 동작 `reopenRemembered()`: 기억한 `picked` 핸들로 **첫 문장에서, `await` 전에** `files.requestReadAccess(handle)`을 부르고, 그 결과를 기다려 `granted`면 `deps.onFolderGranted(handle)`을 부른다. `denied`면 시작 화면 그대로다. `deps.onFolderGranted`의 기본은 아무것도 하지 않는 함수이고 단계 4의 컨트롤러가 그 자리에 읽기를 넣는다. `store.ts`에는 FR-19의 이름이 글자로 없다(가져오기 구문 포함).
+- [ ] 3.5 `src/ui/App.tsx`를 `status`에 따라 고르게 바꾸고(**임시 1을 지운다**), `StartScreen.tsx`(제품 이름 22px, 한 줄 설명, `open-folder`, `open-example`, `reopen-folder`, 끌어놓기 안내), `UnsupportedScreen.tsx`(`screen-unsupported`, 버튼 없음), `DropOverlay.tsx`(`drop-overlay`). **`reopen-folder`의 `onClick`은 이 단계에서 저장소의 `reopenRemembered()`를 `await` 없이 바로 부른다**(사용자 활성화가 있는 클릭의 호출 스택 안에서 권한을 요청해야 하므로. AC-09). 화면 파일에도 FR-19의 이름을 쓰지 않는다. 권한을 얻은 뒤의 모델 읽기와 `open-folder`·`open-example`·끌어놓기의 동작은 단계 4가 채운다(**임시 2**).
+- [ ] 3.6 **테스트**: `src/fs/watch.test.ts` "`AC-11` 감시와 훑기"(20개 이상. 가짜 감시·가짜 핸들·가짜 시계): 점으로 시작하는 YAML을 고치고 지운 기록이 신호, `.git`·`.erdmaker`·`node_modules` 아래와 `.crswap`은 아님, `moved`의 두 경로, `unknown`, `errored`의 세 갈래(잃음이면 다시 걸지 않음, `alive`면 한 번 다시 걸고 거부되면 훑기), 부록 I.3의 가짜 시계 시험 그대로, 숨겨진 문서는 훑지 않음, 멈춘 뒤 `clock.pending()`이 0. `src/state/signals.test.ts` "`AC-11` 모으기"(10개 이상): 300 ms, 2초 상한, 겹친 신호와 `visibilitychange`·`focus`가 다시 읽기 한 번, 읽는 동안 온 신호는 끝난 뒤 한 번 더, 멈춘 뒤 듣는 것과 예약이 0. `src/fs/open.test.ts`(12개 이상): 지원 판정 넷, `AbortError`, 끌어놓은 것의 첫 폴더와 파일뿐, 예제 복사가 지우고 다시 씀(먼저 있던 파일이 남지 않음), 권한 세 갈래(`queryReadAccess`·`requestReadAccess`), `requestReadAccess`가 돌려준 약속이 풀리기 전에 가짜 핸들의 `requestPermission`이 이미 불렸음(같은 호출 스택). `src/ui/StartScreen.test.tsx` "`AC-16`·`AC-09` 시작 화면"(9개 이상. 시험마다 새 저장소): 버튼 둘과 안내 줄, 기억한 `picked`의 `prompt`면 `reopen-folder`, **진짜 저장소와 진짜 `src/fs/open.ts`(기본 `files`)로 `reopen-folder`를 누르면 가짜 핸들의 `requestPermission`이 그 클릭 처리기 안에서(클릭을 보낸 함수가 돌아오기 전. 핸들의 부른 기록으로) 한 번**, 허락되면 `onFolderGranted`가 그 핸들로 한 번, 거부되면 시작 화면 그대로이고 `onFolderGranted`가 0번, `unsupported`면 `screen-unsupported`만 있고 `button`이 0개, 끌고 들어오는 동안 `drop-overlay`. 시험 파일은 FR-19의 대상이 아니라 가짜 핸들의 `requestPermission`을 이름으로 불러도 된다. `boundary.test.ts`(단계 2)가 새 `store.ts`·`StartScreen.tsx`와 함께 그대로 통과한다.
 - [ ] 3.7 **PW**: `e2e/unsupported.spec.ts` "`AC-16` 안내 화면"(1개 이상): `showDirectoryPicker`를 지우는 초기 스크립트로 연 페이지에 `screen-unsupported`가 있고 `button`이 0개.
-- [ ] 3.8 **깨뜨려 확인할 것**: (1) 거르기에서 "토막 하나가 `.git`" 대신 "점으로 시작" → `watch.test.ts`의 점 YAML 사례 실패 (2) 다음 훑기를 앞 훑기의 **시작**에서 3초로 → 부록 I.3 사례 실패 (3) 2초 상한을 뺀다 → `signals.test.ts` 실패 (4) `requestPermission`을 `await` 뒤에 부른다 → `StartScreen.test.tsx` 실패 (5) `reopen-folder`의 `onClick`을 뗀다 → `StartScreen.test.tsx`의 권한 사례 실패.
+- [ ] 3.8 **깨뜨려 확인할 것**: (1) 거르기에서 "토막 하나가 `.git`" 대신 "점으로 시작" → `watch.test.ts`의 점 YAML 사례 실패 (2) 다음 훑기를 앞 훑기의 **시작**에서 3초로 → 부록 I.3 사례 실패 (3) 2초 상한을 뺀다 → `signals.test.ts` 실패 (4) `reopenRemembered()`가 `requestReadAccess`를 `await` 뒤에 부른다(또는 `requestReadAccess` 안에서 `handle.requestPermission` 앞에 `await`) → `StartScreen.test.tsx`(와 `open.test.ts`) 실패 (5) `reopen-folder`의 `onClick`을 뗀다 → `StartScreen.test.tsx`의 권한 사례 실패 (6) `store.ts`가 `handle.requestPermission`을 직접 부른다 → `boundary.test.ts`와 관문 10의 이름 검사 실패.
 - [ ] 3.9 **검증**: 관문 3. 커밋(`Add folder watching, the open paths and the start screens`).
 
 ### 단계 4: 컨트롤러 — 열기·읽기·전환, 세대, 다시 읽기, 기억, `window.__erd`
 
 **목표**: 네 길로 연 폴더에서 모델을 고르고 읽고 전환하며, 감시의 신호로 다시 읽고, 세대가 옛 일을 버리고, 기억을 쓰고 되살리며, `window.__erd`가 부록 F의 모양으로 답한다(`view()`만 단계 6까지 빈 값). · **위험**: 🟡 · **분량**: 1.25일 · **요구사항**: FR-03(연 뒤, 기억, 시작할 때, 공용 사전의 판정), FR-04(열기), FR-06, FR-07(다시 읽기, 한도의 바탕, 같으면 그대로, 남는 것, 폴더를 잃음), FR-08, FR-18 · **AC**: AC-08, AC-29(AC-02, AC-11, AC-22, AC-23, AC-24를 먼저) · **독립 리뷰 대상**
 
-- [ ] 4.1 `src/state/controller.ts`(2장 2): 여는 길 넷(세대를 올린 그 자리에서 옛 감시·타이머·기억 쓰기를 물림. FR-08), `findModels` → 모델 고르기(FR-06. 주소는 단계 5가 넘긴다) → `loadModel`·`validateModel`(문제는 `P02` 포함) → `ready`·`no-model`·`model-error`, 모델 전환, 다시 읽기(`probeRoot` 두 번, 300 ms 한 번 더, `reload-error` 띠, 같으면 `reloads`만, 다르면 `revision`, 남는 것과 사라진 것의 처리, `model-moved` 띠, 폴더를 잃음과 `folder-lost` 띠), `whenIdle()`(부록 I.1의 "기다린다" 셋과 두 프레임), `dispose()`(2장 2).
+- [ ] 4.1 `src/state/controller.ts`(2장 2. 파일 API는 `files`로만 부른다. 2장 17): 여는 길 넷(세대를 올린 그 자리에서 옛 감시·타이머·기억 쓰기를 물림. FR-08), `findModels` → 모델 고르기(FR-06. 주소는 단계 5가 넘긴다) → `loadModel`·`validateModel`(문제는 `P02` 포함) → `ready`·`no-model`·`model-error`, 모델 전환, 다시 읽기(`probeRoot` 두 번, 300 ms 한 번 더, `reload-error` 띠, 같으면 `reloads`만, 다르면 `revision`, 남는 것과 사라진 것의 처리, `model-moved` 띠, 폴더를 잃음과 `folder-lost` 띠), 시작할 때 기억한 `picked`의 권한은 `files.queryReadAccess(handle)`로 봄, `whenIdle()`(부록 I.1의 "기다린다" 셋과 두 프레임), `dispose()`(2장 2).
 - [ ] 4.2 세대: `src/state/generation-guard.ts`에 "쥔 세대가 지금 것인가"를 한 곳에 둔다. 컨트롤러의 `await` 뒤 쓰는 자리마다 이것을 거친다(부록 I.1의 표).
 - [ ] 4.3 `src/state/memory.ts`: 부록 C의 `RememberedFolder`·`RememberedState`(직렬화, `version`, 모양이 틀리면 버림), 500 ms 뒤 쓰기, 한 줄로 서고 폴더 세대만 봄, 가리키는 것이 없으면 그 항목만 버림. 모델마다의 이름 기억.
 - [ ] 4.4 `src/state/notices.ts`: 띠의 종류 여섯(`dictionary`, `notation`, `reload-error`, `folder-lost`, `model-moved`, `url`)과 띄우기·닫기. 공용 사전의 판정(모델 폴더 + `dictionaries` 항목을 정규화한 경로가 `..`으로 시작).
-- [ ] 4.5 `src/debug.ts`: `window.__erd`(부록 F). 돌려주는 값은 얼린 사본(`structuredClone` 뒤 깊이 `Object.freeze`). `view()`는 `{ tab: <열린 탭>, nodes: [], edges: [] }`(**임시 3**: 단계 6이 채운다). `openOpfsFolder(name)`는 `src/fs/open.ts`를 거친다.
+- [ ] 4.5 `src/debug.ts`: `window.__erd`(부록 F). 돌려주는 값은 얼린 사본(`structuredClone` 뒤 깊이 `Object.freeze`). `view()`는 `{ tab: <열린 탭>, nodes: [], edges: [] }`(**임시 3**: 단계 6이 채운다). `openOpfsFolder(name)`는 `src/fs/open.ts`의 `openOpfs`를 거친다.
 - [ ] 4.6 시작 화면의 `open-folder`·`open-example`·끌어놓기, 저장소의 `onFolderGranted`(권한을 얻은 뒤의 읽기), 시작할 때의 기억한 폴더(FR-03 "시작할 때")를 컨트롤러에 잇는다(**임시 2를 지운다**). `ready`에서는 단계 5까지 모델 이름 한 줄을 보인다(**임시 4**).
-- [ ] 4.7 **테스트**(컨트롤러를 쓰는 파일은 시험마다 새 컨트롤러를 만들고 `afterEach`에서 `dispose()`한 뒤 `clock.pending()`이 0이고 가짜 문서의 듣는 것이 0인지 한 번 단언한다. 2장 16): `src/state/generation.test.ts` "`AC-29` 세대"(8개 이상): 부록 I.2의 G1~G8을 하나씩(미룬 약속 어댑터 `src/testing/deferred-fs.ts`, 메모리 키-값, 가짜 감시·시계·프레임). G1은 이 단계에서 주소를 뺀 것(상태·기억·세대)을 단언한다. 주소의 보존은 주소가 생기는 단계 5에서 같은 파일에 시험 하나로 더한다(5.6). G3·G4는 키-값의 `folder`·`state`를 단언한다. `src/state/reload.test.ts` "`AC-11`·`AC-24` 다시 읽기"(14개 이상): 같으면 `revision` 그대로 `reloads` +1, 다르면 `revision` +1, 남는 것(탭·선택·필터·이름 설정. 상태에 넣고 본다), 사라진 탭·엔터티·스키마의 처리, 지금 모델의 폴더가 사라지면 첫 모델과 `model-moved` 띠, 읽기 거부 → 300 ms 뒤 한 번 더 → `reload-error` 띠와 앞 모델 그대로, AC-24 (가) 권한 오류(가짜 핸들) → `notice-folder-lost`와 마지막 모델, (나) 루트를 지움 → 같은 띠이고 `status` `ready` 그대로, (다) `model.yaml`을 모두 지움 → `no-model`이고 띠 없음(셋을 따로), 읽는 사이에 루트가 사라짐(두 번째 `probeRoot`). `src/state/controller.test.ts` "`AC-22` 열기와 읽기"(14개 이상): 모델 없음과 `probeRoot`, 모델 고르기의 차례, 깨진 엔터티 파일(그 엔터티 없이 읽히고 오류 수), 깨진 `model.yaml` → `model-error`, `notation: idef1x` → `notation` 띠, 예제를 누를 때마다 처음 상태, 다른 폴더를 열면 앞의 기억을 지움, 기억한 `opfs`는 바로 열고 `picked`는 권한을 봄, `dispose()` 뒤에는 신호가 와도 읽지 않음. `src/state/memory.test.ts` "`AC-02` 기억"(10개 이상): 모델 둘의 탭·열린 탭·필터·탭마다의 이름과 수준이 되살아남, 500 ms, `version` 다름, 모양 틀림, 키-값 거부 → 기억 없이. `src/state/notices.test.ts` "`AC-23` 공용 사전"(6개 이상): 모델 폴더를 연 `../dictionary` → 띠와 적힌 경로, 프로젝트 폴더를 열면 없음(사전 수가 0이 아님), 프로젝트에서도 밖을 가리키면 띠. `src/debug.test.ts`(6개 이상): 이름 여섯과 `version: 1`, 얼린 사본(바꿔도 상태가 그대로), `generation`, `reloads`.
+- [ ] 4.7 **테스트**(컨트롤러를 쓰는 파일은 시험마다 새 컨트롤러를 만들고 `afterEach`에서 `dispose()`한 뒤 `clock.pending()`이 0이고 가짜 문서의 듣는 것이 0인지 한 번 단언한다. 2장 16): `src/state/generation.test.ts` "`AC-29` 세대"(8개 이상): 부록 I.2의 G1~G8을 하나씩(미룬 약속 어댑터 `src/testing/deferred-fs.ts`, 메모리 키-값, 가짜 감시·시계·프레임). G1은 이 단계에서 주소를 뺀 것(상태·기억·세대)을 단언한다. 주소의 보존은 주소가 생기는 단계 5에서 같은 파일에 시험 하나로 더한다(5.6). G3·G4는 키-값의 `folder`·`state`를 단언한다. `src/state/reload.test.ts` "`AC-11`·`AC-24` 다시 읽기"(14개 이상): 같으면 `revision` 그대로 `reloads` +1, 다르면 `revision` +1, 남는 것(탭·선택·필터·이름 설정. 상태에 넣고 본다), 사라진 탭·엔터티·스키마의 처리, 지금 모델의 폴더가 사라지면 첫 모델과 `model-moved` 띠, 읽기 거부 → 300 ms 뒤 한 번 더 → `reload-error` 띠와 앞 모델 그대로, AC-24 (가) 권한 오류(가짜 핸들) → `notice-folder-lost`와 마지막 모델, (나) 루트를 지움 → 같은 띠이고 `status` `ready` 그대로, (다) `model.yaml`을 모두 지움 → `no-model`이고 띠 없음(셋을 따로), 읽는 사이에 루트가 사라짐(두 번째 `probeRoot`). `src/state/controller.test.ts` "`AC-22` 열기와 읽기"(14개 이상): 모델 없음과 `probeRoot`, 모델 고르기의 차례, 깨진 엔터티 파일(그 엔터티 없이 읽히고 오류 수), 깨진 `model.yaml` → `model-error`, `notation: idef1x` → `notation` 띠, 예제를 누를 때마다 처음 상태, 다른 폴더를 열면 앞의 기억을 지움, 기억한 `opfs`는 바로 열고 `picked`는 `queryReadAccess`로 권한을 봄, `dispose()` 뒤에는 신호가 와도 읽지 않음. `src/state/memory.test.ts` "`AC-02` 기억"(10개 이상): 모델 둘의 탭·열린 탭·필터·탭마다의 이름과 수준이 되살아남, 500 ms, `version` 다름, 모양 틀림, 키-값 거부 → 기억 없이. `src/state/notices.test.ts` "`AC-23` 공용 사전"(6개 이상): 모델 폴더를 연 `../dictionary` → 띠와 적힌 경로, 프로젝트 폴더를 열면 없음(사전 수가 0이 아님), 프로젝트에서도 밖을 가리키면 띠. `src/debug.test.ts`(6개 이상): 이름 여섯과 `version: 1`, 얼린 사본(바꿔도 상태가 그대로), `generation`, `reloads`.
 - [ ] 4.8 **PW**: `e2e/drop.spec.ts` "`AC-08` 끌어놓기"(2개 이상): 임시 폴더의 예제 사본을 CDP로 끌어놓아(`e2e/support/drop.ts`) `state().folder.kind`가 `picked`이고 `status`가 `ready`, 파일만 놓으면 열리지 않음. 도우미 `e2e/support/idle.ts`(`whenIdle`), `e2e/support/poll.ts`(FR-07 한도의 `expect.poll`).
 - [ ] 4.9 **깨뜨려 확인할 것**: (1) 다시 읽기가 쓰기 전에 세대를 보지 않음 → G1 실패 (2) 다른 폴더를 열 때 기억 쓰기를 물리지 않음 → G4 실패 (3) 두 번째 `probeRoot`를 뺌 → `reload.test.ts`의 "읽는 사이에 사라짐" 실패 (4) `whenIdle()`이 모으기 타이머를 기다리지 않음 → G6 실패 (5) `dispose()`가 모으기를 멈추지 않음 → 정리 단언(`clock.pending()`)이 실패.
 - [ ] 4.10 **검증**: 관문 4. 커밋(`Add the app controller, generations, reloading and memory`).
@@ -378,10 +380,10 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - [ ] 9.4 **PW**: `e2e/pwa.spec.ts` "`AC-05`·`AC-06`·`AC-30` PWA"(4개 이상):
   - **설치 가능 검사**(AC-05): 본 페이지 `["in-incognito"]`, `serviceWorkers: 'block'` 컨텍스트의 대조 페이지 `["in-incognito", "no-manifest"]`, 같은 컨텍스트의 본 페이지 `["in-incognito"]`.
   - **오프라인 (가)**(AC-06, P-03): 한 번 예제를 연 뒤 `setOffline(true)`, 새 페이지 `#/m/./table/order`가 200이고 기억한 예제가 저절로 열리며 `order` 선택.
-  - **오프라인 (나)**(AC-06, P-03. 필수): 같은 컨텍스트에서 (1) 그 컨텍스트의 페이지를 **모두 닫는다**(앱의 IndexedDB 연결이 닫힌다. 남은 연결은 2장 12의 `versionchange` 처리가 닫는다) (2) 오프라인인 채 새 페이지를 앱을 띄우지 않는 같은 출처 주소(서비스 워커가 캐시에서 주는 `manifest.webmanifest`)로 열고 `page.evaluate`로 `indexedDB.deleteDatabase('erdmaker')`의 `success`를 **기다린다**(`blocked`나 `error`면 시험 실패) (3) 그 페이지를 닫고 새 페이지로 `./`를 연다 → 시작 화면 → `open-example`을 눌러 예제가 열리고 `state().folder.kind`가 `opfs`.
+  - **오프라인 (나)**(AC-06, P-03. 필수): (가)와 같은 컨텍스트(예제를 한 번 열어 기억이 있고, 서비스 워커가 캐시를 가진 상태)에서, 오프라인인 채로 (1) `about:blank` 페이지 하나를 연다(앱을 부팅하지 않는다. 같은 출처의 탐색이 아니므로 서비스 워커가 `./`를 주지 않는다) (2) 그 컨텍스트의 **앱 페이지를 모두 닫는다**(남은 것은 `about:blank` 하나. `context.pages()`로 확인) (3) `context.newCDPSession(blank)`로 `Storage.clearDataForOrigin({ origin: <baseURL의 출처>, storageTypes: 'indexeddb' })`을 보내고 끝을 기다린다(캐시 저장소와 OPFS는 지우지 않는다) (4) 새 페이지로 `./`를 연다 → 기억이 없으므로 저절로 열리지 않고 시작 화면(`state().status`가 `start`, `open-example`이 보임) → `open-example`을 눌러 예제가 열리고 `state().folder.kind`가 `opfs`. 페이지 안의 `indexedDB.deleteDatabase`는 쓰지 않는다(관문 10이 본다).
   - **새 버전**(AC-30): `e2e/support/static.ts`(`dist` 사본, `Cache-Control: max-age=600`, 기준 경로를 고를 수 있음. 부록 G.2 그대로, 한도 10초).
   - `e2e/perf.spec.ts` "`AC-13` 성능"(프로젝트 `perf`. 1개 이상): FR-20의 절차, `erd:model-loaded`에서 `erd:canvas-ready`까지(P-02), 3회의 중앙값, 넘으면 한 번 더, 잰 값을 모두 출력, `e2e/perf/`의 `summarize`와 입력 넷.
-- [ ] 9.5 **깨뜨려 확인할 것**: (1) `install`에서 `cache: 'reload'`를 뺌 → 새 버전 시험 실패(분석에서 재현됨) (2) 버전을 경로만으로 → `pwa-build.test.ts`와 새 버전 시험 실패 (3) 매니페스트에 `id: "./"` → 관문의 매니페스트 검사 실패 (4) `src/fs/idb.ts`의 `versionchange` 처리를 뺌 → 오프라인 (나)가 `blocked`로 실패하는지 본다(1단계에서 페이지를 모두 닫으므로 통과할 수도 있다. 결과를 7장에 적는다).
+- [ ] 9.5 **깨뜨려 확인할 것**: (1) `install`에서 `cache: 'reload'`를 뺌 → 새 버전 시험 실패(분석에서 재현됨) (2) 버전을 경로만으로 → `pwa-build.test.ts`와 새 버전 시험 실패 (3) 매니페스트에 `id: "./"` → 관문의 매니페스트 검사 실패 (4) (나)에서 `clearDataForOrigin`을 빼면 기억한 예제가 저절로 열려 시작 화면 단언이 실패(시험이 지우기에 기대고 있다는 확인).
 - [ ] 9.6 **검증**: 관문 9(성능까지 돈다. 다른 일과 겹치지 않게). 잰 값(3회와 중앙값)을 7장에 적고 리드에게 넘긴다(결정 기록). 커밋(`Make the viewer an installable offline app and measure it`). 관문이 단계 9의 수를 `docs/handoff/web-viewer-stage9-counts.json`에 적는다.
 
 ### 단계 10: 스펙 이관(리드), 문서와 마무리
@@ -424,7 +426,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 | 7 | 로컬 경로와 `spikes`라는 글: `packages/web`은 전부(추적되지 않는 것 포함), 루트 설정(`package.json`, `vitest.config.ts`, `eslint.config.js`, `ci.yml`, `.gitignore`, `.prettierignore`)은 **기준 커밋에 견줘 더한 줄만**(기준 `eslint.config.js`의 `'spikes/**'`는 통과한다). 무늬와 "더한 줄" 거르기의 자기 시험 먼저 | 전부(루트는 1~) |
 | 8 | 의존성(키와 범위 글자), 루트 `package.json`이 기준 + 둘, 잠금의 `packages:` 절에서 받은 판과 없어야 할 것, `zustand`가 `packages:` 절에서 한 판(`snapshots:`의 peer 키는 세지 않는다. 한 판·두 판 표본으로 자기 시험 먼저), 잠금은 단계 1 커밋 하나에서만, 단계 2부터 루트 설정의 커밋하지 않은 변경 없음, 설정의 글(Vitest의 `web-dom`과 `setupFiles`의 `test-setup.ts`, 그 파일의 `afterEach`·`cleanup`, ESLint, 무시 목록, Playwright, Vite, tsconfig의 `exclude`, CI의 `check`·`db`가 기준 그대로이고 `e2e`가 끝에 있음, `.github`에 다른 새 파일 없음), 오프라인 설치 | 1~ |
 | 9 | 빌드, `pnpm test`(JSON 보고서), 린트, `validate:format`, `dist`에 시험 파일(`test-setup` 포함) 없음 | 전부 |
-| 10 | `dist/example-shop.json`이 예제 29 파일 그대로(2~), 성능 표시 `erd:model-loaded`·`erd:canvas-ready`가 원본과 빌드에 있음(7~), 매니페스트·`sw.js`·`index.html`과 `pwa.spec`의 `deleteDatabase`(9~) | 2~ |
+| 10 | FR-19 이름의 뒷받침 검사(`src/fs/`·시험·시험 도우미 밖의 `packages/web/src`에 열하나가 글자로 없음. 본 검사는 `boundary.test.ts`)와 `dist/example-shop.json`이 예제 29 파일 그대로(2~), 성능 표시 `erd:model-loaded`·`erd:canvas-ready`가 원본과 빌드에 있음(7~), 매니페스트·`sw.js`·`index.html`과 `pwa.spec`의 `Storage.clearDataForOrigin`(`'indexeddb'`)이 있고 `deleteDatabase`가 없음(9~) | 2~ |
 | 11 | `pnpm test:e2e`(JSON 보고서, 건너뜀·실패·flaky 0)(1~), `pnpm test:e2e:perf`(9~) | 1~ |
 | 12 | 수: 파일마다의 하한(뒤 단계에서 오르는 하한 포함: `generation.test`는 5부터 9), 단계의 합, AC마다 그 파일의 태그(셈기의 자기 시험 먼저), 단계 9의 수를 적고 단계 10이 줄지 않음 | 전부 |
 | 13 | 문서(FR-21) | 10 |
@@ -469,17 +471,19 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 | 11 | **시험 사이에 남는 DOM·구독·타이머**가 순서에 따른 실패를 낸다 | 중간 | 2장 16(`test-setup.ts`의 `cleanup`, 시험마다 새 저장소·컨트롤러, `dispose()`와 정리 단언) |
 | 12 | **비공개 정보와 로컬 경로가 들어간다** | 낮음 | 관문의 7. 시험은 예제와 합성 모델만 쓴다 |
 | 13 | **예제의 수가 구현과 다르다**(부록 E의 좌표, AC-01·AC-18~20) | 낮음 | 분석 5장과 D-07의 Codex 확인이 코어로 두 번 계산했다. 다르면 구현자 규칙 3 |
-| 14 | **오프라인 (나)의 `deleteDatabase`가 막힌다**(열린 연결) | 낮음~중간 | 페이지를 모두 닫은 뒤 지우고, `versionchange`에 닫으며(2장 12), `blocked`는 실패로 본다(이유를 숨기지 않는다) |
+| 14 | **오프라인 (나)의 CDP 지우기가 듣지 않는다**(1.65의 Chromium에서 `Storage.clearDataForOrigin`의 `indexeddb`가 열린 연결이나 서비스 워커 때문에 남는 등) | 낮음~중간 | 앱 페이지를 모두 닫은 뒤 앱을 부팅하지 않는 `about:blank`에서 보낸다. 시작 화면 단언이 지워졌음을 밖에서 보여 준다(남아 있으면 앱이 저절로 열려 크게 실패한다). 다르게 돌면 구현자 규칙 7로 멈추고 묻는다 |
+| 15 | **권한 요청이 사용자 활성화를 잃는다**(중간 층의 `await`) | 낮음 | `requestReadAccess`와 `reopenRemembered()`가 첫 문장에서 부른다(3.3·3.4). 단위 시험이 같은 호출 스택을 보고, 실제 확인은 사람 H1·H2 |
 
 ### 스펙에서 걸린 것과 답 (`pending-spec` P-01~P-06. 리드가 10.0에서 스펙에 옮긴다)
 
 1. **AC-17의 PW 몫과 FR-18** → **P-01**: 시험이 Vite의 빌드 API로 `src/fs/handle-fs.ts`를 묶어 페이지에 넣고 OPFS 핸들로 부른다. `__erd`에 더하지 않는다(2장 7).
 2. **AC-13 "캔버스 첫 화면"의 시작점** → **P-02**: `performance.mark('erd:model-loaded')`(모델을 다 읽어 상태에 적은 때)와 `performance.mark('erd:canvas-ready')`(노드 측정 뒤 두 프레임). 성능 시험이 둘 사이를 잰다(2장 8, 7.4, 9.4).
-3. **AC-06의 "예제 열기가 되며"** → **P-03**: 둘 다 필수로 본다. (가) 기억한 예제가 오프라인에서 저절로 열리고 `order`가 선택된다 (나) 페이지를 모두 닫고 `indexedDB.deleteDatabase`의 끝을 기다려 기억을 지운 뒤 오프라인 새 페이지에서 `open-example`을 눌러 열린다(9.4).
+3. **AC-06의 "예제 열기가 되며"** → **P-03**: 둘 다 필수로 본다. (가) 기억한 예제가 오프라인에서 저절로 열리고 `order`가 선택된다 (나) 앱 페이지를 모두 닫고 CDP `Storage.clearDataForOrigin`(`storageTypes: "indexeddb"`. 캐시 저장소는 남는다)으로 기억을 지운 뒤 오프라인 새 페이지에서 `open-example`을 눌러 열린다. 앱 페이지로 탐색하면 서비스 워커가 앱을 부팅하므로 페이지 안의 `deleteDatabase`를 쓰지 않는다(9.4).
 4. **FR-20 성능의 `workers: 1`**: 프로젝트 설정의 `workers`는 시제품에서 타입이 막혀 `as never`로 넘겼다. 파일이 하나라 어차피 작업자 하나다(2장 9). 결과는 같다(묻지 않은 것. 결과가 같아 계획에서 정했다).
 5. **전체 탭의 이름** → **P-04**: 상태·기억·`view().tab`·`state().tabs`는 `'*'`, 주소는 `/all`, `data-testid`는 `tab-all`·`tree-all`(2장 6).
 6. **모델 전환 중의 "읽는 중"** → **P-05**: FR-16과 같은 200 ms 규칙을 따른다(8.2).
 7. **부록 D의 라디오 상태** → **P-06**: `role="radiogroup"` 안의 `role="radio"`와 `aria-checked`. `aria-pressed`는 쓰지 않는다(5.4).
+8. **FR-03 "그 클릭 안에서 `requestPermission`"과 FR-19 "`src/fs/` 밖에 `requestPermission`이 없다"**: 둘 다 지킨다. 클릭 처리기는 파일 층의 중립 이름 `requestReadAccess`를 `await` 전에 부르고, 그 함수가 `src/fs/open.ts` 안에서 `handle.requestPermission`을 바로 부른다(2장 17, 3.3~3.5. 리드 판정, 계획 리뷰 2회차). 결과는 스펙 그대로라 `pending-spec`에 더하지 않는다.
 
 ### 남은 확인 (아직 열린 것. 모두 단계 1의 첫 관문에서 리드가 본다)
 
@@ -502,7 +506,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
 1. `App.tsx`가 제품 이름만 보인다(단계 1 → 3).
-2. 시작 화면의 `open-folder`·`open-example`·끌어놓기가 아무것도 하지 않고, `reopen-folder`는 권한 요청까지만 하고 허락 뒤 모델을 읽지 않는다(`onFolderGranted`가 빈 함수. 단계 3 → 4).
+2. 시작 화면의 `open-folder`·`open-example`·끌어놓기가 아무것도 하지 않고, `reopen-folder`는 권한 요청(`requestReadAccess`)까지만 하고 허락 뒤 모델을 읽지 않는다(`onFolderGranted`가 빈 함수. 단계 3 → 4).
 3. `__erd.view()`의 `nodes`·`edges`가 빈 배열이다(단계 4 → 6).
 4. `ready`에서 모델 이름 한 줄만 보인다(단계 4 → 5).
 5. 캔버스 자리에 열린 탭 이름 한 줄(단계 5 → 7).
@@ -518,7 +522,8 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
 
-- 계획 리뷰 1회차(Codex, REVISE 7건) 반영(2026-12-02): 관문 7의 루트 설정은 더한 줄만, 관문 8의 판 세기는 `packages:` 절만, 단계 3에서 `reopen-folder` → `requestPermission`을 진짜로 이음과 G1의 주소 단언을 단계 5로, AC-28의 목록·검색·주소 브라우저 사례(단계 8), 스펙 이관과 다시 고정의 절차(10.0), P-02의 표시 이름과 P-03의 두 사례(`deleteDatabase`), `test-setup.ts`와 시험의 정리 규칙(2장 16).
+- 계획 리뷰 1회차(Codex, REVISE 7건) 반영(2026-12-02): 관문 7의 루트 설정은 더한 줄만, 관문 8의 판 세기는 `packages:` 절만, 단계 3에서 `reopen-folder`를 권한 요청까지 진짜로 이음과 G1의 주소 단언을 단계 5로, AC-28의 목록·검색·주소 브라우저 사례(단계 8), 스펙 이관과 다시 고정의 절차(10.0), P-02의 표시 이름과 P-03의 두 사례, `test-setup.ts`와 시험의 정리 규칙(2장 16).
+- 계획 리뷰 2회차(Codex, REVISE 2건) 반영(2026-12-02): FR-19의 이름을 `src/fs/` 안에만 두고 상태·화면은 `requestReadAccess`·`queryReadAccess`·`getOpfsRoot` 같은 중립 이름만 씀(2장 2·17, 3.3~3.6, 4.1. 컨트롤러의 `win`에서 `showDirectoryPicker`도 뺐다), P-03 (나)를 `about:blank`의 CDP `Storage.clearDataForOrigin`(IndexedDB만)으로 바꾸고 `deleteDatabase`와 IndexedDB의 `versionchange` 닫기를 뺌(9.4, 관문 10).
 
 ---
 
