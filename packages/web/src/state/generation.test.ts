@@ -2,14 +2,16 @@ import { createMemoryFileSystem } from '@erdmaker/core';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
   createDeferredFileSystem,
+  createSnapshottingFileSystem,
   type DeferredFileSystem,
 } from '../testing/deferred-fs';
-import { tinyModel, under } from '../testing/example';
+import { lines, tinyModel, under } from '../testing/example';
 import {
   fakeHandle,
   setUpController,
   type Harness,
 } from '../testing/controller';
+import { createMemoryKeyValueStore } from './kv';
 import { FOLDER_KEY, STATE_KEY, type RememberedState } from './memory';
 
 let harness: Harness | undefined;
@@ -247,4 +249,136 @@ describe('AC-29 세대', () => {
     expect(h.store.getState().model).toBe('b');
     expect(h.store.getState().switching).toBeNull();
   });
+});
+
+describe('세대의 틈 (단계 4 리뷰)', () => {
+  /** Models `a` and `b` (named `old`), `b/model.yaml` read early and given late. */
+  async function switchOverTaken() {
+    const h = setUp();
+    const root = fakeHandle('p');
+    const inner = createMemoryFileSystem({
+      ...under('a', tinyModel('a')),
+      ...under('b', tinyModel('b', { name: 'old' })),
+    });
+    const fs = createSnapshottingFileSystem(inner);
+    h.adapters.set(root, fs);
+    await h.openPicked(root);
+    fs.arm('b/model.yaml');
+    const switching = h.store.getState().selectModel('b');
+    await flush(h);
+    await inner.writeText(
+      'b/model.yaml',
+      lines('formatVersion: "0.1"', 'id: b', 'name: new'),
+    );
+    return { h, root, fs, switching };
+  }
+  const shownName = (h: Harness) =>
+    h.store.getState().loaded?.model.manifest?.data.name;
+
+  test('R1: a switch that read b before a change, ending after the reload, does not cover the newer b', async () => {
+    const { h, root, fs, switching } = await switchOverTaken();
+    h.watchOf(root).signal();
+    await h.clock.advance(300);
+    await flush(h, 20);
+    expect(h.store.getState().model).toBe('b');
+    expect(shownName(h)).toBe('new');
+    expect(h.store.getState().switching).toBeNull();
+    fs.go();
+    await switching;
+    await h.settle();
+    expect(shownName(h)).toBe('new');
+  });
+
+  test('R1: the same switch ending before the reload is written over by the newer b', async () => {
+    const { h, root, fs, switching } = await switchOverTaken();
+    fs.go();
+    await switching;
+    expect(shownName(h)).toBe('old');
+    h.watchOf(root).signal();
+    await h.settle();
+    expect(shownName(h)).toBe('new');
+    expect(h.store.getState().revision).toBe(1);
+  });
+
+  test('a state change while whenIdle waits for the frames makes it wait two more', async () => {
+    const h = setUp();
+    const { root } = project(h);
+    await h.openPicked(root);
+    h.frames.setManual(true);
+    let idle = false;
+    void h.controller.whenIdle().then(() => {
+      idle = true;
+    });
+    await flush(h);
+    expect(h.frames.waiting()).toBe(1);
+    // Not remembered, so no memory write: only the change itself counts.
+    h.store.getState().select({ entity: 'thing' });
+    h.frames.release();
+    await flush(h);
+    expect(idle).toBe(false);
+    expect(h.frames.waiting()).toBe(1);
+    h.frames.release();
+    await flush(h);
+    expect(idle).toBe(true);
+  });
+
+  test('R2: whenIdle does not wait for a memory write of an older folder that never ends', async () => {
+    const base = createMemoryKeyValueStore();
+    let hang = false;
+    harness = setUpController({
+      kv: {
+        get: (key) => base.get(key),
+        put: (key, value) =>
+          hang ? new Promise<void>(() => undefined) : base.put(key, value),
+      },
+    });
+    const h = harness;
+    const a = fakeHandle('A');
+    h.adapters.set(a, createMemoryFileSystem(under('a', tinyModel('a'))));
+    const b = fakeHandle('B');
+    h.adapters.set(b, createMemoryFileSystem(under('b', tinyModel('b'))));
+    await h.openPicked(a);
+    h.store.getState().setLevel('key');
+    hang = true;
+    await h.clock.advance(500);
+    hang = false;
+    // settle() throws when the app never goes idle.
+    await h.openPicked(b);
+    expect(h.store.getState().model).toBe('b');
+  });
+
+  for (let n = 0; n < 14; n++) {
+    test(`R3.${n}: the example opened ${n} microtask(s) after a reload's second probe: the reload writes nothing`, async () => {
+      let armed = false;
+      let probes = 0;
+      const nest = (k: number, run: () => void) => {
+        if (k === 0) run();
+        else queueMicrotask(() => nest(k - 1, run));
+      };
+      const h = (harness = setUpController({
+        example: tinyModel('ex'),
+        files: {
+          probeRoot: () => {
+            if (armed && ++probes === 2) {
+              armed = false;
+              nest(n, () => void h.store.getState().openExample());
+            }
+            return Promise.resolve('alive');
+          },
+        },
+      }));
+      const root = fakeHandle('p');
+      h.adapters.set(root, createMemoryFileSystem(under('a', tinyModel('a'))));
+      await h.openPicked(root);
+      armed = true;
+      h.watchOf(root).signal();
+      await h.clock.advance(300);
+      await h.settle();
+      const state = h.store.getState();
+      expect(state.folder?.name).toBe('example-shop');
+      expect(state.model).toBe('');
+      expect(state.status).toBe('ready');
+      expect(state.reloads).toBe(0);
+    });
+  }
 });

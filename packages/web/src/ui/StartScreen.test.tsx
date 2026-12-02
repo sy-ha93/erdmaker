@@ -174,6 +174,14 @@ describe('AC-16·AC-09 시작 화면', () => {
     expect(screen.getByTestId('open-folder')).toBeTruthy();
   });
 
+  test('an example that could not be fetched is said with its reason (P-15)', () => {
+    const { store } = setUp();
+    expect(screen.queryByText(/예제를 받지 못했다/)).toBeNull();
+    act(() => store.setState({ exampleError: 'offline' }));
+    expect(screen.getByText('예제를 받지 못했다: offline')).toBeTruthy();
+    expect(screen.getByTestId('open-example')).toBeTruthy();
+  });
+
   test('AC-16: an unsupported browser shows only the notice, with no button', () => {
     setUp({ win: { isSecureContext: true } });
     expect(screen.getByTestId('screen-unsupported')).toBeTruthy();

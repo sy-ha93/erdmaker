@@ -80,6 +80,8 @@ export interface AppState extends AppActions {
   remembered: RememberedPicked | null;
   /** Only files were dropped: "폴더를 놓아 주세요" (FR-03). */
   dropRefused: boolean;
+  /** Why the example could not be fetched or copied (P-15), or `null`. */
+  exampleError: string | null;
   /** A drag with files is over the window. */
   dragging: boolean;
 
@@ -182,6 +184,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       rightPanelWidth: RIGHT_PANEL_WIDTH,
       remembered: null,
       dropRefused: false,
+      exampleError: null,
       dragging: false,
 
       openFolder: actions.openFolder ?? nothing,

@@ -7,6 +7,7 @@ export function StartScreen() {
   const openFolder = useApp((state) => state.openFolder);
   const openExample = useApp((state) => state.openExample);
   const dropRefused = useApp((state) => state.dropRefused);
+  const exampleError = useApp((state) => state.exampleError);
 
   return (
     <main className="start-screen" data-testid="screen-start">
@@ -19,6 +20,9 @@ export function StartScreen() {
         <p className="start-problem">폴더를 찾지 못했다</p>
       )}
       {dropRefused && <p className="start-problem">폴더를 놓아 주세요</p>}
+      {exampleError !== null && (
+        <p className="start-problem">예제를 받지 못했다: {exampleError}</p>
+      )}
       <div className="start-actions">
         {remembered?.access === 'prompt' && (
           <button

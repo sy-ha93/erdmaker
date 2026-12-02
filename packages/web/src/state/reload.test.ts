@@ -1,14 +1,18 @@
-import type { FileSystemAdapter } from '@erdmaker/core';
+import { createMemoryFileSystem, type FileSystemAdapter } from '@erdmaker/core';
 import { afterEach, describe, expect, test } from 'vitest';
 import { createHandleFileSystem } from '../fs/handle-fs';
 import { probeRoot } from '../fs/probe';
 import { createFakeFolder } from '../fs/testing/fake-handle';
 import {
   addFolder,
+  fakeHandle,
   setUpController,
   type Harness,
 } from '../testing/controller';
-import { createDeferredFileSystem } from '../testing/deferred-fs';
+import {
+  createDeferredFileSystem,
+  createSnapshottingFileSystem,
+} from '../testing/deferred-fs';
 import { example, lines, tinyModel, under } from '../testing/example';
 
 let harness: Harness | undefined;
@@ -115,13 +119,13 @@ describe('AC-11·AC-24 다시 읽기', () => {
     const h = setUp();
     const { root, fs } = await openExample(h);
     const app = h.store.getState();
-    app.openTab('party');
     app.openTab('sales');
     app.openTab('party');
     await fs.remove('subject-areas/party.yaml');
     await change(h, root);
     expect(h.store.getState().tabs).toEqual(['catalog', 'sales']);
-    expect(h.store.getState().activeTab).toBe('catalog');
+    // The left neighbour, not the default tab `catalog`.
+    expect(h.store.getState().activeTab).toBe('sales');
     expect(h.store.getState().display).not.toHaveProperty('party');
   });
 
@@ -258,6 +262,76 @@ describe('AC-11·AC-24 다시 읽기', () => {
     await h.settle();
     expect(kinds(h)).toEqual([]);
     expect(h.store.getState().watch).toBe('observer');
+  });
+});
+
+describe('AC-11 다시 읽기 (단계 4 리뷰)', () => {
+  test('AC-11: only the issues changing is a change too: the revision rises', async () => {
+    const h = setUp();
+    const { root, fs } = addFolder(h, 'p', under('m', tinyModel('m')));
+    await h.openPicked(root);
+    const errors = h.store.getState().issues.errors;
+    // A model.yaml inside the model folder is a P02 of the model (P-13).
+    await fs.writeText('m/inner/model.yaml', tinyModel('inner')['model.yaml']);
+    await change(h, root);
+    expect(h.store.getState().revision).toBe(1);
+    expect(h.store.getState().issues.errors).toBe(errors + 1);
+  });
+
+  test('AC-11: a model unreadable at opening (P-11) comes back with its remembered tabs', async () => {
+    const h = setUp();
+    const { root, fs } = await openExample(h);
+    h.store.getState().openTab('sales');
+    await h.settle();
+    const flaky = createDeferredFileSystem(fs);
+    flaky.failNext('readText', 'model.yaml', new Error('busy'));
+    flaky.failNext('readText', 'model.yaml', new Error('busy'));
+    h.adapters.set(root, flaky);
+    h.picks.push(root);
+    // Not awaited first: the second try waits 300 ms on the fake clock.
+    const opening = h.store.getState().openFolder();
+    await h.clock.flush();
+    expect(h.store.getState().status).toBe('loading');
+    await h.settle();
+    await opening;
+    expect(h.store.getState().status).toBe('model-error');
+    expect(kinds(h)).toEqual(['reload-error']);
+    await change(h, root);
+    const state = h.store.getState();
+    expect(state.status).toBe('ready');
+    expect(state.tabs).toEqual(['catalog', 'sales']);
+    expect(state.activeTab).toBe('sales');
+    expect(kinds(h)).toEqual([]);
+  });
+
+  test('AC-11: a switch to c that vanishes keeps the shown model b, with no moved band', async () => {
+    const h = setUp();
+    const root = fakeHandle('p');
+    const inner = createMemoryFileSystem({
+      ...under('a', tinyModel('a')),
+      ...under('b', tinyModel('b')),
+      ...under('c', tinyModel('c')),
+    });
+    const fs = createSnapshottingFileSystem(inner);
+    h.adapters.set(root, fs);
+    await h.openPicked(root);
+    await h.store.getState().selectModel('b');
+    await h.settle();
+    fs.arm('c/model.yaml');
+    const switching = h.store.getState().selectModel('c');
+    await h.clock.flush();
+    await inner.remove('c/model.yaml');
+    await inner.remove('c/entities/thing.yaml');
+    await change(h, root);
+    expect(h.store.getState().model).toBe('b');
+    expect(h.store.getState().switching).toBeNull();
+    expect(kinds(h)).toEqual([]);
+    fs.go();
+    await switching;
+    await h.settle();
+    // The dropped switch shows nothing of c.
+    expect(h.store.getState().model).toBe('b');
+    expect(h.store.getState().models.map((m) => m.dir)).toEqual(['a', 'b']);
   });
 });
 

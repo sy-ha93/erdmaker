@@ -71,6 +71,8 @@ export interface HarnessOptions {
   kv?: KeyValueStore;
   manualFrames?: boolean;
   example?: Record<string, string>;
+  /** Replaces the fetch of the example (one that rejects, say). */
+  fetchExample?: () => Promise<Record<string, string>>;
   files?: Partial<ControllerFiles>;
 }
 
@@ -161,8 +163,9 @@ export function setUpController(options: HarnessOptions = {}): Harness {
     clock,
     frames,
     files,
-    fetchExample: () =>
-      Promise.resolve(options.example ?? { 'model.yaml': 'x' }),
+    fetchExample:
+      options.fetchExample ??
+      (() => Promise.resolve(options.example ?? { 'model.yaml': 'x' })),
   });
 
   async function settle(): Promise<void> {

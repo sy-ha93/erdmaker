@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { createMemoryFileSystem } from '@erdmaker/core';
+import { createDeferredFileSystem } from '../testing/deferred-fs';
 import { folderFromDrop } from '../fs/open';
 import {
   addFolder,
@@ -355,5 +356,206 @@ describe('AC-22 열기와 읽기', () => {
     expect(watch.stopped).toBe(true);
     expect(h.clock.pending()).toBe(0);
     expect(h.doc.listeners() + h.win.listeners()).toBe(0);
+  });
+});
+
+/** Starts `action` (not awaited: retries wait on the fake clock), then settles. */
+async function run(h: Harness, action: () => Promise<void>) {
+  const running = action();
+  await h.clock.flush();
+  await h.settle();
+  await running;
+}
+
+/** Counts the unhandled rejections while `work` runs. */
+async function unhandledDuring(work: () => Promise<void>): Promise<unknown[]> {
+  const seen: unknown[] = [];
+  const listen = (reason: unknown) => seen.push(reason);
+  process.on('unhandledRejection', listen);
+  try {
+    await work();
+    // Unhandled rejections are told after a turn of the event loop.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  } finally {
+    process.off('unhandledRejection', listen);
+  }
+  return seen;
+}
+
+describe('AC-22 열기와 읽기 (단계 4 리뷰)', () => {
+  test('AC-22: the model list refused twice at opening is model-error with the band, and watched (R6)', async () => {
+    const h = setUp();
+    const { root, fs } = addFolder(h, 'p', under('a', tinyModel('a')));
+    const deferred = createDeferredFileSystem(fs);
+    h.adapters.set(root, deferred);
+    deferred.failNext('list', '', new Error('changing'));
+    deferred.failNext('list', '', new Error('changing'));
+    h.picks.push(root);
+    const seen = await unhandledDuring(() =>
+      run(h, () => h.store.getState().openFolder()),
+    );
+    expect(seen).toEqual([]);
+    const state = h.store.getState();
+    expect(state.status).toBe('model-error');
+    expect(state.notices).toEqual([
+      { kind: 'reload-error', reason: 'changing' },
+    ]);
+    expect(state.watch).toBe('observer');
+    // The next signal tries again and the model shows.
+    h.watchOf(root).signal();
+    await h.settle();
+    expect(h.store.getState().status).toBe('ready');
+    expect(h.store.getState().model).toBe('a');
+    expect(h.store.getState().notices).toEqual([]);
+  });
+
+  test('AC-22: a model refused twice at opening is model-error with the reload band (P-11)', async () => {
+    const h = setUp();
+    const { root, fs } = addFolder(h, 'p', under('a', tinyModel('a')));
+    const deferred = createDeferredFileSystem(fs);
+    h.adapters.set(root, deferred);
+    deferred.failNext('readText', 'a/model.yaml', new Error('busy'));
+    deferred.failNext('readText', 'a/model.yaml', new Error('still busy'));
+    h.picks.push(root);
+    await run(h, () => h.store.getState().openFolder());
+    expect(h.store.getState().status).toBe('model-error');
+    expect(h.store.getState().notices).toEqual([
+      { kind: 'reload-error', reason: 'still busy' },
+    ]);
+  });
+
+  test('AC-22: a remembered picked folder denied at opening says so on the start screen (P-09)', async () => {
+    const h = setUp();
+    const { root } = addFolder(h, 'shut', {});
+    h.probes.set(root, 'denied');
+    await h.openPicked(root);
+    expect(h.store.getState().status).toBe('start');
+    expect(h.store.getState().remembered).toMatchObject({
+      name: 'shut',
+      access: 'denied',
+    });
+  });
+
+  test('AC-22: a switch whose model is refused twice keeps the shown model with the band (P-11)', async () => {
+    const h = setUp();
+    const { root, fs } = addFolder(h, 'p', {
+      ...under('a', tinyModel('a')),
+      ...under('b', tinyModel('b')),
+    });
+    const deferred = createDeferredFileSystem(fs);
+    h.adapters.set(root, deferred);
+    await h.openPicked(root);
+    const loaded = h.store.getState().loaded;
+    deferred.failNext('readText', 'b/', new Error('busy'));
+    deferred.failNext('readText', 'b/', new Error('still busy'));
+    await run(h, () => h.store.getState().selectModel('b'));
+    const state = h.store.getState();
+    expect(state.model).toBe('a');
+    expect(state.loaded).toBe(loaded);
+    expect(state.switching).toBeNull();
+    expect(state.notices).toEqual([
+      { kind: 'reload-error', reason: 'still busy' },
+    ]);
+  });
+
+  test('AC-22: the folder lost during a switch keeps the shown model with the lost band', async () => {
+    const h = setUp();
+    const { root, fs } = addFolder(h, 'p', {
+      ...under('a', tinyModel('a')),
+      ...under('b', tinyModel('b')),
+    });
+    const deferred = createDeferredFileSystem(fs);
+    h.adapters.set(root, deferred);
+    await h.openPicked(root);
+    deferred.failNext('readText', 'b/', new Error('gone'));
+    h.probes.set(root, 'missing');
+    await run(h, () => h.store.getState().selectModel('b'));
+    const state = h.store.getState();
+    expect(state.model).toBe('a');
+    expect(state.switching).toBeNull();
+    expect(state.notices.map((n) => n.kind)).toEqual(['folder-lost']);
+    expect(state.watch).toBe('off');
+  });
+
+  test('AC-22: an example that cannot be fetched stays on the start screen with the reason (P-15)', async () => {
+    const h = setUp({
+      fetchExample: () => Promise.reject(new Error('offline')),
+    });
+    const seen = await unhandledDuring(() =>
+      run(h, () => h.store.getState().openExample()),
+    );
+    expect(seen).toEqual([]);
+    const state = h.store.getState();
+    expect(state.status).toBe('start');
+    expect(state.folder).toBeNull();
+    expect(state.exampleError).toBe('offline');
+    expect(state.notices).toEqual([]);
+    // Opening a folder clears the line.
+    const { root } = addFolder(h, 'p', under('a', tinyModel('a')));
+    await h.openPicked(root);
+    expect(h.store.getState().exampleError).toBeNull();
+  });
+
+  test('AC-22: opening a lost OPFS folder again that is still gone keeps the band, with no unhandled rejection', async () => {
+    const h = setUp({ example: example() });
+    await run(h, () => h.store.getState().openExample());
+    h.watchOf(h.opfs.get('example-shop')!).deps.onLost?.('missing');
+    h.opfs.delete('example-shop');
+    const seen = await unhandledDuring(() =>
+      run(h, () => h.store.getState().reopenLost()),
+    );
+    expect(seen).toEqual([]);
+    expect(h.store.getState().notices.map((n) => n.kind)).toEqual([
+      'folder-lost',
+    ]);
+    expect(h.store.getState().status).toBe('ready');
+  });
+
+  test('AC-22: an action failing in an unforeseen way shows the reload band and does not reject', async () => {
+    let calls = 0;
+    const h = setUp({
+      files: {
+        // Throws at once instead of rejecting: nothing inside catches it.
+        requestReadAccess: () => {
+          calls += 1;
+          throw new TypeError('not a handle');
+        },
+      },
+    });
+    const { root } = addFolder(h, 'p', under('a', tinyModel('a')));
+    await h.openPicked(root);
+    h.watchOf(root).deps.onLost?.('denied');
+    let rejected = false;
+    await h.store
+      .getState()
+      .reopenLost()
+      .catch(() => {
+        rejected = true;
+      });
+    expect(calls).toBe(1);
+    expect(rejected).toBe(false);
+    expect(h.store.getState().notices).toEqual([
+      { kind: 'folder-lost' },
+      { kind: 'reload-error', reason: 'not a handle' },
+    ]);
+  });
+
+  test('AC-22: the screen’s actions called with void never reject', async () => {
+    const h = setUp({
+      files: {
+        pickFolder: () => Promise.reject(new Error('picker broke')),
+        folderFromDrop: () => Promise.reject(new Error('drop broke')),
+      },
+    });
+    const seen = await unhandledDuring(async () => {
+      const app = h.store.getState();
+      void app.openFolder();
+      void app.openDropped([]);
+      void app.selectModel('nowhere');
+      void app.reopenLost();
+      await h.settle();
+    });
+    expect(seen).toEqual([]);
+    expect(h.store.getState().status).toBe('start');
   });
 });

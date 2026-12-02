@@ -137,7 +137,10 @@ export interface MemoryWriter {
   schedule(folder: number): void;
   /** Drops a write not yet made: another folder was opened. */
   discard(): void;
-  /** A write is waiting or under way (`whenIdle()` waits for it). */
+  /**
+   * A write of the current folder is waiting or under way (`whenIdle()`
+   * waits for it); one left of an older folder is not (appendix I.1).
+   */
   busy(): boolean;
   stop(): void;
 }
@@ -164,6 +167,8 @@ export function createMemoryWriter(deps: MemoryWriterDeps): MemoryWriter {
   let timer: number | undefined;
   let held: number | undefined;
   let writing: Promise<void> | undefined;
+  /** The folder generation of the write under way. */
+  let writingFolder: number | undefined;
   let again = false;
   let stopped = false;
 
@@ -192,10 +197,14 @@ export function createMemoryWriter(deps: MemoryWriterDeps): MemoryWriter {
       // One write at a time: this one follows the running one.
       again = true;
       held = folder;
+      // Waiting behind a write of an older folder is not busy: say so.
+      deps.onSettled();
       return;
     }
+    writingFolder = folder;
     writing = write(folder).finally(() => {
       writing = undefined;
+      writingFolder = undefined;
       if (again && held !== undefined && !stopped) {
         again = false;
         fire();
@@ -220,7 +229,9 @@ export function createMemoryWriter(deps: MemoryWriterDeps): MemoryWriter {
       again = false;
       deps.onSettled();
     },
-    busy: () => timer !== undefined || writing !== undefined,
+    busy: () =>
+      timer !== undefined ||
+      (writing !== undefined && writingFolder === deps.folderGeneration()),
     stop() {
       stopped = true;
       if (timer !== undefined) clock.clearTimeout(timer);

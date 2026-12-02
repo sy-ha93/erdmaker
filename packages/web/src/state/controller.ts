@@ -374,12 +374,15 @@ export function createController(deps: ControllerDeps): Controller {
         'keep',
       ),
     onNoticeClosed: (kind) => session?.closed.add(kind),
+    // Called with `void` from the screen: none of them rejects.
     actions: {
-      openFolder,
-      openExample,
-      openDropped,
-      selectModel,
-      reopenLost,
+      openFolder: settled(() => openFolder()),
+      openExample: settled(() => openExample()),
+      openDropped: settled((items: ArrayLike<DataTransferItem>) =>
+        openDropped(items),
+      ),
+      selectModel: settled((dir: string) => selectModel(dir)),
+      reopenLost: settled(() => reopenLost()),
     },
   });
 
@@ -640,6 +643,7 @@ export function createController(deps: ControllerDeps): Controller {
       folder: { kind: folder.kind, name: folder.name },
       remembered: null,
       dropRefused: false,
+      exampleError: null,
     });
     return held;
   }
@@ -700,9 +704,30 @@ export function createController(deps: ControllerDeps): Controller {
       });
       await openModels(held, s);
     } catch (error) {
-      if (error instanceof Stale) return;
-      throw error;
+      if (error instanceof Stale || !gens.isCurrent(held)) return;
+      failed(error);
     }
+  }
+
+  /** An unforeseen failure of the current work: shown as the reload band, never thrown (FR-07). */
+  function failed(error: unknown): void {
+    if (disposed || error instanceof Stale) return;
+    store.setState({
+      ...(store.getState().status === 'loading'
+        ? { status: 'model-error' as const }
+        : {}),
+      notices: showNotice(store.getState().notices, {
+        kind: 'reload-error',
+        reason: reason(error),
+      }),
+    });
+  }
+
+  /** `action` as the screen calls it, with `void`: it never rejects. */
+  function settled<A extends unknown[]>(
+    action: (...args: A) => Promise<void>,
+  ): (...args: A) => Promise<void> {
+    return (...args) => action(...args).catch(failed);
   }
 
   /** Finds the models and reads the chosen one (FR-03 "연 뒤", FR-06). */
@@ -748,8 +773,21 @@ export function createController(deps: ControllerDeps): Controller {
       }
       check(held);
     } catch (error) {
-      if (error instanceof Lost) lostOnOpen(s, error.state);
-      else throw error;
+      if (error instanceof Stale) throw error;
+      if (error instanceof Lost) {
+        lostOnOpen(s, error.state);
+        return;
+      }
+      check(held);
+      // P-11: the folder is there but could not be read; the next signal tries again.
+      store.setState({
+        status: 'model-error',
+        notices: showNotice(store.getState().notices, {
+          kind: 'reload-error',
+          reason: reason(error),
+        }),
+      });
+      startWatching(s);
       return;
     }
     showModel(s, read);
@@ -759,7 +797,7 @@ export function createController(deps: ControllerDeps): Controller {
   async function openFolder(): Promise<void> {
     // The picker is asked for before any await: it needs the click's activation.
     const picking = files.pickFolder(deps.win);
-    const handle = await picking;
+    const handle = await picking.catch(() => null);
     if (handle === null || disposed) return;
     await openRoot(
       handle,
@@ -773,7 +811,7 @@ export function createController(deps: ControllerDeps): Controller {
   ): Promise<void> {
     // Asked within the drop event: the items stop answering once it ends.
     const dropping = files.folderFromDrop(items);
-    const handle = await dropping;
+    const handle = await dropping.catch((): 'not-folder' => 'not-folder');
     if (disposed) return;
     if (handle === 'not-folder') {
       if (store.getState().status === 'start')
@@ -802,8 +840,14 @@ export function createController(deps: ControllerDeps): Controller {
         check(held);
       } catch (error) {
         if (error instanceof Stale || !gens.isCurrent(held)) return;
-        store.setState({ ...clearedModel(), status: 'start', folder: null });
-        throw error;
+        // Back to the start screen with the reason (P-15).
+        store.setState({
+          ...clearedModel(),
+          status: 'start',
+          folder: null,
+          exampleError: reason(error),
+        });
+        return;
       }
       await loadFolder(held, root, folder, 'reset');
     });
@@ -821,11 +865,18 @@ export function createController(deps: ControllerDeps): Controller {
     if (s.folder.kind === 'picked') {
       // Asked before any await: it needs the click's activation (FR-03).
       const asking = files.requestReadAccess(s.folder.handle);
-      if ((await asking) !== 'granted' || session !== s) return;
+      const access = await asking.catch((): ReadAccess => 'denied');
+      if (access !== 'granted' || session !== s) return;
       await openRoot(s.folder.handle, s.folder, 'keep');
       return;
     }
-    const root = await files.openOpfs(s.folder.name);
+    let root: FileSystemDirectoryHandle;
+    try {
+      root = await files.openOpfs(s.folder.name);
+    } catch {
+      // Still not there: the band stays (FR-07).
+      return;
+    }
     if (session !== s) return;
     await openRoot(root, s.folder, 'keep');
   }
@@ -881,15 +932,15 @@ export function createController(deps: ControllerDeps): Controller {
         if (first !== 'alive') throw new Lost(first);
         const found = await findModels(s.fs, '');
         check(held);
-        // A model being switched to is the one to read (FR-06).
-        const current = store.getState().switching ?? store.getState().model;
+        // The model being switched to, else the one shown, else the first (FR-06).
+        const { switching, model } = store.getState();
         let read: ModelRead | undefined;
         let chosen: string | undefined;
         if (found.models.length > 0) {
-          chosen =
-            current !== null && found.models.includes(current)
-              ? current
-              : found.models[0];
+          chosen = [switching, model].find(
+            (dir): dir is string => dir !== null && found.models.includes(dir),
+          );
+          chosen ??= found.models[0];
           read = await readModel(s, found, chosen);
           check(held);
         }
@@ -900,13 +951,7 @@ export function createController(deps: ControllerDeps): Controller {
         return { found, read, chosen };
       });
     } catch (error) {
-      const standing = gens.standing(held);
-      if (standing === 'folder-changed') return;
-      if (standing === 'model-changed') {
-        // Dropped for a newer model: count it as a signal (FR-08).
-        s.collector?.signal();
-        return;
-      }
+      if (dropped(s, held)) return;
       if (error instanceof Lost) {
         folderLost(s);
         return;
@@ -919,7 +964,20 @@ export function createController(deps: ControllerDeps): Controller {
       });
       return;
     }
+    // Checked right before writing (FR-08): microtasks have run since the last check.
+    if (dropped(s, held)) return;
     applyReload(s, task, result);
+  }
+
+  /** Whether a reload holding `held` is overtaken; one dropped for a newer model counts as a signal (FR-08). */
+  function dropped(s: Session, held: Held): boolean {
+    const standing = gens.standing(held);
+    if (standing === 'folder-changed') return true;
+    if (standing === 'model-changed') {
+      s.collector?.signal();
+      return true;
+    }
+    return false;
   }
 
   function applyReload(
@@ -931,6 +989,11 @@ export function createController(deps: ControllerDeps): Controller {
     const reloads = state.reloads + 1;
     const notices = closeNotice(state.notices, 'reload-error');
     const { found, read } = result;
+    if (state.switching !== null && read?.dir !== state.switching) {
+      // The model being switched to is gone: that switch is dropped (FR-08).
+      task.held = gens.nextModel();
+      store.setState({ switching: null });
+    }
     if (read === undefined) {
       // The folder is there and holds no model (FR-07).
       const key = JSON.stringify([found.models]);
@@ -951,15 +1014,20 @@ export function createController(deps: ControllerDeps): Controller {
       return;
     }
     if (read.dir === state.switching) {
-      // The switch under way chose this model; the reload shows it first.
+      // The reload read the model being switched to, newer than the switch's
+      // own read: the switch is dropped and this read is shown (FR-08).
+      task.held = gens.nextModel();
       showModel(s, read, { reloads });
       return;
     }
-    if (read.dir !== state.model) {
-      // Another model now: the generation of models rises (FR-08).
+    if (read.dir !== state.model || state.loaded === null) {
+      // Another model now, or one unreadable until now (P-11): it shows with
+      // its remembered view and the generation of models rises (FR-08).
       task.held = gens.nextModel();
       const moved =
-        state.model !== null && state.loaded !== null
+        state.model !== null &&
+        state.loaded !== null &&
+        !found.models.includes(state.model)
           ? showNotice(notices, { kind: 'model-moved', from: state.model })
           : notices;
       showModel(s, read, {

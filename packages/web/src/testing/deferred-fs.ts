@@ -65,3 +65,35 @@ export function createDeferredFileSystem(
     },
   };
 }
+
+/**
+ * An adapter that, armed for one path, reads that file at once but gives the
+ * text only when `go()` is called: the reader then holds what the file said
+ * before any change made meanwhile (a read overtaken by the disk).
+ */
+export function createSnapshottingFileSystem(
+  inner: FileSystemAdapter,
+): FileSystemAdapter & { arm(path: string): void; go(): void } {
+  let armed: string | undefined;
+  let release: () => void = () => undefined;
+  return {
+    readText: async (path) => {
+      if (path !== armed) return inner.readText(path);
+      armed = undefined;
+      const before = await inner.readText(path);
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return before;
+    },
+    list: (path) => inner.list(path),
+    writeText: (path, text) => inner.writeText(path, text),
+    remove: (path) => inner.remove(path),
+    arm(path) {
+      armed = path;
+    },
+    go() {
+      release();
+    },
+  };
+}
