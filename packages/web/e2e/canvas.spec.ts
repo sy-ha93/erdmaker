@@ -251,6 +251,79 @@ test.describe('AC-18·AC-19·AC-20·AC-25 캔버스', () => {
     await expect.poll(async () => (await idleState(page)).selection).toBeNull();
   });
 
+  test('AC-25: a line whose child end is the chosen entity takes the accent too', async ({
+    page,
+  }) => {
+    await openArea(page, 'sales');
+    const view = await idleView(page);
+    const asChild = view.edges.filter(
+      (edge) => edge.child === 'order' && edge.parent !== 'order',
+    );
+    expect(asChild.length).toBeGreaterThan(0);
+    await page.getByTestId('node-order').click();
+    await expect
+      .poll(async () => (await idleState(page)).selection)
+      .toEqual({ entity: 'order' });
+    for (const edge of asChild) {
+      await expect(page.getByTestId(`edge-${edge.id}`)).toHaveClass(
+        /highlighted/,
+      );
+    }
+  });
+
+  test('AC-25: after 화면 맞춤 every box keeps a margin from the canvas edges', async ({
+    page,
+  }) => {
+    for (const area of ['sales', 'party', 'catalog']) {
+      await openArea(page, area);
+      await page.getByTestId('fit-view').click();
+      await whenIdle(page);
+      const canvas = (await page.getByTestId('canvas').boundingBox())!;
+      const boxes = await page
+        .locator('[data-testid^="node-"].entity-box, [data-testid^="ghost-"]')
+        .evaluateAll((elements) =>
+          elements.map((element) => {
+            const rect = element.getBoundingClientRect();
+            return {
+              id: element.getAttribute('data-testid'),
+              left: rect.left,
+              top: rect.top,
+              right: rect.right,
+              bottom: rect.bottom,
+            };
+          }),
+        );
+      expect(boxes.length, area).toBeGreaterThan(0);
+      for (const box of boxes) {
+        const where = `${area} ${box.id}`;
+        expect(box.left - canvas.x, where).toBeGreaterThan(8);
+        expect(box.top - canvas.y, where).toBeGreaterThan(8);
+        expect(canvas.x + canvas.width - box.right, where).toBeGreaterThan(8);
+        expect(canvas.y + canvas.height - box.bottom, where).toBeGreaterThan(8);
+      }
+    }
+  });
+
+  test('AC-25: each tab keeps its own viewport: zoomed out in sales, party fitted, back again', async ({
+    page,
+  }) => {
+    const zoomOf = async () => (await idleState(page)).zoom as number;
+    await openArea(page, 'party');
+    const party = await zoomOf();
+    await openArea(page, 'sales');
+    const fitted = await zoomOf();
+    await page.getByTestId('zoom-out').click();
+    await whenIdle(page);
+    await page.getByTestId('zoom-out').click();
+    const sales = await zoomOf();
+    expect(sales).toBeLessThan(fitted);
+    expect(sales).not.toBe(party);
+    await page.getByTestId('tab-area-party').click();
+    await expect.poll(zoomOf).toBe(party);
+    await page.getByTestId('tab-area-sales').click();
+    await expect.poll(zoomOf).toBe(sales);
+  });
+
   test('AC-25: tiers: full has rows and marks, head and box neither, box no text; the boxes keep their size', async ({
     page,
   }) => {

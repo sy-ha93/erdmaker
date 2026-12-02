@@ -31,7 +31,7 @@ import {
   type Held,
 } from './generation-guard';
 import type { KeyValueStore } from './kv';
-import { markModelLoaded } from './marks';
+import { dropModelLoaded, markModelLoaded } from './marks';
 import {
   createMemoryWriter,
   emptyState,
@@ -768,7 +768,13 @@ export function createController(deps: ControllerDeps): Controller {
       ...extra,
       notices: extra.notices ?? notices,
     });
-    markModelLoaded();
+    markShown();
+  }
+
+  /** The first-screen marks follow what the state now shows (P-45). */
+  function markShown(): void {
+    if (store.getState().status === 'ready') markModelLoaded();
+    else dropModelLoaded();
   }
 
   /** Begins a new folder: the generations rise and what ran on the old one stops (FR-08). */
@@ -860,7 +866,7 @@ export function createController(deps: ControllerDeps): Controller {
   /** An unforeseen failure of the current work: shown as the reload band, never thrown (FR-07). */
   function failed(held: Held, error: unknown): void {
     if (error instanceof Stale) return;
-    commit(held, () =>
+    commit(held, () => {
       store.setState({
         ...(store.getState().status === 'loading'
           ? { status: 'model-error' as const }
@@ -869,8 +875,9 @@ export function createController(deps: ControllerDeps): Controller {
           kind: 'reload-error',
           reason: reason(error),
         }),
-      }),
-    );
+      });
+      if (store.getState().status === 'model-error') dropModelLoaded();
+    });
   }
 
   /**
@@ -973,6 +980,7 @@ export function createController(deps: ControllerDeps): Controller {
         reason: reason(error),
       }),
     });
+    dropModelLoaded();
   }
 
   async function openFolder(): Promise<void> {
@@ -1261,6 +1269,7 @@ export function createController(deps: ControllerDeps): Controller {
       reloads,
       notices: withModelNotices(notices, modelNotices(read.model, s.closed)),
     });
+    markShown();
   }
 
   async function start(): Promise<void> {

@@ -661,7 +661,7 @@ a:focus-visible {
   height: 100%;
   overflow: hidden;
   border-radius: 8px;
-  outline: 2px solid #c9d2df;
+  outline: 2px solid #dde3ec;
   outline-offset: -2px;
   background: #ffffff;
   font-size: 12px;
@@ -670,7 +670,8 @@ a:focus-visible {
 .entity-box[data-selected='true'],
 .ghost-box[data-selected='true'] {
   outline-color: #3868e9;
-  box-shadow: 0 0 0 3px #e9effd;
+  /* The accent, see-through, so the ring shows on the canvas background. */
+  box-shadow: 0 0 0 3px rgba(56, 104, 233, 0.3);
 }
 
 .entity-head {

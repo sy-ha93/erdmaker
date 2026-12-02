@@ -68,8 +68,11 @@ export function Canvas() {
   );
 }
 
-/** How "화면 맞춤" fits the drawing. */
-const FIT = { padding: 0.1, minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM };
+/**
+ * How "화면 맞춤" fits the drawing: a 10% margin. React Flow reads a bare
+ * number as pixels, so the ratio is written with its unit.
+ */
+const FIT = { padding: '10%', minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM } as const;
 
 function Flow({
   tabKey,
@@ -90,6 +93,16 @@ function Flow({
   const frame = useRef<HTMLDivElement>(null);
   const entered = useRef(false);
   const fitsSeen = useRef(fitRequest);
+  const loaded = useApp((state) => state.loaded);
+  // The ends of viewport moves still running: React Flow may never settle
+  // them once this flow is unmounted, and the canvas would never be idle.
+  const pending = useRef(new Set<() => void>());
+  useEffect(() => {
+    const ends = pending.current;
+    return () => {
+      for (const end of [...ends]) end();
+    };
+  }, []);
 
   const nodes = useMemo(
     () =>
@@ -118,10 +131,20 @@ function Flow({
     [viewports, tabKey, setZoom],
   );
 
+  const begin = useCallback(() => {
+    const end = canvasActivity.begin();
+    const once = () => {
+      if (!pending.current.delete(once)) return;
+      end();
+    };
+    pending.current.add(once);
+    return once;
+  }, []);
+
   const apply = useCallback(
     (plan: ViewportPlan) => {
       if (plan.kind === 'none') return;
-      const end = canvasActivity.begin();
+      const end = begin();
       const done = () => {
         record(rf.getViewport());
         end();
@@ -142,7 +165,7 @@ function Flow({
             );
       void rf.setViewport(target).then(done, done);
     },
-    [rf, record, view.nodes.length],
+    [rf, record, begin, view.nodes.length],
   );
 
   const boxOf = useCallback(
@@ -165,7 +188,8 @@ function Flow({
     apply({ kind: 'fit' });
   }, [apply, fitRequest]);
 
-  // The first screen is drawn two frames after the nodes are known (P-02).
+  // The first screen is drawn two frames after the nodes are known (P-02);
+  // again after each read of the model, which may be the one marked loaded.
   useEffect(() => {
     if (!initialized && view.nodes.length > 0) return;
     const end = canvasActivity.begin();
@@ -181,7 +205,7 @@ function Flow({
       cancelAnimationFrame(second);
       end();
     };
-  }, [initialized, view.nodes.length]);
+  }, [initialized, view.nodes.length, loaded]);
 
   const onNodesChange = useCallback(
     (changes: NodeChangeset<CanvasNode>) => {
@@ -197,14 +221,14 @@ function Flow({
 
   const zoomBy = useCallback(
     (zoom: (options?: { duration?: number }) => Promise<boolean>) => {
-      const end = canvasActivity.begin();
+      const end = begin();
       const done = () => {
         record(rf.getViewport());
         end();
       };
       void zoom().then(done, done);
     },
-    [rf, record],
+    [rf, record, begin],
   );
 
   return (
