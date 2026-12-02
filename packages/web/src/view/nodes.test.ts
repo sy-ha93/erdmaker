@@ -1,0 +1,373 @@
+import {
+  createMemoryFileSystem,
+  loadModel,
+  type ReadonlyModel,
+} from '@erdmaker/core';
+import { describe, expect, test } from 'vitest';
+import { example } from '../testing/example';
+import type { Level, Names } from '../state/memory';
+import { buildView, publicView, type CanvasView } from './view';
+
+const read = async (files: Record<string, string>): Promise<ReadonlyModel> =>
+  (await loadModel(createMemoryFileSystem(files), '')).model;
+
+let shop: ReadonlyModel | undefined;
+const exampleModel = async () => (shop ??= await read(example()));
+
+async function viewOf(
+  tab: string,
+  names: Names = 'logical',
+  level: Level = 'attribute',
+): Promise<CanvasView> {
+  return buildView(await exampleModel(), {
+    tab,
+    names,
+    level,
+    filter: undefined,
+  });
+}
+
+const node = (view: CanvasView, id: string) => {
+  const found = view.nodes.find((item) => item.id === id);
+  if (found === undefined) throw new Error(`no node ${id}`);
+  return found;
+};
+const edge = (view: CanvasView, id: string) => {
+  const found = view.edges.find((item) => item.id === id);
+  if (found === undefined) throw new Error(`no edge ${id}`);
+  return found;
+};
+const place = (view: CanvasView, id: string) => {
+  const { x, y, width, height } = node(view, id);
+  return { x, y, width, height };
+};
+const ids = (view: CanvasView, kind: string) =>
+  view.nodes.filter((item) => item.kind === kind).map((item) => item.id);
+
+describe('`AC-01`·`AC-18`·`AC-19` 노드와 엣지', () => {
+  test('AC-01 sales: the five boxes stand at the layout places, order 240 wide', async () => {
+    const view = await viewOf('sales');
+    expect(ids(view, 'entity')).toEqual([
+      'address',
+      'customer',
+      'order',
+      'order_item',
+      'product',
+    ]);
+    expect(place(view, 'address')).toEqual({
+      x: 40,
+      y: 320,
+      width: 196,
+      height: 129,
+    });
+    expect(place(view, 'customer')).toEqual({
+      x: 40,
+      y: 40,
+      width: 196,
+      height: 129,
+    });
+    expect(place(view, 'order')).toEqual({
+      x: 380,
+      y: 40,
+      width: 240,
+      height: 177,
+    });
+    expect(place(view, 'order_item')).toMatchObject({ x: 720, y: 40 });
+    expect(place(view, 'product')).toMatchObject({ x: 720, y: 320 });
+  });
+
+  test('AC-01 sales: the layout color is the head background of product only', async () => {
+    const view = await viewOf('sales');
+    expect(node(view, 'product').color).toBe('#eef3ff');
+    expect(node(view, 'order').color).toBeUndefined();
+  });
+
+  test('AC-01 sales: order_bills_to runs (236, 380) → (520, 380) → (520, 217) through its waypoint', async () => {
+    const view = await viewOf('sales');
+    expect(edge(view, 'order_bills_to').points).toEqual([
+      { x: 236, y: 380 },
+      { x: 520, y: 380 },
+      { x: 520, y: 217 },
+    ]);
+  });
+
+  test('AC-01 sales: order_ships_to attaches at (236, 406) and runs three segments to (380, 158)', async () => {
+    const view = await viewOf('sales');
+    expect(edge(view, 'order_ships_to').points).toEqual([
+      { x: 236, y: 406 },
+      { x: 308, y: 406 },
+      { x: 308, y: 158 },
+      { x: 380, y: 158 },
+    ]);
+  });
+
+  test('AC-01 sales: customer_places_order attaches to order’s left side at (380, 99)', async () => {
+    const view = await viewOf('sales');
+    const points = edge(view, 'customer_places_order').points;
+    expect(points[points.length - 1]).toEqual({ x: 380, y: 99 });
+  });
+
+  test('AC-01 party: no layout, so the grid of appendix E.2 with y2 = 249', async () => {
+    const view = await viewOf('party');
+    expect(place(view, 'address')).toMatchObject({ x: 40, y: 40 });
+    expect(place(view, 'corporate_customer')).toMatchObject({ x: 380, y: 40 });
+    expect(place(view, 'customer')).toMatchObject({ x: 40, y: 249 });
+    expect(place(view, 'personal_customer')).toMatchObject({ x: 380, y: 249 });
+  });
+
+  test('AC-01 party: the grid boxes are 196 wide and as high as their rows', async () => {
+    const view = await viewOf('party');
+    expect(place(view, 'address').height).toBe(129);
+    expect(place(view, 'corporate_customer')).toMatchObject({
+      width: 196,
+      height: 81,
+    });
+  });
+
+  test('AC-18 sales: non-identifying lines are dashed, identifying and subtype ones solid', async () => {
+    const view = await viewOf('sales');
+    expect(edge(view, 'order_ships_to')).toMatchObject({
+      kind: 'non-identifying',
+      dashed: true,
+    });
+    expect(edge(view, 'order_contains_item')).toMatchObject({
+      kind: 'identifying',
+      dashed: false,
+    });
+    expect(edge(view, 'product_has_tag')).toMatchObject({
+      kind: 'many-to-many',
+      dashed: false,
+    });
+    expect(edge(view, 'customer_type:super')).toMatchObject({
+      kind: 'subtype',
+      dashed: false,
+    });
+  });
+
+  test('AC-18 sales: segment counts are points − 1 (bills_to 2, ships_to 3)', async () => {
+    const view = await viewOf('sales');
+    expect(edge(view, 'order_bills_to').points.length - 1).toBe(2);
+    expect(edge(view, 'order_ships_to').points.length - 1).toBe(3);
+    expect(edge(view, 'order_ships_to').dashOffsets).toHaveLength(3);
+  });
+
+  test('AC-18 sales: the lines are the relationships with a drawn box at one end at least, then the subtype’s, in ID order', async () => {
+    const view = await viewOf('sales');
+    expect(view.edges.map((item) => item.id)).toEqual([
+      'category_classifies_product',
+      'customer_has_address',
+      'customer_places_order',
+      'customer_type:corporate_customer',
+      'customer_type:personal_customer',
+      'customer_type:super',
+      'order_bills_to',
+      'order_contains_item',
+      'order_ships_to',
+      'product_has_tag',
+      'product_ordered_as_item',
+    ]);
+  });
+
+  test('AC-18 party: one subtype symbol and three lines (supertype, two members)', async () => {
+    const view = await viewOf('party');
+    expect(ids(view, 'subtype')).toEqual(['customer_type']);
+    const lines = view.edges.filter((item) => item.kind === 'subtype');
+    expect(lines.map((item) => [item.id, item.parent, item.child])).toEqual([
+      [
+        'customer_type:corporate_customer',
+        'customer_type',
+        'corporate_customer',
+      ],
+      ['customer_type:personal_customer', 'customer_type', 'personal_customer'],
+      ['customer_type:super', 'customer', 'customer_type'],
+    ]);
+  });
+
+  test('AC-18 party: the symbol is the 28 × 36 box 54 under customer’s centre, titled by the discriminator', async () => {
+    const view = await viewOf('party');
+    // customer at (40, 249), 129 high: centre x 138, bottom 378, circle centre y 432.
+    expect(node(view, 'customer_type')).toMatchObject({
+      x: 124,
+      y: 418,
+      width: 28,
+      height: 36,
+      title: '고객유형코드',
+      rows: [],
+    });
+    expect(node(await viewOf('party', 'physical'), 'customer_type').title).toBe(
+      'CUST_TYPE_CD',
+    );
+  });
+
+  test('AC-18 catalog: logical names draw product_has_tag but not product_tag', async () => {
+    const view = await viewOf('catalog');
+    expect(ids(view, 'entity')).toEqual(['category', 'product', 'tag']);
+    const lines = view.edges.map((item) => item.id);
+    expect(lines).toContain('product_has_tag');
+    expect(lines).not.toContain('product_tag_product');
+  });
+
+  test('AC-18 catalog: physical names draw product_tag but not product_has_tag', async () => {
+    const view = await viewOf('catalog', 'physical');
+    expect(ids(view, 'entity')).toEqual([
+      'category',
+      'product',
+      'product_tag',
+      'tag',
+    ]);
+    const lines = view.edges.map((item) => item.id);
+    expect(lines).not.toContain('product_has_tag');
+    expect(lines).toEqual(
+      expect.arrayContaining(['product_tag_product', 'product_tag_tag']),
+    );
+  });
+
+  test('AC-18 catalog: the recursive category_has_subcategory loops right and under the box', async () => {
+    const view = await viewOf('catalog');
+    // category at (40, 40), 196 wide, 3 rows: 105 high.
+    expect(edge(view, 'category_has_subcategory').points).toEqual([
+      { x: 236, y: 75 },
+      { x: 268, y: 75 },
+      { x: 268, y: 177 },
+      { x: 171, y: 177 },
+      { x: 171, y: 145 },
+    ]);
+  });
+
+  test('AC-19 key level: order shows ord_no, cust_no, ship_addr_no, bill_addr_no', async () => {
+    const view = await viewOf('sales', 'logical', 'key');
+    expect(node(view, 'order').rows.map((row) => row.id)).toEqual([
+      'ord_no',
+      'cust_no',
+      'ship_addr_no',
+      'bill_addr_no',
+    ]);
+    expect(node(view, 'order').height).toBe(32 + 4 * 24 + 1);
+  });
+
+  test('AC-19 entity level: order shows no row and is 32 high', async () => {
+    const view = await viewOf('sales', 'logical', 'entity');
+    expect(node(view, 'order')).toMatchObject({ rows: [], height: 32 });
+  });
+
+  test('AC-19 the names setting switches the head and the rows: 주문 ↔ ORDERS', async () => {
+    const logical = node(await viewOf('sales'), 'order');
+    const physical = node(await viewOf('sales', 'physical'), 'order');
+    expect(logical.title).toBe('주문');
+    expect(physical.title).toBe('ORDERS');
+    expect(logical.rows[0]).toEqual({
+      id: 'ord_no',
+      key: 'PK',
+      name: '주문번호',
+      type: '번호',
+    });
+    expect(physical.rows[0]).toEqual({
+      id: 'ord_no',
+      key: 'PK',
+      name: 'ORD_NO',
+      type: 'bigint',
+    });
+  });
+
+  test('AC-19 logical order has no created_at, physical order no total_amt', async () => {
+    const logical = node(await viewOf('sales'), 'order').rows.map((r) => r.id);
+    const physical = node(await viewOf('sales', 'physical'), 'order').rows.map(
+      (r) => r.id,
+    );
+    expect(logical).toEqual([
+      'ord_no',
+      'cust_no',
+      'ship_addr_no',
+      'bill_addr_no',
+      'ord_dtm',
+      'total_amt',
+    ]);
+    expect(physical).toEqual([
+      'ord_no',
+      'cust_no',
+      'ship_addr_no',
+      'bill_addr_no',
+      'ord_dtm',
+      'created_at',
+    ]);
+  });
+
+  test('AC-19 the key marks: PK, FK, PK FK and none', async () => {
+    const view = await viewOf('sales');
+    const keys = (id: string) =>
+      Object.fromEntries(node(view, id).rows.map((row) => [row.id, row.key]));
+    expect(keys('order_item')).toEqual({
+      ord_no: 'PK FK',
+      line_no: 'PK',
+      prod_no: 'FK',
+      qty: '',
+      unit_price: '',
+    });
+  });
+
+  test('AC-01 heights: address 129 and order 177 (logical, attribute)', async () => {
+    const view = await viewOf('sales');
+    expect(node(view, 'address').height).toBe(129);
+    expect(node(view, 'order').height).toBe(177);
+  });
+
+  test('AC-01 the whole model: every entity, no ghost, the grid (no layout without subjectArea)', async () => {
+    const view = await viewOf('*');
+    expect(view.tab).toBe('*');
+    expect(ids(view, 'ghost')).toEqual([]);
+    expect(ids(view, 'entity')).toHaveLength(9); // product_tag is physical-only
+    // The grid places all ten entities (P-21): 4 columns in ID order.
+    expect(place(view, 'address')).toMatchObject({ x: 40, y: 40 });
+    expect(place(view, 'category')).toMatchObject({ x: 380, y: 40 });
+    expect(place(view, 'corporate_customer')).toMatchObject({ x: 720, y: 40 });
+    expect(place(view, 'customer')).toMatchObject({ x: 1060, y: 40 });
+    // The first row's tallest is 129: the next row at 40 + 129 + 80.
+    expect(place(view, 'order')).toMatchObject({ x: 40, y: 249 });
+  });
+
+  test('AC-01 the names setting does not move grid boxes: product_tag keeps its grid cell (P-21)', async () => {
+    const logical = await viewOf('*');
+    const physical = await viewOf('*', 'physical');
+    // Row 2: order, order_item, personal_customer, product; row 3 at
+    // 249 + 177 (order) + 80: product_tag, tag.
+    expect(place(logical, 'personal_customer')).toMatchObject({
+      x: 720,
+      y: 249,
+    });
+    expect(place(physical, 'personal_customer')).toMatchObject({
+      x: 720,
+      y: 249,
+    });
+    expect(place(logical, 'tag')).toMatchObject({ x: 380, y: 506 });
+    expect(place(physical, 'tag')).toMatchObject({ x: 380, y: 506 });
+    expect(place(physical, 'product_tag')).toMatchObject({ x: 40, y: 506 });
+  });
+
+  test('AC-01 publicView keeps appendix F’s fields only', async () => {
+    const view = publicView(await viewOf('sales'));
+    expect(Object.keys(view.nodes[0]).sort()).toEqual([
+      'height',
+      'id',
+      'kind',
+      'rows',
+      'title',
+      'width',
+      'x',
+      'y',
+    ]);
+    expect(Object.keys(view.edges[0]).sort()).toEqual([
+      'child',
+      'dashed',
+      'id',
+      'kind',
+      'parent',
+      'points',
+    ]);
+  });
+
+  test('AC-01 an unknown tab draws nothing', async () => {
+    const view = await viewOf('nowhere');
+    expect(view.nodes).toEqual([]);
+    expect(view.edges).toEqual([]);
+  });
+});

@@ -1,6 +1,7 @@
 import type { Issue, ReadonlyModel } from '@erdmaker/core';
 import type { Controller } from './state/controller';
 import type { AppState } from './state/store';
+import { buildView, publicView } from './view/view';
 
 /** Appendix F's `state()`. */
 export interface ErdState {
@@ -99,6 +100,21 @@ export function summarize(state: AppState): ErdState {
   };
 }
 
+/** Appendix F's `view()`: the open tab's nodes and lines as `src/view/` computes them. */
+export function viewOf(state: AppState): ErdView {
+  const model = state.loaded?.model;
+  const tab = state.activeTab;
+  if (model === undefined || tab === null) return { tab, nodes: [], edges: [] };
+  return publicView(
+    buildView(model, {
+      tab,
+      names: state.names,
+      level: state.level,
+      filter: state.schemaFilter,
+    }),
+  );
+}
+
 /** The `window.__erd` of the app the controller runs. */
 export function createDebug(controller: Controller): ErdDebug {
   const { store } = controller;
@@ -107,8 +123,7 @@ export function createDebug(controller: Controller): ErdDebug {
     state: () => frozenCopy(summarize(store.getState())),
     model: () => frozenCopy(store.getState().loaded?.model ?? null),
     issues: () => frozenCopy(store.getState().loaded?.issues ?? []),
-    view: (): ErdView =>
-      frozenCopy({ tab: store.getState().activeTab, nodes: [], edges: [] }),
+    view: () => frozenCopy(viewOf(store.getState())),
     whenIdle: () => controller.whenIdle(),
     openOpfsFolder: (name: string) => controller.openOpfsFolder(name),
   });

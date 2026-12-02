@@ -143,4 +143,39 @@ describe('window.__erd', () => {
       name: 'NotFoundError',
     });
   });
+
+  test('view() is the open tab’s nodes and lines from src/view, follows the tab, names and level, and is frozen', async () => {
+    const { h, erd } = await setUp();
+    h.store.getState().openTab('sales');
+    const view = erd.view();
+    expect(Object.isFrozen(view.nodes[0])).toBe(true);
+    expect(view.tab).toBe('sales');
+    expect(view.nodes.find((node) => node.id === 'order')).toMatchObject({
+      kind: 'entity',
+      x: 380,
+      y: 40,
+      width: 240,
+      height: 177,
+      title: '주문',
+    });
+    expect(
+      view.edges.find((edge) => edge.id === 'order_ships_to')?.points[0],
+    ).toEqual({ x: 236, y: 406 });
+    h.store.getState().setNames('physical');
+    h.store.getState().setLevel('entity');
+    expect(erd.view().nodes.find((node) => node.id === 'order')).toMatchObject({
+      title: 'ORDERS',
+      height: 32,
+      rows: [],
+    });
+    h.store.getState().openTab('*');
+    expect(erd.view().nodes.some((node) => node.kind === 'ghost')).toBe(false);
+    expect(erd.view().tab).toBe('*');
+  });
+
+  test('view() is empty with no model shown', () => {
+    const h = (harness = setUpController());
+    const erd = installDebug({}, h.controller);
+    expect(erd.view()).toEqual({ tab: null, nodes: [], edges: [] });
+  });
 });
