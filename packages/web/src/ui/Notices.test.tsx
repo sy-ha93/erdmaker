@@ -58,7 +58,7 @@ describe('알림 띠', () => {
     expect(text('model-moved')).toBe(
       '모델 폴더 old을 찾지 못해 쇼핑몰를 엽니다',
     );
-    expect(text('url')).toBe('주소가 가리키는 주제영역를 찾지 못했다');
+    expect(text('url')).toBe('주소가 가리키는 주제영역을 찾지 못했다');
   });
 
   test('closing a band removes it from the state', async () => {
@@ -87,22 +87,29 @@ describe('알림 띠', () => {
     expect(openFolder).toHaveBeenCalledTimes(2);
   });
 
-  test('no band, no status region', async () => {
-    await shown([]);
-    expect(screen.queryByRole('status')).toBeNull();
+  test('no band: the status region is there and empty, ready to be read when a band comes', async () => {
+    const h = await shown([]);
+    const region = screen.getByRole('status');
+    expect(region.children).toHaveLength(0);
+    change(() => h.store.setState({ notices: [{ kind: 'notation' }] }));
+    expect(screen.getByRole('status')).toBe(region);
+    expect(region.children).toHaveLength(1);
   });
 
-  test('the url band names a model or an entity', async () => {
+  test('the url band names a model, a subject area or an entity with the particle of appendix B', async () => {
     const h = await shown([{ kind: 'url', target: 'model' }]);
-    expect(screen.getByTestId('notice-url').textContent).toContain(
-      '주소가 가리키는 모델를 찾지 못했다',
+    const text = () =>
+      screen.getByTestId('notice-url').querySelector('.notice-text')
+        ?.textContent;
+    expect(text()).toBe('주소가 가리키는 모델을 찾지 못했다');
+    change(() =>
+      h.store.setState({ notices: [{ kind: 'url', target: 'area' }] }),
     );
+    expect(text()).toBe('주소가 가리키는 주제영역을 찾지 못했다');
     change(() =>
       h.store.setState({ notices: [{ kind: 'url', target: 'entity' }] }),
     );
-    expect(screen.getByTestId('notice-url').textContent).toContain(
-      '주소가 가리키는 엔터티를 찾지 못했다',
-    );
+    expect(text()).toBe('주소가 가리키는 엔터티를 찾지 못했다');
   });
 
   test('model-moved names the model opened then, not the one shown now (P-19)', async () => {

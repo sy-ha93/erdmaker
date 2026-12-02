@@ -32,4 +32,6 @@ export const textPairs: readonly [ColorName, ColorName, string][] = [
   ['accentText', 'selected', '고른 라디오의 글자'],
   ['panel', 'accentText', '채운 버튼의 글자'],
   ['warningText', 'warningBack', '알림 띠와 문제 줄'],
+  ['warningText', 'panel', '검증 탭의 오류 표시'],
+  ['secondary', 'panel', 'React Flow 표시 링크(불투명한 흰 바탕)'],
 ];

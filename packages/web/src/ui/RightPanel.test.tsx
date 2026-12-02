@@ -1,6 +1,17 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import { change, openApp, renderWith, tearDownApps } from '../testing/app';
+import { createMemoryFileSystem } from '@erdmaker/core';
+import { createMemoryKeyValueStore } from '../state/kv';
+import {
+  change,
+  example,
+  openApp,
+  openedApps,
+  renderWith,
+  tearDownApps,
+} from '../testing/app';
+import { fakeHandle, setUpController } from '../testing/controller';
+import { lines, tinyModel } from '../testing/model-text';
 import { RightPanel } from './right/RightPanel';
 
 afterEach(tearDownApps);
@@ -321,5 +332,99 @@ describe('오른쪽 패널', () => {
     expect(h.store.getState().rightPanelWidth).toBe(520);
     fireEvent.pointerMove(divider, { clientX: 100, pointerId: 1 });
     expect(h.store.getState().rightPanelWidth).toBe(520);
+  });
+
+  test('P-37: a relationship whose other entity is not in the model has no row', async () => {
+    const files = example();
+    delete files['entities/tag.yaml'];
+    const h = await openApp(files);
+    renderWith(h, <RightPanel />);
+    change(() => h.store.getState().select({ entity: 'product' }));
+    const rows = [
+      ...screen.getByTestId('relationship-list').querySelectorAll('li'),
+    ].map((row) => row.getAttribute('data-testid'));
+    // product_has_tag (product → tag) is still in the model, its child gone.
+    const model = h.store.getState().loaded!.model;
+    expect(
+      model.relationships.some((item) => item.data.id === 'product_has_tag'),
+    ).toBe(true);
+    expect(rows).not.toContain('relationship-row-product_has_tag');
+    expect(rows).toContain('relationship-row-product_tag_product');
+  });
+
+  test('P-38: area links follow the tree order, not the order of the area files', async () => {
+    const files = tinyModel('m', { entities: ['one'] });
+    // In file (and ID) order a comes first; b has an order, so the tree lists it first.
+    files['subject-areas/a.yaml'] = lines(
+      'id: a',
+      'name: 가',
+      'entities:',
+      '  - one',
+    );
+    files['subject-areas/b.yaml'] = lines(
+      'id: b',
+      'name: 나',
+      'order: 1',
+      'entities:',
+      '  - one',
+    );
+    const h = await openApp(files);
+    renderWith(h, <RightPanel />);
+    change(() => h.store.getState().select({ entity: 'one' }));
+    expect(
+      [...document.querySelectorAll('[data-testid^="entity-area-link-"]')].map(
+        (link) => [link.getAttribute('data-testid'), link.textContent],
+      ),
+    ).toEqual([
+      ['entity-area-link-b', '나'],
+      ['entity-area-link-a', '가'],
+    ]);
+  });
+
+  test('P-44: a remembered width out of 320~720 is cut to the range when the folder opens again', async () => {
+    const kv = createMemoryKeyValueStore();
+    const root = fakeHandle('shop');
+    const fs = createMemoryFileSystem(example());
+    for (const [width, expected] of [
+      [900, 720],
+      [100, 320],
+    ]) {
+      const first = setUpController({ kv });
+      openedApps.push(first);
+      first.adapters.set(root, fs);
+      await first.openPicked(root);
+      first.store.setState({ rightPanelWidth: width });
+      await first.settle();
+      const second = setUpController({ kv });
+      openedApps.push(second);
+      second.adapters.set(root, fs);
+      await second.openPicked(root);
+      expect(second.store.getState().rightPanelWidth).toBe(expected);
+      const { unmount } = renderWith(second, <RightPanel />);
+      expect(
+        screen.getByTestId('right-panel-resizer').getAttribute('aria-valuenow'),
+      ).toBe(String(expected));
+      unmount();
+    }
+  });
+
+  test('the panel tabs move with the arrow keys: ArrowRight to 검증, ArrowLeft back', async () => {
+    const h = await openApp();
+    renderWith(h, <RightPanel />);
+    fireEvent.keyDown(screen.getByTestId('panel-tab-attributes'), {
+      key: 'ArrowRight',
+    });
+    expect(h.store.getState().rightTab).toBe('issues');
+    expect(
+      screen.getByTestId('panel-tab-issues').getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(document.activeElement).toBe(screen.getByTestId('panel-tab-issues'));
+    fireEvent.keyDown(screen.getByTestId('panel-tab-issues'), {
+      key: 'ArrowLeft',
+    });
+    expect(h.store.getState().rightTab).toBe('attributes');
+    expect(document.activeElement).toBe(
+      screen.getByTestId('panel-tab-attributes'),
+    );
   });
 });

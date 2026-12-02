@@ -35,6 +35,45 @@ const rows = (page: Page, entity: string) =>
       elements.map((element) => element.getAttribute('data-testid')),
     );
 
+/**
+ * Every entity box, ghost and subtype symbol of the open tab lies inside the
+ * canvas with more than 8px to each edge, and there is at least one ghost
+ * where the tab has them.
+ */
+async function expectFitted(page: Page, where: string): Promise<void> {
+  const canvas = (await page.getByTestId('canvas').boundingBox())!;
+  const boxes = await page
+    .locator(
+      '[data-testid^="node-"].entity-box, [data-testid^="ghost-"], [data-testid^="subtype-"]:not([data-testid^="subtype-link-"])',
+    )
+    .evaluateAll((elements) =>
+      elements.map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          id: element.getAttribute('data-testid'),
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+        };
+      }),
+    );
+  expect(boxes.length, where).toBeGreaterThan(0);
+  if (where.startsWith('sales')) {
+    expect(
+      boxes.filter((box) => box.id?.startsWith('ghost-')).length,
+      where,
+    ).toBe(4);
+  }
+  for (const box of boxes) {
+    const at = `${where} ${box.id}`;
+    expect(box.left - canvas.x, at).toBeGreaterThan(8);
+    expect(box.top - canvas.y, at).toBeGreaterThan(8);
+    expect(canvas.x + canvas.width - box.right, at).toBeGreaterThan(8);
+    expect(canvas.y + canvas.height - box.bottom, at).toBeGreaterThan(8);
+  }
+}
+
 test.describe('AC-18·AC-19·AC-20·AC-25 캔버스', () => {
   test.beforeEach(async ({ page }) => {
     await openExample(page);
@@ -278,50 +317,74 @@ test.describe('AC-18·AC-19·AC-20·AC-25 캔버스', () => {
       await openArea(page, area);
       await page.getByTestId('fit-view').click();
       await whenIdle(page);
-      const canvas = (await page.getByTestId('canvas').boundingBox())!;
-      const boxes = await page
-        .locator('[data-testid^="node-"].entity-box, [data-testid^="ghost-"]')
-        .evaluateAll((elements) =>
-          elements.map((element) => {
-            const rect = element.getBoundingClientRect();
-            return {
-              id: element.getAttribute('data-testid'),
-              left: rect.left,
-              top: rect.top,
-              right: rect.right,
-              bottom: rect.bottom,
-            };
-          }),
-        );
-      expect(boxes.length, area).toBeGreaterThan(0);
-      for (const box of boxes) {
-        const where = `${area} ${box.id}`;
-        expect(box.left - canvas.x, where).toBeGreaterThan(8);
-        expect(box.top - canvas.y, where).toBeGreaterThan(8);
-        expect(canvas.x + canvas.width - box.right, where).toBeGreaterThan(8);
-        expect(canvas.y + canvas.height - box.bottom, where).toBeGreaterThan(8);
-      }
+      await expectFitted(page, area);
     }
   });
 
-  test('AC-25: each tab keeps its own viewport: zoomed out in sales, party fitted, back again', async ({
+  test('AC-25: 화면 맞춤 fits the canvas as it is now: with an entity shown in the right panel, a narrower window and a wider panel', async ({
+    page,
+  }) => {
+    await openArea(page, 'sales');
+    // The reveal centers order (zoom 0.5 or more); the ghosts may then be off screen.
+    await page.getByTestId('entity-row-order').click();
+    await whenIdle(page);
+    await expect(page.getByTestId('entity-header')).toBeVisible();
+    await page.getByTestId('fit-view').click();
+    await whenIdle(page);
+    await expectFitted(page, 'sales, order chosen');
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await whenIdle(page);
+    await page.getByTestId('fit-view').click();
+    await whenIdle(page);
+    await expectFitted(page, 'sales, 1280×720');
+
+    const resizer = page.getByTestId('right-panel-resizer');
+    await resizer.focus();
+    for (let k = 0; k < 10; k += 1) await page.keyboard.press('ArrowLeft');
+    await whenIdle(page);
+    await page.getByTestId('fit-view').click();
+    await whenIdle(page);
+    await expectFitted(page, 'sales, right panel 580');
+
+    await openArea(page, 'party');
+    await page.getByTestId('fit-view').click();
+    await whenIdle(page);
+    await expectFitted(page, 'party, 1280×720, right panel 580');
+  });
+
+  test('AC-25: each tab keeps its own viewport: zoomed out and moved in sales, party fitted, back again', async ({
     page,
   }) => {
     const zoomOf = async () => (await idleState(page)).zoom as number;
+    const transform = () =>
+      page
+        .locator('.react-flow__viewport')
+        .evaluate((element) => (element as HTMLElement).style.transform);
     await openArea(page, 'party');
-    const party = await zoomOf();
+    const party = await transform();
     await openArea(page, 'sales');
     const fitted = await zoomOf();
     await page.getByTestId('zoom-out').click();
     await whenIdle(page);
     await page.getByTestId('zoom-out').click();
-    const sales = await zoomOf();
-    expect(sales).toBeLessThan(fitted);
+    await whenIdle(page);
+    // A drag on the empty pane moves it too: x and y, not only the zoom.
+    const canvas = (await page.getByTestId('canvas').boundingBox())!;
+    await page.mouse.move(canvas.x + 30, canvas.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(canvas.x + 130, canvas.y + 90, {
+      steps: 5,
+    });
+    await page.mouse.up();
+    await whenIdle(page);
+    const sales = await transform();
+    expect(await zoomOf()).toBeLessThan(fitted);
     expect(sales).not.toBe(party);
     await page.getByTestId('tab-area-party').click();
-    await expect.poll(zoomOf).toBe(party);
+    await expect.poll(transform).toBe(party);
     await page.getByTestId('tab-area-sales').click();
-    await expect.poll(zoomOf).toBe(sales);
+    await expect.poll(transform).toBe(sales);
   });
 
   test('AC-25: tiers: full has rows and marks, head and box neither, box no text; the boxes keep their size', async ({

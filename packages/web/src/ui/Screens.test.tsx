@@ -223,6 +223,16 @@ describe('AC-24 상태 화면', () => {
     expect(has('clear-filter')).toBe(false);
   });
 
+  test('AC-24: an empty area under a filter has no "필터 풀기": clearing it would show nothing either', async () => {
+    const h = await openApp(twoSchemas());
+    renderWith(h, <App store={h.store} />);
+    change(() => h.store.getState().openTab('b'));
+    change(() => h.store.getState().setSchemaFilter('s2'));
+    expect(h.store.getState().schemaFilter).toBe('s2');
+    expect(has('canvas-empty')).toBe(true);
+    expect(has('clear-filter')).toBe(false);
+  });
+
   test('AC-24: a tab emptied by the filter offers "필터 풀기", which clears it', async () => {
     const h = await openApp(twoSchemas());
     renderWith(h, <App store={h.store} />);

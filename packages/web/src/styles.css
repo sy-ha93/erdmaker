@@ -351,7 +351,7 @@ button {
 
 .entity-header-name {
   margin: 0 0 8px;
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -413,6 +413,8 @@ a:focus-visible {
   border-bottom: 1px solid #dde3ec;
   text-align: left;
   vertical-align: top;
+  /* Korean names break between words, not inside one (주문번/호). */
+  word-break: keep-all;
 }
 
 .attr-table th {
@@ -580,7 +582,9 @@ a:focus-visible {
 }
 
 .scope-mark {
+  display: inline-block;
   padding: 0 6px;
+  white-space: nowrap;
   border: 1px solid #c9d2df;
   border-radius: 999px;
   color: #5a6577;
@@ -651,6 +655,15 @@ a:focus-visible {
 
 .canvas .react-flow {
   --xy-background-color: var(--color-canvas);
+}
+
+/* React Flow's own link (Tab reaches it): opaque white under the secondary color, 4.5:1 or more. */
+.canvas .react-flow__attribution {
+  background: #ffffff;
+}
+
+.canvas .react-flow__attribution a {
+  color: #5a6577;
 }
 
 .entity-box {

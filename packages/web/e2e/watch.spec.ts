@@ -16,7 +16,7 @@ import { dropPaths } from './support/drop';
 import { exampleText } from './support/example';
 import { erdReady, idleState, whenIdle } from './support/idle';
 import { removeOpfsFolder, toNumbers, writeOpfsFiles } from './support/opfs';
-import { changeLimit, expectWithinLimit } from './support/poll';
+import { expectWithinLimit, LIMIT } from './support/poll';
 
 const EXAMPLE = 'example-shop';
 
@@ -33,29 +33,72 @@ const status = () =>
 const notices = () =>
   (window as unknown as ErdWindow).__erd.state().notices as string[];
 
+type Watch = 'observer' | 'polling';
+
 /**
- * Polls the entity list's row of `id` until its text is `text` (`null`: no
- * such row), within FR-07's limit for the way the page watches.
+ * Polls, within FR-07's limit for `watch` (one limit for both), until the
+ * revision is `at` and the entity list's row of `id` reads `text` (`null`: no
+ * such row).
  */
-async function expectRow(
+async function expectSeen(
   page: Page,
+  watch: Watch,
+  at: number,
   id: string,
   text: string | null,
 ): Promise<void> {
-  const timeout = await changeLimit(page);
   await expect
     .poll(
       () =>
         page.evaluate(
-          (id) =>
-            document.querySelector(`[data-testid="entity-row-${id}"]`)
-              ?.textContent ?? null,
-          id,
+          ({ id }) => ({
+            revision: (window as unknown as ErdWindow).__erd.state().revision,
+            row:
+              document.querySelector(`[data-testid="entity-row-${id}"]`)
+                ?.textContent ?? null,
+          }),
+          { id },
         ),
-      { timeout, intervals: [100] },
+      { timeout: LIMIT[watch], intervals: [100] },
     )
-    .toBe(text);
+    .toEqual({ revision: at, row: text });
 }
+
+/** Asserts the way the page watches the folder now. */
+async function expectWatch(page: Page, watch: Watch): Promise<void> {
+  expect((await idleState(page)).watch).toBe(watch);
+}
+
+/** Removes `FileSystemObserver` before the app loads: the folder is scanned. */
+const withoutObserver = (page: Page) =>
+  page.addInitScript(() => {
+    delete (window as unknown as { FileSystemObserver?: unknown })
+      .FileSystemObserver;
+  });
+
+/** Drops a temporary copy of the example on the start screen; gives the copy's path. */
+async function dropCopy(page: Page, dir: string): Promise<string> {
+  const copy = join(dir, 'shop');
+  await cp(exampleDir, copy, { recursive: true });
+  await page.goto('/');
+  await erdReady(page);
+  await dropPaths(page, [copy]);
+  await expect.poll(async () => (await idleState(page)).status).toBe('ready');
+  expect((await idleState(page)).folder).toEqual({
+    kind: 'picked',
+    name: 'shop',
+  });
+  return copy;
+}
+
+/** Writes and removes files of a dropped real folder from Node. */
+const nodeFiles = (copy: string) => ({
+  write: async (path: string, text: string) => {
+    await mkdir(join(copy, path, '..'), { recursive: true });
+    await writeFile(join(copy, path), text);
+  },
+  remove: (path: string) => unlink(join(copy, path)),
+});
 
 /** What should stay through an outside change (AC-11): tabs, choice and viewport. */
 async function kept(page: Page) {
@@ -104,6 +147,14 @@ const removeOpfs = (page: Page, path: string) =>
     { folder: EXAMPLE, path },
   );
 
+/** The open example's files in OPFS, written as an outside editor would. */
+const opfsFiles = (page: Page) => ({
+  write: (path: string, text: string) => writeOpfs(page, path, text),
+  remove: (path: string) => removeOpfs(page, path),
+});
+
+const tagText = () => exampleText()['entities/tag.yaml'];
+
 const HIDDEN = (name: string) =>
   [
     'id: hidden',
@@ -127,45 +178,43 @@ const NEW_ENTITY = (id: string, name: string) =>
   ].join('\n');
 
 /**
- * The four changes of AC-11 (가)~(라), each seen within FR-07's limit as a
- * new revision and in the entity list. `write`/`remove` change the folder.
+ * The four changes of AC-11 (가)~(라), each seen within FR-07's limit for
+ * `watch` as a new revision and in the entity list, in one poll. The page
+ * still watches that way at the end.
  */
 async function fourChanges(
   page: Page,
-  write: (path: string, text: string) => Promise<void>,
-  remove: (path: string) => Promise<void>,
+  watch: Watch,
+  files: {
+    write: (path: string, text: string) => Promise<void>;
+    remove: (path: string) => Promise<void>;
+  },
   tagText: string,
 ): Promise<void> {
+  await expectWatch(page, watch);
   let at = await page.evaluate(revision);
-  const next = async () => {
-    at += 1;
-    await expectWithinLimit(page, revision, at);
-  };
+  const seen = (id: string, text: string | null) =>
+    expectSeen(page, watch, (at += 1), id, text);
   // (가) an entity file's name changed.
-  await write(
+  await files.write(
     'entities/tag.yaml',
     tagText.replace('name: 태그\n', 'name: 꼬리표\n'),
   );
-  await next();
-  await expectRow(page, 'tag', '꼬리표TAG');
+  await seen('tag', '꼬리표TAG');
   // (나) an entity file added.
-  await write('entities/gift.yaml', NEW_ENTITY('gift', '선물'));
-  await next();
-  await expectRow(page, 'gift', '선물gift');
+  await files.write('entities/gift.yaml', NEW_ENTITY('gift', '선물'));
+  await seen('gift', '선물gift');
   // (다) a file made in a new folder.
-  await write('entities/more/wrap.yaml', NEW_ENTITY('wrap', '포장'));
-  await next();
-  await expectRow(page, 'wrap', '포장wrap');
+  await files.write('entities/more/wrap.yaml', NEW_ENTITY('wrap', '포장'));
+  await seen('wrap', '포장wrap');
   // (라) a dot file added, changed and removed.
-  await write('entities/.hidden.yaml', HIDDEN('숨김'));
-  await next();
-  await expectRow(page, 'hidden', '숨김hidden');
-  await write('entities/.hidden.yaml', HIDDEN('숨김2'));
-  await next();
-  await expectRow(page, 'hidden', '숨김2hidden');
-  await remove('entities/.hidden.yaml');
-  await next();
-  await expectRow(page, 'hidden', null);
+  await files.write('entities/.hidden.yaml', HIDDEN('숨김'));
+  await seen('hidden', '숨김hidden');
+  await files.write('entities/.hidden.yaml', HIDDEN('숨김2'));
+  await seen('hidden', '숨김2hidden');
+  await files.remove('entities/.hidden.yaml');
+  await seen('hidden', null);
+  await expectWatch(page, watch);
 }
 
 const exampleDir = fileURLToPath(
@@ -177,45 +226,24 @@ test.describe('AC-11·AC-24 밖에서 고치기', () => {
     page,
   }) => {
     await openForChange(page);
-    expect((await idleState(page)).watch).toBe('observer');
     const before = await kept(page);
     const navigations = countNavigations(page);
-    const tag = exampleText()['entities/tag.yaml'];
-    await fourChanges(
-      page,
-      (path, text) => writeOpfs(page, path, text),
-      (path) => removeOpfs(page, path),
-      tag,
-    );
+    await fourChanges(page, 'observer', opfsFiles(page), tagText());
     expect(navigations()).toBe(0);
     expect(await kept(page)).toEqual(before);
   });
 
-  test('AC-11: a dropped real folder changed by Node shows (가)~(라) within the limit', async ({
+  test('AC-11: a dropped real folder changed by Node shows (가)~(라) within 3 s, watched by the observer', async ({
     page,
   }) => {
     const dir = await mkdtemp(join(tmpdir(), 'erdmaker-watch-'));
     try {
-      const copy = join(dir, 'shop');
-      await cp(exampleDir, copy, { recursive: true });
-      await page.goto('/');
-      await erdReady(page);
-      await dropPaths(page, [copy]);
-      await expect
-        .poll(async () => (await idleState(page)).status)
-        .toBe('ready');
-      expect((await idleState(page)).folder).toEqual({
-        kind: 'picked',
-        name: 'shop',
-      });
+      const copy = await dropCopy(page, dir);
       const navigations = countNavigations(page);
       await fourChanges(
         page,
-        async (path, text) => {
-          await mkdir(join(copy, path, '..'), { recursive: true });
-          await writeFile(join(copy, path), text);
-        },
-        (path) => unlink(join(copy, path)),
+        'observer',
+        nodeFiles(copy),
         await readFile(join(copy, 'entities/tag.yaml'), 'utf8'),
       );
       expect(navigations()).toBe(0);
@@ -258,30 +286,37 @@ test.describe('AC-11·AC-24 밖에서 고치기', () => {
     expect(await page.evaluate(revision)).toBe(before.revision);
   });
 
-  test('AC-11: with no FileSystemObserver the folder is scanned and a change shows within 8 s', async ({
+  test('AC-11: with no FileSystemObserver an OPFS folder is scanned and (가)~(라) show within 8 s', async ({
     page,
   }) => {
-    await page.addInitScript(() => {
-      delete (window as unknown as { FileSystemObserver?: unknown })
-        .FileSystemObserver;
-    });
+    await withoutObserver(page);
     await openForChange(page);
-    expect((await idleState(page)).watch).toBe('polling');
     await expect(page.getByTestId('sync-status')).toHaveText(
       '주기적으로 확인 중',
     );
-    const tag = exampleText()['entities/tag.yaml'];
-    const at = await page.evaluate(revision);
-    await writeOpfs(
-      page,
-      'entities/tag.yaml',
-      tag.replace('name: 태그\n', 'name: 꼬리표\n'),
-    );
-    await expectWithinLimit(page, revision, at + 1);
-    await expectRow(page, 'tag', '꼬리표TAG');
-    await writeOpfs(page, 'entities/.hidden.yaml', HIDDEN('숨김'));
-    await expectWithinLimit(page, revision, at + 2);
-    await expectRow(page, 'hidden', '숨김hidden');
+    const navigations = countNavigations(page);
+    await fourChanges(page, 'polling', opfsFiles(page), tagText());
+    expect(navigations()).toBe(0);
+  });
+
+  test('AC-11: with no FileSystemObserver a dropped real folder is scanned and a change shows within 8 s', async ({
+    page,
+  }) => {
+    await withoutObserver(page);
+    const dir = await mkdtemp(join(tmpdir(), 'erdmaker-watch-'));
+    try {
+      const copy = await dropCopy(page, dir);
+      await expectWatch(page, 'polling');
+      const at = await page.evaluate(revision);
+      const tag = await readFile(join(copy, 'entities/tag.yaml'), 'utf8');
+      await nodeFiles(copy).write(
+        'entities/tag.yaml',
+        tag.replace('name: 태그\n', 'name: 꼬리표\n'),
+      );
+      await expectSeen(page, 'polling', at + 1, 'tag', '꼬리표TAG');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   test('AC-24 (나): the opened OPFS folder removed shows notice-folder-lost, still ready with the last model', async ({
@@ -315,14 +350,7 @@ test.describe('AC-11·AC-24 밖에서 고치기', () => {
   }) => {
     const dir = await mkdtemp(join(tmpdir(), 'erdmaker-watch-'));
     try {
-      const copy = join(dir, 'shop');
-      await cp(exampleDir, copy, { recursive: true });
-      await page.goto('/');
-      await erdReady(page);
-      await dropPaths(page, [copy]);
-      await expect
-        .poll(async () => (await idleState(page)).status)
-        .toBe('ready');
+      const copy = await dropCopy(page, dir);
       const before = await page.evaluate(() => {
         const state = (window as unknown as ErdWindow).__erd.state();
         return { revision: state.revision, reloads: state.reloads };

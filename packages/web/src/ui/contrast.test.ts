@@ -53,6 +53,43 @@ describe('AC-25 명암', () => {
     ).toEqual([]);
   });
 
+  test('AC-25: a rule that writes text and its own background writes a checked pair', () => {
+    const pairs = new Set(
+      textPairs.map(([text, back]) => `${colors[text]} on ${colors[back]}`),
+    );
+    const written: string[] = [];
+    for (const [, selector, body] of styles.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const text = /(?:^|[;\s])color: (#[0-9a-f]{6})/i.exec(body)?.[1];
+      const back = /background(?:-color)?: (#[0-9a-f]{6})/i.exec(body)?.[1];
+      if (text !== undefined && back !== undefined) {
+        written.push(`${text.toLowerCase()} on ${back.toLowerCase()}`);
+        expect(pairs, selector.trim()).toContain(
+          `${text.toLowerCase()} on ${back.toLowerCase()}`,
+        );
+      }
+    }
+    // The band, the start screen's problem line and the filled button at least.
+    expect(written).toContain('#6b4500 on #fff6e0');
+    expect(written.length).toBeGreaterThan(2);
+  });
+
+  test('AC-25: React Flow’s link is the secondary color on opaque white, not its own #999 on half-white', () => {
+    const rule = (selector: string) =>
+      new RegExp(`${selector.replace(/[.]/g, '\\.')} \\{([^}]*)\\}`).exec(
+        styles,
+      )?.[1] ?? '';
+    expect(rule('.canvas .react-flow__attribution')).toContain(
+      `background: ${colors.panel}`,
+    );
+    expect(rule('.canvas .react-flow__attribution a')).toContain(
+      `color: ${colors.secondary}`,
+    );
+    expect(contrast(colors.secondary, colors.panel)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+    expect(contrast('#999999', '#ffffff')).toBeLessThan(4.5);
+  });
+
   test('AC-25: the theme holds the Design System’s light values the stylesheet uses', () => {
     for (const value of Object.values(colors)) {
       expect(styles.toLowerCase()).toContain(value);

@@ -1,12 +1,16 @@
 import type { Notice } from '../state/notices';
 import { useApp } from './store-context';
 
-const URL_TARGETS = { model: '모델', area: '주제영역', entity: '엔터티' };
+// With their particles, as appendix B writes the bands.
+const URL_TARGETS = { model: '모델을', area: '주제영역을', entity: '엔터티를' };
 
-/** The bands under the top bar (FR-10), each with its close button. */
+/**
+ * The bands under the top bar (FR-10), each with its close button. The
+ * status region is always there, empty without bands: a live region mounted
+ * with its content is often not read out.
+ */
 export function Notices() {
   const notices = useApp((state) => state.notices);
-  if (notices.length === 0) return null;
   return (
     <div className="notices" role="status">
       {notices.map((notice) => (
@@ -71,7 +75,7 @@ function NoticeBand({ notice }: { notice: Notice }) {
       text = `모델 폴더 ${notice.from === '' ? '.' : notice.from}을 찾지 못해 ${notice.to}를 엽니다`;
       break;
     case 'url':
-      text = `주소가 가리키는 ${URL_TARGETS[notice.target]}를 찾지 못했다`;
+      text = `주소가 가리키는 ${URL_TARGETS[notice.target]} 찾지 못했다`;
       break;
   }
   return (

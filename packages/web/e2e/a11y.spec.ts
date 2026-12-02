@@ -87,9 +87,12 @@ test.describe('AC-25 접근성', () => {
     expect(bare).toEqual([]);
   });
 
-  test('AC-25: icon-only buttons have an aria-label; the page is in Korean', async ({
+  test('AC-25: icon-only buttons have an aria-label; the page is in Korean; the band region is there before any band', async ({
     page,
   }) => {
+    // No band on the example: the status region is there, empty, ahead of one.
+    await expect(page.locator('[role="status"]')).toHaveCount(1);
+    await expect(page.locator('[role="status"] > *')).toHaveCount(0);
     await page.getByTestId('search-input').fill('주문');
     await whenIdle(page);
     const unnamed = await page.locator('button').evaluateAll((buttons) =>

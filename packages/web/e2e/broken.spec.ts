@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openExample } from './support/canvas';
+import { openArea, openExample } from './support/canvas';
 import { exampleText } from './support/example';
 import { idleState, whenIdle } from './support/idle';
 import { toNumbers, writeOpfsFiles } from './support/opfs';
@@ -36,6 +36,10 @@ test.describe('AC-22 깨진 모델', () => {
     expect(state.status).toBe('ready');
     await expect(page.getByTestId('entity-row-tag')).toHaveCount(0);
     await expect(page.getByTestId('entity-row-product')).toBeVisible();
+    // The canvas draws the model without it: catalog has product, not tag.
+    await openArea(page, 'catalog');
+    await expect(page.getByTestId('node-product')).toBeVisible();
+    await expect(page.getByTestId('node-tag')).toHaveCount(0);
     await expect(page.getByTestId('issues-button')).toHaveText(
       `오류 ${counts.errors} · 경고 ${counts.warnings}`,
     );
@@ -50,6 +54,18 @@ test.describe('AC-22 깨진 모델', () => {
     await expect(line).toHaveCount(1);
     await expect(line).toContainText('[schema]');
     await expect(line).toContainText('오류');
+    // The issues tab lists as many error rows as the button counts.
+    const rows = page.locator('[data-testid^="issue-row-"]');
+    await expect(
+      rows.filter({
+        has: page.locator('.issue-severity', { hasText: /^오류$/ }),
+      }),
+    ).toHaveCount(counts.errors);
+    await expect(
+      rows.filter({
+        has: page.locator('.issue-severity', { hasText: /^경고$/ }),
+      }),
+    ).toHaveCount(counts.warnings);
     await write(page, 'entities/tag.yaml', tag);
     await expectWithinLimit(page, errors, 0);
     await expect(page.getByTestId('entity-row-tag')).toBeVisible();
