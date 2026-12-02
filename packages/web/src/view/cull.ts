@@ -60,6 +60,12 @@ export function screenTiles(
 export const tileKey = (tiles: Tiles): string =>
   `${tiles.size},${tiles.c0},${tiles.r0},${tiles.c1},${tiles.r1}`;
 
+/** The tiles a key names (`tileKey`'s inverse). */
+export function tilesOfKey(key: string): Tiles {
+  const [size, c0, r0, c1, r1] = key.split(',').map(Number);
+  return { size, c0, r0, c1, r1 };
+}
+
 /** The flow rectangle of some tiles. */
 export const tileBounds = (tiles: Tiles): Bounds => ({
   left: tiles.c0 * tiles.size,

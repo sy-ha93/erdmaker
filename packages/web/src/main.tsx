@@ -3,8 +3,12 @@ import { createRoot } from 'react-dom/client';
 import { installDebug } from './debug';
 import { createIdbKeyValueStore } from './fs/idb';
 import { createController, defaultControllerFrames } from './state/controller';
+import { canvasActivity } from './state/viewport';
 import { App } from './ui/App';
 import './styles.css';
+
+const nextFrame = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 const root = document.getElementById('root');
 if (root === null) throw new Error('index.html has no #root element');
@@ -17,7 +21,12 @@ const controller = createController({
     clearTimeout: (id) => window.clearTimeout(id),
     now: () => Date.now(),
   },
-  frames: defaultControllerFrames,
+  // The canvas's own work (a viewport move) first, then two frames (appendix I.1).
+  frames: async () => {
+    await nextFrame();
+    await canvasActivity.settled();
+    await defaultControllerFrames();
+  },
 });
 installDebug(window, controller);
 createRoot(root).render(

@@ -17,6 +17,7 @@ const typing = (target: EventTarget | null) =>
 
 /** The bar on top (FR-10, appendix D), left to right. */
 export function TopBar() {
+  const fitView = useApp((state) => state.fitView);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const ctrlK =
@@ -55,8 +56,7 @@ export function TopBar() {
         type="button"
         className="button"
         data-testid="fit-view"
-        // The canvas comes in stage 7; until then this does nothing.
-        onClick={() => undefined}
+        onClick={fitView}
       >
         화면 맞춤
       </button>

@@ -31,6 +31,7 @@ import {
   type Held,
 } from './generation-guard';
 import type { KeyValueStore } from './kv';
+import { markModelLoaded } from './marks';
 import {
   createMemoryWriter,
   emptyState,
@@ -762,6 +763,7 @@ export function createController(deps: ControllerDeps): Controller {
       ...extra,
       notices: extra.notices ?? notices,
     });
+    markModelLoaded();
   }
 
   /** Begins a new folder: the generations rise and what ran on the old one stops (FR-08). */

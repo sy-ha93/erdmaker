@@ -1,8 +1,13 @@
 import { screen } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { change, openApp, renderWith, tearDownApps } from '../testing/app';
 import { App } from './App';
 import { Shell } from './Shell';
+
+// Component tests do not draw the canvas (plan 2장 5).
+vi.mock('./canvas/Canvas', () => ({
+  Canvas: () => <div data-testid="canvas-stub" />,
+}));
 
 afterEach(tearDownApps);
 
@@ -55,13 +60,18 @@ describe('화면 틀', () => {
     expect(screen.getByTestId('right-panel').style.width).toBe('500px');
   });
 
-  test('the canvas place names the open tab until the canvas comes', async () => {
+  test('a shown model puts the tab bar over the canvas in the canvas region', async () => {
     const h = await openApp();
     renderWith(h, <Shell />);
     const region = screen.getByTestId('canvas-region');
-    expect(region.textContent).toBe('상품');
-    change(() => h.store.getState().openTab('*'));
-    expect(region.textContent).toBe('전체');
+    const ids = [...region.querySelectorAll('[data-testid]')]
+      .map((element) => element.getAttribute('data-testid'))
+      .filter((id) => id === 'tab-bar' || id === 'canvas-stub');
+    expect(ids).toEqual(['tab-bar', 'canvas-stub']);
+    change(() => h.store.setState({ status: 'model-error' }));
+    expect(screen.queryByTestId('tab-bar')).toBeNull();
+    expect(screen.queryByTestId('canvas-stub')).toBeNull();
+    expect(region.textContent).toBe('모델을 읽지 못했다');
   });
 
   test('the start screen has no frame', async () => {

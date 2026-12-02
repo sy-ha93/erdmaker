@@ -1,0 +1,154 @@
+import type { Node, NodeProps } from '@xyflow/react';
+import { memo, type CSSProperties } from 'react';
+import type { Names } from '../../state/memory';
+import { ROW_HEIGHT } from '../../view/boxes';
+import type { ViewNode } from '../../view/view';
+import { useApp } from '../store-context';
+import { useTier } from './tier';
+
+/** What a canvas node carries: the view's node and the names it was built with. */
+export type CanvasNodeData = { node: ViewNode; names: Names };
+export type CanvasNode = Node<CanvasNodeData>;
+
+/** The React Flow ID of a view node; subtypes have their own ID space. */
+export const flowNodeId = (node: ViewNode): string =>
+  node.kind === 'subtype' ? `subtype:${node.id}` : node.id;
+
+const useSelected = (id: string) =>
+  useApp((state) => state.selection?.entity === id);
+
+/**
+ * An entity box (FR-12): the head, then the rows with the PK line after the
+ * primary key's. At tier `head` only the head's name over an empty body of
+ * the same height, at `box` no text at all (FR-14).
+ */
+export const EntityNode = memo(function EntityNode({
+  data,
+}: NodeProps<CanvasNode>) {
+  const { node, names } = data;
+  const tier = useTier();
+  const selected = useSelected(node.id);
+  const mono = names === 'physical' ? ' mono' : '';
+  const pkRows = node.rows.filter((row) => row.key.startsWith('PK')).length;
+  const style =
+    node.color === undefined
+      ? undefined
+      : ({ '--head-color': node.color } as CSSProperties);
+  return (
+    <div
+      className="entity-box"
+      data-testid={`node-${node.id}`}
+      data-selected={selected}
+      style={style}
+    >
+      <div className={`entity-head${mono}`} title={node.title}>
+        {tier === 'box' ? null : node.title}
+      </div>
+      {tier === 'full' ? (
+        <>
+          {node.rows.slice(0, pkRows).map((row) => (
+            <Row key={row.id} entity={node.id} row={row} mono={mono} />
+          ))}
+          {node.rows.length > 0 && <div className="entity-divider" />}
+          {node.rows.slice(pkRows).map((row) => (
+            <Row key={row.id} entity={node.id} row={row} mono={mono} />
+          ))}
+        </>
+      ) : (
+        node.rows.length > 0 && (
+          <div
+            className="entity-body"
+            style={{ height: node.rows.length * ROW_HEIGHT + 1 }}
+          />
+        )
+      )}
+    </div>
+  );
+});
+
+function Row({
+  entity,
+  row,
+  mono,
+}: {
+  entity: string;
+  row: ViewNode['rows'][number];
+  mono: string;
+}) {
+  const pk = row.key.startsWith('PK');
+  return (
+    <div
+      className={pk ? 'entity-row-line pk' : 'entity-row-line'}
+      data-testid={`node-${entity}-attr-${row.id}`}
+    >
+      <span className="entity-key">{row.key}</span>
+      <span className={`entity-name${mono}`} title={row.name}>
+        {row.name}
+      </span>
+      <span className="entity-type" title={row.type}>
+        {row.type}
+      </span>
+    </div>
+  );
+}
+
+/** An entity of another area tied to this one: a grey dashed head (decision 18). */
+export const GhostNode = memo(function GhostNode({
+  data,
+}: NodeProps<CanvasNode>) {
+  const { node, names } = data;
+  const tier = useTier();
+  const selected = useSelected(node.id);
+  return (
+    <div
+      className={names === 'physical' ? 'ghost-box mono' : 'ghost-box'}
+      data-testid={`ghost-${node.id}`}
+      data-selected={selected}
+      title={node.title}
+    >
+      {tier === 'box' ? null : node.title}
+    </div>
+  );
+});
+
+/** A subtype's symbol: the circle, the X when exclusive, the underlines, the discriminator (FR-13, appendix E.6). */
+export const SubtypeNode = memo(function SubtypeNode({
+  data,
+}: NodeProps<CanvasNode>) {
+  const { node } = data;
+  const tier = useTier();
+  const shape = node.symbol;
+  if (shape === undefined) return null;
+  const at = (point: { x: number; y: number }) => ({
+    x: point.x - node.x,
+    y: point.y - node.y,
+  });
+  const center = at({ x: shape.circle.cx, y: shape.circle.cy });
+  const label = at(shape.label);
+  return (
+    <svg
+      className="subtype-symbol"
+      data-testid={`subtype-${node.id}`}
+      width={node.width}
+      height={node.height}
+    >
+      <circle cx={center.x} cy={center.y} r={shape.circle.r} />
+      {[...shape.cross, ...shape.underlines].map((line, k) => {
+        const from = at(line.from);
+        const to = at(line.to);
+        return <line key={k} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
+      })}
+      {tier !== 'box' && node.title !== '' && (
+        <text x={label.x} y={label.y} dominantBaseline="middle">
+          {node.title}
+        </text>
+      )}
+    </svg>
+  );
+});
+
+export const nodeTypes = {
+  entity: EntityNode,
+  ghost: GhostNode,
+  subtype: SubtypeNode,
+};

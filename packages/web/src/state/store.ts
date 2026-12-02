@@ -84,6 +84,8 @@ export interface AppState extends AppActions {
   schemaFilter: string | null | undefined;
   zoom: number;
   tier: 'full' | 'head' | 'box';
+  /** Rises with each "화면 맞춤" asked of the canvas (FR-14). */
+  fitRequest: number;
   watch: WatchKind;
   generation: { folder: number; model: number };
   revision: number;
@@ -121,6 +123,10 @@ export interface AppState extends AppActions {
   setLevel(level: Level): void;
   setSchemaFilter(filter: string | null | undefined): void;
   select(selection: { entity: string; attribute?: string } | null): void;
+  /** Asks the canvas to fit the open tab (the top bar's "화면 맞춤"). */
+  fitView(): void;
+  /** What the canvas's viewport is at (FR-14 "단계"). */
+  setZoom(zoom: number, tier: AppState['tier']): void;
 }
 
 export type AppStore = StoreApi<AppState>;
@@ -187,6 +193,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       schemaFilter: undefined,
       zoom: 1,
       tier: 'full',
+      fitRequest: 0,
       watch: 'off',
       generation: { folder: 0, model: 0 },
       revision: 0,
@@ -287,6 +294,15 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
 
       select(selection) {
         set({ selection });
+      },
+
+      fitView() {
+        set({ fitRequest: get().fitRequest + 1 });
+      },
+
+      setZoom(zoom, tier) {
+        const state = get();
+        if (state.zoom !== zoom || state.tier !== tier) set({ zoom, tier });
       },
     };
   });

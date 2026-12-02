@@ -9,6 +9,7 @@ import { withSchema } from '../testing/model-text';
 import { filterOptions, filteredEntities, tabMembers } from './filter';
 import { entityList, search } from './search';
 import { treeOf } from './tree';
+import { buildView } from './view';
 
 const read = async (files: Record<string, string>): Promise<ReadonlyModel> =>
   (await loadModel(createMemoryFileSystem(files), '')).model;
@@ -125,5 +126,90 @@ describe('스키마 필터', () => {
         'product_tag',
       ),
     ).toBe(true);
+  });
+});
+
+/** The example with `personal_customer` alone in `other`, the rest in `main`. */
+async function personalApart() {
+  const files = example();
+  for (const path of Object.keys(files)) {
+    if (!path.startsWith('entities/')) continue;
+    files[path] = withSchema(
+      files[path],
+      path === 'entities/personal_customer.yaml' ? 'other' : 'main',
+    );
+  }
+  return read(files);
+}
+
+describe('AC-04 필터를 거친 view()', () => {
+  const base = { names: 'logical', level: 'attribute' } as const;
+
+  test('AC-04: one schema leaves only its entities as boxes and only lines with both ends drawn', async () => {
+    const model = await schemas();
+    const view = buildView(model, {
+      ...base,
+      tab: 'sales',
+      filter: 'sales_db',
+    });
+    expect(view.nodes.map((node) => [node.id, node.kind])).toEqual([
+      ['customer', 'entity'],
+      ['order', 'entity'],
+    ]);
+    expect(view.edges.map((edge) => edge.id)).toEqual([
+      'customer_places_order',
+    ]);
+    const drawn = new Set(view.nodes.map((node) => node.id));
+    for (const edge of view.edges) {
+      expect(drawn.has(edge.parent) && drawn.has(edge.child)).toBe(true);
+    }
+  });
+
+  test('AC-04: the filter reaches the ghosts too; no line hangs on a hidden end', async () => {
+    const model = await schemas();
+    const view = buildView(model, { ...base, tab: 'sales', filter: 'main' });
+    const ids = view.nodes.map((node) => node.id);
+    expect(ids).not.toContain('order');
+    expect(ids).not.toContain('customer');
+    expect(
+      view.nodes.filter((node) => node.kind === 'ghost').map((node) => node.id),
+    ).toEqual(['category']);
+    // The two customer kinds hang on customer only, which the filter hides.
+    for (const edge of view.edges) {
+      expect(['order', 'customer']).not.toContain(edge.parent);
+      expect(['order', 'customer']).not.toContain(edge.child);
+    }
+  });
+
+  test('AC-04: "전체 스키마" draws what no filter draws', async () => {
+    const model = await schemas();
+    for (const tab of ['sales', 'party', 'catalog', '*']) {
+      expect(buildView(model, { ...base, tab, filter: undefined })).toEqual(
+        buildView(await read(example()), { ...base, tab, filter: undefined }),
+      );
+    }
+  });
+
+  test('AC-04: "(스키마 없음)" on the whole model leaves tag alone, with no line', async () => {
+    const model = await schemas();
+    const view = buildView(model, { ...base, tab: '*', filter: null });
+    expect(view.nodes.map((node) => node.id)).toEqual(['tag']);
+    expect(view.edges).toEqual([]);
+  });
+
+  test('AC-04: a subtype symbol stays while its supertype and a member do, with the members left', async () => {
+    const model = await personalApart();
+    const view = buildView(model, { ...base, tab: 'party', filter: 'main' });
+    expect(view.nodes.filter((node) => node.kind === 'subtype')).toHaveLength(
+      1,
+    );
+    expect(
+      view.edges
+        .filter((edge) => edge.kind === 'subtype')
+        .map((edge) => edge.id),
+    ).toEqual(['customer_type:corporate_customer', 'customer_type:super']);
+    const other = buildView(model, { ...base, tab: 'party', filter: 'other' });
+    expect(other.nodes.map((node) => node.id)).toEqual(['personal_customer']);
+    expect(other.edges).toEqual([]);
   });
 });

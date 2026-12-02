@@ -343,14 +343,14 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 
 **목표**: React Flow가 상자를, 뷰포트 안의 우리 SVG 층이 관계선과 서브타입 선을 그리고, 단계·미니맵·범례·확대 버튼·탭 줄·탭마다의 뷰포트·화면 맞춤·드러내기의 가운데 두기가 돈다. 성능 표시 둘을 남긴다. · **위험**: 🟡 · **분량**: 1.25일 · **요구사항**: FR-12(탭 줄, 선택), FR-13(선 그리기, 범례), FR-14 전부, FR-18(`whenIdle`의 두 프레임) · **AC**: AC-01, AC-04, AC-14, AC-18, AC-19(AC-20, AC-25를 먼저) · **따르는 답**: P-02(2장 8)
 
-- [ ] 7.1 `Canvas.tsx`(FR-14의 설정. `nodesDraggable={false}`, 잇기 없음, `Handle` 없음, 엣지 없음, `Background` 점 20px, `MiniMap`(`minimap`), "React Flow" 표시 그대로(결정 26), `data-testid="canvas"`와 `data-tier`), `EntityNode`·`GhostNode`·`SubtypeNode`(`node-<id>`, `node-<id>-attr-<속성>`, `ghost-<id>`, `subtype-<id>`. 단계별 글, `data-selected`, 선택 고리), `RelationshipLayer.tsx`(부록 E.7: `ViewportPortal` 안의 `<svg data-testid="relationships">`, 선마다 `memo`, 타일 열쇠 선택자, 단계 선택자, 선택에 닿은 선은 강조색), `Legend.tsx`(`legend`, `legend-toggle`), `ZoomButtons.tsx`(`zoom-in`, `zoom-out`, `aria-label`).
-- [ ] 7.2 `src/state/viewport.ts`: 단계 선택자(0.5, 0.3), 탭마다의 뷰포트(세션), 처음 열 때 화면 맞춤, 드러내기의 가운데 두기를 받음, `fit-view`(**임시 6을 지운다**).
-- [ ] 7.3 `TabBar.tsx`(`tab-bar`, `tab-all`, `tab-area-<id>`, `-close`, `role="tablist"`, 화살표, 마지막은 닫지 못함). 캔버스 자리(**임시 5를 지운다**).
-- [ ] 7.4 `whenIdle()`의 두 프레임을 캔버스가 그린 뒤로(부록 I.1). 성능 표시(P-02): 컨트롤러가 모델을 상태에 적는 때 `performance.mark('erd:model-loaded')`, 캔버스가 노드를 측정한 뒤 두 프레임 뒤에 `performance.mark('erd:canvas-ready')`. 두 이름은 글자 그대로 쓴다(관문 10이 원본과 `dist/assets`에서 찾는다).
-- [ ] 7.5 **테스트**: `src/ui/TabBar.test.tsx`(6개 이상), `src/state/viewport.test.ts`(6개 이상: 단계의 경계 0.5·0.3, 탭을 바꿨다 돌아오면 뷰포트, 처음 열 때만 맞춤, 드러내기의 배율). `src/view/filter.test.ts`에 `view()`의 필터 사례를 더하고 이름에 `AC-04`를 단다(스키마 둘인 합성 모델의 작은 판. 한쪽 끝이 가려진 관계 없음, 서브타입 기호의 남은 멤버).
-- [ ] 7.6 **PW**: `e2e/example.spec.ts` "`AC-01`"(2개 이상): 예제를 열어 `model().manifest.data.id`, `state().model`, 트리 셋, `layouts` 둘, `sales`·`party`의 `view()` 값, 문제 0, `performance.getEntriesByName('erd:model-loaded')`·`('erd:canvas-ready')`가 하나씩 있고 차례가 맞음. `e2e/canvas.spec.ts` "`AC-18`·`AC-19`·`AC-20`·`AC-25` 캔버스"(6개 이상): `order_ships_to`의 `<g>` 안 대시 `<path>`들과 `order_contains_item`의 대시 없는 `<path>`, `party`의 서브타입 기호와 선 셋, `catalog`의 범위 둘, 수준 `key`·`entity`와 이름 전환의 DOM, 바깥 상자 넷을 누르면 선택(AC-20의 링크는 단계 8에서 더한다), 부록 D의 "PW" 줄 전부(단계 `head`·`box`와 `entity`에서 없음, 전체 탭에 `ghost-*` 없음, `edge-<id>` 안의 `<path>` 수가 단계마다). `e2e/structure.spec.ts` "`AC-14` 구조"(5개: 가~마. 363 테이블은 `e2e/support/big.ts`, (마)는 `e2e/support/scenes.ts`가 OPFS에 쓴 작은 모델 셋). `e2e/filter.spec.ts` "`AC-04`"(2개 이상): 스키마 둘 합성 모델(`syntheticSchema(SYNTHETIC_SEED, 363, 2)`)에서 한 스키마 → 목록·검색·`view()`가 그 스키마뿐이고 가려진 관계 없음, "전체 스키마" → 처음과 같음, 예제에 `schema-filter` 없음.
-- [ ] 7.7 **깨뜨려 확인할 것**: (1) 비식별 선을 `d` 하나로 → 구조 (가) 실패 (2) 단계 선택자 대신 배율 전체를 구독 → 성능은 단계 9가 보지만 구조 (나)는 그대로일 수 있음을 7장에 적는다 (3) 관계선 층의 고르기를 끝 상자 사각형으로 → 구조 (마) 실패 (4) `onlyRenderVisibleElements`를 끔 → 구조 (다) 실패 (5) 표시 이름을 바꿈 → `example.spec`과 관문 10 실패.
-- [ ] 7.8 **검증**: 관문 7. 커밋(`Draw the read-only canvas`).
+- [x] 7.1 `Canvas.tsx`(FR-14의 설정. `nodesDraggable={false}`, 잇기 없음, `Handle` 없음, 엣지 없음, `Background` 점 20px, `MiniMap`(`minimap`), "React Flow" 표시 그대로(결정 26), `data-testid="canvas"`와 `data-tier`), `EntityNode`·`GhostNode`·`SubtypeNode`(`node-<id>`, `node-<id>-attr-<속성>`, `ghost-<id>`, `subtype-<id>`. 단계별 글, `data-selected`, 선택 고리), `RelationshipLayer.tsx`(부록 E.7: `ViewportPortal` 안의 `<svg data-testid="relationships">`, 선마다 `memo`, 타일 열쇠 선택자, 단계 선택자, 선택에 닿은 선은 강조색), `Legend.tsx`(`legend`, `legend-toggle`), `ZoomButtons.tsx`(`zoom-in`, `zoom-out`, `aria-label`).
+- [x] 7.2 `src/state/viewport.ts`: 단계 선택자(0.5, 0.3), 탭마다의 뷰포트(세션), 처음 열 때 화면 맞춤, 드러내기의 가운데 두기를 받음, `fit-view`(**임시 6을 지운다**).
+- [x] 7.3 `TabBar.tsx`(`tab-bar`, `tab-all`, `tab-area-<id>`, `-close`, `role="tablist"`, 화살표, 마지막은 닫지 못함). 캔버스 자리(**임시 5를 지운다**).
+- [x] 7.4 `whenIdle()`의 두 프레임을 캔버스가 그린 뒤로(부록 I.1). 성능 표시(P-02): 컨트롤러가 모델을 상태에 적는 때 `performance.mark('erd:model-loaded')`, 캔버스가 노드를 측정한 뒤 두 프레임 뒤에 `performance.mark('erd:canvas-ready')`. 두 이름은 글자 그대로 쓴다(관문 10이 원본과 `dist/assets`에서 찾는다).
+- [x] 7.5 **테스트**: `src/ui/TabBar.test.tsx`(6개 이상), `src/state/viewport.test.ts`(6개 이상: 단계의 경계 0.5·0.3, 탭을 바꿨다 돌아오면 뷰포트, 처음 열 때만 맞춤, 드러내기의 배율). `src/view/filter.test.ts`에 `view()`의 필터 사례를 더하고 이름에 `AC-04`를 단다(스키마 둘인 합성 모델의 작은 판. 한쪽 끝이 가려진 관계 없음, 서브타입 기호의 남은 멤버).
+- [x] 7.6 **PW**: `e2e/example.spec.ts` "`AC-01`"(2개 이상): 예제를 열어 `model().manifest.data.id`, `state().model`, 트리 셋, `layouts` 둘, `sales`·`party`의 `view()` 값, 문제 0, `performance.getEntriesByName('erd:model-loaded')`·`('erd:canvas-ready')`가 하나씩 있고 차례가 맞음. `e2e/canvas.spec.ts` "`AC-18`·`AC-19`·`AC-20`·`AC-25` 캔버스"(6개 이상): `order_ships_to`의 `<g>` 안 대시 `<path>`들과 `order_contains_item`의 대시 없는 `<path>`, `party`의 서브타입 기호와 선 셋, `catalog`의 범위 둘, 수준 `key`·`entity`와 이름 전환의 DOM, 바깥 상자 넷을 누르면 선택(AC-20의 링크는 단계 8에서 더한다), 부록 D의 "PW" 줄 전부(단계 `head`·`box`와 `entity`에서 없음, 전체 탭에 `ghost-*` 없음, `edge-<id>` 안의 `<path>` 수가 단계마다). `e2e/structure.spec.ts` "`AC-14` 구조"(5개: 가~마. 363 테이블은 `e2e/support/big.ts`, (마)는 `e2e/support/scenes.ts`가 OPFS에 쓴 작은 모델 셋). `e2e/filter.spec.ts` "`AC-04`"(2개 이상): 스키마 둘 합성 모델(`syntheticSchema(SYNTHETIC_SEED, 363, 2)`)에서 한 스키마 → 목록·검색·`view()`가 그 스키마뿐이고 가려진 관계 없음, "전체 스키마" → 처음과 같음, 예제에 `schema-filter` 없음.
+- [x] 7.7 **깨뜨려 확인할 것**: (1) 비식별 선을 `d` 하나로 → 구조 (가) 실패 (2) 단계 선택자 대신 배율 전체를 구독 → 성능은 단계 9가 보지만 구조 (나)는 그대로일 수 있음을 7장에 적는다 (3) 관계선 층의 고르기를 끝 상자 사각형으로 → 구조 (마) 실패 (4) `onlyRenderVisibleElements`를 끔 → 구조 (다) 실패 (5) 표시 이름을 바꿈 → `example.spec`과 관문 10 실패.
+- [x] 7.8 **검증**: 관문 7. 커밋(`Draw the read-only canvas`).
 
 ### 단계 8: 오른쪽 패널, 검증 탭, 상태 화면, 접근성
 
@@ -506,6 +506,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 | 4 | 2026-12-02 | 218 | 6,952 | 3 | 160 | 4 · 11 | 130 | 웹 +6파일 +69(`generation` 8, `reload` 17, `controller` 19, `memory` 12, `notices` 6, `debug` 7), PW `drop` 2. 관문 한 번 324초 |
 | 5 | 2026-12-02 | 227 | 7,126 | 3 | 159 | 8 · 18 | 134 | 웹 +9파일 +125(`url` 55, `reveal` 14, `tree` 6, `filter` 6, `search` 11, `Shell` 5, `TopBar` 9, `LeftPanel` 11, `Notices` 7, `generation` +1), PW `tree` 2, `models` 1, `reopen` 2, `dictionary` 2. 관문 한 번 330초 |
 | 6 | 2026-12-02 | 236 | 7,288 | 3 | 162 | 8 · 18 | 133 | 웹 +8파일 +90(`nodes` 25, `types` 9, `grid` 6, `ghosts` 8, `routes` 16, `markers` 9, `subtype` 7, `cull` 8, `debug` +2). PW는 그대로. 관문 한 번 332초 |
+| 7 | 2026-12-02 | 238 | 7,331 | 3 | 161 | 12 · 34 | 192 | 웹 +2파일 +43(`TabBar` 7, `viewport` 13, `filter` +5, 나머지 18은 "Address the stage 5 review" 커밋의 것. `Shell`은 바꿔 수 그대로), PW `example` 2, `canvas` 7, `structure` 5, `filter` 2. 관문 한 번 392초 |
 
 ### 정한 세부
 
@@ -555,6 +556,17 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 6) 리드의 답 P-21~P-32: 격자는 탭의 엔터티 전부(이름 설정·필터와 상관없이) 가운데 배치 노드가 없는 것을 놓고 "놓인 상자들의 가장 아래"도 배치 노드가 있는 탭의 엔터티 전부로 잰다(높이는 지금 표시 수준·이름 설정. P-21). 노드 차례는 상자·바깥 상자·서브타입 기호, 각각 ID 순, 엣지는 모두 ID 순(P-22). 서브타입 노드는 ID가 서브타입 ID, 28 × 36 상자(`x = cx - 14`, `y = cy - 14`), 제목은 판별 속성의 보이는 이름(없으면 `''`, 속성을 못 찾으면 그 ID)(P-23). 서브타입 선의 `parent`·`child`: `:super`는 슈퍼타입 → 서브타입 ID, 멤버 선은 서브타입 ID → 멤버(P-24). 직각인 두 변은 시작 변에서 곧게 나가는 모서리 하나(P-25). 길이 0인 토막만 빼고 한 줄로 이어진 토막은 합치지 않는다(P-26). 계산한 좌표는 모두 `Math.round`(P-27). 기호 쪽 끝은 나누지 않는다: 슈퍼타입 선은 기호의 위 가운데, 멤버 선은 기호의 아래 가운데에서 시작하고, 기호의 가운데(나누기 열쇠)는 28 × 36 상자의 가운데(P-28). 재귀는 배치의 변·꺾임점을 쓰지 않는다(P-29). 다대다는 두 끝의 까치발뿐, `completeness`·`exclusivity`가 없으면 형식 스키마의 기본값 `incomplete`·`exclusive`(P-30). 서브타입은 범위가 맞고 슈퍼타입이 그려졌고 멤버 선이 하나 이상일 때 그린다(멤버 선은 멤버가 그려졌고 둘 다 바깥 상자가 아닐 때). 44씩 미는 것은 그려진 묶음만 센다(P-31). PK는 `kind: primary`인 첫 키(키의 범위는 보지 않는다), FK는 `migratedFrom`이 있는 속성(P-32). 바깥 상자의 자리는 부록 E.3대로 **그려진** 영역 상자로 잰다(필터·이름 설정에 따라 옮겨질 수 있다. 리드에게 알림).
 - (단계 6) 그 밖에 정한 것: 변 고르기의 "겹치지 않음"은 엄격히 작다(맞닿으면 겹침). 같은 방향의 변은 `left`·`top`도 바깥(작은 쪽)으로 24. 꺾임점이 변 밖이면 내린 점을 변의 끝으로 자르고, 그 뒤 4번의 모서리가 붙는다. 끝 기호의 방향은 그 끝 토막(점이 하나뿐이면 변의 바깥 방향), `d`는 `M x yL x y`(소수 둘째 자리까지, 정수면 정수)이고 차례는 부모 끝(까치발 → 막대 → 동그라미) 다음 자식 끝, 동그라미는 `A4 4 0 1 0` 호 둘. 선의 수직 방향 `v`는 진행 방향 `u`를 반시계로 90° 돌린 `(-u.y, u.x)`, `exactly`의 수는 붙는 점에서 26 들어가 `v` 쪽 8 옆. 서브타입의 X는 반지름 14의 45° 대각선 둘, 판별 속성 글은 `(cx + 22, cy)`에서 왼쪽 맞춤. 타일의 넓힘은 `floor`·`ceil`(맞닿음은 겹침), 열쇠의 `-0`은 `0`. 없는 엔터티를 가리키는 영역 항목·관계·서브타입 멤버, 같은 ID의 두 번째 것은 건너뛴다.
 - (단계 6) 시험의 수: `nodes` 25, `types` 9, `grid` 6, `ghosts` 8, `routes` 16, `markers` 9, `subtype` 7, `cull` 8(+88), `debug` +2(`view()` 둘).
+- (단계 7) 노드 측정(P-02의 "노드 측정"): React Flow 노드에 `view()`의 `width`·`height`를 `width`·`height`·`measured`로 준다. 측정을 기다리지 않아 `useNodesInitialized()`가 바로 참이고 `onlyRenderVisibleElements`의 고르기가 첫 그림부터 정확하다(상자의 CSS 크기도 그 값이다). `erd:canvas-ready`는 그 뒤(노드가 없으면 바로) 두 `requestAnimationFrame` 뒤에 찍고, 모델을 읽을 때마다 한 번이다(`src/state/marks.ts`의 깃발. 탭을 바꾸거나 이름 설정을 바꿔도 다시 찍지 않는다). `erd:model-loaded`는 컨트롤러의 `showModel`이 상태를 적은 바로 뒤다.
+- (단계 7) `whenIdle()`의 프레임(부록 I.1): 한 프레임 → `canvasActivity.settled()`(맞춤·복원·가운데 두기·첫 그림이 끝날 때까지) → 두 프레임. 캔버스의 일은 `createCanvasActivity()`(`begin()`이 끝내는 함수를 주고 두 번 불러도 한 번)로 센다.
+- (단계 7) 탭마다의 뷰포트(세션 메모리. 기억에 쓰지 않는다): 열쇠는 `폴더\0모델\0탭`이고 `ReactFlowProvider`를 그 열쇠로 새로 만든다(탭마다 새 React Flow). 처음 들어온 탭은 맞춤(`fitView`, 여백 0.1, 배율 0.05~2), 다시 들어오면 떠날 때의 뷰포트, 드러내기(`focus`)는 그 배율로 상자의 가운데를 화면 가운데에(`centerOn`). 같은 `focus` 객체는 한 번만 받고(StrictMode의 두 번 그리기와 탭 되돌아오기에서 다시 움직이지 않는다), 그 탭이 그리지 않는 엔터티의 드러내기는 들어올 때의 계획(맞춤·복원)을 따른다. 주소의 `/table/<id>`로 연 탭은 배율 1이다.
+- (단계 7) 단계: 배율 0.5 이상 `full`, 0.3 이상 0.5 미만 `head`, 그 아래 `box`(`tierOf`). 노드와 관계선 층은 단계 선택자(`useTier`)만 구독한다. 상태의 `zoom`·`tier`(`setZoom`)는 움직임이 끝날 때(`onMoveEnd`)와 버튼·맞춤·복원 뒤에, 값이 바뀔 때만 적는다. `zoom-in`·`zoom-out`은 React Flow의 `zoomIn`·`zoomOut`(1.2배)이다: 1에서 축소 다섯 번이 약 0.402(`head`), 아홉 번이 약 0.194(`box`)이고 구조 (나)·(라)가 이것을 쓴다.
+- (단계 7) 선택: 상자·바깥 상자의 클릭과 초점을 둔 상자의 Enter는 React Flow의 `select` 변경을 받아 저장소의 `select`로 보낸다. 서브타입 기호는 고르지도 초점을 받지도 않는다. 바탕 클릭은 선택을 푼다. 선택 표시(`data-selected`, 고리)는 저장소에서 읽는다(React Flow의 `selected`는 쓰지 않는다). 선택한 엔터티에 닿은 선의 `<g>`에 `highlighted`(강조색). 지우기·여러 선택·영역 선택 키는 `null`, 두 번 눌러 확대와 초점의 자동 이동은 끈다.
+- (단계 7) 미니맵: React Flow가 `MiniMap`의 `data-testid`를 자기 것(`rf__minimap`)으로 덮으므로 `display: contents`인 `<div data-testid="minimap">`로 싼다. "React Flow" 표시와 미니맵은 둘 다 오른쪽 아래다(결정 26).
+- (단계 7) 탭 줄: 탭이 하나 남으면 닫기 단추가 없다. 고른 탭만 Tab 차례에 있고(`tabIndex` 0), 왼·오른쪽 화살표는 옆 탭을 열고 초점을 옮기며 끝에서 돌아간다. 닫기의 `aria-label`은 "`<탭 이름>` 닫기". `data-testid`는 `labels.ts`의 `tabTestId`(`tab-all`, `tab-area-<id>`).
+- (단계 7) 범례는 처음에 펼쳐져 있다(식별 관계, 비식별 관계(점선), 다른 주제영역의 엔터티, `PK`·`FK`). `legend-toggle`이 `aria-expanded`로 접는다.
+- (단계 7) 서브타입의 React Flow 노드 ID는 처음부터 `subtype:<서브타입 id>`다(P-35. `view()`가 같은 ID를 내도록 옮기는 것은 "Address the stage 6 review" 커밋).
+- (단계 7) 구조 검사의 363 테이블은 `e2e/support/big.ts`(합성 스키마 → `importDdl(…, { modelId: 'big', subjectAreas: false })` → `serializeModel`, OPFS)를 `#/m/./all/table/acct_addr`(전체 탭, 배율 1)로 연다. (마)의 장면 셋(`e2e/support/scenes.ts`)은 부록 E.7의 (a)~(c)를 작은 모델로 쓰고, 선이 없는 `camera` 엔터티를 `#/m/./area/s/table/camera`로 드러내 화면을 놓는다(캔버스 너비는 예제를 먼저 열어 잰다). 장면마다 끝 상자가 DOM에 없음(React Flow가 그리지 않음)과 선의 `<g>`가 있고 캔버스와 겹침을 본다.
+- (단계 7) 시험의 수: `TabBar` 7, `viewport` 13, `filter` +5(`AC-04`), `Shell`은 임시 5의 시험을 "탭 줄과 캔버스" 시험으로 바꿈(수 그대로). PW `example` 2, `canvas` 7, `structure` 5, `filter` 2. 구성요소 시험은 `vi.mock('./canvas/Canvas')`로 캔버스를 대역으로 둔다(2장 5).
 
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
@@ -562,10 +574,10 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 2. ~~시작 화면의 `open-folder`·`open-example`·끌어놓기가 아무것도 하지 않고(끌어놓기는 덮개만 보였다 놓으면 사라진다), `reopen-folder`는 권한 요청(`requestReadAccess`)까지만 하고 허락 뒤 모델을 읽지 않는다(`onFolderGranted`가 빈 함수. 단계 3 → 4).~~ 단계 4에서 지웠다(컨트롤러에 이음).
 3. ~~`__erd.view()`의 `nodes`·`edges`가 빈 배열이다(단계 4 → 6).~~ 단계 6에서 지웠다(`buildView`).
 4. ~~`ready`에서 모델 이름 한 줄만 보인다(단계 4 → 5).~~ 단계 5에서 지웠다(`Shell`). 아래의 `loading`·`no-model`·`model-error` 한 줄은 캔버스 자리로 옮겨 단계 8까지 남는다. 단계 4의 `App.tsx`의 `ModelLine`은 `loading`("`<폴더>` 읽는 중"), `no-model`("`<폴더>`에 model.yaml이 있는 폴더가 없다"), `model-error`("모델을 읽지 못했다")도 한 줄로 보인다(단계 8의 상태 화면이 바꾼다).
-5. 캔버스 자리에 열린 탭 이름 한 줄(단계 5 → 7).
-6. `fit-view`가 아무것도 하지 않는다(단계 5 → 7).
+5. ~~캔버스 자리에 열린 탭 이름 한 줄(단계 5 → 7).~~ 단계 7에서 지웠다(탭 줄과 캔버스). `loading`·`no-model`·`model-error`의 한 줄은 단계 8까지 남는다.
+6. ~~`fit-view`가 아무것도 하지 않는다(단계 5 → 7).~~ 단계 7에서 지웠다(저장소의 `fitView` → 캔버스가 맞춘다).
 7. 오른쪽 패널이 너비만 있는 빈 상자다(단계 5 → 8). `issues-button`은 상태 `rightTab`만 바꾼다.
-8. 드러내기의 가운데 두기는 상태 `focus`에 요청만 남긴다(단계 5 → 7).
+8. ~~드러내기의 가운데 두기는 상태 `focus`에 요청만 남긴다(단계 5 → 7).~~ 단계 7에서 지웠다(캔버스가 `focus`를 받아 가운데 둔다).
 
 ### 깨뜨려 확인한 것
 
@@ -595,6 +607,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 5) (5) 다시 읽기가 버려진 갈래(`catch`의 `dropped`)에서 시작 때 모델의 주소를 `replaceState`하면 `generation.test.ts`의 "G1 address"가 실패했다. 같은 변이를 결과를 적기 직전의 `dropped`에 넣으면 살아남는다: G1의 버려진 읽기는 `attempt` 안의 `check`로 `catch` 갈래에서 끝나기 때문이다(그 자리는 R3 시험들이 본다). 주소는 상태의 구독에서만 쓰므로 상태를 쓰지 않는 버려진 일은 주소도 쓰지 않는다. 되돌림.
 
 - (단계 6) (1) 꺾임점이 있는 선을 변의 나누기(`n`)에서 빼면 `routes.test.ts`의 "keeps its place empty"와 `nodes.test.ts`의 `order_ships_to` `(236, 406)`이 실패했다. (2) 바깥 상자의 간격을 48로 하면 `ghosts.test.ts` 4개가 실패했다. (3) `resolveType`의 셋째 인자를 빼면 타입 검사가 `TS2554`로 실패했다. (4) 길의 사각형을 끝 두 점으로만 잡으면 `cull.test.ts`의 (a)가 실패했다. 모두 되돌림.
+- (단계 7) (1) 비식별 선을 `d` 하나(`strokeDasharray`를 단 폴리라인)로 그리면 구조 (가)가 `M3780 9198L2008 9198L2008 117L236 117`로 실패했다. (2) 단계 선택자 대신 배율 전체를 구독하게(`tierOf(useViewportStore(z))`) 하면 구조 (나)는 그대로 통과했다(DOM의 모양은 같고 다시 그리는 수만 는다. 성능은 단계 9의 `perf.spec`이 본다). (3) 관계선 층의 고르기를 끝 두 점(끝 상자의 자리)의 사각형으로 하면 구조 (마)가 장면 (a)의 `edge-a_b`가 없어(`null`) 실패했다. (4) `onlyRenderVisibleElements`를 끄면 구조 (다)가 `Expected: < 363, Received: 363`으로 실패했다. (5) `'erd:canvas-ready'`를 다른 이름으로 바꾸면 `example.spec`의 표시 시험이 `Received length: 0`으로 실패했고, 빌드에서도 그 이름이 사라져 관문 10의 `grep -rqF`가 실패하는 것을 확인했다. 모두 되돌림.
 ### 시간
 
 - (단계 1) 관문 `1` 한 번 325초(빌드, `pnpm test` 163초, 린트, `test:e2e` 130초). 웹의 Vitest 두 파일은 합쳐 약 0.5초(`--project unit --project web-dom packages/web`)라 `pnpm test`의 기준(156초)과의 차이는 흔들림이다.
@@ -606,6 +619,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 4) 관문 `4` 한 번 324초(`pnpm test` 160초, `test:e2e` 130초). 웹의 Vitest 18파일 380개는 합쳐 약 3초(`--project unit --project web-dom packages/web`). `drop.spec`의 시험 둘은 1.3초와 0.2초이고, `test:e2e`의 130초는 앞 단계와 같은 시험 전의 SYN 기다림이다. 첫 관문은 0초에 멈췄다: YAML 시험 글의 `s:\n`이 경로 무늬 `[A-Za-z]:\\`에 걸려(`lines(…)`로 고쳤다).
 - (단계 5) 관문 `5` 한 번 330초(`pnpm test` 159초, `test:e2e` 134초). 웹의 Vitest 27파일 554개는 합쳐 약 3초. 새 PW 시험 일곱은 1.1~4.6초씩이고 `test:e2e`의 나머지는 앞 단계와 같은 시험 전의 SYN 기다림이다. 첫 관문 둘은 0초에 멈췄다: 시험 글의 `physical:\n`·`dictionaries:\n`이 경로 무늬 `[A-Za-z]:\\`에 걸렸고(`withSchema`와 줄 배열로 고쳤다), 한 번은 JSON 보고서를 쓴 `.vitest/`가 남아 있었다(지웠다).
 - (단계 6) 관문 `6` 한 번 332초(`pnpm test` 162초, `test:e2e` 133초). 웹의 `src/view` 11파일 111개는 합쳐 1초 안쪽이다. `test:e2e`는 앞 단계와 같은 시험 전의 SYN 기다림이다(PW 시험은 바뀌지 않았다).
+- (단계 7) 관문 `7` 한 번 392초(`pnpm test` 161초, `test:e2e` 192초). 웹 Vitest의 새 시험은 합쳐 1초 안쪽이다. 새 PW 시험 16개 가운데 363 테이블을 OPFS에 쓰는 것 다섯(`structure` 넷, `filter` 하나)이 각 13~15초이고(쓰기와 읽기), 나머지는 1~4초다. `test:e2e`의 나머지는 앞 단계와 같은 시험 전의 SYN 기다림이다.
 
 ### 의존성과 라이선스 (단계 1)
 
@@ -637,10 +651,11 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 6) **P-21~P-32**(`pending-spec`): 부록 E·F의 열두 해석(Q1~Q12)을 물었다. Q1(격자)만 제안과 달리 "탭의 엔터티 전부로, 필터·이름 설정에 따라 움직이지 않게"로 답을 받았고 나머지는 제안대로다(위 "정한 세부"). 바깥 상자의 자리는 부록 E.3의 글대로 그려진 상자로 잰다고 리드에게 알렸다.
 - (단계 5 리뷰, FAIL major 1·minor 6) "Address the stage 5 review" 커밋(단계 6 커밋 뒤). (1) 세션은 섰지만 아직 모델을 보이지 않았을 때(첫 모델을 읽는 중, `no-model`, 읽지 못함) 온 `hashchange`를 버리지 않고 `keptAddress`에 간직한다. 처음 열기는 모델을 보이는 `commit` 안에서, 다시 읽기는 처음 모델을 보일 때(`applyReload`) `applyKeptAddress`로 쓴다(다른 모델을 가리키면 `selectModel`로 전환). (2) `openDropped`·`openOpfsFolder`는 `await` 뒤 `gens.isCurrent(held)`가 아니면 아무것도 하지 않는다(결정 28). (3) `model-moved` 띠는 만들 때의 이름표 `to`를 적어 두고 그것을 보인다(P-19. `modelLabel`을 `src/state/tabs.ts`로 옮기고 `src/ui/labels.ts`는 다시 내보낸다). (4) **P-33**: 폴더를 잃은 뒤의 `sync-status`는 "폴더에 접근할 수 없음". 상태 `folderLost`(폴더를 잃을 때 참, 폴더를 열 때 거짓)로 정하므로 띠를 닫아도 그대로다. (5·6) 살아남은 변이마다 시험: M10(`atag`/`tagz`), M18·M19(`closeTab`: 마지막 탭, 가운데 탭을 닫으면 왼쪽 이웃), M30(필터가 선택을 가리면 풂), M24(지금 폴더의 `put`이 도는 동안 `busy()`), M03(`%FF`, `%C0%80`), M26(읽지 않은 연 폴더 자신의 모델은 `.`), M12(영역에 두 번 적힌 엔터티는 한 번. 스키마가 그런 파일을 거부하므로 읽은 모델을 고쳐서 본다). (7) 공백뿐인 검색어에는 `search-clear`가 없고 목록이 그대로다. 재현 R1은 `url.test.ts`(목록을 찾는 중, 고른 모델을 읽는 중, 다른 모델을 가리킴, `no-model`에서 다시 읽기로 보일 때의 넷), R2는 `races.test.ts`(끌어놓기와 OPFS 폴더의 둘)로 옮겼다. 시험의 수: `url` +6(틀린 주소 표본 둘 포함), `races` +2, `controller` +3, `memory` +1, `search` +1, `tree` +1, `TopBar` +2, `Notices` +1, `LeftPanel` +1(웹의 Vitest 36파일 734개). 관문 6을 다시 돌려 통과(236파일, 7,306 통과, 건너뜀 3, `pnpm test` 161초, `test:e2e` 132초, 한 번 331초).
 - (단계 5 리뷰) 깨뜨려 확인(모두 되돌림. 웹 Vitest 전체로): M03 2개, M10·M12·M18·M19·M24·M26·M30 각 1개가 실패했다. 고침마다 되돌리면: (1)의 간직을 빼면 3개, `openModels`의 `applyKeptAddress`를 빼면 2개, `applyReload`의 것을 빼면 1개, (2)의 세대 검사를 끌어놓기·OPFS에서 빼면 각 1개, (3)의 `to` 대신 `from`을 보이면 2개, (4)를 빼면 1개, (7)을 빼면 1개가 실패했다. 처음의 R1 시험 둘은 목록을 찾는 동안 멈춰 `openModels`의 `applyKeptAddress`를 빼도 살았다: 고른 모델의 파일(`entities/order.yaml`)에서 멈추는 시험을 더해 잡았다.
+- (단계 7) 계획과 달라진 점: 계획의 `EntityNode`·`GhostNode`·`SubtypeNode` 세 파일 대신 `src/ui/canvas/nodes.tsx` 하나(세 구성요소와 `nodeTypes`)와 `tier.ts`(단계 선택자)로 두었다. 시험 도우미 `e2e/support/canvas.ts`(`openExample`, `openArea`, `idleView`, `zoomOutTo` 등)를 더했다. 단계 6 리뷰의 리드 판단(P-34, P-35, 살아남은 변이 11개)은 이 커밋 뒤의 "Address the stage 6 review" 커밋에서 한다. P-35의 React Flow 노드 ID는 이 단계에서 이미 `subtype:<id>`다.
 - 계획 리뷰 1회차(Codex, REVISE 7건) 반영(2026-12-02): 관문 7의 루트 설정은 더한 줄만, 관문 8의 판 세기는 `packages:` 절만, 단계 3에서 `reopen-folder`를 권한 요청까지 진짜로 이음과 G1의 주소 단언을 단계 5로, AC-28의 목록·검색·주소 브라우저 사례(단계 8), 스펙 이관과 다시 고정의 절차(10.0), P-02의 표시 이름과 P-03의 두 사례, `test-setup.ts`와 시험의 정리 규칙(2장 16).
 - 계획 리뷰 2회차(Codex, REVISE 2건) 반영(2026-12-02): FR-19의 이름을 `src/fs/` 안에만 두고 상태·화면은 `requestReadAccess`·`queryReadAccess`·`getOpfsRoot` 같은 중립 이름만 씀(2장 2·17, 3.3~3.6, 4.1. 컨트롤러의 `win`에서 `showDirectoryPicker`도 뺐다), P-03 (나)를 `about:blank`의 CDP `Storage.clearDataForOrigin`(IndexedDB만)으로 바꾸고 `deleteDatabase`와 IndexedDB의 `versionchange` 닫기를 뺌(9.4, 관문 10).
 
 ---
 
 Last Updated: 2026-12-02
-Status: 🔄 In Progress (단계 6/10 완료)
+Status: 🔄 In Progress (단계 7/10 완료)

@@ -1,7 +1,8 @@
-import { tabLabel } from './labels';
+import { Canvas } from './canvas/Canvas';
 import { LeftPanel } from './LeftPanel';
 import { Notices } from './Notices';
 import { useApp } from './store-context';
+import { TabBar } from './TabBar';
 import { TopBar } from './TopBar';
 
 /** The four regions of an opened folder (FR-10, Design System). */
@@ -27,10 +28,11 @@ export function Shell() {
 }
 
 /**
- * Until the canvas comes (stage 7): the open tab's name, or what is
- * happening (the state screens come in stage 8).
+ * The canvas region: the tab bar and the canvas once a model is shown;
+ * until the state screens come (stage 8), what is happening in one line.
  */
 function CanvasPlace() {
+  const status = useApp((state) => state.status);
   const text = useApp((state) => {
     const folder = state.folder?.name ?? '';
     switch (state.status) {
@@ -41,8 +43,16 @@ function CanvasPlace() {
       case 'model-error':
         return '모델을 읽지 못했다';
       default:
-        return state.activeTab === null ? '' : tabLabel(state, state.activeTab);
+        return '';
     }
   });
+  if (status === 'ready') {
+    return (
+      <>
+        <TabBar />
+        <Canvas />
+      </>
+    );
+  }
   return <p className="canvas-place">{text}</p>;
 }
