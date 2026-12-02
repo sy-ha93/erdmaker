@@ -79,6 +79,28 @@ describe('AC-29 세대', () => {
     expect(memory.lastModel).toBe('b');
   });
 
+  test('AC-29 G1 address: the dropped reload of a writes no address; the address stays b’s', async () => {
+    const h = setUp();
+    const { root, fs } = project(h);
+    await h.openPicked(root);
+    expect(h.win.location.hash).toBe('#/m/a/all');
+
+    fs.hold('a/model.yaml');
+    await startReload(h, root);
+    await h.store.getState().selectModel('b');
+    expect(h.win.location.hash).toBe('#/m/b/all');
+    const switched = h.replaced.length;
+
+    fs.release('a/model.yaml');
+    await h.settle();
+    expect(h.store.getState().model).toBe('b');
+    expect(h.win.location.hash).toBe('#/m/b/all');
+    // Nothing of a was written once b was chosen.
+    expect(
+      h.replaced.slice(switched).filter((hash) => hash.startsWith('#/m/a')),
+    ).toEqual([]);
+  });
+
   test('AC-29 G2: of two switches under way, the last chosen wins in either order', async () => {
     for (const first of ['b', 'a'] as const) {
       const h = setUpController();

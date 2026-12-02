@@ -9,13 +9,19 @@ import {
 import type { WatchKind } from '../fs/watch';
 import type { Level, Names, TabDisplay } from './memory';
 import { closeNotice, type Notice, type NoticeKind } from './notices';
+import {
+  keptSelection,
+  reveal,
+  type Focus,
+  type RevealOptions,
+} from './reveal';
+import { layoutDisplay } from './tabs';
 
 /** Which screen the app is on (FR-08). */
 export type Status =
   'unsupported' | 'start' | 'loading' | 'no-model' | 'ready' | 'model-error';
 
-/** The tab of the whole model in the state, the memory and `view()` (P-04). */
-export const ALL_TAB = '*';
+export { ALL_TAB } from './tabs';
 
 /** The right panel's width when nothing is remembered (FR-10). */
 export const RIGHT_PANEL_WIDTH = 420;
@@ -50,6 +56,9 @@ export interface AppActions {
   reopenLost(): Promise<void>;
 }
 
+/** The right panel's tabs (FR-15). */
+export type RightTab = 'attributes' | 'issues';
+
 /** The app's state: what appendix F's `state()` sums up, and the screens'. */
 export interface AppState extends AppActions {
   status: Status;
@@ -64,6 +73,11 @@ export interface AppState extends AppActions {
   /** Each open tab's names and level (decision 17). */
   display: Record<string, Required<TabDisplay>>;
   selection: { entity: string; attribute?: string } | null;
+  /** The entity the canvas is asked to center on (FR-14 4번), or `null`. */
+  focus: Focus | null;
+  /** The search box's text (FR-11); not remembered. */
+  query: string;
+  rightTab: RightTab;
   /** The active tab's names and level. */
   names: Names;
   level: Level;
@@ -95,6 +109,12 @@ export interface AppState extends AppActions {
   closeNotice(kind: NoticeKind): void;
   /** Opens `tab` (an area ID or `'*'`) or goes to it when open. */
   openTab(tab: string): void;
+  /** Closes `tab`; the last tab is not closed (FR-12). */
+  closeTab(tab: string): void;
+  /** Reveals an entity: tab, names, filter, selection, centering (FR-14). */
+  revealEntity(entity: string, options?: RevealOptions): void;
+  setQuery(query: string): void;
+  setRightTab(tab: RightTab): void;
   setNames(names: Names): void;
   setLevel(level: Level): void;
   setSchemaFilter(filter: string | null | undefined): void;
@@ -118,27 +138,6 @@ export interface AppStoreDeps {
   onNoticeClosed?: (kind: NoticeKind) => void;
 }
 
-/**
- * A tab's names and level before the user changes them: its layout's
- * `display` (`both` shows logical names, spec 8장), else logical and
- * attribute (decision 17). The whole model's layout has no `subjectArea`.
- */
-export function layoutDisplay(
-  model: ReadonlyModel | undefined,
-  tab: string,
-): Required<TabDisplay> {
-  const layout = model?.layouts.find((item) =>
-    tab === ALL_TAB
-      ? item.data.subjectArea === undefined
-      : item.data.subjectArea === tab,
-  );
-  const display = layout?.data.display;
-  return {
-    names: display?.names === 'physical' ? 'physical' : 'logical',
-    level: display?.level ?? 'attribute',
-  };
-}
-
 const nothing = () => Promise.resolve();
 
 export function createAppStore(deps: AppStoreDeps): AppStore {
@@ -157,6 +156,14 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
         names: next.names,
         level: next.level,
       });
+      keepSelection();
+    };
+
+    /** Lets go of a selection the open tab no longer draws (FR-12 "선택"). */
+    const keepSelection = () => {
+      const state = get();
+      const selection = keptSelection(state.loaded?.model, state);
+      if (selection !== state.selection) set({ selection });
     };
 
     return {
@@ -170,6 +177,9 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       activeTab: null,
       display: {},
       selection: null,
+      focus: null,
+      query: '',
+      rightTab: 'attributes',
       names: 'logical',
       level: 'attribute',
       schemaFilter: undefined,
@@ -233,6 +243,35 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
           names: shown.names,
           level: shown.level,
         });
+        keepSelection();
+      },
+
+      closeTab(tab) {
+        const { tabs, activeTab, display } = get();
+        const at = tabs.indexOf(tab);
+        if (at < 0 || tabs.length === 1) return;
+        const rest = tabs.filter((item) => item !== tab);
+        const kept = { ...display };
+        delete kept[tab];
+        set({ tabs: rest, display: kept });
+        // The left neighbour, as when a reload drops the open tab (FR-07).
+        if (activeTab === tab) get().openTab(rest[Math.max(0, at - 1)]);
+      },
+
+      revealEntity(entity, options) {
+        const state = get();
+        const model = state.loaded?.model;
+        if (model === undefined) return;
+        const next = reveal(model, state, entity, options);
+        if (next !== undefined) set(next);
+      },
+
+      setQuery(query) {
+        set({ query });
+      },
+
+      setRightTab(rightTab) {
+        set({ rightTab });
       },
 
       setNames: (names) => setDisplay({ names }),
@@ -240,6 +279,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
 
       setSchemaFilter(schemaFilter) {
         set({ schemaFilter });
+        keepSelection();
       },
 
       select(selection) {

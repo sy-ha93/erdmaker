@@ -1,6 +1,7 @@
 import { useRef, type DragEvent, type ReactNode } from 'react';
 import type { AppStore } from '../state/store';
 import { DropOverlay } from './DropOverlay';
+import { Shell } from './Shell';
 import { StartScreen } from './StartScreen';
 import { StoreContext, useApp } from './store-context';
 import { UnsupportedScreen } from './UnsupportedScreen';
@@ -17,26 +18,8 @@ function Screen() {
   const status = useApp((state) => state.status);
   if (status === 'unsupported') return <UnsupportedScreen />;
   return (
-    <DropArea>{status === 'start' ? <StartScreen /> : <ModelLine />}</DropArea>
+    <DropArea>{status === 'start' ? <StartScreen /> : <Shell />}</DropArea>
   );
-}
-
-/** Until the screen frame comes (stage 5): the model's name, or what is happening. */
-function ModelLine() {
-  const status = useApp((state) => state.status);
-  const name = useApp(
-    (state) => state.loaded?.model.manifest?.data.name ?? state.model ?? '',
-  );
-  const folder = useApp((state) => state.folder?.name ?? '');
-  const text =
-    status === 'ready'
-      ? name
-      : status === 'loading'
-        ? `${folder} 읽는 중`
-        : status === 'no-model'
-          ? `${folder}에 model.yaml이 있는 폴더가 없다`
-          : '모델을 읽지 못했다';
-  return <main className="model-line">{text}</main>;
 }
 
 const carriesFiles = (event: DragEvent) =>

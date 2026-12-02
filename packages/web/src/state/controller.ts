@@ -24,7 +24,6 @@ import {
 } from '../fs/open';
 import { probeRoot, type RootState } from '../fs/probe';
 import { watchFolder, type WatchDeps } from '../fs/watch';
-import { areasInTreeOrder } from '../view/tree';
 import type { Clock, Listenable, VisibleDocument } from './clock';
 import {
   createGenerations,
@@ -52,15 +51,16 @@ import {
   withModelNotices,
   type NoticeKind,
 } from './notices';
+import { keptSelection } from './reveal';
 import { createSignalCollector, type SignalCollector } from './signals';
 import {
-  ALL_TAB,
   createAppStore,
-  layoutDisplay,
   RIGHT_PANEL_WIDTH,
   type AppState,
   type AppStore,
 } from './store';
+import { defaultTab, isTab, layoutDisplay } from './tabs';
+import { formatAddress, parseAddress, type Address } from './url';
 
 /** How long a failed read waits before its one more try (FR-07). */
 export const RETRY_DELAY = 300;
@@ -105,10 +105,18 @@ const defaultFiles: ControllerFiles = {
   sameFolder,
 };
 
+/** What the controller reads and writes of the address bar (FR-09). */
+export interface AddressWindow {
+  readonly location: { readonly hash: string };
+  readonly history: {
+    replaceState(data: unknown, unused: string, url: string): void;
+  };
+}
+
 export interface ControllerDeps {
   /** Where the memory is kept (appendix C). */
   kv: KeyValueStore;
-  win: HostWindow & Listenable;
+  win: HostWindow & Listenable & AddressWindow;
   doc: VisibleDocument;
   clock: Clock;
   /** Resolves once the canvas has drawn two frames. */
@@ -214,14 +222,6 @@ const countIssues = (issues: readonly Issue[]) => ({
 const readKey = (read: ModelRead) =>
   JSON.stringify([read.found.models, read.dir, read.model, read.issues]);
 
-/** The tab shown when nothing is remembered: the tree's first area, else the whole model (FR-08). */
-export function defaultTab(model: ReadonlyModel): string {
-  return areasInTreeOrder(model)[0]?.id ?? ALL_TAB;
-}
-
-const isTab = (model: ReadonlyModel, tab: string) =>
-  tab === ALL_TAB || model.subjectAreas.some((area) => area.data.id === tab);
-
 /** Whether the schema filter `filter` still picks something this model can show (FR-07). */
 function isFilter(model: ReadonlyModel, filter: string | null): boolean {
   const schemas = model.entities.map((entity) => entity.data.physical?.schema);
@@ -295,22 +295,25 @@ function keepView(
   for (const tab of tabs) {
     display[tab] = state.display[tab] ?? layoutDisplay(model, tab);
   }
-  const selection =
-    state.selection !== null &&
-    model.entities.some((entity) => entity.data.id === state.selection?.entity)
-      ? state.selection
-      : null;
+  const schemaFilter =
+    state.schemaFilter !== undefined && isFilter(model, state.schemaFilter)
+      ? state.schemaFilter
+      : undefined;
+  const names = display[activeTab].names;
   return {
     tabs,
     activeTab,
     display,
-    names: display[activeTab].names,
+    names,
     level: display[activeTab].level,
-    schemaFilter:
-      state.schemaFilter !== undefined && isFilter(model, state.schemaFilter)
-        ? state.schemaFilter
-        : undefined,
-    selection,
+    schemaFilter,
+    // An entity gone, or no longer drawn in the open tab, is let go (FR-07, FR-12).
+    selection: keptSelection(model, {
+      activeTab,
+      names,
+      schemaFilter,
+      selection: state.selection,
+    }),
   };
 }
 
@@ -324,6 +327,8 @@ const clearedModel = (): Partial<AppState> => ({
   activeTab: null,
   display: {},
   selection: null,
+  focus: null,
+  query: '',
   names: 'logical',
   level: 'attribute',
   schemaFilter: undefined,
@@ -350,6 +355,8 @@ export function createController(deps: ControllerDeps): Controller {
   let changes = 0;
   let lastMemoryKey: string | undefined;
   const tasks = new Set<Task>();
+  // The address read before a folder is open; the first folder opened uses it (FR-09).
+  let keptAddress: string | null = deps.win.location.hash;
   const retries = new Map<number, { held: Held; resolve: () => void }>();
   let waiters: (() => void)[] = [];
 
@@ -400,7 +407,93 @@ export function createController(deps: ControllerDeps): Controller {
   const unsubscribe = store.subscribe(() => {
     changes += 1;
     remember();
+    writeAddress();
   });
+
+  /** Writes the open model, tab and selection into the address (FR-09 "쓰기"). */
+  function writeAddress(): void {
+    if (session === null || disposed) return;
+    const { model, activeTab, selection, loaded } = store.getState();
+    if (model === null || activeTab === null || loaded === null) return;
+    const hash = formatAddress(model, activeTab, selection?.entity);
+    if (deps.win.location.hash !== hash) {
+      deps.win.history.replaceState(null, '', hash);
+    }
+  }
+
+  /**
+   * Applies the address to the model just shown (FR-09 "읽기"): its tab, its
+   * entity revealed at zoom 1, and the band for what it names that is not
+   * there (the first of model, area, entity. P-20).
+   */
+  function applyAddress(
+    address: Address | undefined,
+    missing: 'model' | 'area' | 'entity' | undefined,
+  ): void {
+    const state = store.getState();
+    const model = state.loaded?.model;
+    let wrong = missing;
+    if (address !== undefined && model !== undefined) {
+      let given = address.tab;
+      if (given !== undefined && !isTab(model, given)) {
+        wrong ??= 'area';
+        given = undefined;
+      }
+      const entity = address.entity;
+      if (
+        entity !== undefined &&
+        model.entities.some((item) => item.data.id === entity)
+      ) {
+        state.revealEntity(entity, { tab: given, fromAddress: true });
+      } else {
+        if (entity !== undefined) wrong ??= 'entity';
+        if (given !== undefined) state.openTab(given);
+      }
+    }
+    if (wrong !== undefined) {
+      store.setState({
+        notices: showNotice(store.getState().notices, {
+          kind: 'url',
+          target: wrong,
+        }),
+      });
+    }
+    writeAddress();
+  }
+
+  /** The address as read: the model it names if the folder has it, else the band's target (FR-09). */
+  function readAddress(
+    hash: string,
+    models: readonly string[],
+  ): { address?: Address; missing?: 'model' } {
+    const parsed = parseAddress(hash);
+    if (parsed.kind === 'none') return {};
+    if (parsed.kind === 'wrong' || !models.includes(parsed.address.model)) {
+      return { missing: 'model' };
+    }
+    return { address: parsed.address };
+  }
+
+  /** A `hashchange` (FR-09): kept until a folder opens, else applied to it. */
+  function onHashChange(): void {
+    if (disposed) return;
+    const hash = deps.win.location.hash;
+    const s = session;
+    const state = store.getState();
+    if (s === null) {
+      keptAddress = hash;
+      return;
+    }
+    if (s.found === undefined || state.loaded === null) return;
+    const { address, missing } = readAddress(hash, s.found.models);
+    if (address !== undefined && address.model !== state.model) {
+      void selectModel(address.model, address).catch(failed);
+      return;
+    }
+    applyAddress(address, missing);
+  }
+
+  deps.win.addEventListener('hashchange', onHashChange);
 
   /** Puts the open model's view into the memory and writes it when it changed (FR-08). */
   function remember(): void {
@@ -620,6 +713,7 @@ export function createController(deps: ControllerDeps): Controller {
       switching: null,
       loaded: { model: read.model, issues: read.issues },
       selection: null,
+      focus: null,
       issues: countIssues(read.issues),
       ...restoreView(read.model, s.memory.models[read.dir]),
       ...extra,
@@ -734,6 +828,8 @@ export function createController(deps: ControllerDeps): Controller {
   async function openModels(held: Held, s: Session): Promise<void> {
     let found: FoundModels;
     let read: ModelRead | undefined;
+    let address: Address | undefined;
+    let missing: 'model' | undefined;
     try {
       found = await attempt(held, s, () => findModels(s.fs, ''));
       check(held);
@@ -748,11 +844,17 @@ export function createController(deps: ControllerDeps): Controller {
         startWatching(s);
         return;
       }
+      const hash = keptAddress;
+      keptAddress = null;
+      const from = hash === null ? {} : readAddress(hash, found.models);
+      address = from.address;
+      missing = from.missing;
       const last = s.memory.lastModel;
       const dir =
-        last !== undefined && found.models.includes(last)
+        address?.model ??
+        (last !== undefined && found.models.includes(last)
           ? last
-          : found.models[0];
+          : found.models[0]);
       store.setState({ models: modelList(s, found), model: dir });
       try {
         read = await attempt(held, s, () => readModel(s, found, dir));
@@ -791,6 +893,7 @@ export function createController(deps: ControllerDeps): Controller {
       return;
     }
     showModel(s, read);
+    applyAddress(address, missing);
     startWatching(s);
   }
 
@@ -881,7 +984,7 @@ export function createController(deps: ControllerDeps): Controller {
     await openRoot(root, s.folder, 'keep');
   }
 
-  async function selectModel(dir: string): Promise<void> {
+  async function selectModel(dir: string, address?: Address): Promise<void> {
     const s = session;
     if (s === null || s.found === undefined || !s.found.models.includes(dir)) {
       return;
@@ -910,6 +1013,7 @@ export function createController(deps: ControllerDeps): Controller {
         return;
       }
       showModel(s, read);
+      if (address !== undefined) applyAddress(address, undefined);
     });
   }
 
@@ -1152,6 +1256,7 @@ export function createController(deps: ControllerDeps): Controller {
     clearRetries();
     memoryWriter.stop();
     unsubscribe();
+    deps.win.removeEventListener('hashchange', onHashChange);
     notify();
   }
 

@@ -1,4 +1,5 @@
 import type { ReadonlyModel } from '@erdmaker/core';
+import { filteredEntities, type SchemaFilter } from './filter';
 
 type Area = ReadonlyModel['subjectAreas'][number]['data'];
 
@@ -35,4 +36,56 @@ export function areasInTreeOrder(model: ReadonlyModel): Area[] {
     ),
   );
   return ordered;
+}
+
+/** One area row of the tree: its name and how many of its entities pass the filter. */
+export interface TreeArea {
+  id: string;
+  name: string;
+  count: number;
+}
+
+/** A group of the tree; `id` is `null` for "묶음 없음". */
+export interface TreeGroup {
+  id: string | null;
+  name: string;
+  areas: TreeArea[];
+}
+
+/** The tree of the left panel (FR-11): "전체" and its count, then the groups. */
+export interface Tree {
+  all: number;
+  groups: TreeGroup[];
+}
+
+/**
+ * The tree of the model under the schema filter (FR-11): every group of
+ * `areaGroups` in order, and "묶음 없음" last when an area has no known group.
+ * Counts are of the entities that exist and pass the filter.
+ */
+export function treeOf(model: ReadonlyModel, filter: SchemaFilter): Tree {
+  const passing = new Set(
+    filteredEntities(model, filter).map((entity) => entity.id),
+  );
+  const row = (area: Area): TreeArea => ({
+    id: area.id,
+    name: area.name,
+    count: new Set(area.entities.filter((id) => passing.has(id))).size,
+  });
+  const ordered = areasInTreeOrder(model);
+  const groups: TreeGroup[] = (model.manifest?.data.areaGroups ?? []).map(
+    (group) => ({
+      id: group.id,
+      name: group.name,
+      areas: ordered.filter((area) => area.group === group.id).map(row),
+    }),
+  );
+  const known = new Set(groups.map((group) => group.id));
+  const loose = ordered.filter(
+    (area) => area.group === undefined || !known.has(area.group),
+  );
+  if (loose.length > 0) {
+    groups.push({ id: null, name: '묶음 없음', areas: loose.map(row) });
+  }
+  return { all: passing.size, groups };
 }

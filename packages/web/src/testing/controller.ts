@@ -42,7 +42,11 @@ export interface Harness {
   store: AppStore;
   clock: FakeClock;
   doc: FakeDocument;
-  win: FakeTarget & { isSecureContext: boolean };
+  win: FakeTarget & { isSecureContext: boolean; location: { hash: string } };
+  /** Every address the controller wrote, in order. */
+  replaced: string[];
+  /** Puts `hash` in the address bar by hand and fires `hashchange`. */
+  goTo(hash: string): void;
   frames: FakeFrames;
   kv: KeyValueStore;
   /** Every `put` the controller made, in order. */
@@ -74,13 +78,26 @@ export interface HarnessOptions {
   /** Replaces the fetch of the example (one that rejects, say). */
   fetchExample?: () => Promise<Record<string, string>>;
   files?: Partial<ControllerFiles>;
+  /** The address when the app starts. */
+  hash?: string;
 }
 
 /** A new controller over fakes for each test (plan 2장 16). */
 export function setUpController(options: HarnessOptions = {}): Harness {
   const clock = createFakeClock();
   const doc = createFakeDocument();
-  const win = Object.assign(createFakeWindow(), { isSecureContext: true });
+  const location = { hash: options.hash ?? '' };
+  const replaced: string[] = [];
+  const win = Object.assign(createFakeWindow(), {
+    isSecureContext: true,
+    location,
+    history: {
+      replaceState(_data: unknown, _unused: string, url: string) {
+        location.hash = url;
+        replaced.push(url);
+      },
+    },
+  });
   const frames = createFakeFrames(options.manualFrames);
   const base = options.kv ?? createMemoryKeyValueStore();
   const puts: { key: string; value: unknown }[] = [];
@@ -185,6 +202,11 @@ export function setUpController(options: HarnessOptions = {}): Harness {
     clock,
     doc,
     win,
+    replaced,
+    goTo(hash) {
+      location.hash = hash;
+      win.fire('hashchange');
+    },
     frames,
     kv,
     puts,
