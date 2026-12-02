@@ -64,8 +64,8 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 
 - [x] **P1 저장소 분리**: 독립 저장소 github.com/sy-ha93/erdmaker로 분리했다(2026-11-27). `main`이 기본 브랜치다.
 - [x] **P2 `CLAUDE.md`**: 기술 스택(기획 5.3절), 스펙 위치(`docs/specs/`), 빌드·테스트·린트 명령, `## Design System`(기획 6장의 배치·색·글꼴), `## Test Environment`(로그인 없음, 개발 서버 실행 방법과 포트).
-- [ ] **P3 브라우저 실행 환경**: `agent-browser`가 `libasound.so.2`가 없어 Chrome을 띄우지 못한다. `sudo apt install libasound2t64`로 해결하고 `agent-browser open about:blank`로 확인한다.
-- [ ] **P4 캔버스 스파이크 판정** (1일): 중단한 `spikes/canvas-perf`를 마친다. 점선 관계선의 비용(프레임당 93 ms)을 피할 방법과 전체 보기 성능을 재고, React Flow를 쓸지 판정한다. F09 전에 끝나야 한다.
+- [x] **P3 브라우저 실행 환경**: `agent-browser`가 `libasound.so.2`가 없어 Chrome을 띄우지 못한다. `sudo apt install libasound2t64`로 해결하고 `agent-browser open about:blank`로 확인한다.
+- [x] **P4 캔버스 스파이크 판정** (1일): 중단한 `spikes/canvas-perf`를 마친다. 점선 관계선의 비용(프레임당 93 ms)을 피할 방법과 전체 보기 성능을 재고, React Flow를 쓸지 판정한다. F09 전에 끝나야 한다.
 - [ ] **P5 시험 스키마**: 완료 기준의 363개 테이블 스키마를 공개 저장소에 넣을 수 있는지 확인한다. 못 넣으면 비공개 경로에 두고, 공개용으로 `packages/core/src/testing/ddl-import/synthetic.ts` 생성기의 스키마를 쓴다. (결정 D3)
 
 ## 3. 먼저 정할 것
@@ -169,7 +169,7 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 
 ### F08 `mcp-server` (3일)
 
-- **상태**: 구현 완료, 병합 전 (2026-12-02). AC-15(Claude Code에 등록해 한 번 시켜 보기)는 2026-12-02에 했다(결정 기록 D-09). 스펙·분석·계획·결정 기록은 `docs/specs`, `docs/analysis`, `docs/plans`, `docs/decisions`의 `mcp-server.md`(스펙의 부록은 `docs/specs/mcp-server-appendix.md`). 실행 파일은 `erdmaker-mcp [<dir>] [--auto-apply]`, 도구 13개, 변경안은 `<모델 폴더>/.erdmaker/changesets/<id>.json`이다. 코어는 고치지 않았다. 변경안을 읽고 쓰는 모듈(`packages/mcp/src/changeset/`)은 `@erdmaker/core`만 가져오므로 F14가 그대로 쓰거나 코어로 옮길 수 있다.
+- **상태**: 병합 (2026-12-02, PR #11). AC-15(Claude Code에 등록해 한 번 시켜 보기)는 2026-12-02에 했다(결정 기록 D-09). 스펙·분석·계획·결정 기록은 `docs/specs`, `docs/analysis`, `docs/plans`, `docs/decisions`의 `mcp-server.md`(스펙의 부록은 `docs/specs/mcp-server-appendix.md`). 실행 파일은 `erdmaker-mcp [<dir>] [--auto-apply]`, 도구 13개, 변경안은 `<모델 폴더>/.erdmaker/changesets/<id>.json`이다. 코어는 고치지 않았다. 변경안을 읽고 쓰는 모듈(`packages/mcp/src/changeset/`)은 `@erdmaker/core`만 가져오므로 F14가 그대로 쓰거나 코어로 옮길 수 있다.
 - **범위**: stdio MCP 서버. 읽기(`list_entities`, `get_entity`, `search_model`, `get_subject_area`, `lookup_term`), 편집(`create_entity`, `add_attribute`, `create_relationship`, `rename`, `apply_changeset`), 검증(`validate_model`, `check_naming`), 생성(`generate_ddl`). 편집 도구는 `.erdmaker/changesets/`에 변경안 파일을 만들고, `apply_changeset`이나 자동 적용 설정으로 반영한다.
 - **제외**: HTTP 전송, DB 도구(`introspect_database` 등), 버전 도구(`commit`, `open_pull_request` 등), `lint`, `generate_migration`.
 - **수용 기준**:
