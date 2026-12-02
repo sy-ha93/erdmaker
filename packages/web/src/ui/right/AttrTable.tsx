@@ -30,12 +30,12 @@ export function AttrTable({
       </thead>
       <tbody>
         {entity.attributes.map((attribute) => {
-          const mark = scopeMark(attribute.scope);
+          // An attribute without its own scope takes the entity's (format v0).
+          const scope = attribute.scope ?? entity.scope;
+          const mark = scopeMark(scope);
           const physical =
             attribute.physical?.name ??
-            ((attribute.scope ?? entity.scope) === 'logical'
-              ? ''
-              : attribute.id);
+            (scope === 'logical' ? '' : attribute.id);
           const second = physicalTypeText(model, attribute);
           return (
             <tr

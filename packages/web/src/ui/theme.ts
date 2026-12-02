@@ -35,3 +35,32 @@ export const textPairs: readonly [ColorName, ColorName, string][] = [
   ['warningText', 'panel', '검증 탭의 오류 표시'],
   ['secondary', 'panel', 'React Flow 표시 링크(불투명한 흰 바탕)'],
 ];
+
+/** WCAG 2's relative luminance of `#rrggbb`. */
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const channel = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return channel <= 0.03928
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const contrast = (a: string, b: string): number => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+};
+
+/**
+ * The text color of an entity head drawn in a layout's `color` (FR-16,
+ * AC-25): the theme's text when it reaches 4.5:1, else white. Black is the
+ * last choice for the mid tones where neither does; one of white and black
+ * always reaches 4.5:1.
+ */
+export function headTextColor(background: string): string {
+  for (const text of [colors.text, '#ffffff']) {
+    if (contrast(text, background) >= 4.5) return text;
+  }
+  return '#000000';
+}

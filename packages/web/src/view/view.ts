@@ -61,7 +61,10 @@ export type EdgeKind =
 
 /** A line of the canvas: appendix F's fields, and what only the drawing needs. */
 export interface ViewEdge {
+  /** The public ID (appendix E.6, F): a member entity `super` shares its subtype's supertype leg's. */
   id: string;
+  /** The line's own key for routing and drawing, distinct for every line. */
+  key: string;
   kind: EdgeKind;
   parent: string;
   child: string;
@@ -193,6 +196,7 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
     relationships.set(data.id, data);
     edges.push({
       id: data.id,
+      key: data.id,
       kind: data.kind,
       parent: data.parent,
       child: data.child,
@@ -264,15 +268,19 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
     const symbolKey = `\u0000subtype\u0000${subtype.id}`;
     rects.set(symbolKey, box);
     const superId = `${subtype.id}:super`;
+    // No entity ID starts with U+0000, so no member line has this key; it sorts
+    // where the public ID did against every line it can share a side with.
+    const superKey = `${subtype.id}:\u0000super`;
     edges.push({
       id: superId,
+      key: superKey,
       kind: 'subtype',
       parent: subtype.supertype,
       child: nodeId,
       dashed: false,
     });
     lines.push({
-      id: superId,
+      id: superKey,
       start: { rect: subtype.supertype, side: 'bottom' },
       end: { rect: symbolKey, side: 'top', point: symbolTop(center) },
     });
@@ -280,6 +288,7 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
       const lineId = `${subtype.id}:${id}`;
       edges.push({
         id: lineId,
+        key: lineId,
         kind: 'subtype',
         parent: nodeId,
         child: id,
@@ -302,9 +311,9 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
       sidesOf.set(line.id, { parent: 'right', child: 'bottom' });
   }
   const out: ViewEdge[] = edges
-    .sort((a, b) => byCodeUnits(a.id, b.id))
+    .sort((a, b) => byCodeUnits(a.id, b.id) || byCodeUnits(a.key, b.key))
     .map((edge) => {
-      const points = routes.get(edge.id)!;
+      const points = routes.get(edge.key)!;
       const full: ViewEdge = {
         ...edge,
         points,
@@ -314,7 +323,7 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
       if (edge.kind !== 'subtype' && relationship !== undefined) {
         full.markers = markerPath(
           points,
-          sidesOf.get(edge.id) ?? endSides(points),
+          sidesOf.get(edge.key) ?? endSides(points),
           relationship,
         );
       }

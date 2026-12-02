@@ -3,6 +3,7 @@ import { memo, type CSSProperties } from 'react';
 import type { Names } from '../../state/memory';
 import { ROW_HEIGHT } from '../../view/boxes';
 import type { ViewNode } from '../../view/view';
+import { headTextColor } from '../theme';
 import { useApp } from '../store-context';
 import { useTier } from './tier';
 
@@ -33,7 +34,10 @@ export const EntityNode = memo(function EntityNode({
   const style =
     node.color === undefined
       ? undefined
-      : ({ '--head-color': node.color } as CSSProperties);
+      : ({
+          '--head-color': node.color,
+          '--head-text': headTextColor(node.color),
+        } as CSSProperties);
   return (
     <div
       className="entity-box"

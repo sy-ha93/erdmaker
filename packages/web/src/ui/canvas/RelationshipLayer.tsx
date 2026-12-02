@@ -128,7 +128,7 @@ export function RelationshipLayer({ edges }: { edges: readonly ViewEdge[] }) {
       <svg className="relationships" data-testid="relationships">
         {shown.map((edge) => (
           <Line
-            key={edge.id}
+            key={edge.key}
             edge={edge}
             tier={tier}
             highlighted={

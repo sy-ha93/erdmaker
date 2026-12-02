@@ -176,6 +176,20 @@ describe('오른쪽 패널', () => {
     ]);
   });
 
+  test('FR-15: an attribute without scope takes its entity scope for the badge', async () => {
+    const files = tinyModel('m', { entities: ['lone', 'phys'] });
+    files['entities/lone.yaml'] =
+      `scope: logical\n${files['entities/lone.yaml']}`;
+    files['entities/phys.yaml'] =
+      `scope: physical\n${files['entities/phys.yaml']}`;
+    const h = await openApp(files);
+    renderWith(h, <RightPanel />);
+    change(() => h.store.getState().select({ entity: 'lone' }));
+    expect(cells('lone_no').slice(1, 3)).toEqual(['lone no논리', '']);
+    change(() => h.store.getState().select({ entity: 'phys' }));
+    expect(cells('phys_no').slice(1, 3)).toEqual(['phys no물리', 'phys_no']);
+  });
+
   test('the table ignores the names setting and the level: all seven stay', async () => {
     const h = await withOrder();
     const before = rowIds().map((id) => cells(id!.slice('attr-row-'.length)));

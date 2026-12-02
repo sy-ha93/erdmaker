@@ -15,6 +15,7 @@ import {
   type Focus,
   type RevealOptions,
 } from './reveal';
+import { own, withOwn } from './own';
 import { layoutDisplay } from './tabs';
 
 /** Which screen the app is on (FR-08). */
@@ -169,9 +170,13 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
     const setDisplay = (change: TabDisplay) => {
       const { activeTab, display } = get();
       if (activeTab === null) return;
-      const next = { ...display[activeTab], ...change };
+      const next = {
+        ...(own(display, activeTab) ??
+          layoutDisplay(get().loaded?.model, activeTab)),
+        ...change,
+      };
       set({
-        display: { ...display, [activeTab]: next },
+        display: withOwn(display, activeTab, next),
         names: next.names,
         level: next.level,
       });
@@ -228,6 +233,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       async reopenRemembered() {
         const remembered = get().remembered;
         if (remembered === null || reopening) return;
+        const folder = get().generation.folder;
         reopening = true;
         let access: ReadAccess;
         try {
@@ -239,9 +245,16 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
         } finally {
           reopening = false;
         }
+        // A folder chosen meanwhile is the last choice (decision 28): the answer is dropped.
+        if (
+          get().remembered !== remembered ||
+          get().generation.folder !== folder
+        ) {
+          return;
+        }
         if (access === 'granted') {
           onFolderGranted(remembered.handle);
-        } else if (access === 'denied' && get().remembered === remembered) {
+        } else if (access === 'denied') {
           set({ remembered: { ...remembered, access: 'denied' } });
         }
       },
@@ -257,11 +270,11 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
 
       openTab(tab) {
         const { tabs, display, loaded } = get();
-        const shown = display[tab] ?? layoutDisplay(loaded?.model, tab);
+        const shown = own(display, tab) ?? layoutDisplay(loaded?.model, tab);
         set({
           tabs: tabs.includes(tab) ? tabs : [...tabs, tab],
           activeTab: tab,
-          display: { ...display, [tab]: shown },
+          display: withOwn(display, tab, shown),
           names: shown.names,
           level: shown.level,
         });

@@ -74,6 +74,11 @@ export interface WatchDeps {
   probe?: (root: FileSystemDirectoryHandle) => Promise<RootState>;
   /** Told each time the way of watching is settled. */
   onKind?: (kind: WatchKind) => void;
+  /**
+   * Told once, right after the first signal, when watching first holds (the
+   * observer registered, or the first scan done).
+   */
+  onReady?: () => void;
   /** Told once when the folder is gone or no longer readable; watching has stopped. */
   onLost?: (state: Exclude<RootState, 'alive'>) => void;
 }
@@ -89,7 +94,9 @@ function browserObserver(): ObserverType | undefined {
  * is none or it is refused, a scan 3 seconds after the previous one ends
  * whose signature differs (decision 14). An `errored` record probes the
  * folder first: gone or denied is the folder lost; alive is observed once
- * more, and a refusal there switches to scanning. Returns the function that
+ * more, and a refusal there switches to scanning. Once the observer has
+ * registered, and after the first scan, `onSignal` is called once: what
+ * changed before watching held is read again. Returns the function that
  * stops it all; nothing is called after it.
  */
 export function watchFolder(
@@ -104,6 +111,16 @@ export function watchFolder(
   let observer: Pick<FileSystemObserver, 'observe' | 'disconnect'> | undefined;
   let timer: number | undefined;
   let last: string | undefined;
+  let ready = false;
+
+  /** The signal once watching holds, and the first time `onReady`. */
+  function held(): void {
+    onSignal();
+    if (!ready) {
+      ready = true;
+      deps.onReady?.();
+    }
+  }
 
   function stop(): void {
     if (stopped) return;
@@ -124,13 +141,13 @@ export function watchFolder(
   const probeSafely = () => probe(root).catch((): RootState => 'denied');
 
   /**
-   * Observes the folder, or scans when it cannot. After an `errored` record
-   * (`recovered`) the way back gives one signal: changes in the gap may have
-   * gone unrecorded (P-14).
+   * Observes the folder, or scans when it cannot. Either way gives one signal
+   * once it holds: changes before it, or in the gap after an `errored`
+   * record, may have gone unrecorded (P-14).
    */
-  async function observe(recovered = false): Promise<void> {
+  async function observe(): Promise<void> {
     if (Observer === undefined) {
-      startScanning(recovered);
+      startScanning();
       return;
     }
     let current: Pick<FileSystemObserver, 'observe' | 'disconnect'>;
@@ -139,7 +156,7 @@ export function watchFolder(
         if (!stopped && observer === current) take(records);
       });
     } catch {
-      if (!stopped) startScanning(recovered);
+      if (!stopped) startScanning();
       return;
     }
     observer = current;
@@ -149,13 +166,13 @@ export function watchFolder(
       if (observer === current) {
         observer = undefined;
         current.disconnect();
-        if (!stopped) startScanning(recovered);
+        if (!stopped) startScanning();
       }
       return;
     }
     if (stopped || observer !== current) return;
     deps.onKind?.('observer');
-    if (recovered) onSignal();
+    held();
   }
 
   function take(records: readonly FileSystemChangeRecord[]): void {
@@ -168,13 +185,13 @@ export function watchFolder(
     observer = undefined;
     const state = await probeSafely();
     if (stopped) return;
-    if (state === 'alive') await observe(true);
+    if (state === 'alive') await observe();
     else lose(state);
   }
 
-  function startScanning(recovered = false): void {
+  /** Scans from now on; its first scan's signal covers any gap before it (P-14). */
+  function startScanning(): void {
     deps.onKind?.('polling');
-    if (recovered) onSignal();
     void scan();
   }
 
@@ -200,8 +217,12 @@ export function watchFolder(
       return;
     }
     if (stopped) return;
-    if (last !== undefined && next !== last) onSignal();
+    // The first scan is the baseline: a change made between the model's read
+    // and this scan shows only by reading again, so it is one signal too.
+    const before = last;
     last = next;
+    if (before === undefined) held();
+    else if (next !== before) onSignal();
     scheduleScan();
   }
 

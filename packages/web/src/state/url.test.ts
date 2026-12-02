@@ -5,7 +5,10 @@ import {
   fakeHandle,
   type Harness,
 } from '../testing/controller';
-import { createDeferredFileSystem } from '../testing/deferred-fs';
+import {
+  createDeferredFileSystem,
+  createSnapshottingFileSystem,
+} from '../testing/deferred-fs';
 import { example, under } from '../testing/example';
 import { createMemoryKeyValueStore, type KeyValueStore } from './kv';
 import { STATE_KEY, type RememberedState } from './memory';
@@ -474,5 +477,180 @@ describe('AC-15 주소: 모델을 보이기 전의 hashchange (단계 5 리뷰)'
       selection: { entity: 'order' },
     });
     expect(h.win.location.hash).toBe('#/m/shop/area/sales/table/order');
+  });
+});
+
+/** Opens `root` where a read waits 300 ms for its one more try. */
+async function openWaiting(h: Harness, root: FileSystemDirectoryHandle) {
+  h.picks.push(root);
+  const opening = h.store.getState().openFolder();
+  await h.clock.flush();
+  await h.settle();
+  await opening;
+}
+
+describe('AC-15 주소: 마지막 Codex 리뷰', () => {
+  test('state 1: an address of the same model with no entity lets go of the selection', async () => {
+    const h = await open('#/m/shop/area/sales/table/order');
+    expect(view(h).selection).toEqual({ entity: 'order' });
+    h.goTo('#/m/shop/area/sales');
+    expect(view(h)).toMatchObject({
+      activeTab: 'sales',
+      selection: null,
+      notices: [],
+      hash: '#/m/shop/area/sales',
+    });
+  });
+
+  test('state 1: an address naming an unknown entity lets go of the selection, with the entity band', async () => {
+    const h = await open('#/m/shop/area/sales/table/order');
+    h.goTo('#/m/shop/area/sales/table/nope');
+    expect(view(h)).toMatchObject({
+      activeTab: 'sales',
+      selection: null,
+      notices: [{ kind: 'url', target: 'entity' }],
+      hash: '#/m/shop/area/sales',
+    });
+  });
+
+  test('state 1: an empty address still changes nothing, the selection included', async () => {
+    const h = await open('#/m/shop/area/sales/table/order');
+    h.goTo('');
+    expect(view(h)).toMatchObject({
+      selection: { entity: 'order' },
+      hash: '#/m/shop/area/sales/table/order',
+    });
+  });
+
+  /** Models `a` and `b` (the example each), `a` shown, reads of `b/` held. */
+  async function twoModels() {
+    const h = setUpController({ hash: '#/m/a/area/sales' });
+    harnesses.push(h);
+    const root = project();
+    const fs = createDeferredFileSystem(
+      createMemoryFileSystem({
+        ...under('a', example()),
+        ...under('b', example()),
+      }),
+    );
+    h.adapters.set(root, fs);
+    await h.openPicked(root);
+    fs.hold('b/');
+    h.goTo('#/m/b/area/party');
+    for (let i = 0; i < 50 && fs.waiting() === 0; i++) await Promise.resolve();
+    expect(h.store.getState().switching).toBe('b');
+    return { h, fs };
+  }
+
+  test('state 2: an address of the shown model drops the switch under way (its read ends after)', async () => {
+    const { h, fs } = await twoModels();
+    const before = h.store.getState().generation.model;
+    h.goTo('#/m/a/area/catalog');
+    expect(h.store.getState().switching).toBeNull();
+    expect(h.store.getState().generation.model).toBe(before + 1);
+    fs.release('b/');
+    await h.settle();
+    expect(view(h)).toMatchObject({
+      model: 'a',
+      activeTab: 'catalog',
+      hash: '#/m/a/area/catalog',
+    });
+  });
+
+  test('state 2: the same, with the switch’s read let go just before the address', async () => {
+    const { h, fs } = await twoModels();
+    fs.release('b/');
+    h.goTo('#/m/a/area/catalog');
+    await h.settle();
+    expect(view(h)).toMatchObject({
+      model: 'a',
+      activeTab: 'catalog',
+      hash: '#/m/a/area/catalog',
+    });
+    expect(h.store.getState().switching).toBeNull();
+  });
+
+  test('state 3: a reload that takes over an address-driven switch applies its tab and entity', async () => {
+    const h = setUpController({ hash: '#/m/a/area/catalog' });
+    harnesses.push(h);
+    const root = project();
+    const inner = createMemoryFileSystem({
+      ...under('a', example()),
+      ...under('b', example()),
+    });
+    const fs = createSnapshottingFileSystem(inner);
+    h.adapters.set(root, fs);
+    await h.openPicked(root);
+    fs.arm('b/model.yaml');
+    h.goTo('#/m/b/area/sales/table/order');
+    await h.clock.flush();
+    expect(h.store.getState().switching).toBe('b');
+    // A reload reads b first and shows it; the switch's own read is held.
+    h.watchOf(root).signal();
+    await h.clock.advance(300);
+    for (let i = 0; i < 20; i++) await h.clock.flush();
+    expect(view(h)).toMatchObject({
+      model: 'b',
+      activeTab: 'sales',
+      selection: { entity: 'order' },
+      hash: '#/m/b/area/sales/table/order',
+    });
+    expect(h.store.getState().focus).toMatchObject({
+      entity: 'order',
+      zoom: 1,
+    });
+    fs.go();
+    await h.settle();
+    expect(view(h)).toMatchObject({
+      model: 'b',
+      activeTab: 'sales',
+      selection: { entity: 'order' },
+    });
+  });
+
+  test('state 7: an initial address outlives a failed first read and applies when a reload shows the model', async () => {
+    const h = setUpController({ hash: '#/m/shop/area/sales/table/order' });
+    harnesses.push(h);
+    const root = project();
+    const fs = createDeferredFileSystem(
+      createMemoryFileSystem(under('shop', example())),
+    );
+    h.adapters.set(root, fs);
+    // Both tries of the first read fail (FR-07's one more try).
+    fs.failNext('readText', 'shop/model.yaml', new Error('busy'));
+    fs.failNext('readText', 'shop/model.yaml', new Error('busy'));
+    await openWaiting(h, root);
+    expect(h.store.getState().status).toBe('model-error');
+    h.watchOf(root).signal();
+    await h.settle();
+    expect(view(h)).toMatchObject({
+      model: 'shop',
+      activeTab: 'sales',
+      selection: { entity: 'order' },
+      hash: '#/m/shop/area/sales/table/order',
+    });
+  });
+
+  test('state 7: a newer folder choice drops the address the failed folder took', async () => {
+    const h = setUpController({ hash: '#/m/shop/area/sales' });
+    harnesses.push(h);
+    const root = project();
+    const fs = createDeferredFileSystem(
+      createMemoryFileSystem(under('shop', example())),
+    );
+    h.adapters.set(root, fs);
+    fs.failNext('readText', 'shop/model.yaml', new Error('busy'));
+    fs.failNext('readText', 'shop/model.yaml', new Error('busy'));
+    await openWaiting(h, root);
+    expect(h.store.getState().status).toBe('model-error');
+    const other = fakeHandle('other');
+    h.adapters.set(other, createMemoryFileSystem(under('shop', example())));
+    await h.openPicked(other);
+    expect(view(h)).toMatchObject({
+      model: 'shop',
+      activeTab: 'catalog',
+      notices: [],
+      hash: '#/m/shop/area/catalog',
+    });
   });
 });

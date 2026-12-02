@@ -52,6 +52,7 @@ import {
   withModelNotices,
   type NoticeKind,
 } from './notices';
+import { own, withOwn } from './own';
 import { keptSelection } from './reveal';
 import { createSignalCollector, type SignalCollector } from './signals';
 import {
@@ -193,6 +194,8 @@ interface Session {
   /** What the last read gave, to tell a reload that changed nothing (FR-07). */
   lastRead?: string;
   stopWatch?: () => void;
+  /** Watching has begun and has not yet held: its first signal is still to come (FR-07). */
+  watchStarting?: boolean;
   collector?: SignalCollector;
   /** Notice kinds the user closed while this folder is open. */
   closed: Set<NoticeKind>;
@@ -252,17 +255,21 @@ function restoreView(
     entry?.activeTab !== undefined && tabs.includes(entry.activeTab)
       ? entry.activeTab
       : tabs[0];
-  const display: Record<string, Required<TabDisplay>> = {};
+  let display: Record<string, Required<TabDisplay>> = {};
   for (const tab of tabs) {
-    display[tab] = { ...layoutDisplay(model, tab), ...entry?.display?.[tab] };
+    display = withOwn(display, tab, {
+      ...layoutDisplay(model, tab),
+      ...own(entry?.display, tab),
+    });
   }
+  const shown = own(display, activeTab)!;
   const filter = entry?.schemaFilter;
   return {
     tabs,
     activeTab,
     display,
-    names: display[activeTab].names,
-    level: display[activeTab].level,
+    names: shown.names,
+    level: shown.level,
     schemaFilter:
       filter !== undefined && isFilter(model, filter) ? filter : undefined,
   };
@@ -293,21 +300,25 @@ function keepView(
     activeTab = left ?? defaultTab(model);
     if (!tabs.includes(activeTab)) tabs.push(activeTab);
   }
-  const display: Record<string, Required<TabDisplay>> = {};
+  let display: Record<string, Required<TabDisplay>> = {};
   for (const tab of tabs) {
-    display[tab] = state.display[tab] ?? layoutDisplay(model, tab);
+    display = withOwn(
+      display,
+      tab,
+      own(state.display, tab) ?? layoutDisplay(model, tab),
+    );
   }
   const schemaFilter =
     state.schemaFilter !== undefined && isFilter(model, state.schemaFilter)
       ? state.schemaFilter
       : undefined;
-  const names = display[activeTab].names;
+  const { names, level } = own(display, activeTab)!;
   return {
     tabs,
     activeTab,
     display,
     names,
-    level: display[activeTab].level,
+    level,
     schemaFilter,
     // An entity gone, or no longer drawn in the open tab, is let go (FR-07, FR-12).
     selection: keptSelection(model, {
@@ -354,12 +365,23 @@ export function createController(deps: ControllerDeps): Controller {
   const fetchExample = deps.fetchExample ?? fetchExampleJson;
 
   let session: Session | null = null;
+  // The folder just left by `beginFolder`, for the open that began it (P-08).
+  let outgoing:
+    { folder: RememberedFolder; memory: RememberedState } | undefined;
   let disposed = false;
   let changes = 0;
   let lastMemoryKey: string | undefined;
   const tasks = new Set<Task>();
-  // The address read before a folder is open; the first folder opened uses it (FR-09).
-  let keptAddress: string | null = deps.win.location.hash;
+  // The address read before a model is shown: the first folder opened uses
+  // it, and it stays until a model of that folder shows (FR-09). `folder` is
+  // the folder generation that took it, `null` until one does.
+  let kept: { hash: string; folder: number | null } | null = {
+    hash: deps.win.location.hash,
+    folder: null,
+  };
+  // The model being switched to and the address that asked for it (FR-09):
+  // whichever read shows that model first applies the address.
+  let choice: { model: number; dir: string; address?: Address } | null = null;
   const retries = new Map<number, { held: Held; resolve: () => void }>();
   let waiters: (() => void)[] = [];
 
@@ -377,12 +399,14 @@ export function createController(deps: ControllerDeps): Controller {
   const store = createAppStore({
     win: deps.win,
     files,
-    onFolderGranted: (handle) =>
+    onFolderGranted: (handle) => {
+      if (disposed) return;
       void openRoot(
         handle,
         { kind: 'picked', name: handle.name, handle },
         'keep',
-      ),
+      );
+    },
     onNoticeClosed: (kind) => session?.closed.add(kind),
     // Called with `void` from the screen: none of them rejects.
     actions: {
@@ -455,6 +479,10 @@ export function createController(deps: ControllerDeps): Controller {
       } else {
         if (entity !== undefined) wrong ??= 'entity';
         if (given !== undefined) state.openTab(given);
+        // An address naming no entity there selects none (appendix B).
+        if (store.getState().selection !== null) {
+          store.setState({ selection: null });
+        }
       }
     }
     if (wrong !== undefined) {
@@ -488,12 +516,12 @@ export function createController(deps: ControllerDeps): Controller {
     const s = session;
     const state = store.getState();
     if (s === null) {
-      keptAddress = hash;
+      kept = { hash, folder: null };
       return;
     }
     if (s.found === undefined || state.loaded === null) {
       // No model shown yet (being read, none, unreadable): kept until one is.
-      keptAddress = hash;
+      kept = { hash, folder: s.held.folder };
       return;
     }
     const { address, missing } = readAddress(hash, s.found.models);
@@ -501,6 +529,12 @@ export function createController(deps: ControllerDeps): Controller {
       const shown = address;
       void settled(() => selectModel(shown.model, shown))();
       return;
+    }
+    if (address !== undefined && state.switching !== null) {
+      // The newer choice is the model shown: the switch under way is dropped (decision 28).
+      gens.nextModel();
+      choice = null;
+      store.setState({ switching: null });
     }
     applyAddress(address, missing);
   }
@@ -513,9 +547,9 @@ export function createController(deps: ControllerDeps): Controller {
    * Returns whether there was one.
    */
   function applyKeptAddress(found: FoundModels): boolean {
-    const hash = keptAddress;
-    if (hash === null) return false;
-    keptAddress = null;
+    if (kept === null) return false;
+    const { hash } = kept;
+    kept = null;
     const { address, missing } = readAddress(hash, found.models);
     if (address !== undefined && address.model !== store.getState().model) {
       const named = address;
@@ -539,13 +573,13 @@ export function createController(deps: ControllerDeps): Controller {
           tabs: [...state.tabs],
           display: structuredClone(state.display),
         };
-        const name = memory.models[state.model]?.name;
+        const name = own(memory.models, state.model)?.name;
         if (name !== undefined) entry.name = name;
         if (state.activeTab !== null) entry.activeTab = state.activeTab;
         if (state.schemaFilter !== undefined) {
           entry.schemaFilter = state.schemaFilter;
         }
-        memory.models[state.model] = entry;
+        memory.models = withOwn(memory.models, state.model, entry);
       }
     }
     memory.rightPanelWidth = state.rightPanelWidth;
@@ -655,6 +689,7 @@ export function createController(deps: ControllerDeps): Controller {
     s.stopWatch = undefined;
     s.collector?.stop();
     s.collector = undefined;
+    s.watchStarting = false;
     clearRetries();
   }
 
@@ -668,6 +703,7 @@ export function createController(deps: ControllerDeps): Controller {
       reload,
     });
     s.collector = collector;
+    s.watchStarting = true;
     s.stopWatch = files.watch(
       s.root,
       () => {
@@ -681,6 +717,10 @@ export function createController(deps: ControllerDeps): Controller {
           if (session === s && gens.isCurrentFolder(s.held)) {
             store.setState({ watch });
           }
+        },
+        onReady: () => {
+          s.watchStarting = false;
+          notify();
         },
         onLost: () => {
           if (session === s && gens.isCurrentFolder(s.held)) folderLost(s);
@@ -723,7 +763,7 @@ export function createController(deps: ControllerDeps): Controller {
   /** The model list with the names known of each model (decision 12). */
   function modelList(s: Session, found: FoundModels) {
     return found.models.map((dir) => {
-      const name = s.memory.models[dir]?.name;
+      const name = own(s.memory.models, dir)?.name;
       return name === undefined ? { dir } : { dir, name };
     });
   }
@@ -738,8 +778,11 @@ export function createController(deps: ControllerDeps): Controller {
   function learnName(s: Session, read: ModelRead): void {
     const name = nameOf(read);
     if (name === undefined) return;
-    const entry = s.memory.models[read.dir] ?? { tabs: [] };
-    s.memory.models[read.dir] = { ...entry, name };
+    const entry = own(s.memory.models, read.dir) ?? { tabs: [] };
+    s.memory.models = withOwn<RememberedModel>(s.memory.models, read.dir, {
+      ...entry,
+      name,
+    });
   }
 
   /** Shows a model just chosen, with its remembered view (FR-06, FR-08). */
@@ -764,7 +807,7 @@ export function createController(deps: ControllerDeps): Controller {
       selection: null,
       focus: null,
       issues: countIssues(read.issues),
-      ...restoreView(read.model, s.memory.models[read.dir]),
+      ...restoreView(read.model, own(s.memory.models, read.dir)),
       ...extra,
       notices: extra.notices ?? notices,
     });
@@ -783,7 +826,19 @@ export function createController(deps: ControllerDeps): Controller {
     name: string;
   }): Held {
     const held = gens.nextFolder();
-    if (session !== null) stopWatching(session);
+    // An address another folder took is not this one's (FR-09).
+    if (kept !== null) {
+      if (kept.folder === null) kept = { ...kept, folder: held.folder };
+      else kept = null;
+    }
+    choice = null;
+    if (session !== null) {
+      stopWatching(session);
+      // What it holds in memory, written or not: the same folder reopened keeps it (P-08).
+      outgoing = { folder: session.folder, memory: session.memory };
+    } else {
+      outgoing = undefined;
+    }
     session = null;
     memoryWriter.discard();
     lastMemoryKey = undefined;
@@ -798,10 +853,12 @@ export function createController(deps: ControllerDeps): Controller {
     return held;
   }
 
-  /** Whether `folder` is the remembered one, whose memory carries over (P-08). */
-  async function isRemembered(folder: RememberedFolder): Promise<boolean> {
-    const before = parseRememberedFolder(await readMemory(kv, FOLDER_KEY));
-    if (before === undefined || before.kind !== folder.kind) return false;
+  /** Whether two remembered folders are the same folder. */
+  async function isSame(
+    before: RememberedFolder,
+    folder: RememberedFolder,
+  ): Promise<boolean> {
+    if (before.kind !== folder.kind) return false;
     if (before.kind === 'opfs' || folder.kind === 'opfs') {
       return before.name === folder.name;
     }
@@ -810,6 +867,12 @@ export function createController(deps: ControllerDeps): Controller {
     } catch {
       return false;
     }
+  }
+
+  /** Whether `folder` is the remembered one, whose memory carries over (P-08). */
+  async function isRemembered(folder: RememberedFolder): Promise<boolean> {
+    const before = parseRememberedFolder(await readMemory(kv, FOLDER_KEY));
+    return before !== undefined && (await isSame(before, folder));
   }
 
   /**
@@ -823,7 +886,9 @@ export function createController(deps: ControllerDeps): Controller {
     started?: Held,
   ): Promise<void> {
     const held = started ?? beginFolder(folder);
-    return track(held, () => loadFolder(held, root, folder, memory));
+    const left = outgoing;
+    outgoing = undefined;
+    return track(held, () => loadFolder(held, root, folder, memory, left));
   }
 
   async function loadFolder(
@@ -831,14 +896,26 @@ export function createController(deps: ControllerDeps): Controller {
     root: FileSystemDirectoryHandle,
     folder: RememberedFolder,
     keep: 'keep' | 'same' | 'reset',
+    left?: { folder: RememberedFolder; memory: RememberedState },
   ): Promise<void> {
     try {
-      const carried =
-        keep === 'keep' || (keep === 'same' && (await isRemembered(folder)));
+      // The folder left open just now, if it is this one: its memory in hand
+      // is newer than any write still waiting (P-08).
+      const reopened =
+        keep !== 'reset' &&
+        left !== undefined &&
+        (await isSame(left.folder, folder));
       check(held);
-      const remembered = carried
-        ? parseRememberedState(await readMemory(kv, STATE_KEY))
-        : undefined;
+      const carried =
+        reopened ||
+        keep === 'keep' ||
+        (keep === 'same' && (await isRemembered(folder)));
+      check(held);
+      const remembered = reopened
+        ? structuredClone(left.memory)
+        : carried
+          ? parseRememberedState(await readMemory(kv, STATE_KEY))
+          : undefined;
       check(held);
       const s: Session = {
         held,
@@ -920,10 +997,9 @@ export function createController(deps: ControllerDeps): Controller {
         });
         return;
       }
+      // Read, not taken: it stays until a model shows (FR-09).
       const chosen = commit(held, () => {
-        const hash = keptAddress;
-        keptAddress = null;
-        const from = hash === null ? {} : readAddress(hash, found.models);
+        const from = kept === null ? {} : readAddress(kept.hash, found.models);
         address = from.address;
         missing = from.missing;
       });
@@ -1085,6 +1161,7 @@ export function createController(deps: ControllerDeps): Controller {
     }
     const found = s.found;
     const held = gens.nextModel();
+    choice = { model: held.model, dir, address };
     store.setState({ switching: dir });
     await track(held, async () => {
       let read: ModelRead;
@@ -1109,6 +1186,7 @@ export function createController(deps: ControllerDeps): Controller {
         return;
       }
       commit(held, () => {
+        choice = null;
         showModel(s, read);
         if (address !== undefined) applyAddress(address, undefined);
       });
@@ -1197,6 +1275,7 @@ export function createController(deps: ControllerDeps): Controller {
     if (state.switching !== null && read?.dir !== state.switching) {
       // The model being switched to is gone: that switch is dropped (FR-08).
       task.held = gens.nextModel();
+      choice = null;
       store.setState({ switching: null });
     }
     if (read === undefined) {
@@ -1221,9 +1300,18 @@ export function createController(deps: ControllerDeps): Controller {
     }
     if (read.dir === state.switching) {
       // The reload read the model being switched to, newer than the switch's
-      // own read: the switch is dropped and this read is shown (FR-08).
+      // own read: the switch is dropped and this read is shown (FR-08), with
+      // the address that chose it (FR-09).
+      const asked =
+        choice !== null &&
+        choice.dir === read.dir &&
+        choice.model === gens.current().model
+          ? choice.address
+          : undefined;
+      choice = null;
       task.held = gens.nextModel();
       showModel(s, read, { reloads });
+      if (asked !== undefined) applyAddress(asked, undefined);
       return;
     }
     if (read.dir !== state.model || state.loaded === null) {
@@ -1239,7 +1327,7 @@ export function createController(deps: ControllerDeps): Controller {
               from: state.model,
               to: modelLabel({
                 dir: read.dir,
-                name: nameOf(read) ?? s.memory.models[read.dir]?.name,
+                name: nameOf(read) ?? own(s.memory.models, read.dir)?.name,
               }),
             })
           : notices;
@@ -1337,6 +1425,7 @@ export function createController(deps: ControllerDeps): Controller {
     for (const task of tasks) if (gens.isCurrent(task.held)) return true;
     return (
       (session?.collector?.pending() ?? false) ||
+      session?.watchStarting === true ||
       [...retries.values()].some((retry) => gens.isCurrent(retry.held)) ||
       memoryWriter.busy()
     );

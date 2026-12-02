@@ -2,6 +2,7 @@ import type { ReadonlyModel } from '@erdmaker/core';
 import { tabDraws, type SchemaFilter } from '../view/filter';
 import { areasInTreeOrder } from '../view/tree';
 import type { Names, TabDisplay } from './memory';
+import { own, withOwn } from './own';
 import { ALL_TAB, isTab, layoutDisplay } from './tabs';
 
 /** What the canvas is asked to center on, and at which zoom (FR-14 4번; stage 7 takes it). */
@@ -57,7 +58,7 @@ export function reveal(
   const tabNames = (tab: string) =>
     namesFor(
       target.scope,
-      (view.display[tab] ?? layoutDisplay(model, tab)).names,
+      (own(view.display, tab) ?? layoutDisplay(model, tab)).names,
     );
   // "가진다": a box or a ghost of the tab, the filter aside, the names turned (1번).
   const has = (tab: string | null | undefined): tab is string =>
@@ -75,7 +76,10 @@ export function reveal(
   }
 
   const names = tabNames(tab);
-  const shown = { ...(view.display[tab] ?? layoutDisplay(model, tab)), names };
+  const shown = {
+    ...(own(view.display, tab) ?? layoutDisplay(model, tab)),
+    names,
+  };
   const schemaFilter =
     view.schemaFilter !== undefined &&
     !tabDraws(model, tab, names, view.schemaFilter, entity)
@@ -88,7 +92,7 @@ export function reveal(
   return {
     tabs: view.tabs.includes(tab) ? view.tabs : [...view.tabs, tab],
     activeTab: tab,
-    display: { ...view.display, [tab]: shown },
+    display: withOwn(view.display, tab, shown),
     names: shown.names,
     level: shown.level,
     schemaFilter,

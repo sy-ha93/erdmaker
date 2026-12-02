@@ -294,4 +294,37 @@ describe('단계 6 리뷰의 사례 (서브타입)', () => {
       ['st:super', 'sup', 'subtype:st'],
     ]);
   });
+
+  test('E.6: a member entity named super keeps its own line apart from the supertype leg', async () => {
+    const files = tinyModel('m', { entities: ['sup', 'super'] });
+    files['subject-areas/s.yaml'] = areaText('s', ['sup', 'super']);
+    files['layouts/s.json'] = layoutText('s', {
+      sup: [40, 40],
+      super: [400, 300],
+    });
+    files['subtypes/st.yaml'] = lines(
+      'id: st',
+      'supertype: sup',
+      'members:',
+      '  - id: st_s',
+      '    entity: super',
+    );
+    const view = buildView(await tinyRead(files), tabS);
+    const symbol = view.nodes.find((item) => item.id === 'subtype:st')!;
+    const top = p(symbol.x + 14, symbol.y);
+    const bottom = p(symbol.x + 14, symbol.y + 36);
+    const legs = view.edges.filter((item) => item.kind === 'subtype');
+    // Both keep the public ID of appendix E.6; the lines are two.
+    expect(legs.map((item) => item.id)).toEqual(['st:super', 'st:super']);
+    expect(new Set(legs.map((item) => item.key)).size).toBe(2);
+    const superLeg = legs.find((item) => item.parent === 'sup')!;
+    const memberLeg = legs.find((item) => item.child === 'super')!;
+    expect(superLeg.child).toBe('subtype:st');
+    expect(superLeg.points.at(-1)).toEqual(top);
+    expect(superLeg.points[0].y).toBeLessThan(top.y);
+    expect(memberLeg.parent).toBe('subtype:st');
+    expect(memberLeg.points[0]).toEqual(bottom);
+    // The member's line ends on the member's box (x 400).
+    expect(memberLeg.points.at(-1)!.x).toBe(400);
+  });
 });

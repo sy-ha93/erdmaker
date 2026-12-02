@@ -8,7 +8,13 @@ import {
   setUpController,
   type Harness,
 } from '../testing/controller';
-import { example, replaceIn, tinyModel, under } from '../testing/example';
+import {
+  example,
+  lines,
+  replaceIn,
+  tinyModel,
+  under,
+} from '../testing/example';
 import { createMemoryKeyValueStore } from './kv';
 import { FOLDER_KEY, STATE_KEY, type RememberedState } from './memory';
 
@@ -603,5 +609,174 @@ describe('탭 닫기와 필터의 선택 (단계 5 리뷰)', () => {
     expect(h.store.getState().selection).toEqual({ entity: 'product' });
     h.store.getState().setSchemaFilter('other');
     expect(h.store.getState().selection).toBeNull();
+  });
+});
+
+describe('마지막 Codex 리뷰', () => {
+  /** A store that keeps a copy of the memory, as IndexedDB does; handles as given. */
+  function cloningKv() {
+    const base = createMemoryKeyValueStore();
+    return {
+      get: (key: string) => base.get(key),
+      put: (key: string, value: unknown) =>
+        base.put(
+          key,
+          key === STATE_KEY
+            ? (JSON.parse(JSON.stringify(value)) as unknown)
+            : value,
+        ),
+    };
+  }
+
+  test('state 5: the same folder opened again before the memory is written keeps the view in hand (P-08)', async () => {
+    const h = setUp({ kv: cloningKv() });
+    const { root } = addFolder(h, 'shop', example());
+    await h.openPicked(root);
+    expect(h.store.getState().activeTab).toBe('catalog');
+    // Within the 500 ms before the memory is written.
+    h.store.getState().openTab('sales');
+    h.store.getState().setNames('physical');
+    await h.openPicked(root);
+    expect(h.store.getState()).toMatchObject({
+      tabs: ['catalog', 'sales'],
+      activeTab: 'sales',
+      names: 'physical',
+    });
+    await h.settle();
+    expect(
+      (
+        h.puts.filter((put) => put.key === STATE_KEY).at(-1)
+          ?.value as RememberedState
+      ).models[''].activeTab,
+    ).toBe('sales');
+  });
+
+  test('state 5: another folder or the example opened at once still starts from nothing', async () => {
+    const h = setUp({ kv: cloningKv(), example: example() });
+    const { root } = addFolder(h, 'shop', example());
+    const { root: other } = addFolder(h, 'other', example());
+    await h.openPicked(root);
+    h.store.getState().openTab('sales');
+    await h.openPicked(other);
+    expect(h.store.getState()).toMatchObject({
+      tabs: ['catalog'],
+      activeTab: 'catalog',
+    });
+    h.store.getState().openTab('party');
+    await h.store.getState().openExample();
+    await h.settle();
+    expect(h.store.getState()).toMatchObject({
+      folder: { kind: 'opfs', name: 'example-shop' },
+      tabs: ['catalog'],
+      activeTab: 'catalog',
+    });
+  });
+
+  /** A model whose areas are `a` (first in the tree) and `constructor`. */
+  function inheritedNames() {
+    const files = tinyModel('m', { entities: ['one', 'constructor'] });
+    files['subject-areas/a.yaml'] = lines(
+      'id: a',
+      'name: 가',
+      'order: 1',
+      'entities:',
+      '  - one',
+    );
+    files['subject-areas/constructor.yaml'] = lines(
+      'id: constructor',
+      'name: 나',
+      'order: 2',
+      'entities:',
+      '  - constructor',
+    );
+    return files;
+  }
+
+  test('state 6: an area ID constructor is a tab of its own, not what an object inherits', async () => {
+    const h = setUp({ kv: cloningKv() });
+    const { root } = addFolder(h, 'p', inheritedNames());
+    await h.openPicked(root);
+    expect(h.store.getState().activeTab).toBe('a');
+    h.store.getState().openTab('constructor');
+    expect(h.store.getState()).toMatchObject({
+      activeTab: 'constructor',
+      names: 'logical',
+      level: 'attribute',
+    });
+    expect(Object.hasOwn(h.store.getState().display, 'constructor')).toBe(true);
+    h.store.getState().setLevel('key');
+    h.store.getState().openTab('a');
+    h.store.getState().revealEntity('constructor');
+    expect(h.store.getState()).toMatchObject({
+      activeTab: 'constructor',
+      level: 'key',
+      selection: { entity: 'constructor' },
+    });
+    await h.settle();
+    // The memory was written and reads back the same tabs.
+    await h.openPicked(root);
+    expect(h.store.getState()).toMatchObject({
+      tabs: ['a', 'constructor'],
+      activeTab: 'constructor',
+      level: 'key',
+    });
+    expect(h.win.location.hash).toBe('#/m/./area/constructor');
+  });
+
+  test('state 6: a model folder named constructor or __proto__ has no name until it is read', async () => {
+    const h = setUp({ kv: cloningKv() });
+    const { root } = addFolder(h, 'p', {
+      ...under('a', tinyModel('a', { name: '에이' })),
+      ...under('constructor', tinyModel('c', { name: '씨' })),
+      ...under('__proto__', tinyModel('p', { name: '피' })),
+    });
+    await h.openPicked(root);
+    expect(h.store.getState().models).toEqual([
+      { dir: '__proto__', name: '피' },
+      { dir: 'a' },
+      { dir: 'constructor' },
+    ]);
+    await h.store.getState().selectModel('a');
+    await h.settle();
+    await h.store.getState().selectModel('constructor');
+    await h.settle();
+    expect(h.store.getState().models).toEqual([
+      { dir: '__proto__', name: '피' },
+      { dir: 'a', name: '에이' },
+      { dir: 'constructor', name: '씨' },
+    ]);
+    const memory = h.puts.filter((put) => put.key === STATE_KEY).at(-1)
+      ?.value as RememberedState;
+    expect(Object.keys(memory.models).sort()).toEqual([
+      '__proto__',
+      'a',
+      'constructor',
+    ]);
+  });
+
+  test('FR-07: whenIdle waits until watching holds and its first signal is in', async () => {
+    let ready: (() => void) | undefined;
+    const h = setUp({
+      files: {
+        watch: (_root, _signal, deps) => {
+          deps.onKind?.('polling');
+          ready = deps.onReady;
+          return () => undefined;
+        },
+      },
+    });
+    const { root } = addFolder(h, 'shop', example());
+    h.picks.push(root);
+    await h.store.getState().openFolder();
+    let idle = false;
+    void h.controller.whenIdle().then(() => {
+      idle = true;
+    });
+    await h.clock.advance(5_000);
+    expect(h.store.getState().status).toBe('ready');
+    expect(idle).toBe(false);
+    ready?.();
+    await h.clock.advance(100);
+    expect(idle).toBe(true);
   });
 });

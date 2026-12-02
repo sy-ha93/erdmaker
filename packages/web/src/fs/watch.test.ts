@@ -66,7 +66,12 @@ function fakeObserverType(answers: ('resolve' | 'reject')[] = []) {
 interface Rig {
   clock: FakeClock;
   folder: FakeFolder;
+  /** Signals since `setUp` returned. */
   signals: number;
+  /** Signals while starting: the one once watching holds. */
+  started?: number;
+  /** How many times `onReady` was told. */
+  ready?: number;
   kinds: WatchKind[];
   lost: RootState[];
   stop: () => void;
@@ -105,6 +110,7 @@ async function setUp(
     clock,
     folder,
     signals: 0,
+    ready: 0,
     kinds: [],
     lost: [],
     stop: () => undefined,
@@ -120,11 +126,17 @@ async function setUp(
       observer: options.observer,
       probe: options.probe,
       onKind: (kind) => made.kinds.push(kind),
+      onReady: () => {
+        made.ready! += 1;
+      },
       onLost: (state) => made.lost.push(state),
     },
   );
   rig = made;
   await clock.flush();
+  // The one signal once watching holds is checked on its own (FR-07).
+  made.started = made.signals;
+  made.signals = 0;
   return made;
 }
 
@@ -152,6 +164,19 @@ describe('AC-11 감시와 훑기', () => {
   });
 
   describe('감시', () => {
+    test('FR-07: once the observer holds, one signal for what changed before it did', async () => {
+      const fake = fakeObserverType();
+      const r = await setUp({ observer: fake.type });
+      expect(r.kinds).toEqual(['observer']);
+      expect(r.started).toBe(1);
+      expect(r.ready).toBe(1);
+      // The way back after an errored record is a signal, not a second ready.
+      fake.emit(record('errored', ''));
+      await r.clock.flush();
+      expect(r.signals).toBe(1);
+      expect(r.ready).toBe(1);
+    });
+
     test('observes the opened folder recursively and says it is watching', async () => {
       const fake = fakeObserverType();
       const r = await setUp({ observer: fake.type });
@@ -399,18 +424,19 @@ describe('AC-11 감시와 훑기', () => {
           collector.stop();
         },
       };
-      // The first scan ends at T (a fake handle scans in no time).
+      // The first scan ends at T (a fake handle scans in no time); its own
+      // signal (the baseline) reloads once at T + 300.
       await clock.flush();
       await clock.advance(1);
       folder.put('entities/order.yaml', 'id: order\nname: 주문\n');
       await clock.advance(2_998);
-      expect(reloads).toBe(0); // T + 2,999
+      expect(reloads).toBe(1); // T + 2,999
       await clock.advance(1); // T + 3,000: the scan gives the signal
-      expect(reloads).toBe(0);
-      await clock.advance(299); // T + 3,299
-      expect(reloads).toBe(0);
-      await clock.advance(1); // T + 3,300
       expect(reloads).toBe(1);
+      await clock.advance(299); // T + 3,299
+      expect(reloads).toBe(1);
+      await clock.advance(1); // T + 3,300
+      expect(reloads).toBe(2);
     });
 
     test('the next scan starts 3 seconds after the previous one ends', async () => {
@@ -441,10 +467,40 @@ describe('AC-11 감시와 훑기', () => {
       expect(ends).toEqual([start + 500, start + 500 + SCAN_INTERVAL + 500]);
     });
 
-    test('the first scan is not a signal, nor is a scan that finds nothing new', async () => {
+    test('the first scan is one signal (the baseline); a scan that finds nothing new is none', async () => {
       const r = await setUp({ observer: undefined });
+      expect(r.started).toBe(1);
+      expect(r.ready).toBe(1);
       await r.clock.advance(SCAN_INTERVAL * 4);
       expect(r.signals).toBe(0);
+      expect(r.ready).toBe(1);
+    });
+
+    test('FR-07: a file changed before the first scan ends is read again without further events', async () => {
+      const clock = createFakeClock();
+      const folder = createFakeFolder(EXAMPLE_FILES);
+      // The model was read before watching began; the file changes while the
+      // first scan is still listing the folder.
+      const entries = folder.root.entries.bind(folder.root);
+      let first = true;
+      (folder.root as { entries: unknown }).entries = async function* () {
+        if (first) {
+          first = false;
+          folder.put('entities/order.yaml', 'id: order\nname: 주문\n');
+        }
+        yield* entries();
+      };
+      let signals = 0;
+      const stop = watchFolder(folder.root, () => (signals += 1), {
+        clock,
+        doc: createFakeDocument(),
+        observer: undefined,
+      });
+      rig = { clock, folder, signals: 0, kinds: [], lost: [], stop };
+      await clock.flush();
+      expect(signals).toBe(1);
+      await clock.advance(SCAN_INTERVAL * 3);
+      expect(signals).toBe(1);
     });
 
     test('a changed, added or removed file is one signal at the next scan', async () => {

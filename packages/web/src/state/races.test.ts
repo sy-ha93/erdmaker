@@ -452,3 +452,56 @@ describe('늦게 풀린 여는 길 (단계 5 리뷰)', () => {
     });
   });
 });
+
+describe('늦게 풀린 권한 (마지막 Codex 리뷰)', () => {
+  /** A remembered picked folder A whose permission request waits for `grant()`. */
+  async function askingForA() {
+    let grant: (access: 'granted') => void = () => undefined;
+    const a = fakeHandle('A');
+    const h = (harness = setUpController({
+      kv: createMemoryKeyValueStore({
+        [FOLDER_KEY]: { kind: 'picked', name: 'A', handle: a },
+      }),
+      files: {
+        requestReadAccess: () =>
+          new Promise((resolve) => {
+            grant = resolve;
+          }),
+      },
+    }));
+    h.adapters.set(a, createMemoryFileSystem(under('a', tinyModel('a'))));
+    h.access.set(a, 'prompt');
+    await h.controller.start();
+    await h.settle();
+    expect(h.store.getState().remembered).toMatchObject({ access: 'prompt' });
+    const asking = h.store.getState().reopenRemembered();
+    return { h, asking, grant: () => grant('granted') };
+  }
+
+  test('state 4: a grant for A that comes after B was opened does not open A', async () => {
+    const { h, asking, grant } = await askingForA();
+    const b = fakeHandle('B');
+    h.adapters.set(b, createMemoryFileSystem(under('b', tinyModel('b'))));
+    await h.openPicked(b);
+    const generation = h.store.getState().generation;
+    grant();
+    await asking;
+    await h.settle();
+    expect(h.store.getState()).toMatchObject({
+      folder: { kind: 'picked', name: 'B' },
+      model: 'b',
+      generation,
+    });
+    expect(await h.kv.get(FOLDER_KEY)).toMatchObject({ name: 'B' });
+  });
+
+  test('state 4: a grant that comes after dispose opens nothing', async () => {
+    const { h, asking, grant } = await askingForA();
+    h.controller.dispose();
+    grant();
+    await asking;
+    await h.clock.flush();
+    expect(h.store.getState()).toMatchObject({ status: 'start', folder: null });
+    expect(h.watches).toEqual([]);
+  });
+});
