@@ -15,7 +15,10 @@ export async function probeRoot(
     return 'denied';
   }
   try {
-    await root.entries().next();
+    const listing = root.entries();
+    await listing.next();
+    // Only the first step is wanted: close the listing instead of leaving it open.
+    await listing.return?.(undefined);
     return 'alive';
   } catch (error) {
     if (error instanceof DOMException && error.name === 'NotFoundError') {

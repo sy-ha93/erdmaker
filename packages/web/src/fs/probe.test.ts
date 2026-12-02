@@ -49,6 +49,41 @@ describe('루트의 생사', () => {
     },
   );
 
+  test('read access not granted is denied even when the folder could be listed', async () => {
+    const fake = createFakeFolder({ 'model.yaml': 'x' });
+    let listed = 0;
+    // A handle whose access says prompt while its listing still works.
+    const root = {
+      queryPermission: () => Promise.resolve('prompt' as PermissionState),
+      entries: () => {
+        listed += 1;
+        return fake.root.entries();
+      },
+    } as unknown as FileSystemDirectoryHandle;
+    await expect(probeRoot(root)).resolves.toBe('denied');
+    expect(listed).toBe(0);
+  });
+
+  test('closes the listing after its first step', async () => {
+    const fake = createFakeFolder({ 'a.yaml': 'a', 'b.yaml': 'b' });
+    let closed = 0;
+    const root = {
+      queryPermission: () => fake.root.queryPermission({ mode: 'read' }),
+      entries: () => {
+        const listing = fake.root.entries();
+        return {
+          next: () => listing.next(),
+          return: (value: unknown) => {
+            closed += 1;
+            return listing.return?.(value as undefined);
+          },
+        };
+      },
+    } as unknown as FileSystemDirectoryHandle;
+    await expect(probeRoot(root)).resolves.toBe('alive');
+    expect(closed).toBe(1);
+  });
+
   test('a listing refused with NotAllowedError is denied', async () => {
     const fake = createFakeFolder({ 'model.yaml': 'x' });
     fake.failNext('entries', new DOMException('x', 'NotAllowedError'));

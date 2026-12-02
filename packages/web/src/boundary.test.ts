@@ -61,12 +61,35 @@ function productFiles(): string[] {
 
 const read = (file: string) => readFileSync(`${SRC}${file}`, 'utf8');
 
-/** FR-19's names in a file outside `src/fs/`, read as plain text: code, comments and texts alike. */
+/**
+ * The text as the names are looked for in it: no white space, `?.` as `.`,
+ * and a quoted member (`['x']`, `?.["x"]`) as `.x`. So `navigator?.storage`,
+ * `navigator\n  .storage` and `navigator['storage']` all read `navigator.storage`.
+ */
+const flatten = (text: string) =>
+  text
+    .replace(/\s+/g, '')
+    .replace(/\??\.?\[(['"`])([\w$]+)\1\]/g, '.$2')
+    .replace(/\?\./g, '.');
+
+/** `{ storage } = navigator`, `{ a, storage: s } = window.navigator` (flattened). */
+const STORAGE_TAKEN_APART =
+  /\{(?:[^{}]*,)?storage(?::[\w$]+)?(?:=[^,{}]*)?(?:,[^{}]*)?\}=(?:[\w$]+\.)*navigator\b/;
+
+/**
+ * FR-19's names in a file outside `src/fs/`, read as text, code, comments
+ * and texts alike, both as written and flattened; `navigator.storage` also
+ * when it is taken apart.
+ */
 function fileApiProblems(file: string, text: string): string[] {
   if (file.startsWith(FILE_LAYER) || isTestOnly(file)) return [];
-  return FILE_API_NAMES.filter((name) => text.includes(name)).map(
-    (name) => `${file}: ${name} is for src/fs only`,
-  );
+  const flat = flatten(text);
+  return FILE_API_NAMES.filter(
+    (name) =>
+      text.includes(name) ||
+      flat.includes(name) ||
+      (name === 'navigator.storage' && STORAGE_TAKEN_APART.test(flat)),
+  ).map((name) => `${file}: ${name} is for src/fs only`);
 }
 
 /**
@@ -82,6 +105,11 @@ function specifiers(file: string, text: string): (string | null)[] {
     ...info.typeReferenceDirectives,
   ].map((entry) => entry.fileName);
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false);
+  const isImportMetaUrl = (node: ts.Node | undefined) =>
+    node !== undefined &&
+    ts.isPropertyAccessExpression(node) &&
+    ts.isMetaProperty(node.expression) &&
+    node.name.text === 'url';
   const visit = (node: ts.Node): void => {
     if (
       ts.isCallExpression(node) &&
@@ -89,6 +117,34 @@ function specifiers(file: string, text: string): (string | null)[] {
       !(node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]))
     ) {
       found.push(null);
+    }
+    // import.meta.glob('<pattern>' | ['<pattern>', …]): each pattern, without a leading `!`.
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isMetaProperty(node.expression.expression) &&
+      node.expression.name.text === 'glob'
+    ) {
+      const first = node.arguments[0];
+      const patterns =
+        first && ts.isArrayLiteralExpression(first) ? first.elements : [first];
+      for (const pattern of patterns) {
+        found.push(
+          pattern && ts.isStringLiteralLike(pattern)
+            ? pattern.text.replace(/^!/, '')
+            : null,
+        );
+      }
+    }
+    // new URL('<path>', import.meta.url) names a file as an import does.
+    if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'URL' &&
+      isImportMetaUrl(node.arguments?.[1])
+    ) {
+      const first = node.arguments?.[0];
+      found.push(first && ts.isStringLiteralLike(first) ? first.text : null);
     }
     ts.forEachChild(node, visit);
   };
@@ -100,9 +156,11 @@ const isNodeBuiltin = (specifier: string) =>
   specifier.startsWith('node:') ||
   builtinModules.includes(specifier.split('/')[0]);
 
-/** A package whose name holds the word `git` (`isomorphic-git`, `simple-git`). */
-const isGitPackage = (specifier: string) =>
-  /(?:^|[-/@])git(?:$|[-/])/.test(specifier);
+/**
+ * A package whose name holds `git` in any case: `isomorphic-git`,
+ * `simple-git`, `nodegit`, `dugite`, `@napi-rs/simple-git`.
+ */
+const isGitPackage = (specifier: string) => /git/i.test(specifier);
 
 /** What is wrong with the imports of the product file `file` (FR-19). */
 function importProblems(file: string, text: string): string[] {
@@ -110,6 +168,10 @@ function importProblems(file: string, text: string): string[] {
   for (const specifier of specifiers(file, text)) {
     if (specifier === null) {
       problems.push(`${file}: import() of something other than a literal`);
+    } else if (isNodeBuiltin(specifier)) {
+      problems.push(`${file}: ${specifier} is a Node module`);
+    } else if (specifier.startsWith('/') || specifier.includes(':')) {
+      problems.push(`${file}: ${specifier} is an absolute path or a URL`);
     } else if (specifier.startsWith('./') || specifier.startsWith('../')) {
       const target = posix.normalize(
         posix.join(posix.dirname(file), specifier),
@@ -123,8 +185,6 @@ function importProblems(file: string, text: string): string[] {
       if (specifier !== '@erdmaker/core') {
         problems.push(`${file}: ${specifier}; only @erdmaker/core`);
       }
-    } else if (isNodeBuiltin(specifier)) {
-      problems.push(`${file}: ${specifier} is a Node module`);
     } else if (isGitPackage(specifier)) {
       problems.push(`${file}: ${specifier}; no Git in the app`);
     }
@@ -159,9 +219,9 @@ function textsOf(file: string, text: string): string[] {
 function gitProblems(file: string, text: string): string[] {
   const problems: string[] = [];
   for (const piece of textsOf(file, text)) {
-    if (piece === 'git') {
-      problems.push(`${file}: the text 'git'`);
-    } else if (/(?:^|\/)\.git(?:\/|$)/.test(piece)) {
+    if (/^git(?:\s|$)/i.test(piece)) {
+      problems.push(`${file}: the text ${JSON.stringify(piece)}`);
+    } else if (/(?:^|\/)\.git(?:\/|$)/i.test(piece)) {
       if (!(file === GIT_FOLDER_NAME_IN && piece === '.git')) {
         problems.push(`${file}: the path ${JSON.stringify(piece)}`);
       }
@@ -213,10 +273,52 @@ function adapterObjects(file: string, text: string): number {
   return count;
 }
 
+const isAdapterType = (type: ts.TypeNode | undefined) =>
+  type !== undefined &&
+  ts.isTypeReferenceNode(type) &&
+  ts.isIdentifier(type.typeName) &&
+  type.typeName.text === 'FileSystemAdapter';
+
+const isHandleFileSystemCall = (node: ts.Expression | undefined) =>
+  node !== undefined &&
+  ts.isCallExpression(node) &&
+  ts.isIdentifier(node.expression) &&
+  node.expression.text === 'createHandleFileSystem';
+
+/**
+ * Code that makes something a `FileSystemAdapter` by type, however its
+ * members are put together: `as` or `satisfies FileSystemAdapter`, or a
+ * variable of that type not made by `createHandleFileSystem(…)`.
+ */
+function adapterTypings(file: string, text: string): number {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  let count = 0;
+  const visit = (node: ts.Node): void => {
+    if (
+      (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) &&
+      isAdapterType(node.type)
+    ) {
+      count += 1;
+    } else if (
+      ts.isVariableDeclaration(node) &&
+      isAdapterType(node.type) &&
+      !isHandleFileSystemCall(node.initializer)
+    ) {
+      count += 1;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return count;
+}
+
 /** Another `FileSystemAdapter` in the app (AC-12): only `createHandleFileSystem` is one. */
 function adapterProblems(file: string, text: string): string[] {
   const problems: string[] = [];
-  if (file !== ADAPTER_FILE && adapterObjects(file, text) > 0) {
+  if (
+    file !== ADAPTER_FILE &&
+    (adapterObjects(file, text) > 0 || adapterTypings(file, text) > 0)
+  ) {
     problems.push(`${file}: another file system adapter`);
   }
   for (const name of ['createMemoryFileSystem', 'createNodeFileSystem']) {
@@ -408,7 +510,7 @@ describe('AC-26·AC-12 경계', () => {
     ])('AC-26: Git in %s is caught', (text, path) => {
       expect(gitProblems('state/x.ts', text)).toEqual([
         path === null
-          ? "state/x.ts: the text 'git'"
+          ? 'state/x.ts: the text "git"'
           : `state/x.ts: the path ${path}`,
       ]);
     });
@@ -462,6 +564,168 @@ describe('AC-26·AC-12 경계', () => {
           "import { createMemoryFileSystem } from '@erdmaker/core';",
         ),
       ).toEqual(['state/x.ts: createMemoryFileSystem']);
+    });
+
+    test('AC-26: the eleven names are the list of FR-19 in the spec', () => {
+      const spec = read('../../../docs/specs/web-viewer.md');
+      const line = spec
+        .split('\n')
+        .find((l) => l.startsWith('- `src/fs/` 밖의 원본'));
+      expect(line).toBeDefined();
+      const listed = [
+        ...(line ?? '')
+          .split(':')
+          .slice(1)
+          .join(':')
+          .matchAll(/`([^`]+)`/g),
+      ].map((m) => m[1]);
+      expect(FILE_API_NAMES).toEqual(listed);
+      expect(FILE_API_NAMES).toHaveLength(11);
+    });
+
+    test.each([
+      [
+        'optional chaining',
+        'const root = await navigator?.storage.getDirectory();',
+      ],
+      [
+        'a line break',
+        'const root = await navigator\n  .storage\n  .getDirectory();',
+      ],
+      ['a quoted member', "const s = navigator['storage'];"],
+      ['an optional quoted member', 'const s = navigator?.["storage"];'],
+      ['destructuring', 'const { storage } = navigator;'],
+      [
+        'destructuring with others and a new name',
+        'const { language, storage: s } = window.navigator;',
+      ],
+      [
+        'destructuring over lines',
+        'const {\n  storage,\n  ...rest\n} = globalThis.navigator;',
+      ],
+      [
+        'a quoted name of another API',
+        "const pick = window['showDirectoryPicker'];",
+      ],
+    ])(
+      'AC-26: navigator.storage and the like written with %s are caught',
+      (_, text) => {
+        expect(fileApiProblems('state/x.ts', text)).not.toEqual([]);
+      },
+    );
+
+    test.each([
+      ['const { language } = navigator;'],
+      ["const storageKey = 'erdmaker'; const lang = navigator.language;"],
+      ['const { storage } = settings;'],
+    ])('AC-26: %s is no file API', (text) => {
+      expect(fileApiProblems('state/x.ts', text)).toEqual([]);
+    });
+
+    test.each([
+      [
+        "import { normalizePath } from '/repo/packages/core/src/fs/path';",
+        '/repo/packages/core/src/fs/path is an absolute path or a URL',
+      ],
+      [
+        "import x from '/@fs/repo/packages/core/src/index.ts';",
+        '/@fs/repo/packages/core/src/index.ts is an absolute path or a URL',
+      ],
+      [
+        "import x from 'virtual:core';",
+        'virtual:core is an absolute path or a URL',
+      ],
+      [
+        "import x from 'https://cdn.example.com/x.js';",
+        'https://cdn.example.com/x.js is an absolute path or a URL',
+      ],
+      [
+        "const files = import.meta.glob('../../../core/src/**');",
+        '../../../core/src/** is outside src',
+      ],
+      [
+        "const files = import.meta.glob(['./view/*.ts', '!../../core/src/x.ts']);",
+        '../../core/src/x.ts is outside src',
+      ],
+      [
+        "const url = new URL('../../../core/src/fs/path.ts', import.meta.url);",
+        '../../../core/src/fs/path.ts is outside src',
+      ],
+      [
+        "const url = new URL('../testing/clock.ts', import.meta.url);",
+        '../testing/clock.ts is for tests only',
+      ],
+      ["import git from 'nodegit';", 'nodegit; no Git in the app'],
+      ["import { exec } from 'dugite';", 'dugite; no Git in the app'],
+      [
+        "import { simpleGit } from 'simple-git';",
+        'simple-git; no Git in the app',
+      ],
+      [
+        "import { Repo } from '@napi-rs/simple-git';",
+        '@napi-rs/simple-git; no Git in the app',
+      ],
+    ])('AC-26: the reference %s is refused', (text, problem) => {
+      expect(importProblems('state/x.ts', text)).toEqual([
+        `state/x.ts: ${problem}`,
+      ]);
+    });
+
+    test.each([
+      ["const files = import.meta.glob('./view/*.ts');"],
+      ["const url = new URL('./worker.ts', import.meta.url);"],
+      ["const url = new URL('https://example.com/');"],
+    ])('AC-26: the reference %s is allowed', (text) => {
+      expect(importProblems('state/x.ts', text)).toEqual([]);
+    });
+
+    test.each([
+      ["spawn('git status');", 'the text "git status"'],
+      ["run('GIT', ['log']);", 'the text "GIT"'],
+      ["const head = await fs.readText('.GIT/HEAD');", 'the path ".GIT/HEAD"'],
+      ["const dir = 'models/.Git';", 'the path "models/.Git"'],
+    ])('AC-26: Git in %s is caught in any case', (text, problem) => {
+      expect(gitProblems('state/x.ts', text)).toEqual([
+        `state/x.ts: ${problem}`,
+      ]);
+    });
+
+    test('AC-26: words that only hold git are no Git', () => {
+      expect(
+        gitProblems(
+          'state/x.ts',
+          "const a = ['digit', 'github', '.github/x', 'gitter-like'];",
+        ),
+      ).toEqual([]);
+    });
+
+    test.each([
+      ['as', 'const fs = { ...reads } as FileSystemAdapter;'],
+      [
+        'satisfies',
+        'export const fs = { ...reads, writeText, remove } satisfies FileSystemAdapter;',
+      ],
+      ['a typed variable', 'const fs: FileSystemAdapter = makeMine(root);'],
+      [
+        'a typed variable filled later',
+        'let fs: FileSystemAdapter;\nfs.readText = r;',
+      ],
+    ])('AC-12: an adapter made by type with %s is caught', (_, text) => {
+      expect(adapterProblems('state/x.ts', text)).toEqual([
+        'state/x.ts: another file system adapter',
+      ]);
+    });
+
+    test('AC-12: a variable made by createHandleFileSystem and a parameter of the type pass', () => {
+      expect(
+        adapterProblems(
+          'state/x.ts',
+          [
+            'const fs: FileSystemAdapter = createHandleFileSystem(root);',
+            'export function read(fs: FileSystemAdapter) { return fs.list(""); }',
+          ].join('\n'),
+        ),
+      ).toEqual([]);
     });
   });
 });
