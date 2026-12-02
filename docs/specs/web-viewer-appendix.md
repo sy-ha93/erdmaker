@@ -141,7 +141,7 @@ interface RememberedState {
 | `domain`이 있고 사전에 있다   | 도메인의 `name` | `resolveType(model, attribute, dbms)`가 `physical`이면 그 `text`, `logical`이면 그 `type`의 논리 타입 표기 |
 | `domain`이 있는데 사전에 없다 | `domain`의 ID   | 위와 같다(`none`이면 빈 칸)                                                                                |
 | `type`만 있다                 | 논리 타입 표기  | 위와 같다                                                                                                  |
-| 둘 다 없다                    | 빈 칸           | 빈 칸                                                                                                      |
+| 둘 다 없다                    | 빈 칸           | 위와 같다(속성의 `physical.types`만으로 `physical`이 올 수 있다. `none`이면 빈 칸)                         |
 
 논리 타입 표기는 `base`, 길이가 있으면 `base(length)`, 정밀도가 있으면 `base(precision)`이나 `base(precision,scale)`다. `dbms`는 `model.manifest?.data.targets?.[0]?.dbms`이고, 글이 아니면(`targets`가 없거나 비었거나 `model.yaml`이 깨졌다) **빈 글 `''`**이다. 코어의 서명은 `resolveType(model, attribute, dbms: string)`이라 셋째 인자를 빼면 타입 검사에 걸린다. `''`를 주면 코어는 속성과 도메인의 `physical.types['']`를 찾고, 스키마가 DBMS 키를 `^[a-z][a-z0-9]*$`로 묶으므로 검증을 통과한 모델에서는 언제나 못 찾아 논리 타입(`logical`)이나 `none`을 준다(예제의 속성 36개에서 돌려 봄: 모두 `logical`). 스키마를 어긴 모델에 빈 키가 있어 `physical`이 오면 그 `text`를 그대로 보인다(문제 목록에 그 오류가 있다). 화면의 도우미 `typeText(model, attribute, names)`(`src/view/`) 하나만 `resolveType`을 부른다. 테스트: `targets`를 뺀 예제의 사본에서 물리명 보기의 타입이 논리 타입 표기와 같다.
 
