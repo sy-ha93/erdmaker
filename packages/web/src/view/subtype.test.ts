@@ -5,7 +5,7 @@ import {
 } from '@erdmaker/core';
 import { describe, expect, test } from 'vitest';
 import { example, lines } from '../testing/example';
-import { withSchema } from '../testing/model-text';
+import { tinyModel, withSchema } from '../testing/model-text';
 import type { SchemaFilter } from './filter';
 import { symbolBox, symbolCenter, symbolShape } from './subtype';
 import { buildView } from './view';
@@ -50,8 +50,8 @@ describe('서브타입 기호 (부록 E.6)', () => {
       const node = view.nodes.find((item) => item.id === id)!;
       return p(node.x, node.y);
     };
-    expect(at('customer_a')).toEqual(p(124, 418));
-    expect(at('customer_type')).toEqual(p(168, 418));
+    expect(at('subtype:customer_a')).toEqual(p(124, 418));
+    expect(at('subtype:customer_type')).toEqual(p(168, 418));
   });
 
   test('underlines 4 and 8 under the circle: two when complete, one when incomplete or unset (schema default incomplete)', () => {
@@ -79,7 +79,7 @@ describe('서브타입 기호 (부록 E.6)', () => {
     );
   });
 
-  test('the lines: supertype bottom → symbol top, symbol bottom → each member by 1번', async () => {
+  test('the lines: supertype bottom → symbol top; symbol bottom down 24 to the bus, then to each member by 1번 (P-34)', async () => {
     const view = await party();
     const points = (id: string) =>
       view.edges.find((edge) => edge.id === id)!.points;
@@ -88,16 +88,40 @@ describe('서브타입 기호 (부록 E.6)', () => {
       p(138, 398),
       p(138, 418),
     ]);
+    // Both members' left sides: in from 24 outside them (x 356), off the bus at y 478.
     expect(points('customer_type:personal_customer')).toEqual([
       p(138, 454),
-      p(138, 290),
+      p(138, 478),
+      p(356, 478),
+      p(356, 290),
       p(380, 290),
     ]);
     expect(points('customer_type:corporate_customer')).toEqual([
       p(138, 454),
-      p(138, 81),
+      p(138, 478),
+      p(356, 478),
+      p(356, 81),
       p(380, 81),
     ]);
+  });
+
+  test('P-34: a member above the symbol no longer runs back up over the symbol, customer or customer_has_address', async () => {
+    const view = await party();
+    const member = view.edges.find(
+      (edge) => edge.id === 'customer_type:corporate_customer',
+    )!.points;
+    // Nothing of it at x 138 above the symbol's bottom (y 454): the symbol
+    // (418–454), customer (249–378) and the dashed customer_has_address.
+    for (let k = 1; k < member.length; k += 1) {
+      const [a, b] = [member[k - 1], member[k]];
+      if (a.x === 138 && b.x === 138) {
+        expect(Math.min(a.y, b.y)).toBeGreaterThanOrEqual(454);
+      }
+    }
+    // It leaves straight down, and climbs only right of customer (x 236).
+    expect(member[1]).toEqual(p(138, 478));
+    const up = member.find((point, k) => k > 0 && point.y < 454)!;
+    expect(up.x).toBeGreaterThan(236);
   });
 
   test('the filter: only the members left are drawn; none left, or no supertype, no symbol', async () => {
@@ -128,5 +152,146 @@ describe('서브타입 기호 (부록 E.6)', () => {
     );
     const gone = await party(noSuper, null);
     expect(gone.nodes.some((node) => node.kind === 'subtype')).toBe(false);
+  });
+});
+
+const tinyRead = async (
+  files: Record<string, string>,
+): Promise<ReadonlyModel> =>
+  (await loadModel(createMemoryFileSystem(files), '')).model;
+const areaText = (id: string, ids: string[]) =>
+  lines(`id: ${id}`, `name: ${id}`, 'entities:', ...ids.map((e) => `  - ${e}`));
+const relText = (id: string, parent: string, child: string) =>
+  lines(
+    `id: ${id}`,
+    'kind: non-identifying',
+    `parent: ${parent}`,
+    `child: ${child}`,
+  );
+const layoutText = (area: string, nodes: Record<string, [number, number]>) =>
+  JSON.stringify({
+    formatVersion: '0.1',
+    subjectArea: area,
+    nodes: Object.fromEntries(
+      Object.entries(nodes).map(([k, [x, y]]) => [k, { x, y }]),
+    ),
+  });
+const tabS = {
+  tab: 's',
+  names: 'logical',
+  level: 'attribute',
+  filter: undefined,
+} as const;
+
+describe('단계 6 리뷰의 사례 (서브타입)', () => {
+  test('P-31: a subtype with no member line drawn takes no 44 step', async () => {
+    const files = tinyModel('m', { entities: ['sup', 'hid', 'mem'] });
+    files['entities/hid.yaml'] =
+      lines('scope: physical', 'physical:', '  name: HID') +
+      files['entities/hid.yaml'];
+    files['subject-areas/s.yaml'] = areaText('s', ['sup', 'hid', 'mem']);
+    files['layouts/s.json'] = layoutText('s', {
+      sup: [40, 40],
+      hid: [400, 300],
+      mem: [40, 300],
+    });
+    files['subtypes/a1.yaml'] = lines(
+      'id: a1',
+      'supertype: sup',
+      'members:',
+      '  - id: a1_h',
+      '    entity: hid',
+    );
+    files['subtypes/b2.yaml'] = lines(
+      'id: b2',
+      'supertype: sup',
+      'members:',
+      '  - id: b2_m',
+      '    entity: mem',
+    );
+    const view = buildView(await tinyRead(files), tabS);
+    expect(
+      view.nodes
+        .filter((item) => item.kind === 'subtype')
+        .map((item) => [item.id, item.x]),
+    ).toEqual([['subtype:b2', 124]]);
+  });
+
+  test('P-31: a supertype ghost and a member ghost draw no subtype', async () => {
+    const files = tinyModel('m', { entities: ['x', 'g', 'gm'] });
+    files['subject-areas/s.yaml'] = areaText('s', ['x']);
+    files['relationships/r1.yaml'] = relText('r1', 'x', 'g');
+    files['relationships/r2.yaml'] = relText('r2', 'x', 'gm');
+    files['subtypes/st.yaml'] = lines(
+      'id: st',
+      'supertype: g',
+      'members:',
+      '  - id: st_gm',
+      '    entity: gm',
+    );
+    const view = buildView(await tinyRead(files), tabS);
+    expect(view.nodes.map((item) => `${item.kind}:${item.id}`)).toEqual([
+      'entity:x',
+      'ghost:g',
+      'ghost:gm',
+    ]);
+    expect(view.edges.map((item) => item.id)).toEqual(['r1', 'r2']);
+  });
+
+  test('a member that is its own supertype draws no line', async () => {
+    const files = tinyModel('m', { entities: ['sup', 'mem'] });
+    files['subject-areas/s.yaml'] = areaText('s', ['sup', 'mem']);
+    files['subtypes/st.yaml'] = lines(
+      'id: st',
+      'supertype: sup',
+      'members:',
+      '  - id: st_s',
+      '    entity: sup',
+      '  - id: st_m',
+      '    entity: mem',
+    );
+    const view = buildView(await tinyRead(files), tabS);
+    expect(view.edges.map((item) => item.id)).toEqual(['st:mem', 'st:super']);
+  });
+
+  test('P-23: a discriminator not found is shown by its ID', async () => {
+    const files = tinyModel('m', { entities: ['sup', 'mem'] });
+    files['subject-areas/s.yaml'] = areaText('s', ['sup', 'mem']);
+    files['subtypes/st.yaml'] = lines(
+      'id: st',
+      'supertype: sup',
+      'discriminator: nope',
+      'members:',
+      '  - id: st_m',
+      '    entity: mem',
+    );
+    const view = buildView(await tinyRead(files), tabS);
+    expect(view.nodes.find((item) => item.kind === 'subtype')!.title).toBe(
+      'nope',
+    );
+  });
+
+  test('P-35: an entity and a subtype with the same ID are two nodes; the lines name the subtype by subtype:<id>', async () => {
+    const files = tinyModel('m', { entities: ['sup', 'st'] });
+    files['subject-areas/s.yaml'] = areaText('s', ['sup', 'st']);
+    files['subtypes/st.yaml'] = lines(
+      'id: st',
+      'supertype: sup',
+      'members:',
+      '  - id: st_m',
+      '    entity: st',
+    );
+    const model = await tinyRead(files);
+    expect(model.subtypes).toHaveLength(1);
+    const view = buildView(model, tabS);
+    const ids = view.nodes.map((item) => item.id);
+    expect(ids).toEqual(['st', 'sup', 'subtype:st']);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(
+      view.edges.map((item) => [item.id, item.parent, item.child]),
+    ).toEqual([
+      ['st:st', 'subtype:st', 'st'],
+      ['st:super', 'sup', 'subtype:st'],
+    ]);
   });
 });

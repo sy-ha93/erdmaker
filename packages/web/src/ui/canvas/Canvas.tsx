@@ -25,7 +25,7 @@ import {
 import { buildView, type CanvasView } from '../../view/view';
 import { useApp } from '../store-context';
 import { Legend } from './Legend';
-import { flowNodeId, nodeTypes, type CanvasNode } from './nodes';
+import { nodeTypes, type CanvasNode } from './nodes';
 import { RelationshipLayer } from './RelationshipLayer';
 import { useTier } from './tier';
 import { ZoomButtons } from './ZoomButtons';
@@ -94,7 +94,7 @@ function Flow({
   const nodes = useMemo(
     () =>
       view.nodes.map((node): CanvasNode => ({
-        id: flowNodeId(node),
+        id: node.id,
         type: node.kind,
         position: { x: node.x, y: node.y },
         // The sizes are known (FR-12): React Flow needs not wait to measure them.

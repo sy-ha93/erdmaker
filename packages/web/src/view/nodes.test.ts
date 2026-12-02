@@ -4,7 +4,8 @@ import {
   type ReadonlyModel,
 } from '@erdmaker/core';
 import { describe, expect, test } from 'vitest';
-import { example } from '../testing/example';
+import { example, lines } from '../testing/example';
+import { tinyModel } from '../testing/model-text';
 import type { Level, Names } from '../state/memory';
 import { buildView, publicView, type CanvasView } from './view';
 
@@ -170,23 +171,27 @@ describe('`AC-01`·`AC-18`·`AC-19` 노드와 엣지', () => {
 
   test('AC-18 party: one subtype symbol and three lines (supertype, two members)', async () => {
     const view = await viewOf('party');
-    expect(ids(view, 'subtype')).toEqual(['customer_type']);
+    expect(ids(view, 'subtype')).toEqual(['subtype:customer_type']);
     const lines = view.edges.filter((item) => item.kind === 'subtype');
     expect(lines.map((item) => [item.id, item.parent, item.child])).toEqual([
       [
         'customer_type:corporate_customer',
-        'customer_type',
+        'subtype:customer_type',
         'corporate_customer',
       ],
-      ['customer_type:personal_customer', 'customer_type', 'personal_customer'],
-      ['customer_type:super', 'customer', 'customer_type'],
+      [
+        'customer_type:personal_customer',
+        'subtype:customer_type',
+        'personal_customer',
+      ],
+      ['customer_type:super', 'customer', 'subtype:customer_type'],
     ]);
   });
 
   test('AC-18 party: the symbol is the 28 × 36 box 54 under customer’s centre, titled by the discriminator', async () => {
     const view = await viewOf('party');
     // customer at (40, 249), 129 high: centre x 138, bottom 378, circle centre y 432.
-    expect(node(view, 'customer_type')).toMatchObject({
+    expect(node(view, 'subtype:customer_type')).toMatchObject({
       x: 124,
       y: 418,
       width: 28,
@@ -194,9 +199,9 @@ describe('`AC-01`·`AC-18`·`AC-19` 노드와 엣지', () => {
       title: '고객유형코드',
       rows: [],
     });
-    expect(node(await viewOf('party', 'physical'), 'customer_type').title).toBe(
-      'CUST_TYPE_CD',
-    );
+    expect(
+      node(await viewOf('party', 'physical'), 'subtype:customer_type').title,
+    ).toBe('CUST_TYPE_CD');
   });
 
   test('AC-18 catalog: logical names draw product_has_tag but not product_tag', async () => {
@@ -369,5 +374,102 @@ describe('`AC-01`·`AC-18`·`AC-19` 노드와 엣지', () => {
     const view = await viewOf('nowhere');
     expect(view.nodes).toEqual([]);
     expect(view.edges).toEqual([]);
+  });
+});
+
+const tinyRead = async (
+  files: Record<string, string>,
+): Promise<ReadonlyModel> =>
+  (await loadModel(createMemoryFileSystem(files), '')).model;
+const areaText = (id: string, ids: string[]) =>
+  lines(`id: ${id}`, `name: ${id}`, 'entities:', ...ids.map((e) => `  - ${e}`));
+const relText = (id: string, parent: string, child: string) =>
+  lines(
+    `id: ${id}`,
+    'kind: non-identifying',
+    `parent: ${parent}`,
+    `child: ${child}`,
+  );
+const layoutText = (area: string, nodes: Record<string, [number, number]>) =>
+  JSON.stringify({
+    formatVersion: '0.1',
+    subjectArea: area,
+    nodes: Object.fromEntries(
+      Object.entries(nodes).map(([k, [x, y]]) => [k, { x, y }]),
+    ),
+  });
+const tabS = {
+  tab: 's',
+  names: 'logical',
+  level: 'attribute',
+  filter: undefined,
+} as const;
+
+describe('단계 6 리뷰의 사례 (노드)', () => {
+  test('P-21: a placed box hidden by the names setting still counts for where the grid starts', async () => {
+    const files = tinyModel('m', { entities: ['a', 'b', 'c'] });
+    files['entities/b.yaml'] =
+      lines('scope: physical', 'physical:', '  name: B') +
+      files['entities/b.yaml'];
+    files['subject-areas/s.yaml'] = areaText('s', ['a', 'b', 'c']);
+    files['layouts/s.json'] = layoutText('s', { a: [40, 40], b: [40, 500] });
+    const model = await tinyRead(files);
+    expect(model.entities).toHaveLength(3);
+    const view = buildView(model, tabS);
+    expect(view.nodes.map((item) => item.id)).toEqual(['a', 'c']);
+    // b, 32 high in the logical view (no row of it shows): 500 + 32 + 80.
+    const c = node(view, 'c');
+    expect([c.x, c.y]).toEqual([40, 612]);
+  });
+
+  test('E.4 2번: a tie on one side goes by line ID, subtype lines among them', async () => {
+    const files = tinyModel('m', { entities: ['sup', 'mem'] });
+    files['subject-areas/s.yaml'] = areaText('s', ['sup', 'mem']);
+    files['layouts/s.json'] = layoutText('s', {
+      sup: [40, 40],
+      mem: [40, 300],
+    });
+    files['relationships/zrel.yaml'] = relText('zrel', 'sup', 'mem');
+    files['subtypes/ast.yaml'] = lines(
+      'id: ast',
+      'supertype: sup',
+      'members:',
+      '  - id: ast_mem',
+      '    entity: mem',
+    );
+    const view = buildView(await tinyRead(files), tabS);
+    const points = (id: string) => edge(view, id).points;
+    expect(points('ast:super')[0]).toEqual({ x: 105, y: 97 });
+    expect(points('zrel')).toEqual([
+      { x: 171, y: 97 },
+      { x: 171, y: 199 },
+      { x: 171, y: 300 },
+    ]);
+    expect(points('ast:mem').at(-1)).toEqual({ x: 105, y: 300 });
+  });
+
+  test('P-32: PK is the first primary key, not the last', async () => {
+    const files = tinyModel('m', { entities: ['a'] });
+    files['entities/a.yaml'] = lines(
+      'id: a',
+      'name: a',
+      'attributes:',
+      '  - id: k1',
+      '    name: k1',
+      '  - id: k2',
+      '    name: k2',
+      'keys:',
+      '  - id: pk',
+      '    kind: primary',
+      '    attributes: [k1]',
+      '  - id: pk2',
+      '    kind: primary',
+      '    attributes: [k2]',
+    );
+    const view = buildView(await tinyRead(files), { ...tabS, tab: '*' });
+    expect(view.nodes[0].rows.map((row) => [row.id, row.key])).toEqual([
+      ['k1', 'PK'],
+      ['k2', ''],
+    ]);
   });
 });

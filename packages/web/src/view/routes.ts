@@ -33,6 +33,8 @@ export type LineSpec =
       start: LineEnd;
       end: LineEnd;
       waypoints?: readonly Point[];
+      /** A subtype member line: down to its bus first (P-34). */
+      member?: true;
     }
   | { id: string; loop: string };
 
@@ -149,6 +151,30 @@ export function orthogonal(
       ? { x: end.x, y: start.y }
       : { x: start.x, y: end.y };
     points = [start, corner, end];
+  }
+  return withoutRepeats(points.map(rounded));
+}
+
+/**
+ * A subtype member line (P-34): from under the symbol straight down 24 to
+ * the bus height, then to the member's attach point: along the bus and
+ * down or up into a top or bottom side, or to 24 outside a left or right
+ * side and in from there. Segments of length 0 are dropped (P-26).
+ */
+export function memberRoute(start: Point, end: Point, endSide: Side): Point[] {
+  const bus = start.y + SAME_SIDE_OUT;
+  let points: Point[];
+  if (isHorizontalSide(endSide)) {
+    const x = end.x + (endSide === 'right' ? SAME_SIDE_OUT : -SAME_SIDE_OUT);
+    points = [
+      start,
+      { x: start.x, y: bus },
+      { x, y: bus },
+      { x, y: end.y },
+      end,
+    ];
+  } else {
+    points = [start, { x: start.x, y: bus }, { x: end.x, y: bus }, end];
   }
   return withoutRepeats(points.map(rounded));
 }
@@ -283,9 +309,11 @@ export function routeLines(
     const waypoints = line.waypoints ?? [];
     routes.set(
       line.id,
-      waypoints.length > 0
-        ? throughWaypoints([start, ...waypoints, end])
-        : orthogonal(start, startSide, end, endSide),
+      line.member === true
+        ? memberRoute(start, end, endSide)
+        : waypoints.length > 0
+          ? throughWaypoints([start, ...waypoints, end])
+          : orthogonal(start, startSide, end, endSide),
     );
   }
   return routes;

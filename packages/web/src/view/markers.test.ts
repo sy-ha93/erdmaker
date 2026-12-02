@@ -149,3 +149,17 @@ describe('끝 기호 (부록 E.5)', () => {
     ).toBe(true);
   });
 });
+
+describe('단계 6 리뷰의 사례 (끝 기호)', () => {
+  test('E.5: a mark follows the end segment, not the side', () => {
+    const mark = markerPath(
+      [
+        { x: 0, y: 0 },
+        { x: 0, y: 100 },
+      ],
+      { parent: 'bottom', child: 'left' },
+      { kind: 'identifying', cardinality: { child: 'one-or-more' } },
+    );
+    expect(mark.d).toContain('M0 88');
+  });
+});

@@ -9,6 +9,7 @@ import type { Rect } from './ghosts';
 import {
   dashOffsets,
   loop,
+  memberRoute,
   orthogonal,
   pickSides,
   routeLines,
@@ -228,6 +229,92 @@ describe('관계선의 길 (부록 E.4)', () => {
     ).toEqual([0, 2, 0]);
     expect(dashOffsets([p(0, 0), p(13, 0), p(13, 9), p(0, 9)])).toEqual([
       0, 3, 2,
+    ]);
+  });
+});
+
+describe('단계 6 리뷰의 사례 (길)', () => {
+  test('E.4 2번: the end attaches where the last waypoint drops', () => {
+    const routes = routeLines(
+      new Map([
+        ['a', rect(0, 0)],
+        ['b', rect(600, 300)],
+      ]),
+      [
+        {
+          id: 'w',
+          start: { rect: 'a' },
+          end: { rect: 'b' },
+          waypoints: [p(300, 50), p(300, 350)],
+        },
+      ],
+    );
+    expect(routes.get('w')).toEqual([
+      p(196, 50),
+      p(300, 50),
+      p(300, 350),
+      p(600, 350),
+    ]);
+  });
+
+  test('P-27: the halfway turn is Math.round', () => {
+    expect(orthogonal(p(0, 0), 'right', p(101, 50), 'left')).toEqual([
+      p(0, 0),
+      p(51, 0),
+      p(51, 50),
+      p(101, 50),
+    ]);
+  });
+
+  test('many lines on one side spread in the order of the other centres', () => {
+    const many: LineSpec[] = [
+      { id: 'r1', start: { rect: 'a' }, end: { rect: 'b1' } },
+      { id: 'r2', start: { rect: 'a' }, end: { rect: 'b2' } },
+      { id: 'r3', start: { rect: 'a' }, end: { rect: 'b3' } },
+    ];
+    const routes = routeLines(
+      new Map([
+        ['a', rect(0, 0)],
+        ['b1', rect(400, 0)],
+        ['b2', rect(400, 200)],
+        ['b3', rect(400, -200)],
+      ]),
+      many,
+    );
+    expect([
+      routes.get('r3')![0],
+      routes.get('r1')![0],
+      routes.get('r2')![0],
+    ]).toEqual([p(196, 25), p(196, 50), p(196, 75)]);
+  });
+
+  test('P-34: a member line goes down 24 to its bus first, then into a top side or in from 24 outside a left or right side', () => {
+    const start = p(138, 454);
+    expect(memberRoute(start, p(300, 600), 'top')).toEqual([
+      p(138, 454),
+      p(138, 478),
+      p(300, 478),
+      p(300, 600),
+    ]);
+    expect(memberRoute(start, p(380, 81), 'left')).toEqual([
+      p(138, 454),
+      p(138, 478),
+      p(356, 478),
+      p(356, 81),
+      p(380, 81),
+    ]);
+    expect(memberRoute(start, p(-60, 300), 'right')).toEqual([
+      p(138, 454),
+      p(138, 478),
+      p(-36, 478),
+      p(-36, 300),
+      p(-60, 300),
+    ]);
+    // Straight below: the segment of length 0 is dropped; the two in line stay (P-26).
+    expect(memberRoute(start, p(138, 600), 'top')).toEqual([
+      p(138, 454),
+      p(138, 478),
+      p(138, 600),
     ]);
   });
 });

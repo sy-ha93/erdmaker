@@ -10,9 +10,9 @@ import { useTier } from './tier';
 export type CanvasNodeData = { node: ViewNode; names: Names };
 export type CanvasNode = Node<CanvasNodeData>;
 
-/** The React Flow ID of a view node; subtypes have their own ID space. */
-export const flowNodeId = (node: ViewNode): string =>
-  node.kind === 'subtype' ? `subtype:${node.id}` : node.id;
+/** A subtype node's subtype ID: its view ID without `subtype:` (P-35). */
+const subtypeIdOf = (node: ViewNode): string =>
+  node.id.slice('subtype:'.length);
 
 const useSelected = (id: string) =>
   useApp((state) => state.selection?.entity === id);
@@ -128,7 +128,7 @@ export const SubtypeNode = memo(function SubtypeNode({
   return (
     <svg
       className="subtype-symbol"
-      data-testid={`subtype-${node.id}`}
+      data-testid={`subtype-${subtypeIdOf(node)}`}
       width={node.width}
       height={node.height}
     >

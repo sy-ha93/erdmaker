@@ -40,6 +40,7 @@ export interface TabState {
 
 /** A node of the canvas: appendix F's fields, and what only the drawing needs. */
 export interface ViewNode {
+  /** The entity's ID, or `subtype:<subtype id>` for a subtype (P-35). */
   id: string;
   kind: 'entity' | 'ghost' | 'subtype';
   x: number;
@@ -243,8 +244,10 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
         : entityById
             .get(subtype.supertype)
             ?.attributes.find((item) => item.id === subtype.discriminator);
+    // Subtypes have their own ID space (P-35): an entity may have the same ID.
+    const nodeId = `subtype:${subtype.id}`;
     symbolNodes.push({
-      id: subtype.id,
+      id: nodeId,
       kind: 'subtype',
       ...box,
       title:
@@ -263,7 +266,7 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
       id: superId,
       kind: 'subtype',
       parent: subtype.supertype,
-      child: subtype.id,
+      child: nodeId,
       dashed: false,
     });
     lines.push({
@@ -276,7 +279,7 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
       edges.push({
         id: lineId,
         kind: 'subtype',
-        parent: subtype.id,
+        parent: nodeId,
         child: id,
         dashed: false,
       });
@@ -284,6 +287,7 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
         id: lineId,
         start: { rect: symbolKey, side: 'bottom', point: symbolBottom(center) },
         end: { rect: id },
+        member: true,
       });
     }
   }
