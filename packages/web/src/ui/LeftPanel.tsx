@@ -63,6 +63,7 @@ const hitKey = (hit: Hit) =>
 
 function Result({ hit }: { hit: Hit }) {
   const revealEntity = useApp((state) => state.revealEntity);
+  const physical = useApp((state) => state.names) === 'physical';
   const selected = useApp(
     (state) =>
       hit.kind === 'attribute' &&
@@ -82,7 +83,9 @@ function Result({ hit }: { hit: Hit }) {
       data-selected={selected}
       onClick={() => revealEntity(hit.entity, { attribute: hit.attribute })}
     >
-      <span className="entity-row-name">{`${hit.name} · ${hit.entityName}`}</span>
+      <span className={physical ? 'entity-row-name mono' : 'entity-row-name'}>
+        {`${hit.name} · ${hit.entityName}`}
+      </span>
     </button>
   );
 }

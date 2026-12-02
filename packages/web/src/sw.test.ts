@@ -15,6 +15,7 @@ const SCOPE = `${ORIGIN}/erdmaker/`;
 const INDEX = { body: 'index.html' };
 const SCRIPT = { body: 'assets/index.js' };
 const NETWORK = { body: 'network' };
+const CACHE = 'erdmaker-0123456789abcdef';
 
 interface FakeRequest {
   readonly method: string;
@@ -24,6 +25,7 @@ interface FakeRequest {
 
 /** One run of the worker in a fresh context: what it asked of the caches and the network. */
 interface World {
+  readonly opened: string[];
   readonly matched: { key: unknown; options: unknown }[];
   readonly fetched: FakeRequest[];
   fetchEvent(request: FakeRequest): Promise<unknown> | undefined;
@@ -41,6 +43,7 @@ function world(): World {
     [SCOPE, INDEX],
     [`${SCOPE}assets/index.js`, SCRIPT],
   ]);
+  const opened: string[] = [];
   const matched: World['matched'] = [];
   const fetched: FakeRequest[] = [];
   const cache = {
@@ -59,7 +62,12 @@ function world(): World {
       addEventListener: (type: string, listener: (event: unknown) => void) =>
         listeners.set(type, listener),
     },
-    caches: { open: () => Promise.resolve(cache) },
+    caches: {
+      open: (name: string) => {
+        opened.push(name);
+        return Promise.resolve(cache);
+      },
+    },
     fetch: (request: FakeRequest) => {
       fetched.push(request);
       return Promise.resolve(NETWORK);
@@ -67,6 +75,7 @@ function world(): World {
   });
   runInContext(TEMPLATE, context);
   return {
+    opened,
     matched,
     fetched,
     fetchEvent(request) {
@@ -122,6 +131,7 @@ describe('FR-17 서비스 워커의 fetch', () => {
       w.fetchEvent(get(`${SCOPE}index.html`, 'navigate')),
     ).resolves.toBe(INDEX);
     expect(w.matched.map((call) => call.key)).toEqual([SCOPE, SCOPE]);
+    expect(w.opened).toEqual([CACHE, CACHE]);
     expect(w.fetched).toEqual([]);
   });
 
@@ -131,6 +141,7 @@ describe('FR-17 서비스 워커의 fetch', () => {
     expect(w.matched).toEqual([
       { key: request, options: { ignoreVary: true } },
     ]);
+    expect(w.opened).toEqual([CACHE]);
     expect(w.fetched).toEqual([]);
   });
 

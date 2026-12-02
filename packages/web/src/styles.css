@@ -433,6 +433,11 @@ a:focus-visible {
   white-space: nowrap;
 }
 
+.attr-definition {
+  /* The other columns keep their own widths; past this the panel scrolls sideways. */
+  min-width: 160px;
+}
+
 .attr-type span {
   display: block;
 }
@@ -463,6 +468,11 @@ a:focus-visible {
   align-items: center;
   gap: 8px;
   min-height: 36px;
+}
+
+/* A list item with a link to press (Design System: 44px or more). */
+.relationship-row {
+  min-height: 44px;
 }
 
 .key-kind,
@@ -575,10 +585,6 @@ a:focus-visible {
 .search-empty {
   color: #5a6577;
   font-size: 12px;
-}
-
-.entity-row-other {
-  font-family: var(--font-mono);
 }
 
 .scope-mark {

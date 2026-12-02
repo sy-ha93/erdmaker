@@ -60,7 +60,7 @@ export function AttrTable({
                 )}
               </td>
               <td>{attribute.nullable === false ? 'N' : ''}</td>
-              <td>{attribute.definition ?? ''}</td>
+              <td className="attr-definition">{attribute.definition ?? ''}</td>
             </tr>
           );
         })}

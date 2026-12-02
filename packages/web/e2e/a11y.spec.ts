@@ -26,6 +26,7 @@ test.describe('AC-25 접근성', () => {
       '[data-testid="tab-bar"] [role="tab"]',
       '[data-testid^="panel-tab-"]',
       '[role="treeitem"] > .tree-row',
+      '[data-testid^="relationship-row-"]',
     ]) {
       const found = await heights(page, selector);
       expect(found.length, selector).toBeGreaterThan(0);
@@ -44,6 +45,22 @@ test.describe('AC-25 접근성', () => {
         expect(height, selector).toBeLessThanOrEqual(40);
       }
     }
+  });
+
+  test("the attribute table's 정의 column keeps 160px at the default 420px panel; the panel scrolls sideways instead", async ({
+    page,
+  }) => {
+    const cells = await page
+      .locator('[data-testid="attr-table"] tr > :last-child')
+      .evaluateAll((elements) =>
+        elements.map((element) => element.getBoundingClientRect().width),
+      );
+    expect(cells.length).toBeGreaterThan(1);
+    for (const width of cells) expect(width).toBeGreaterThanOrEqual(160);
+    const panelWidth = await page
+      .getByTestId('right-panel')
+      .evaluate((element) => element.clientWidth);
+    expect(panelWidth).toBe(420);
   });
 
   test('AC-25: every place Tab reaches shows a 2px focus ring in the accent color', async ({

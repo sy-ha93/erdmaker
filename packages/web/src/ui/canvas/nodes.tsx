@@ -115,7 +115,7 @@ export const GhostNode = memo(function GhostNode({
 export const SubtypeNode = memo(function SubtypeNode({
   data,
 }: NodeProps<CanvasNode>) {
-  const { node } = data;
+  const { node, names } = data;
   const tier = useTier();
   const shape = node.symbol;
   if (shape === undefined) return null;
@@ -139,7 +139,12 @@ export const SubtypeNode = memo(function SubtypeNode({
         return <line key={k} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
       })}
       {tier !== 'box' && node.title !== '' && (
-        <text x={label.x} y={label.y} dominantBaseline="middle">
+        <text
+          x={label.x}
+          y={label.y}
+          dominantBaseline="middle"
+          className={names === 'physical' ? 'mono' : undefined}
+        >
           {node.title}
         </text>
       )}

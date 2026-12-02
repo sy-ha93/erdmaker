@@ -1,8 +1,12 @@
 import type { EntityHit } from '../view/search';
 import { useApp } from './store-context';
 
-/** One entity row of the list or of the search (FR-11): a 44px `<button>` that reveals it. */
+/**
+ * One entity row of the list or of the search (FR-11): a 44px `<button>` that
+ * reveals it. The physical name is in the fixed-width font, whichever side it is on.
+ */
 export function EntityRow({ hit, testId }: { hit: EntityHit; testId: string }) {
+  const physical = useApp((state) => state.names) === 'physical';
   const selected = useApp((state) => state.selection?.entity === hit.entity);
   const revealEntity = useApp((state) => state.revealEntity);
   return (
@@ -13,9 +17,15 @@ export function EntityRow({ hit, testId }: { hit: EntityHit; testId: string }) {
       data-selected={selected}
       onClick={() => revealEntity(hit.entity)}
     >
-      <span className="entity-row-name">{hit.name}</span>
+      <span className={physical ? 'entity-row-name mono' : 'entity-row-name'}>
+        {hit.name}
+      </span>
       {hit.other !== undefined && (
-        <span className="entity-row-other">{hit.other}</span>
+        <span
+          className={physical ? 'entity-row-other' : 'entity-row-other mono'}
+        >
+          {hit.other}
+        </span>
       )}
       {hit.mark !== undefined && <span className="scope-mark">{hit.mark}</span>}
     </button>

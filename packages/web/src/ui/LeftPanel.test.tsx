@@ -141,6 +141,34 @@ describe('왼쪽 패널', () => {
     ).toBe('false');
   });
 
+  test('the fixed-width font follows the physical name, not the place: list rows and search results', async () => {
+    const h = await openApp();
+    renderWith(h, <LeftPanel />);
+    const fonts = (testId: string) =>
+      [...screen.getByTestId(testId).querySelectorAll('span')].map(
+        (span) => `${span.textContent}:${span.classList.contains('mono')}`,
+      );
+    expect(fonts('entity-row-customer')).toEqual([
+      '고객:false',
+      'CUSTOMER:true',
+    ]);
+    change(() => h.store.getState().setNames('physical'));
+    expect(fonts('entity-row-customer')).toEqual([
+      'CUSTOMER:true',
+      '고객:false',
+    ]);
+    fireEvent.change(screen.getByTestId('search-input'), {
+      target: { value: '주문일시' },
+    });
+    expect(fonts('search-result-attribute-order.ord_dtm')).toEqual([
+      'ORD_DTM · ORDERS:true',
+    ]);
+    change(() => h.store.getState().setNames('logical'));
+    expect(fonts('search-result-attribute-order.ord_dtm')).toEqual([
+      '주문일시 · 주문:false',
+    ]);
+  });
+
   test('typing a query shows the results and the clear button in place of the list', async () => {
     const h = await openApp();
     renderWith(h, <LeftPanel />);
