@@ -1,0 +1,165 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
+import { createFakeFolder, type FakeFolder } from '../fs/testing/fake-handle';
+import {
+  createAppStore,
+  type AppStore,
+  type RememberedPicked,
+} from '../state/store';
+import { App } from './App';
+
+/** A window the folder can be opened in (decision 11). */
+const supported = () => ({
+  isSecureContext: true,
+  showDirectoryPicker: () => Promise.reject(new Error('not in this test')),
+});
+
+/** A new store with the real file layer (`src/fs/open.ts`) for each test (plan 2장 16). */
+function setUp(
+  options: {
+    win?: { isSecureContext: boolean };
+    remembered?: (folder: FakeFolder) => Omit<RememberedPicked, 'handle'>;
+  } = {},
+) {
+  const folder = createFakeFolder({ 'model.yaml': 'id: shop\n' }, 'shop');
+  folder.permission = 'prompt';
+  const granted = vi.fn<(handle: FileSystemDirectoryHandle) => void>();
+  const store: AppStore = createAppStore({
+    win: options.win ?? supported(),
+    onFolderGranted: granted,
+  });
+  if (options.remembered) {
+    store.setState({
+      remembered: { ...options.remembered(folder), handle: folder.root },
+    });
+  }
+  render(<App store={store} />);
+  return { folder, granted, store };
+}
+
+const rememberedPrompt = () => ({ name: 'shop', access: 'prompt' as const });
+
+describe('AC-16·AC-09 시작 화면', () => {
+  test('AC-16: shows the product name, the two buttons and the drop hint', () => {
+    setUp();
+    expect(screen.getByTestId('screen-start')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+      'erdmaker',
+    );
+    expect(screen.getByTestId('open-folder').textContent).toBe('폴더 열기');
+    expect(screen.getByTestId('open-example').textContent).toBe(
+      '예제 모델 열기',
+    );
+    expect(screen.getByText('폴더를 이 창에 끌어놓아도 됩니다')).toBeTruthy();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+  });
+
+  test('AC-09: no reopen button without a remembered folder', () => {
+    setUp();
+    expect(screen.queryByTestId('reopen-folder')).toBeNull();
+  });
+
+  test('AC-09: a remembered picked folder awaiting permission offers to reopen it by name', () => {
+    setUp({ remembered: rememberedPrompt });
+    expect(screen.getByTestId('reopen-folder').textContent).toBe(
+      'shop 다시 열기',
+    );
+    expect(screen.getByTestId('open-folder')).toBeTruthy();
+    expect(screen.getByTestId('open-example')).toBeTruthy();
+  });
+
+  test('AC-09: clicking reopen asks for read permission once, within the click', () => {
+    const { folder } = setUp({ remembered: rememberedPrompt });
+    fireEvent.click(screen.getByTestId('reopen-folder'));
+    // Checked as soon as the click returns, before any promise settles.
+    expect(folder.calls).toEqual(['requestPermission']);
+  });
+
+  test('AC-09: when granted, the folder is opened with its handle once', async () => {
+    const { folder, granted } = setUp({ remembered: rememberedPrompt });
+    folder.requestAnswer = 'granted';
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('reopen-folder'));
+      await Promise.resolve();
+    });
+    expect(granted).toHaveBeenCalledTimes(1);
+    expect(granted).toHaveBeenCalledWith(folder.root);
+  });
+
+  test('AC-09: when refused, the start screen stays, says so and opens nothing', async () => {
+    const { folder, granted } = setUp({ remembered: rememberedPrompt });
+    folder.requestAnswer = 'denied';
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('reopen-folder'));
+      await Promise.resolve();
+    });
+    expect(granted).not.toHaveBeenCalled();
+    expect(folder.calls).toEqual(['requestPermission']);
+    expect(screen.getByTestId('screen-start')).toBeTruthy();
+    expect(screen.getByText('이 폴더를 읽을 권한이 없다')).toBeTruthy();
+    expect(screen.queryByTestId('reopen-folder')).toBeNull();
+    expect(screen.getByTestId('open-folder')).toBeTruthy();
+  });
+
+  test('AC-09: when the prompt is dismissed, the reopen button stays', async () => {
+    const { folder, granted } = setUp({ remembered: rememberedPrompt });
+    folder.requestAnswer = 'prompt';
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('reopen-folder'));
+      await Promise.resolve();
+    });
+    expect(granted).not.toHaveBeenCalled();
+    expect(screen.getByTestId('reopen-folder')).toBeTruthy();
+  });
+
+  test('AC-09: a remembered folder that is gone says it was not found and offers no reopen', () => {
+    setUp({ remembered: () => ({ name: 'shop', access: 'missing' }) });
+    expect(screen.getByText('폴더를 찾지 못했다')).toBeTruthy();
+    expect(screen.queryByTestId('reopen-folder')).toBeNull();
+    expect(screen.getByTestId('open-folder')).toBeTruthy();
+  });
+
+  test('AC-16: an unsupported browser shows only the notice, with no button', () => {
+    setUp({ win: { isSecureContext: true } });
+    expect(screen.getByTestId('screen-unsupported')).toBeTruthy();
+    expect(screen.queryByTestId('screen-start')).toBeNull();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(
+      screen.getByText(
+        '폴더를 직접 여는 기능은 데스크톱 Chrome과 Edge(122 이상)에서만 됩니다',
+      ),
+    ).toBeTruthy();
+  });
+
+  test('AC-16: an insecure context shows only the notice too', () => {
+    setUp({ win: { ...supported(), isSecureContext: false } });
+    expect(screen.getByTestId('screen-unsupported')).toBeTruthy();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  test('shows the drop overlay while files are dragged over the window', () => {
+    setUp();
+    const start = screen.getByTestId('screen-start');
+    expect(screen.queryByTestId('drop-overlay')).toBeNull();
+    fireEvent.dragEnter(start, { dataTransfer: { types: ['Files'] } });
+    expect(screen.getByTestId('drop-overlay')).toBeTruthy();
+    // Moving onto a child: it is entered before the parent is left.
+    const child = screen.getByTestId('open-folder');
+    fireEvent.dragEnter(child, { dataTransfer: { types: ['Files'] } });
+    fireEvent.dragLeave(start, { dataTransfer: { types: ['Files'] } });
+    expect(screen.getByTestId('drop-overlay')).toBeTruthy();
+    fireEvent.dragLeave(child, { dataTransfer: { types: ['Files'] } });
+    expect(screen.queryByTestId('drop-overlay')).toBeNull();
+    fireEvent.dragEnter(start, { dataTransfer: { types: ['Files'] } });
+    fireEvent.drop(start, { dataTransfer: { types: ['Files'] } });
+    expect(screen.queryByTestId('drop-overlay')).toBeNull();
+  });
+
+  test('dragging text shows no drop overlay', () => {
+    setUp();
+    fireEvent.dragEnter(screen.getByTestId('screen-start'), {
+      dataTransfer: { types: ['text/plain'] },
+    });
+    expect(screen.queryByTestId('drop-overlay')).toBeNull();
+  });
+});

@@ -1,0 +1,40 @@
+import { useApp } from './store-context';
+
+/** The screen with no folder open (FR-05). */
+export function StartScreen() {
+  const remembered = useApp((state) => state.remembered);
+  const reopenRemembered = useApp((state) => state.reopenRemembered);
+
+  return (
+    <main className="start-screen" data-testid="screen-start">
+      <h1 className="start-title">erdmaker</h1>
+      <p className="start-lead">모델 폴더를 열어 ERD를 봅니다</p>
+      {remembered?.access === 'denied' && (
+        <p className="start-problem">이 폴더를 읽을 권한이 없다</p>
+      )}
+      {remembered?.access === 'missing' && (
+        <p className="start-problem">폴더를 찾지 못했다</p>
+      )}
+      <div className="start-actions">
+        {remembered?.access === 'prompt' && (
+          <button
+            type="button"
+            className="button primary"
+            data-testid="reopen-folder"
+            // No await before it: the permission request needs this click's activation.
+            onClick={() => void reopenRemembered()}
+          >
+            {remembered.name} 다시 열기
+          </button>
+        )}
+        <button type="button" className="button" data-testid="open-folder">
+          폴더 열기
+        </button>
+        <button type="button" className="button" data-testid="open-example">
+          예제 모델 열기
+        </button>
+      </div>
+      <p className="start-hint">폴더를 이 창에 끌어놓아도 됩니다</p>
+    </main>
+  );
+}

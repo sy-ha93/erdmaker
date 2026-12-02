@@ -254,14 +254,18 @@ export function createFakeFolder(
           }
           return fileHandle([...path, child]);
         }),
-      removeEntry: (child: string) => {
+      removeEntry: (child: string, options?: { recursive?: boolean }) => {
         calls.push(`removeEntry ${[...path, child].join('/')}`);
         return run('removeEntry', () => {
           checkName(child);
           const folder = folderAt(path);
           const found = folder.children.get(child);
           if (found === undefined) throw notFound();
-          if (found.kind === 'directory' && found.children.size > 0) {
+          if (
+            found.kind === 'directory' &&
+            found.children.size > 0 &&
+            !options?.recursive
+          ) {
             throw domError(
               'InvalidModificationError',
               'The object can not be modified in this way.',
