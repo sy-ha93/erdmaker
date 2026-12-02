@@ -131,7 +131,7 @@ interface RememberedState {
 | 캔버스      | `canvas`, `relationships`, `minimap`, `zoom-in`, `zoom-out`, `legend`, `legend-toggle`                                                                               | PW                                                                                                                               | F16: 내보내기가 같은 `view()`를 쓴다                                                     |
 | 캔버스      | `node-<id>`, `node-<id>-attr-<속성 id>`                                                                                                                              | PW(예제 `sales` 탭, 화면 맞춤. 속성 줄은 단계 `full`, 표시 수준 `key`·`attribute`일 때. `head`·`box`와 `entity`에서 없음도 본다) |                                                                                          |
 | 캔버스      | `ghost-<id>`                                                                                                                                                         | PW(예제 `sales` 탭. **전체** 탭에서 없음도 본다)                                                                                 |                                                                                          |
-| 캔버스      | `subtype-<id>`, `subtype-link-<서브타입 id>-<멤버 id>`, `subtype-link-<서브타입 id>-super`                                                                           | PW(예제 `party` 탭)                                                                                                              |                                                                                          |
+| 캔버스      | `subtype-<id>`, `subtype-link-<서브타입 id>-<멤버 엔터티 id>`, `subtype-link-<서브타입 id>-super`                                                                    | PW(예제 `party` 탭)                                                                                                              |                                                                                          |
 | 캔버스      | `edge-<id>`: 그 관계의 `<g>`이고 선분과 기호가 그 안에 있다                                                                                                          | PW(예제 `sales` 탭. 단계 셋에서 안의 `<path>` 수가 FR-14대로다)                                                                  |                                                                                          |
 | 오른쪽      | `panel-tab-attributes`, `panel-tab-issues`                                                                                                                           | 구성요소                                                                                                                         | F10: 편집 폼은 속성 탭 안. F11: 경고 패널이 검증 탭을 넓힌다                             |
 | 오른쪽      | `entity-empty`, `entity-header`, `entity-area-link-<주제영역 id>`, `attr-table`, `attr-row-<속성 id>`, `key-list`, `relationship-list`, `relationship-row-<관계 id>` | 구성요소(`entity-empty`는 선택이 없을 때, 나머지는 `order`를 고른 때. `key-list`는 AK나 IE가 있는 엔터티를 고른 때)              |                                                                                          |
@@ -171,7 +171,7 @@ interface RememberedState {
 ### E.4 관계선의 길 (결정 19)
 
 1. **변 고르기**: 배치의 `parentSide`·`childSide`가 있으면 그것. 없는 쪽은 두 상자의 사각형으로 정한다: 가로로 겹치지 않으면(한 상자의 오른쪽 끝이 다른 상자의 왼쪽 끝보다 왼쪽) 마주 보는 `right`·`left`, 아니고 세로로 겹치지 않으면 마주 보는 `bottom`·`top`, 둘 다 겹치면 `right`·`right`다.
-2. **붙는 점**: 상자의 변마다 거기 붙는 선들(관계선과 서브타입 선. 꺾임점이 있는 선도 든다)을 (상대 끝 상자 가운데의 그 변 방향 좌표, `view()`의 엣지 `id`) 순으로 세워 변을 `n + 1`로 나눈 점에 차례로 붙인다. 둘째 열쇠는 관계 ID나 서브타입 선의 `<서브타입 id>:super`·`<서브타입 id>:<멤버 id>`(부록 F)이고 코드 단위 순으로 견준다. 그래서 한 서브타입의 멤버 선끼리는 첫째 열쇠가 같으면 멤버 엔터티 ID의 코드 단위 순이다. 꺾임점이 있는 선은 `n`과 차례에 들어 제 자리를 차지하되 그 자리는 비워 두고, 그 선만 첫(끝) 꺾임점을 그 변에 내린 점(변의 범위로 자른다)에 붙는다. 같은 변의 다른 선이 꺾임점이 있는 선과 붙어 나란히 가지 않게 하려는 것이다. 좌표는 정수로 반올림한다.
+2. **붙는 점**: 상자의 변마다 거기 붙는 선들(관계선과 서브타입 선. 꺾임점이 있는 선도 든다)을 (상대 끝 상자 가운데의 그 변 방향 좌표, `view()`의 엣지 `id`) 순으로 세워 변을 `n + 1`로 나눈 점에 차례로 붙인다. 둘째 열쇠는 관계 ID나 서브타입 선의 `<서브타입 id>:super`·`<서브타입 id>:<멤버 엔터티 id>`(부록 F. `members[].entity`이고 `members[].id`가 아니다)이고 코드 단위 순으로 견준다. 그래서 한 서브타입의 멤버 선끼리는 첫째 열쇠가 같으면 멤버 엔터티 ID의 코드 단위 순이다. 꺾임점이 있는 선은 `n`과 차례에 들어 제 자리를 차지하되 그 자리는 비워 두고, 그 선만 첫(끝) 꺾임점을 그 변에 내린 점(변의 범위로 자른다)에 붙는다. 같은 변의 다른 선이 꺾임점이 있는 선과 붙어 나란히 가지 않게 하려는 것이다. 좌표는 정수로 반올림한다.
 3. **꺾임점이 없을 때**: 두 붙는 점을 직각 세 토막으로 잇는다. 마주 보는 가로 변이면 가운데 `x`에서 꺾고, 세로 변이면 가운데 `y`에서 꺾는다. 변의 방향이 서로 직각이면 두 토막(모서리 하나)이다. 같은 방향의 변(`right`·`right`)이면 더 바깥 쪽 변에서 24 나가서 꺾는 세 토막이다. 길이 0인 토막은 뺀다.
 4. **꺾임점이 있을 때**: 붙는 점 → 꺾임점들 → 붙는 점을 차례로 잇는다. 이웃한 두 점이 가로세로로 나란하지 않으면 가로 먼저 가는 모서리 하나를 끼운다.
 5. **재귀 관계**: 부모 끝은 `right` 변의 위에서 1/3, 자식 끝은 `bottom` 변의 오른쪽에서 1/3. 오른쪽으로 32, 아래로 상자 아래 32까지, 왼쪽으로 자식 끝의 `x`까지, 위로 들어온다(네 토막). 2번의 나누기에 끼지 않는다.
@@ -280,7 +280,7 @@ interface ErdDebug {
       }[];
     }[];
     edges: {
-      id: string; // 관계 ID, 또는 `<서브타입 id>:<멤버 id | super>`
+      id: string; // 관계 ID, 또는 `<서브타입 id>:<멤버 엔터티 id | super>` (멤버 엔터티 id는 `members[].entity`)
       kind: 'identifying' | 'non-identifying' | 'many-to-many' | 'subtype';
       parent: string;
       child: string;
