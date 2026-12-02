@@ -1,0 +1,502 @@
+# F09 `web-viewer` 구현 계획
+
+**작성일**: 2026-12-02 (계획 리뷰 전)
+**스펙**: [docs/specs/web-viewer.md](../specs/web-viewer.md) (FR-01~FR-21, AC-01~AC-30, 결정 1~29), [부록](../specs/web-viewer-appendix.md) A~I. 고정한 커밋은 `docs/handoff/web-viewer-spec.txt`(`2ea6aa1`)
+**분석 보고서**: [docs/analysis/web-viewer.md](../analysis/web-viewer.md) (W1~W17은 스펙에 들어갔다. D-07) · **결정 기록**: [docs/decisions/web-viewer.md](../decisions/web-viewer.md) (D-00~D-08)
+**브랜치**: `feature/web-viewer` · **기준 커밋**: `docs/handoff/web-viewer-base.txt`(`e28d64d`, F08을 병합한 `main`)
+**기준선**: `CLAUDE.md`의 값(테스트 파일 200개, 6,572 통과, 3 건너뜀, `pnpm test` 약 156초)을 관문에 적었다. 리드가 단계 0에서 `pre`를 겹치지 않게 돌려 확인하고, 다르면 관문의 `BASE`와 이 줄을 고친다
+**상태**: ⏳ 계획 (리뷰 전)
+
+스펙과 분석이 다르면 스펙을 따른다. 분석에서 지금도 쓰는 것은 1장(시제품이 돌린 것), 3장(통합 사실. 아래 2장 "계획에서 정한 것"으로 옮겼다), 4장(코어의 공개 이름과 시험이 다시 쓸 것), 5장(예제의 숫자), 7장(위험)이다. 이 계획은 스펙의 규칙을 다시 적지 않는다. 구현자는 FR·AC 번호와 부록의 절로 스펙을 찾아 읽는다.
+
+**범위(D-08)**: 스펙 10장의 "덜어낼 것"을 하나도 덜지 않는다. 스펙 전체(FR-01~FR-21)를 만든다. 단계는 스펙 10장의 여섯 단계를 따르되, 한 구현 세션(약 1~1.5일)에 끝나고 혼자 리뷰할 수 있게 나눴다(4장). 스펙의 단계와의 대응: 스펙 1 → 단계 1, 스펙 2 → 단계 2·3, 스펙 3 → 단계 4·5, 스펙 4 → 단계 6·7, 스펙 5 → 단계 8, 스펙 6 → 단계 9·10.
+
+**구현자 규칙. 다음을 만나면 한쪽을 골라 구현하지 않고 멈추고 리드에게 묻는다**:
+
+1. 스펙의 두 글이, 또는 글과 AC가, 또는 본문과 부록이 서로 맞지 않는다(아래 6장 "스펙에서 걸리는 것"에 이미 적은 것은 거기 적은 처리를 따른다).
+2. 결과(화면의 글과 `data-testid`, `window.__erd`가 돌려주는 값, 주소, 기억하는 값의 모양, 상태의 전이, 알림 띠의 종류, 좌표와 크기, 서비스 워커의 캐시와 목록)가 달라지는 경우를 스펙이 정하지 않았다. 해석 하나로 결과가 바뀌면 그 해석은 리드가 정한다.
+3. 구현의 출력이 스펙의 수(부록 B의 표, 부록 E의 좌표·높이, AC-01·AC-18~AC-20의 값, 부록 G.1의 기대)와 다르다. 스펙을 고치지 않는다. 원인을 적어 리드에게 넘긴다.
+4. 스펙(`docs/specs/web-viewer.md`, `docs/specs/web-viewer-appendix.md`), 분석 보고서, `packages/core/`·`packages/cli/`·`packages/mcp/`(한 글자도. AC-27), `format/`, `spikes/`를 고쳐야 통과한다. **이것들은 어떤 경우에도 고치지 않는다.** `spikes/`는 추적되지 않는 폴더다. 읽지도 쓰지도 스테이징하지도 않는다(해시가 `docs/handoff/web-viewer-spikes-before.sha256`에 있다).
+5. 앞 기능의 테스트(`docs/handoff/web-viewer-prior-tests.list`의 204개)를 고쳐야 통과한다.
+6. 의존성을 더해야 한다(FR-01의 목록 밖. `globals`, `fake-indexeddb`, `jsdom`, `vite-plugin-pwa`, `idb-keyval`, `elkjs`, `isomorphic-git`은 더하지 않는다).
+7. React Flow 13.0.3, happy-dom 21, Playwright 1.65가 분석 3장·스펙 2장과 다르게 돈다(예: `ViewportPortal`의 좌표, `onlyRenderVisibleElements`의 동작, `getInstallabilityErrors`의 값).
+
+리드의 답은 `docs/handoff/web-viewer-pending-spec.md`에 번호를 붙여 모은다(F08의 `mcp-server-pending-spec.md`와 같은 꼴: 항목마다 자리(FR·AC·부록), 답, 물은 단계). 문서 단계(단계 10)에서 리드가 스펙의 부록이나 결정 기록에 옮긴다. 구현자는 답을 받으면 그 항목 번호를 7장 "멈추고 물은 것"에 적는다.
+
+스펙이 열어 둔 **결과를 바꾸지 않는 세부**(내부 모듈의 나눔, 함수의 이름, 상태 저장소 안의 필드 이름, 테스트 글의 이름)는 구현자가 한 가지로 정해 7장 "정한 세부"에 적는다. 이 계획이 미리 정한 것은 2장의 표다. **테스트 파일의 이름을 바꾸거나 더하면** 관문의 파일 표와 AC 표(5장)도 바꿔야 하므로 리드에게 알린다.
+
+**작업 규칙**: `git add -A`, `git add .`, `git commit -a`, `git clean`을 쓰지 않는다. 스테이징은 경로를 하나씩 적는다(단계마다 적은 경로. 폴더 하나를 통째로 적을 때는 그 폴더 아래가 모두 이 단계의 것인지 `git status --short <폴더>`로 먼저 본다). 단계마다 커밋 하나이고 영어 명령형이다. push와 PR은 리드가 한다. 비공개 프로젝트의 이름, 경로, 스키마를 어떤 파일(테스트, 커밋 글, 이 계획의 7장)에도 적지 않는다. `packages/web`에 로컬 경로(`/home/…`, `/Users/…`, 드라이브 문자 경로)와 `spikes`라는 글을 쓰지 않는다(관문의 7이 본다. 시험의 문자열에 `C:\x` 같은 꼴이 필요하면 글자를 이어 붙여 만든다. P4의 `summarize`를 옮길 때 출처 주석에 `spikes/`를 적지 않는다). 테스트의 임시 폴더는 `os.tmpdir()` 아래에 `mkdtemp`로 만들고 끝나면 지운다.
+
+**이 컴퓨터의 제약**: `pnpm test`는 약 2분 40초다. 무거운 일(코어의 `*.perf.test.ts`, MCP의 `large.test.ts`·`bin.test.ts`, `pnpm test:e2e:perf`, 리뷰어의 전체 테스트)을 관문 실행과 겹치지 않는다(관문의 0이 다른 vitest·playwright 프로세스를 보면 멈춘다). 포트 4310(개발 서버)과 4311(미리보기, Playwright의 `webServer`)은 `strictPort`라 관문 전에 비어 있어야 한다(관문의 0이 본다). 새 Playwright 시험 파일의 첫 실행이 약 2.3분 걸린 적이 있다(분석 3.6. 원인 모름. 다시 돌리면 몇 초). 첫 실행이 느려도 시험의 한도를 늘리지 말고 한 번 더 돌려 본 뒤 7장에 적는다.
+
+## 1. 요구사항 요약
+
+| 요구사항 | 내용 | 단계와 테스트 |
+| --- | --- | --- |
+| FR-01 | 패키지, 의존성, 스크립트, Vite·TS·ESLint·Prettier·Vitest·Playwright 설정, CI `e2e` | 1(`package`, `boot`, PW `boot`). 관문의 8이 설정을 본다 |
+| FR-02 | 브라우저 어댑터, 경로, 한도, `probeRoot` | 2(`path`, `handle-fs`, `probe`, PW `adapter`) |
+| FR-03 | 여는 길 넷, 기억, 권한, 공용 사전의 띠 | 3(`open`, `StartScreen`), 4(`controller`, `notices`), 5(PW `reopen`, `dictionary`), 4(PW `drop`) |
+| FR-04 | 예제 번들과 열기 | 2(`example-bundle`), 3(`open`), 4(`controller`), 7(PW `example`) |
+| FR-05 | 시작 화면과 안내 화면 | 3(`StartScreen`, PW `unsupported`) |
+| FR-06 | 모델 고르기·읽기·보이기·전환, IDEF1X 띠 | 4(`controller`), 5(PW `models`) |
+| FR-07 | 감시, 거르기, `errored`, 훑기, 모으기, 다시 읽기, 한도, 같으면 그대로, 남는 것, 폴더를 잃음 | 3(`watch`, `signals`), 4(`reload`), 8(PW `watch`) |
+| FR-08 | 상태, 기억, 세대, 다른 폴더를 열 때 | 4(`generation`, `memory`, `controller`) |
+| FR-09 | 주소 | 5(`url`, `reveal`), 8(PW `url`) |
+| FR-10 | 화면 틀, 상단 바, 알림 띠 | 5(`Shell`, `TopBar`, `Notices`), 8(오른쪽 패널의 너비 조절) |
+| FR-11 | 트리, 스키마 필터, 목록, 통합 검색 | 5(`tree`, `filter`, `search`, `LeftPanel`, PW `tree`), 7(PW `filter`), 8(PW `search`) |
+| FR-12 | 탭 줄, 상자, 자리, 머리, 속성 줄, 선택 | 6(`nodes`, `types`, `grid`), 7(`TabBar`, PW `canvas`·`example`) |
+| FR-13 | 관계선, 끝 기호, 서브타입, 범례 | 6(`routes`, `markers`, `subtype`), 7(PW `canvas`·`structure`) |
+| FR-14 | React Flow 설정, 관계선 층, 단계, 미니맵, 화면 맞춤, 탭의 뷰포트, 드러내기 | 5(`reveal`의 탭·이름·필터), 6(`cull`), 7(`viewport`, PW `structure`), 8(PW `url`·`search`) |
+| FR-15 | 오른쪽 패널(속성 탭, 속성 표, 키·관계 목록, 검증 탭) | 8(`RightPanel`, `IssuesTab`, PW `broken`) |
+| FR-16 | 상태 화면, 명암, 키보드, 크기, 글 | 3(시작·안내), 8(`Screens`, `contrast`, `testids`, PW `a11y`) |
+| FR-17 | 매니페스트, 서비스 워커, 버전 | 9(`pwa-build`, PW `pwa`) |
+| FR-18 | `window.__erd` | 4(`debug`. `view()`는 단계 6까지 임시), 6(`view()`) |
+| FR-19 | 경계 검사 | 2(`boundary`) |
+| FR-20 | 테스트 전부 | 1~9. 성능은 9(PW `perf`), `agent-browser`는 리드(단계 10 뒤), 사람은 부록 H |
+| FR-21 | 문서 | 10 |
+
+DB 스키마와 HTTP API는 없다. 화면 요구사항은 FR-05·FR-10~FR-16과 Design System이다.
+
+### 수용 기준과 단계
+
+AC 하나는 단계 하나에서 닫는다. "먼저"는 그 단계 전에 그 AC의 일부를 미리 보는 테스트다. 테스트 파일은 `packages/web/` 아래다(`src/…`는 Vitest, `e2e/…`는 Playwright 프로젝트 `e2e`, `perf.spec`은 프로젝트 `perf`). `describe`는 한국어, `test`는 영어다. **AC를 보는 테스트는 이름(조상 `describe`와 `test`를 이은 것)에 `AC-<nn>`을 담는다.** `AC-<nn>`은 아래 표의 둘째 칸에 적힌 파일에만 단다. 관문은 **그 AC에 적힌 파일마다** 이름에 그 번호를 담은 통과 테스트가 하나 이상인지 보고(AC-14는 5개, AC-29는 8개), `packages/web`의 다른 테스트 파일에 `AC-<nn>`이 붙어 있으면 실패한다(5장). 코어·CLI·MCP 테스트의 같은 번호는 세지 않는다.
+
+| AC | 테스트 파일 | 먼저 | 닫는 단계 | 그 밖에 닫는 사람 |
+| --- | --- | --- | --- | --- |
+| AC-01 | `src/view/nodes.test.ts`, `e2e/example.spec.ts` | 6(`nodes`) | 7 | 리드 AB S1 |
+| AC-02 | `src/state/memory.test.ts`, `e2e/models.spec.ts` | 4(`memory`) | 5 | |
+| AC-03 | `src/view/tree.test.ts`, `e2e/tree.spec.ts` | | 5 | 리드 AB S2 |
+| AC-04 | `src/view/filter.test.ts`, `e2e/filter.spec.ts` | 5(목록·검색·트리의 수) | 7 | |
+| AC-05 | `e2e/pwa.spec.ts` | | 9 | CI `e2e`의 첫 실행(스펙 7장 5) |
+| AC-06 | `e2e/pwa.spec.ts` | | 9 | |
+| AC-07 | — | | 10 뒤 | **사람 H4**(리드가 사용자와) |
+| AC-08 | `e2e/drop.spec.ts` | | 4 | |
+| AC-09 | `src/ui/StartScreen.test.tsx`, `e2e/reopen.spec.ts` | 3(`StartScreen`) | 5 | |
+| AC-10 | — | | 10 뒤 | **사람 H1, H2** |
+| AC-11 | `src/fs/watch.test.ts`, `src/state/signals.test.ts`, `src/state/reload.test.ts`, `e2e/watch.spec.ts` | 3(`watch`, `signals`), 4(`reload`) | 8 | 리드 AB S5 |
+| AC-12 | `src/boundary.test.ts` | | 2(자동 몫) | 리드: 모든 PW·AB가 세 길로 들어가는지 단계 10 뒤 확인 |
+| AC-13 | `e2e/perf.spec.ts`(프로젝트 `perf`) | | 9 | 리드가 잰 값을 결정 기록에 |
+| AC-14 | `e2e/structure.spec.ts`(다섯 테스트: 가~마) | 6(`cull`) | 7 | |
+| AC-15 | `src/state/url.test.ts`, `src/state/reveal.test.ts`, `e2e/url.spec.ts` | 5(`url`, `reveal`) | 8 | 리드 AB S6 |
+| AC-16 | `src/ui/StartScreen.test.tsx`, `e2e/unsupported.spec.ts` | | 3 | |
+| AC-17 | `src/fs/handle-fs.test.ts`, `e2e/adapter.spec.ts` | | 2 | |
+| AC-18 | `src/view/nodes.test.ts`, `e2e/canvas.spec.ts` | 6 | 7 | 리드 AB S3, 디자인 리뷰 |
+| AC-19 | `src/view/nodes.test.ts`, `e2e/canvas.spec.ts` | 6 | 7 | 리드 AB S3 |
+| AC-20 | `src/view/ghosts.test.ts`, `e2e/canvas.spec.ts` | 6(`ghosts`), 7(바깥 상자의 선택) | 8(주제영역 링크) | |
+| AC-21 | `src/view/search.test.ts`, `e2e/search.spec.ts` | 5(`search`) | 8 | 리드 AB S4 |
+| AC-22 | `src/state/controller.test.ts`, `e2e/broken.spec.ts` | 4(`controller`) | 8 | |
+| AC-23 | `src/state/notices.test.ts`, `e2e/dictionary.spec.ts` | 4(`notices`) | 5 | 사람 H5 |
+| AC-24 | `src/state/reload.test.ts`, `src/ui/Screens.test.tsx`, `e2e/watch.spec.ts` | 4(`reload`) | 8 | |
+| AC-25 | `src/ui/testids.test.tsx`, `src/ui/contrast.test.ts`, `e2e/canvas.spec.ts`, `e2e/a11y.spec.ts` | 3·5·7(구성요소마다) | 8 | 리드 디자인 리뷰 |
+| AC-26 | `src/boundary.test.ts` | | 2 | |
+| AC-27 | 관문 `stage=10`(코어·CLI·MCP가 기준과 같음. 3), CI `check` | 단계마다 | 10 | CI |
+| AC-28 | `src/state/reveal.test.ts`, `e2e/url.spec.ts`, `e2e/search.spec.ts` | 5(`reveal`) | 8 | |
+| AC-29 | `src/state/generation.test.ts`(G1~G8 여덟) | | 4 | |
+| AC-30 | `src/pwa-build.test.ts`, `e2e/pwa.spec.ts` | | 9 | |
+
+**사람이 닫는 것**(부록 H, 병합 전): AC-07(H4), AC-10(H1, H2), 그리고 H3(편집기와 `git checkout`의 반영. AC-11의 실제 확인), H5(공용 사전. AC-23의 실제 확인). 리드가 사용자에게 부탁하고 결과를 결정 기록에 적는다. **리드의 `agent-browser`**(부록 G.1 S1~S8, 개발 서버 4310)와 **디자인 리뷰**(Design System 대조, S3의 찍은 화면)는 단계 10 뒤 병합 전에 리드가 한다. 그 결과가 고칠 것을 내면 "Address the design review" 커밋으로 넣고 관문 10을 다시 돈다.
+
+## 2. 분석 보고서 반영과 설계
+
+분석에서 가져온 것: 설계 권고 `none`(10장) → 화면·상태·기하·시험은 스펙 그대로다. 통합 사실(3장) → 아래 "계획에서 정한 것" 3~9와 단계 1. 위험(7장) → 6장. 시제품의 사본(`docs/reference/web-viewer-analysis/web/`)은 **참고만** 한다. 베끼더라도 스펙에 맞게 다시 쓰고(시제품은 스펙의 일부만 옮긴 것이다), 그 폴더의 파일을 저장소에 그대로 두지 않는다.
+
+### 재사용할 코드
+
+| 대상 | 위치 | 쓰는 곳 |
+| --- | --- | --- |
+| `findModels`, `loadModel`, `validateModel`, `resolveType`, `FileNotFoundError`, 타입(`FileSystemAdapter`, `FileEntry`, `ReadonlyModel`, `Issue`, `Side`, `Scope`, `LayoutData` 등) | `@erdmaker/core`(공개 이름만. `packages/core/src/index.ts`) | 제품 코드 전부. `resolveType`은 `src/view/`의 `typeText` 하나만 부른다(부록 E.1) |
+| `createMemoryFileSystem` | `@erdmaker/core` | 단위 시험의 바탕(다시 읽기, 세대, 컨트롤러) |
+| `importDdl`, `serializeModel` | `@erdmaker/core`(시험에서 `dist`로) | 363 테이블 픽스처(PW `filter`, `search`, `structure`, `perf`) |
+| `syntheticSchema`, `syntheticDdl`, `SYNTHETIC_SEED` | `packages/core/src/testing/ddl-import/synthetic.ts`(상대 경로. 가져오는 것이 없다) | PW 도우미 `e2e/support/big.ts`, 단위의 스키마 둘 모델 |
+| `exampleFiles` | `packages/core/src/testing/example.ts`(Node 전용) | 단위 시험의 예제(`src/testing/example.ts`가 감싼다), `example-bundle.test.ts`의 견줌 |
+| `normalizePath`와 표본 15줄 | `packages/core/src/fs/path.ts`, `path.test.ts` | `src/fs/path.test.ts`가 가져와 견준다(FR-19가 허용. 표본은 옮겨 적는다) |
+| Node 어댑터의 한도와 문구 | `packages/core/src/node/fs.ts` 47~82행 | `src/fs/path.ts`의 한도(옮겨 적는다) |
+| 경계 검사의 틀(TypeScript 파서로 import 세기) | `packages/mcp/src/boundary.test.ts` | `src/boundary.test.ts`(베낀다) |
+| CDP 끌어놓기, 정적 서버 | `docs/reference/web-viewer-analysis/web/e2e/support/drop.ts`, `static.ts` | `e2e/support/drop.ts`, `e2e/support/static.ts`(다시 쓴다) |
+| 측정 입력과 `summarize` | `docs/reference/web-viewer-p4/canvas-perf/bench.mjs`, `trace.mjs` | `e2e/perf/`(옮긴다. 출처 주석에 경로를 적지 않는다) |
+| 관계선 층의 원형 | `docs/reference/web-viewer-rf-edge-check/src/main.jsx` 296~370행 | `src/ui/canvas/RelationshipLayer.tsx`(다시 쓴다) |
+| SW 도우미, 예제 플러그인 | `docs/reference/web-viewer-analysis/web/sw-build.ts`, `vite.config.ts`, `public/sw.js` | `build/sw.ts`, `build/example.ts`, `public/sw.js`(다시 쓴다) |
+
+### 계획에서 정한 것
+
+| # | 항목 | 고른 것 | 이유 |
+| --- | --- | --- | --- |
+| 1 | 폴더 | FR-01의 다섯(`src/fs/`, `src/state/`, `src/view/`, `src/ui/`, `src/debug.ts`)에 더해: `src/testing/`(단위 시험 도우미. 제품 코드가 가져오지 않는다. `boundary.test.ts`가 본다), `build/`(Vite 플러그인이 부르는 Node 모듈: `example.ts`, `sw.ts`), `public/`, `e2e/`와 `e2e/support/`, `e2e/perf/`. 가짜 핸들은 스펙대로 `src/fs/testing/fake-handle.ts` | AC-30의 시험이 `vite.config.ts`를 가져오면 플러그인까지 딸려 온다(분석 3.5). `build/`는 `tsconfig.json`의 `include`(`src`)에 들지 않아 화면의 빌드에 끼지 않는다 |
+| 2 | 상태의 틀 | zustand의 `createStore`(vanilla) 하나에 부록 F의 `state()`가 요약하는 값을 둔다. 상태를 바꾸는 일(폴더 열기, 모델 고르기, 다시 읽기, 기억 쓰기, 세대)은 **컨트롤러**(`src/state/controller.ts`의 `createController(deps)`)가 맡고, React는 선택자로 구독만 한다. 컨트롤러가 받는 `deps`: `kv`(부록 C의 `KeyValueStore`), `win`(`isSecureContext`, `showDirectoryPicker`, `location`, `history`, `addEventListener`), `doc`(`visibilityState`, 이벤트), `clock`(`setTimeout`·`clearTimeout`·`now`), `frames`(두 프레임을 기다리는 함수), `opfsRoot()`, `fsFor(handle)`(기본 `createHandleFileSystem`), `watch`(기본 `watchFolder`), `fetchExample()` | 단위 시험이 모든 바깥(시계, 문서, 핸들, IndexedDB, 감시)을 대역으로 바꾼다(부록 I.2). React 밖의 `window.__erd`, 주소, 감시가 같은 저장소를 본다(결정 2) |
+| 3 | 단위 시험의 어댑터 | 컨트롤러 시험의 어댑터는 `@erdmaker/core`의 `createMemoryFileSystem`(빌드한 코어) 위에 둔다. 코어 원본의 `testing/` 도우미가 만든 어댑터를 컨트롤러에 주지 않는다. 미룬 약속 어댑터(`src/testing/deferred-fs.ts`)는 그 위를 감싼다 | 코어 원본과 빌드가 각각 `FileNotFoundError`를 가져, 원본의 어댑터가 던진 것을 빌드의 `loadModel`이 `instanceof`로 알아보지 못한다(F08 계획 2장 5) |
+| 4 | 시간 | 단위 시험은 `vi.useFakeTimers()`를 쓰지 않고 `deps.clock`에 가짜 시계(`src/testing/clock.ts`: `advance(ms)`가 차례로 울린다)를 준다. 두 프레임도 대역(`frames`)이다 | 부록 I.3의 `T + 2,999`·`T + 3,000`·`T + 3,299`·`T + 3,300` 같은 경계를 흔들림 없이 본다. zustand·React가 실제 타이머를 쓰는 것과 섞이지 않는다 |
+| 5 | 캔버스와 구성요소 시험 | 구성요소 시험(`*.test.tsx`)은 캔버스를 그리지 않는다: `src/ui/canvas/Canvas.tsx`를 `vi.mock`으로 `<div data-testid="canvas-stub">`로 바꾼다. 부록 D에서 확인이 "PW"인 것은 구성요소 시험이 단언하지 않는다 | 스펙 FR-20 "캔버스는 여기서 그리지 않는다(자리만 대역)" |
+| 6 | 전체 탭의 값 | 상태·기억·`state().tabs`·`view().tab`에서 **전체** 탭은 `'*'`이다(부록 C·F). 주소는 `/all`, `data-testid`는 `tab-all`·`tree-all`. 영역 ID `all`(가져오기로 생긴 것)은 `'all'`, `tab-area-all`, `/area/all`이다 | 부록 C·F가 `'*'`, 부록 B·D가 `all`이다. 둘이 섞이지 않게 바꾸는 곳을 `src/state/url.ts`와 `data-testid` 만드는 도우미 둘로 모은다(6장 "스펙에서 걸리는 것" 5) |
+| 7 | `adapter.spec`이 어댑터를 부르는 길 | 시험이 Vite의 `build()` API(루트 devDependency `vite`. 새 의존성이 아니다)로 `src/fs/handle-fs.ts`를 IIFE 하나로 묶어(`e2e/support/adapter-bundle.ts`, 시험이 돌 때 임시 폴더에) `page.addScriptTag({ content })`로 미리보기 페이지에 넣고 `globalThis.__adapterUnderTest`로 부른다. `dist`에는 들지 않는다 | `window.__erd`는 부록 F의 여섯뿐이라 어댑터를 직접 부를 길이 없다(6장 "스펙에서 걸리는 것" 1). 같은 원본(`createHandleFileSystem`)을 묶으므로 AC-12의 "다른 어댑터 구현이 `src`에 없다"와 어긋나지 않는다. **리드 확인 필요**(단계 2 전) |
+| 8 | 첫 화면의 시간(AC-13) | 컨트롤러가 모델을 다 읽고 상태에 적는 때 `performance.mark('erdmaker:model-ready')`, 캔버스가 노드를 측정한 뒤 두 프레임 뒤에 `performance.mark('erdmaker:canvas-ready')`를 남긴다(모든 빌드). `perf.spec`은 두 표시 사이를 잰다 | 결정 24의 "모델을 다 읽은 때부터 노드 측정 뒤 두 프레임까지"를 밖에서 볼 길이 스펙에 없다(6장 2). 사용자에게 보이는 결과는 바뀌지 않는다. **리드 확인 필요**(단계 7 전) |
+| 9 | 설정의 세부 | `vite.config.ts`: `build.chunkSizeWarningLimit: 1000`(코드 나누기를 하지 않는다). `playwright.config.ts`: `reuseExistingServer: false`, `retries: 0`, `forbidOnly: !!process.env.CI`, `timeout: 60_000`, `outputDir: 'test-results'`, 리포터 `list`. 프로젝트 `perf`는 파일 하나(`perf.spec.ts`)라 기본 설정에서도 작업자 하나로 돈다. `workers`를 프로젝트에 적는 것이 타입에서 막히면(시제품이 `as never`로 넘겼다) 적지 않고 파일 안에서 `test.describe.configure({ mode: 'serial' })`로 둔다. ESLint의 `public/sw.js` 블록은 전역을 손으로 적는다(`self`, `caches`, `fetch`, `Request`, `Response`, `URL`, `console`. `globals` 패키지를 더하지 않는다). SW 틀의 자리 표시는 글자 `'__ERDMAKER_VERSION__'`, `'__ERDMAKER_FILES__'`다(식별자로 두면 `no-undef`. 분석 3.4). 어댑터가 잡아서 다른 오류로 던질 때는 `new Error(…, { cause })`(`preserve-caught-error`) | 분석 3.4~3.6 |
+| 10 | 예제 JSON | `build/example.ts`의 `exampleJson(dir)`이 `format/v0/examples/shop` 아래 파일을 모두 읽어 경로의 코드 단위 순으로 `{ 경로: 글 }`을 낸다(Node `readFileSync(…, 'utf8')`. BOM을 떼지 않는다). 개발 서버는 미들웨어로 `/example-shop.json`, 빌드는 `emitFile`로 `example-shop.json` | FR-04. 분석 3.5에서 두 길을 확인했다 |
+| 11 | 서비스 워커의 등록 | `src/pwa.ts`의 `registerServiceWorker()`가 `import.meta.env.PROD`일 때만 `navigator.serviceWorker.register('./sw.js')`. 실패는 조용히 넘긴다(`console.warn` 한 줄) | FR-17. `navigator.serviceWorker`는 FR-19의 금지 목록에 없다 |
+| 12 | 기억의 저장소 | `src/state/kv.ts`에 인터페이스와 메모리 구현(`createMemoryKeyValueStore`. 단위 시험이 쓴다). IndexedDB 구현은 `src/fs/idb.ts`의 `createIdbKeyValueStore()`(DB `erdmaker` 버전 1, 저장소 `kv`). 열기가 거부되면 `get`은 `undefined`, `put`은 아무것도 하지 않는다 | 부록 C "IndexedDB를 못 쓰면 기억 없이 돈다". `indexedDB`는 `src/fs/`에만(FR-19) |
+| 13 | 감시와 모으기의 나눔 | `src/fs/watch.ts`의 `watchFolder(root, onSignal, deps)`는 **신호를 내는 것**까지(감시·거르기·`errored`·훑기·서명. 종류를 `onKind('observer'\|'polling'\|'off')`로 알린다). **모으기**(300 ms, 가장 길게 2초, 다시 읽는 동안 온 신호의 줄 세우기, `visibilitychange`·`focus`)는 `src/state/signals.ts`의 `createSignalCollector(deps)`다 | 파일 API는 `src/fs/`, 시간 규칙은 `src/state/`에 있어 FR-19와 시험이 각각 닫힌다 |
+| 14 | `pnpm test`에 더하는 시간 (목표) | +15초 이하. 웹의 단위·구성요소 시험은 메모리 어댑터와 예제(29 파일)만 쓴다. 363 테이블은 PW에서만 쓴다(단위의 검색 한도 시험은 합성 엔터티 60개를 손으로 만든다) | `pnpm test`는 이미 약 2분 40초다 |
+| 15 | PW의 픽스처 | 363 테이블 모델은 시험 안에서 만든다(`e2e/support/big.ts`: `syntheticDdl(syntheticSchema(SYNTHETIC_SEED, 363, schemas), 'postgresql')` → `importDdl(…, { modelId: 'big', modelName: 'big', subjectAreas: false })` → `serializeModel`). 파일을 저장소에 두지 않는다. OPFS에 쓰는 것은 `page.evaluate`가 `navigator.storage.getDirectory()`로 한다(시험 코드이므로 FR-19의 대상이 아니다) | 분석 2장 3, 4.3 |
+
+### 제약
+
+- **코어·CLI·MCP를 고치지 않는다**(결정 8, AC-27). 필요한 것이 공개되지 않았으면 옮겨 적고(경로 정규화, 한도) 시험으로 묶는다.
+- **기대값은 스펙에서 온다.** 좌표, 높이, 줄, 문구, 주소의 표는 스펙과 부록, 분석 5장에서 옮겨 적는다. 제품 코드의 출력을 붙여 넣지 않는다.
+- **테스트를 먼저 쓴다.** 단계마다 테스트를 쓰고 구현 전에 실패를 본다. 쓰자마자 통과하는 것은 "깨뜨려 확인할 것"으로 실패를 본다.
+- **단계의 테스트는 그 단계까지 있는 것만 단언한다.** 뒤 단계가 바꿀 임시 동작(7장 "임시 동작")을 단언하지 않는다.
+- **화면의 글은 한국어, 코어의 문구는 그대로**(검증 탭의 문구는 영어).
+- 예제 폴더(`format/v0/examples/shop`)에 쓰지 않는다. 끌어놓기 시험은 임시 폴더의 사본을 쓴다.
+- 정렬은 코드 단위 순뿐이다(`localeCompare`를 쓰지 않는다).
+- `src`의 원본은 코어에서 `@erdmaker/core`만 가져온다. `node:*`는 `build/`, `vite.config.ts`, 시험만.
+
+### 리뷰 방식
+
+F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리드가 `git worktree add <폴더> <단계 N의 커밋>`으로 뗀 폴더에서, 리뷰어가 `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm exec vitest run --project unit --project web-dom packages/web`, `pnpm lint`를 돌린다(단계 1부터는 `pnpm exec playwright test -c packages/web --project=e2e`도. 뗀 폴더에서 4311을 쓰므로 주 폴더의 관문과 같은 때 돌리지 않는다). 리뷰어는 스펙만 보고 기대값을 먼저 적고, 자기가 고른 변이를 넣어 테스트가 잡는지 본다. 지적은 "Address the phase N review" 커밋으로 단계 N+1의 커밋과 따로 넣는다.
+
+- 뗀 폴더에는 `docs/handoff/`가 없다(올리지 않는 폴더). 관문 스크립트는 주 작업 폴더에서만 돈다.
+- 리뷰어의 전체 테스트와 구현자의 관문을 같은 때 돌리지 않는다.
+- 독립 리뷰 대상: 단계 2(부록 A의 줄마다. 리뷰어가 가짜 핸들과 진짜 OPFS의 답을 따로 견준다), 단계 4(세대. 리뷰어가 부록 I.2의 여덟을 스펙만 보고 다시 적어 견준다), 단계 6(기하. 리뷰어가 부록 E.4의 예와 AC-01·AC-18~AC-20의 수를 코어로 따로 계산한다. 분석의 `geo.mjs`를 써도 된다), 단계 9(서비스 워커의 버전과 `cache: 'reload'`).
+
+## 3. 영향 분석 (Dry-Run)
+
+### 전체 위험도: 🟡 중간
+
+새 코드가 대부분이고 `packages/web` 밖의 제품 코드는 바뀌지 않는다. 중간인 까닭: 새 의존성이 많다(잠금 파일에 이름@판 88개. 분석 3.1), 루트 설정 일곱 파일(`package.json`, `pnpm-lock.yaml`, `vitest.config.ts`, `eslint.config.js`, `.github/workflows/ci.yml`, `.gitignore`, `.prettierignore`)을 단계 1에서 고친다, CI에 브라우저 작업이 처음 생긴다(돌려 보지 않았다), 서비스 워커는 배포 뒤 옛 캐시를 남길 수 있다(AC-30이 막는다). DB, 인증, API 제거는 없다. 사용자의 폴더에는 쓰지 않는다(예제의 OPFS 복사만).
+
+### 만드는 파일 (`packages/web/` 아래)
+
+| 파일 | 위험 | 단계 |
+| --- | --- | --- |
+| `tsconfig.test.json`, `vite.config.ts`, `playwright.config.ts`, `src/main.tsx`, `src/ui/App.tsx`, `src/styles.css`, `src/package.test.ts`, `src/ui/boot.test.tsx`, `e2e/boot.spec.ts` | 🟡 | 1 |
+| `src/fs/{dom.d.ts,path.ts,handle-fs.ts,probe.ts,idb.ts}`, `src/fs/testing/fake-handle.ts`, `src/state/kv.ts`, `build/example.ts`, `src/{fs/path,fs/handle-fs,fs/probe,example-bundle,boundary}.test.ts`, `e2e/adapter.spec.ts`, `e2e/support/{adapter-bundle,opfs}.ts` | 🟢 | 2 |
+| `src/fs/{watch,open}.ts`, `src/state/{store,signals}.ts`, `src/ui/{StartScreen,UnsupportedScreen,DropOverlay}.tsx`, `src/testing/{clock,doc}.ts`, `src/{fs/watch,fs/open,state/signals}.test.ts`, `src/ui/StartScreen.test.tsx`, `e2e/unsupported.spec.ts` | 🟢 | 3 |
+| `src/state/{controller,memory,notices,generation-guard}.ts`, `src/debug.ts`, `src/testing/{deferred-fs,example}.ts`, `src/{state/controller,state/generation,state/reload,state/memory,state/notices,debug}.test.ts`, `e2e/drop.spec.ts`, `e2e/support/{drop,idle,poll}.ts` | 🟡 | 4 |
+| `src/state/{url,reveal}.ts`, `src/view/{tree,filter,search,names}.ts`, `src/ui/{Shell,TopBar,Notices,LeftPanel,SchemaFilter,Tree,SearchBox,EntityList}.tsx`, `src/{state/url,state/reveal,view/tree,view/filter,view/search}.test.ts`, `src/ui/{Shell,TopBar,LeftPanel,Notices}.test.tsx`, `e2e/{tree,models,reopen,dictionary}.spec.ts` | 🟢 | 5 |
+| `src/view/{boxes,types,grid,ghosts,routes,markers,subtype,cull,view}.ts`, `src/view/{nodes,types,grid,ghosts,routes,markers,subtype,cull}.test.ts` | 🟢 | 6 |
+| `src/ui/canvas/{Canvas,EntityNode,GhostNode,SubtypeNode,RelationshipLayer,Legend,ZoomButtons}.tsx`, `src/ui/TabBar.tsx`, `src/state/viewport.ts`, `src/ui/TabBar.test.tsx`, `src/state/viewport.test.ts`, `e2e/{example,canvas,structure,filter}.spec.ts`, `e2e/support/big.ts`, `e2e/support/scenes.ts` | 🟡 | 7 |
+| `src/ui/right/{RightPanel,AttributesTab,AttrTable,KeyList,RelationshipList,IssuesTab,Resizer}.tsx`, `src/ui/screens/{Loading,NoModel,ModelError,EmptyTab,ErrorBoundary}.tsx`, `src/ui/theme.ts`, `src/ui/{RightPanel,IssuesTab,Screens,testids}.test.tsx`, `src/ui/contrast.test.ts`, `e2e/{url,search,watch,broken,a11y}.spec.ts` | 🟡 | 8 |
+| `public/{manifest.webmanifest,sw.js,icon-192.png,icon-512.png}`, `build/sw.ts`, `src/pwa.ts`, `src/pwa-build.test.ts`, `e2e/{pwa,perf}.spec.ts`, `e2e/support/static.ts`, `e2e/perf/{summarize,inputs}.ts` | 🟠 | 9 |
+
+### 고치는 파일
+
+| 파일 | 위험 | 내용 | 단계 |
+| --- | --- | --- | --- |
+| `packages/web/package.json` | 🟡 | 의존성·devDependency·스크립트(FR-01) | 1 |
+| `packages/web/tsconfig.json` | 🟢 | `jsx: react-jsx`, `types: ["vite/client"]`, `exclude`에 `src/**/*.test.ts(x)`·`src/testing`·`src/fs/testing` | 1 |
+| `packages/web/index.html` | 🟢 | `lang="ko"`, `src/main.tsx`(1), 매니페스트 링크·`theme-color`(9) | 1, 9 |
+| `package.json`(루트) | 🟡 | devDependency 둘, 스크립트 `test:e2e`·`test:e2e:perf` | 1 |
+| `pnpm-lock.yaml` | 🟡 | `pnpm add`로만. 단계 1 뒤에는 바뀌지 않는다(관문) | 1 |
+| `vitest.config.ts` | 🟢 | 프로젝트 `web-dom`(분석 3.3) | 1 |
+| `eslint.config.js` | 🟢 | react-hooks(`packages/web/src/**/*.{ts,tsx}`), `public/sw.js`의 전역, 무시 목록 둘 | 1 |
+| `.gitignore`, `.prettierignore` | 🟢 | `packages/web/test-results/`, `packages/web/playwright-report/` | 1 |
+| `.github/workflows/ci.yml` | 🟡 | 작업 `e2e`를 **맨 끝에 더한다**(`check`, `db`는 한 바이트도 바꾸지 않는다. 관문이 본다) | 1 |
+| `CLAUDE.md`, `docs/planning.md`, `docs/stage1-backlog.md` | 🟢 | FR-21 | 10 |
+| `docs/plans/web-viewer.md` | 🟢 | 체크박스와 7장. 단계마다의 커밋에 넣는다 | 전부 |
+| `docs/decisions/web-viewer.md` | 🟢 | 구현 중의 결정과 잰 값(리드가 쓴다) | 리드 |
+
+`packages/core/`, `packages/cli/`, `packages/mcp/`, `format/`, `tsconfig.base.json`, `pnpm-workspace.yaml`, `vitest.db.config.ts`, `docker-compose.test.yml`은 바뀌지 않는다(관문이 본다).
+
+### 지우는 파일
+
+| 파일 | 위험 | 설명 |
+| --- | --- | --- |
+| `packages/web/src/main.ts` | 🟢 | 지금 비어 있는 진입점. 단계 1에서 `src/main.tsx`로 바뀐다(`git mv`) |
+
+### 파괴적 작업
+
+없다. 화면은 사용자가 연 폴더에 쓰지 않는다(FR-03의 읽기 권한). OPFS의 `example-shop/`을 지우고 다시 쓰는 것은 출처 전용 저장소이고 스펙이 정한 동작이다(FR-04).
+
+### 되돌리기
+
+브랜치를 지우지 않는다(스펙, 분석, 계획, 결정 기록이 여기 있다). 커밋 전에는 `git restore --staged --worktree -- <경로>`와 새 파일을 경로로 하나씩 지운다. 커밋 뒤에는 구현 커밋을 뒤에서부터 `git revert`한다. 단계 1을 되돌리면 잠금 파일과 루트 설정이 기준으로 돌아가므로 `pnpm install --frozen-lockfile`을 다시 돌린다. 단계 2~9는 `packages/web` 안만 바꾸므로 되돌려도 F01~F08의 동작과 테스트는 그대로다. 단계 10은 문서만이다. 배포는 이 기능에 없으므로(호스팅 배포는 제외) 서비스 워커의 되돌리기는 필요 없다. DB 마이그레이션은 없다.
+
+## 4. 구현 순서
+
+모든 단계는 5장의 관문(`bash docs/handoff/web-viewer-gate.sh <단계>`)을 통과하고 **커밋 하나**로 끝난다. 분량은 **목표**다. 스펙의 추정 9.5~10.5일에 단계를 나눈 몫(단계마다의 관문 실행과 Playwright 첫 실행)을 더해 약 10.75일이다. 넘길 것 같으면 범위를 줄이지 말고 알린다(D-08).
+
+| 단계 | 내용 | 분량(일, 목표) | 새 테스트 파일(단위 · PW) · 통과 하한 | 스펙 10장 |
+| --- | --- | --- | --- | --- |
+| 0 | 기준선과 관문(리드) | 0.1 | — | — |
+| 1 | 틀: 의존성, 설정, Vitest `web-dom`, Playwright, CI `e2e`, 빈 화면 | 1.0 | 2 · 1 · 10 | 1 |
+| 2 | 파일 층 I: 경로, 어댑터, `probeRoot`, 키-값, 예제 번들, 경계 검사 | 1.0 | 5 · 1 · 79 | 2 |
+| 3 | 파일 층 II: 감시와 훑기, 모으기, 여는 길, 저장소의 뼈대, 시작·안내 화면 | 1.0 | 4 · 1 · 51 | 2 |
+| 4 | 컨트롤러: 열기·읽기·전환, 세대, 다시 읽기, 기억, 알림, `window.__erd` | 1.25 | 6 · 1 · 60 | 3 |
+| 5 | 주소, 화면 틀, 상단 바, 알림 띠, 트리, 필터, 목록, 검색, 드러내기 | 1.25 | 9 · 4 · 94 | 3 |
+| 6 | 캔버스의 계산: 상자, 타입, 격자, 바깥 상자, 길, 끝 기호, 서브타입, 고르기, `view()` | 1.0 | 8 · 0 · 71 | 4 |
+| 7 | 캔버스 그리기: React Flow, 노드 셋, 관계선 층, 단계, 미니맵·범례·확대, 탭 줄, 뷰포트 | 1.25 | 2 · 4 · 27 | 4 |
+| 8 | 오른쪽 패널, 검증 탭, 상태 화면, 접근성, 너비 조절 | 1.5 | 5 · 5 · 63 | 5 |
+| 9 | PWA(매니페스트, SW, 오프라인, 새 버전), 성능 | 1.0 | 1 · 2 · 9 | 6 |
+| 10 | 문서(FR-21)와 마무리 | 0.5 | 0 | 6 |
+| 합 | | 약 10.85 | 42 · 19 · 464 | |
+
+### 단계 0: 기준선과 관문 (리드)
+
+**목표**: 기준선을 확인하고 관문이 헛돌지 않음을 본다. 저장소의 파일은 바뀌지 않는다(이 계획의 커밋은 리드가 단계 0 전에 한다). · **위험**: 🟢 · **분량**: 0.1일
+
+- [ ] 0.1 `bash docs/handoff/web-viewer-gate.sh pre`를 다른 일과 겹치지 않게 돌린다. 테스트 파일 수, 통과 수, 건너뜀 수, `pnpm test`의 초를 7장 "기준선과 단계별 수"에 적는다. `CLAUDE.md`의 값(200, 6,572, 3)과 다르면 관문의 `BASE`를 고친다.
+- [ ] 0.2 `docs/handoff/web-viewer-prior-tests.list`가 기준 커밋의 추적된 테스트 파일 전부인지 본다: `git ls-tree -r --name-only "$(cat docs/handoff/web-viewer-base.txt)" | grep -E '\.(test|dbtest)\.tsx?$' | LC_ALL=C sort | diff - docs/handoff/web-viewer-prior-tests.list`가 비어야 한다(계획 단계에서는 셸을 쓰지 못해 작업 폴더에서 모았다. 204개).
+- [ ] 0.3 헛돌지 않음(하나씩 넣고 관문이 0이 아닌지 본 뒤 되돌린다): `packages/core/src/`에 빈 새 파일, 목록의 테스트 파일 하나에 한 줄, `docs/specs/web-viewer.md`에 한 줄, `packages/web/src/x.ts`에 `'/home/x'`, 계획 밖의 문서(예: `README.md`) 한 줄을 **커밋한 것**, 포트 4311을 연 채(`python3 -m http.server 4311`), `spikes/` 아래 파일 하나의 시각만 바꾼 것(해시는 같아야 하므로 통과)과 한 바이트 바꾼 것(실패. 바로 되돌린다). AC 셈의 자기 시험은 스크립트가 돌 때마다 먼저 돈다. 결과를 7장에 적는다.
+- [ ] 0.4 `docs/handoff/web-viewer-pending-spec.md`를 빈 목록으로 만든다.
+
+**관문**: `pre`와 같다(파일 수와 통과 수가 기준과 정확히 같다).
+
+### 단계 1: 틀
+
+**목표**: `packages/web`이 FR-01의 의존성·스크립트·설정을 갖고, `pnpm build`·`pnpm test`(구성요소 시험 포함)·`pnpm lint`·`pnpm test:e2e`에 들어가며, 빌드한 페이지가 뜬다. CI에 작업 `e2e`가 생긴다. · **위험**: 🟡 · **분량**: 1.0일 · **요구사항**: FR-01 전부, FR-16의 `<html lang="ko">`, FR-20의 CI · **AC**: 없다(AC-27을 먼저)
+
+- [ ] 1.1 **의존성**(이 세 줄로만. 범위 글자는 관문이 그대로 본다):
+  ```bash
+  pnpm --filter @erdmaker/web add @xyflow/react@^13.0.3 react@^19.3.1 react-dom@^19.3.1 zustand@^5.0.15
+  pnpm --filter @erdmaker/web add -D @vitejs/plugin-react@^6.3.0 @types/react@^19.3.3 @types/react-dom@^19.3.0 happy-dom@^21.0.4 @testing-library/react@^16.3.3 @testing-library/dom@^10.4.2 @testing-library/user-event@^14.6.14
+  pnpm add -Dw @playwright/test@^1.65.2 eslint-plugin-react-hooks@^7.1.1
+  ```
+  잠금 파일의 새 이름@판을 분석의 `docs/reference/web-viewer-analysis/lock-delta.txt`(88개)와 견준다. 다른 것이 있으면 그 라이선스를 보고(GPL·AGPL이면 멈춘다) 7장에 적는다. `zustand`가 한 판(React Flow와 같은 것)인지 본다. `pnpm install --frozen-lockfile --offline`이 도는지 본다.
+- [ ] 1.2 **스크립트**: `packages/web`의 `dev`·`build`·`preview`·`typecheck`(FR-01 그대로), 루트의 `test:e2e`(`playwright test -c packages/web --project=e2e`), `test:e2e:perf`(`playwright test -c packages/web --project=perf`).
+- [ ] 1.3 **TypeScript**: `tsconfig.json`에 `jsx: "react-jsx"`, `types: ["vite/client"]`, `exclude: ["src/**/*.test.ts", "src/**/*.test.tsx", "src/testing", "src/fs/testing"]`(`rootDir`·`lib`·`moduleResolution`은 그대로). `tsconfig.test.json`: `extends: "./tsconfig.json"`, `rootDir: "../.."`, `types: ["node", "vite/client"]`, `allowImportingTsExtensions: true`(`noEmit`이므로 된다), `include: ["src", "e2e", "build", "vite.config.ts", "playwright.config.ts"]`, `exclude: []`.
+- [ ] 1.4 **Vite**: `vite.config.ts`에 `base: './'`, `server: { port: 4310, strictPort: true }`, `preview: { port: 4311, strictPort: true }`, `@vitejs/plugin-react`, `build.chunkSizeWarningLimit: 1000`. 예제 플러그인은 단계 2, SW 플러그인은 단계 9.
+- [ ] 1.5 **Vitest**: `vitest.config.ts`에 프로젝트 `web-dom`(분석 3.3의 블록 그대로. `unit`·`perf`는 그대로).
+- [ ] 1.6 **ESLint와 Prettier**: `eslint.config.js`에 `eslint-plugin-react-hooks`의 `configs.flat['recommended-latest']`를 `files: ['packages/web/src/**/*.{ts,tsx}']`로, `packages/web/public/sw.js`에 전역 블록(2장 9), `globalIgnores`에 `packages/web/test-results/**`, `packages/web/playwright-report/**`. `.gitignore`와 `.prettierignore`에 `packages/web/test-results/`, `packages/web/playwright-report/`.
+- [ ] 1.7 **Playwright**: `packages/web/playwright.config.ts`(2장 9. `testDir: 'e2e'`, `use: { channel: 'chromium', baseURL: 'http://localhost:4311/' }`, `webServer: { command: 'pnpm --filter web preview', url: 'http://localhost:4311/', reuseExistingServer: false, timeout: 30_000 }`, 프로젝트 `e2e`(`testIgnore: /perf\.spec\.ts/`)와 `perf`(`testMatch: /perf\.spec\.ts/`)). `pnpm exec playwright install chromium`(이 컴퓨터에 없으면).
+- [ ] 1.8 **CI**: `.github/workflows/ci.yml`의 끝에 작업 `e2e`: `check`와 같은 머리(체크아웃, Node 22, `corepack enable pnpm`, `pnpm install --frozen-lockfile`) 뒤 `pnpm build`, `pnpm exec playwright install --with-deps chromium`, `pnpm test:e2e`. `timeout-minutes: 30`(첫 실행이 느릴 수 있다). 실패 때 산출물 올리기는 넣지 않는다(액션의 판을 이 저장소에서 확인한 적이 없다. 리드가 PR에서 정한다). `test:e2e:perf`는 넣지 않는다.
+- [ ] 1.9 **빈 화면**: `git mv packages/web/src/main.ts packages/web/src/main.tsx`. `index.html`에 `<html lang="ko">`, `<div id="root">`, `<script type="module" src="/src/main.tsx">`. `main.tsx`가 `createRoot`로 `App`을 그린다. `App.tsx`는 임시로 제품 이름 `erdmaker` 하나를 보인다(**임시 1**: 단계 3이 상태에 따른 화면으로 바꾼다). `src/styles.css`에 Design System의 글꼴·바탕(결정 20).
+- [ ] 1.10 **테스트**: `src/package.test.ts` "패키지"(6개 이상): 의존성 다섯과 devDependency 일곱의 키와 범위, 스크립트 넷, `private`·`license`·`type`, 루트의 스크립트 둘, `tsconfig.json`의 `jsx`·`types`. `src/ui/boot.test.tsx` "첫 화면"(2개 이상): happy-dom에서 `App`이 그려지고 오류가 없음, `document.documentElement.lang`을 바꾸지 않음. `e2e/boot.spec.ts` "빌드한 페이지"(2개 이상): `/`가 200이고 `html[lang=ko]`, 콘솔 오류 0.
+- [ ] 1.11 **깨뜨려 확인할 것**: (1) `web-dom` 프로젝트를 빼면 `boot.test.tsx`가 돌지 않아 관문이 파일 수로 실패 (2) react-hooks 블록을 `packages/web/**`로 넓히면 `e2e/` 픽스처가 생기는 단계에서 린트가 실패한다는 것을 7장에 적는다(분석 W8. 지금은 픽스처가 없다).
+- [ ] 1.12 **검증**: `bash docs/handoff/web-viewer-gate.sh 1`. 커밋(`Set up the web package, its tests and the e2e job`). 스테이징: `git add packages/web/package.json packages/web/tsconfig.json packages/web/tsconfig.test.json packages/web/index.html packages/web/vite.config.ts packages/web/playwright.config.ts packages/web/src/main.tsx packages/web/src/main.ts packages/web/src/ui/App.tsx packages/web/src/styles.css packages/web/src/package.test.ts packages/web/src/ui/boot.test.tsx packages/web/e2e/boot.spec.ts package.json pnpm-lock.yaml vitest.config.ts eslint.config.js .gitignore .prettierignore .github/workflows/ci.yml docs/plans/web-viewer.md`.
+
+**관문**: 단계 1부터 의존성·설정의 검사(5장의 8), `pnpm test:e2e`, 파일 하한. 단계 2부터 `pnpm-lock.yaml`은 이 커밋 뒤로 바뀌지 않고, 루트 설정은 커밋하지 않은 변경이 없어야 한다.
+
+### 단계 2: 파일 층 I
+
+**목표**: `createHandleFileSystem`이 부록 A의 줄마다 적힌 대로이고, `probeRoot`가 셋을 가르며, 기억의 키-값 저장소와 예제 번들이 있고, 경계 검사가 선다. · **위험**: 🟢 · **분량**: 1.0일 · **요구사항**: FR-02, FR-04(번들), FR-08(키-값), FR-19 · **AC**: AC-17, AC-26, AC-12(자동 몫) · **독립 리뷰 대상** · **리드 확인**: 2장 7(어댑터를 부르는 길)
+
+- [ ] 2.1 `src/fs/dom.d.ts`: 분석 3.2의 것만(`queryPermission`·`requestPermission`, `FileSystemObserver`와 기록 타입, `getAsFileSystemHandle`, `showDirectoryPicker`).
+- [ ] 2.2 `src/fs/path.ts`: 정규화(FR-02), 연 폴더 밖, 있을 수 없는 경로(4,096자, 32단, NUL, `\`, 255바이트)와 쓰기의 `TypeError` 문구(부록 A의 꼴).
+- [ ] 2.3 `src/fs/handle-fs.ts`: `createHandleFileSystem(root)`. `readText`는 `getFile()` → `arrayBuffer()` → `TextDecoder('utf-8', { ignoreBOM: true })`(`File.text()`를 쓰지 않는다는 주석. 분석 2장 1), `list` 정렬, `writeText`의 부모 만들기·`abort`, `remove`의 종류 먼저 보기, 오류의 바꿈(FR-02 "오류").
+- [ ] 2.4 `src/fs/probe.ts`: `probeRoot(root)`(FR-02 "루트의 생사").
+- [ ] 2.5 `src/state/kv.ts`(인터페이스와 메모리 구현), `src/fs/idb.ts`(2장 12).
+- [ ] 2.6 `src/fs/testing/fake-handle.ts`: 부록 A 끝 문단의 흉내(권한 손잡이, 루트 지우기 손잡이, `size`·`lastModified`, `DOMException`의 `name`).
+- [ ] 2.7 `build/example.ts`와 `vite.config.ts`의 예제 플러그인(2장 10).
+- [ ] 2.8 **테스트**: `src/fs/path.test.ts` "경로"(20개 이상): 코어의 `normalizePath`(상대 경로로 가져온다)와 표본 15개·만든 입력(`''`, `.`, `..`, `a//b`, `./a/../..` 등)에서 같은 답, 한도 다섯의 경계. `src/fs/handle-fs.test.ts` "`AC-17` 어댑터"(40개 이상): 부록 A의 줄마다 하나 이상(가짜 핸들), BOM·CRLF·틀린 바이트의 글. `src/fs/probe.test.ts`(5개 이상): `alive`, `missing`(지운 루트), `denied`(권한 손잡이, `NotAllowedError`), 살아 있는 루트의 없는 하위 폴더는 `alive`. `src/example-bundle.test.ts`(3개 이상): `exampleJson`의 키가 29개이고 코드 단위 순이며 글이 `exampleFiles()`와 바이트까지 같다. `src/boundary.test.ts` "`AC-26`·`AC-12` 경계"(8개 이상. MCP의 것을 베낀다): `src/fs/` 밖의 원본에 금지 이름 열하나가 없음, 원본이 코어에서 `@erdmaker/core`만 가져옴(`@erdmaker/core/node`·상대 경로 없음), `src/testing/`·`src/fs/testing/`을 제품 코드가 가져오지 않음, `git`·`.git`·`isomorphic-git` 없음, `FileSystemAdapter`를 구현하는 것이 `createHandleFileSystem` 하나(AC-12. `readText`·`writeText`·`list`·`remove`를 함께 정의한 객체가 `src/fs/handle-fs.ts` 밖에 없음), 일부러 `src/ui/x.tsx`에 `showDirectoryPicker`를 쓴 글을 검사 함수가 잡음(AC-26).
+- [ ] 2.9 **PW**: `e2e/adapter.spec.ts` "`AC-17` OPFS의 어댑터"(3개 이상): 2장 7의 길로 (1) 예제의 29 파일을 어댑터로 쓰고 읽은 글이 저장소의 글과 같음(시험이 Node에서 읽어 넘긴다) (2) BOM 넷(스펙 7장 1의 바이트)을 `navigator.storage`로 쓰고 어댑터로 읽은 글이 Node의 `readFileSync(…, 'utf8')`과 같음 (3) 거꾸로 만든 이름들의 `list`가 코드 단위 순. 도우미 `e2e/support/opfs.ts`(OPFS에 파일 묶음 쓰기·지우기).
+- [ ] 2.10 **깨뜨려 확인할 것**: (1) `ignoreBOM`을 뺀다 → `handle-fs.test.ts`와 `adapter.spec`의 BOM 사례가 실패 (2) `list`의 정렬을 뺀다 → 둘 다 실패 (3) `probeRoot`가 `NotFoundError`를 `alive`로 → `probe.test.ts` 실패 (4) `src/ui/App.tsx`에 `indexedDB` 한 줄 → `boundary.test.ts` 실패.
+- [ ] 2.11 **검증**: 관문 2. 커밋(`Add the browser file adapter and the boundary check`). 스테이징은 3장 표의 단계 2 파일, `packages/web/vite.config.ts`, `docs/plans/web-viewer.md`.
+
+### 단계 3: 파일 층 II — 감시, 모으기, 여는 길, 시작·안내 화면
+
+**목표**: 감시와 훑기가 거른 신호를 내고, 모으기가 한도대로 다시 읽기를 부르며, 여는 길 넷의 파일 쪽 동작과 권한 절차가 있고, 시작·안내 화면이 저장소의 상태로 그려진다. · **위험**: 🟢 · **분량**: 1.0일 · **요구사항**: FR-03(여는 길, 권한), FR-05, FR-07(감시, 거르기, `errored`, 훑기, 모으기), FR-16(시작·안내), 결정 11 · **AC**: AC-16(AC-09, AC-11을 먼저)
+
+- [ ] 3.1 `src/fs/watch.ts`(2장 13): 거르기 규칙(FR-07. `moved`는 두 경로, `unknown`은 신호), `errored` → `probeRoot` → 잃음/다시 걸기/훑기, 훑기(앞 훑기가 끝난 뒤 3초, 숨겨진 문서면 쉼, 서명 `size`·`lastModified`, 세 이름의 폴더에 들어가지 않음, `.crswap` 안 셈).
+- [ ] 3.2 `src/state/signals.ts`(2장 13): 300 ms·2초, 읽는 동안 온 신호의 줄, `visibilitychange`(보이게 될 때만)·`focus`를 신호 하나로.
+- [ ] 3.3 `src/fs/open.ts`: `isSupported(win)`(결정 11), `pickFolder(win)`(`{ id: 'erdmaker', mode: 'read' }`. `AbortError`는 `null`), `folderFromDrop(items)`(첫 폴더. 파일뿐이면 `'not-folder'`), `copyExample(json, opfsRoot)`(`example-shop/`을 지우고 어댑터의 `writeText`로), `openOpfs(name)`, `checkPermission(handle)`·`requestPermission(handle)`(읽기).
+- [ ] 3.4 `src/state/store.ts`: 상태의 모양(부록 F `state()`의 필드를 담는 것)과 `createAppStore()`. 처음 `status`는 지원 여부에 따라 `unsupported`·`start`.
+- [ ] 3.5 `src/ui/App.tsx`를 `status`에 따라 고르게 바꾸고(**임시 1을 지운다**), `StartScreen.tsx`(제품 이름 22px, 한 줄 설명, `open-folder`, `open-example`, `reopen-folder`, 끌어놓기 안내), `UnsupportedScreen.tsx`(`screen-unsupported`, 버튼 없음), `DropOverlay.tsx`(`drop-overlay`). 버튼은 저장소의 동작을 부른다. 동작은 단계 4가 채우고 그때까지 아무것도 하지 않는다(**임시 2**).
+- [ ] 3.6 **테스트**: `src/fs/watch.test.ts` "`AC-11` 감시와 훑기"(20개 이상. 가짜 감시·가짜 핸들·가짜 시계): 점으로 시작하는 YAML을 고치고 지운 기록이 신호, `.git`·`.erdmaker`·`node_modules` 아래와 `.crswap`은 아님, `moved`의 두 경로, `unknown`, `errored`의 세 갈래(잃음이면 다시 걸지 않음, `alive`면 한 번 다시 걸고 거부되면 훑기), 부록 I.3의 가짜 시계 시험 그대로, 숨겨진 문서는 훑지 않음. `src/state/signals.test.ts` "`AC-11` 모으기"(10개 이상): 300 ms, 2초 상한, 겹친 신호와 `visibilitychange`·`focus`가 다시 읽기 한 번, 읽는 동안 온 신호는 끝난 뒤 한 번 더. `src/fs/open.test.ts`(12개 이상): 지원 판정 넷, `AbortError`, 끌어놓은 것의 첫 폴더와 파일뿐, 예제 복사가 지우고 다시 씀(먼저 있던 파일이 남지 않음), 권한 세 갈래. `src/ui/StartScreen.test.tsx` "`AC-16`·`AC-09` 시작 화면"(8개 이상): 버튼 둘과 안내 줄, 기억한 `picked`의 `prompt`면 `reopen-folder`이고 누르면 `requestPermission`이 그 클릭 처리기 안에서(같은 호출 스택. 대역이 `await` 전에 불렸는지 기록) 한 번, `unsupported`면 `screen-unsupported`만 있고 `button`이 0개, 끌고 들어오는 동안 `drop-overlay`.
+- [ ] 3.7 **PW**: `e2e/unsupported.spec.ts` "`AC-16` 안내 화면"(1개 이상): `showDirectoryPicker`를 지우는 초기 스크립트로 연 페이지에 `screen-unsupported`가 있고 `button`이 0개.
+- [ ] 3.8 **깨뜨려 확인할 것**: (1) 거르기에서 "토막 하나가 `.git`" 대신 "점으로 시작" → `watch.test.ts`의 점 YAML 사례 실패 (2) 다음 훑기를 앞 훑기의 **시작**에서 3초로 → 부록 I.3 사례 실패 (3) 2초 상한을 뺀다 → `signals.test.ts` 실패 (4) `requestPermission`을 `await` 뒤에 부른다 → `StartScreen.test.tsx` 실패.
+- [ ] 3.9 **검증**: 관문 3. 커밋(`Add folder watching, the open paths and the start screens`).
+
+### 단계 4: 컨트롤러 — 열기·읽기·전환, 세대, 다시 읽기, 기억, `window.__erd`
+
+**목표**: 네 길로 연 폴더에서 모델을 고르고 읽고 전환하며, 감시의 신호로 다시 읽고, 세대가 옛 일을 버리고, 기억을 쓰고 되살리며, `window.__erd`가 부록 F의 모양으로 답한다(`view()`만 단계 6까지 빈 값). · **위험**: 🟡 · **분량**: 1.25일 · **요구사항**: FR-03(연 뒤, 기억, 시작할 때, 공용 사전의 판정), FR-04(열기), FR-06, FR-07(다시 읽기, 한도의 바탕, 같으면 그대로, 남는 것, 폴더를 잃음), FR-08, FR-18 · **AC**: AC-08, AC-29(AC-02, AC-11, AC-22, AC-23, AC-24를 먼저) · **독립 리뷰 대상**
+
+- [ ] 4.1 `src/state/controller.ts`(2장 2): 여는 길 넷(세대를 올린 그 자리에서 옛 감시·타이머·기억 쓰기를 물림. FR-08), `findModels` → 모델 고르기(FR-06. 주소는 단계 5가 넘긴다) → `loadModel`·`validateModel`(문제는 `P02` 포함) → `ready`·`no-model`·`model-error`, 모델 전환, 다시 읽기(`probeRoot` 두 번, 300 ms 한 번 더, `reload-error` 띠, 같으면 `reloads`만, 다르면 `revision`, 남는 것과 사라진 것의 처리, `model-moved` 띠, 폴더를 잃음과 `folder-lost` 띠), `whenIdle()`(부록 I.1의 "기다린다" 셋과 두 프레임).
+- [ ] 4.2 세대: `src/state/generation-guard.ts`에 "쥔 세대가 지금 것인가"를 한 곳에 둔다. 컨트롤러의 `await` 뒤 쓰는 자리마다 이것을 거친다(부록 I.1의 표).
+- [ ] 4.3 `src/state/memory.ts`: 부록 C의 `RememberedFolder`·`RememberedState`(직렬화, `version`, 모양이 틀리면 버림), 500 ms 뒤 쓰기, 한 줄로 서고 폴더 세대만 봄, 가리키는 것이 없으면 그 항목만 버림. 모델마다의 이름 기억.
+- [ ] 4.4 `src/state/notices.ts`: 띠의 종류 여섯(`dictionary`, `notation`, `reload-error`, `folder-lost`, `model-moved`, `url`)과 띄우기·닫기. 공용 사전의 판정(모델 폴더 + `dictionaries` 항목을 정규화한 경로가 `..`으로 시작).
+- [ ] 4.5 `src/debug.ts`: `window.__erd`(부록 F). 돌려주는 값은 얼린 사본(`structuredClone` 뒤 깊이 `Object.freeze`). `view()`는 `{ tab: <열린 탭>, nodes: [], edges: [] }`(**임시 3**: 단계 6이 채운다). `openOpfsFolder(name)`는 `src/fs/open.ts`를 거친다.
+- [ ] 4.6 시작 화면의 버튼과 끌어놓기, 시작할 때의 기억한 폴더(FR-03 "시작할 때")를 컨트롤러에 잇는다(**임시 2를 지운다**). `ready`에서는 단계 5까지 모델 이름 한 줄을 보인다(**임시 4**).
+- [ ] 4.7 **테스트**: `src/state/generation.test.ts` "`AC-29` 세대"(8개 이상): 부록 I.2의 G1~G8을 하나씩(미룬 약속 어댑터 `src/testing/deferred-fs.ts`, 메모리 키-값, 가짜 감시·시계·프레임). G3·G4는 키-값의 `folder`·`state`를 단언한다. `src/state/reload.test.ts` "`AC-11`·`AC-24` 다시 읽기"(14개 이상): 같으면 `revision` 그대로 `reloads` +1, 다르면 `revision` +1, 남는 것(탭·선택·필터·이름 설정. 상태에 넣고 본다), 사라진 탭·엔터티·스키마의 처리, 지금 모델의 폴더가 사라지면 첫 모델과 `model-moved` 띠, 읽기 거부 → 300 ms 뒤 한 번 더 → `reload-error` 띠와 앞 모델 그대로, AC-24 (가) 권한 오류(가짜 핸들) → `notice-folder-lost`와 마지막 모델, (나) 루트를 지움 → 같은 띠이고 `status` `ready` 그대로, (다) `model.yaml`을 모두 지움 → `no-model`이고 띠 없음(셋을 따로), 읽는 사이에 루트가 사라짐(두 번째 `probeRoot`). `src/state/controller.test.ts` "`AC-22` 열기와 읽기"(14개 이상): 모델 없음과 `probeRoot`, 모델 고르기의 차례, 깨진 엔터티 파일(그 엔터티 없이 읽히고 오류 수), 깨진 `model.yaml` → `model-error`, `notation: idef1x` → `notation` 띠, 예제를 누를 때마다 처음 상태, 다른 폴더를 열면 앞의 기억을 지움, 기억한 `opfs`는 바로 열고 `picked`는 권한을 봄. `src/state/memory.test.ts` "`AC-02` 기억"(10개 이상): 모델 둘의 탭·열린 탭·필터·탭마다의 이름과 수준이 되살아남, 500 ms, `version` 다름, 모양 틀림, 키-값 거부 → 기억 없이. `src/state/notices.test.ts` "`AC-23` 공용 사전"(6개 이상): 모델 폴더를 연 `../dictionary` → 띠와 적힌 경로, 프로젝트 폴더를 열면 없음(사전 수가 0이 아님), 프로젝트에서도 밖을 가리키면 띠. `src/debug.test.ts`(6개 이상): 이름 여섯과 `version: 1`, 얼린 사본(바꿔도 상태가 그대로), `generation`, `reloads`.
+- [ ] 4.8 **PW**: `e2e/drop.spec.ts` "`AC-08` 끌어놓기"(2개 이상): 임시 폴더의 예제 사본을 CDP로 끌어놓아(`e2e/support/drop.ts`) `state().folder.kind`가 `picked`이고 `status`가 `ready`, 파일만 놓으면 열리지 않음. 도우미 `e2e/support/idle.ts`(`whenIdle`), `e2e/support/poll.ts`(FR-07 한도의 `expect.poll`).
+- [ ] 4.9 **깨뜨려 확인할 것**: (1) 다시 읽기가 쓰기 전에 세대를 보지 않음 → G1 실패 (2) 다른 폴더를 열 때 기억 쓰기를 물리지 않음 → G4 실패 (3) 두 번째 `probeRoot`를 뺌 → `reload.test.ts`의 "읽는 사이에 사라짐" 실패 (4) `whenIdle()`이 모으기 타이머를 기다리지 않음 → G6 실패.
+- [ ] 4.10 **검증**: 관문 4. 커밋(`Add the app controller, generations, reloading and memory`).
+
+### 단계 5: 주소, 화면 틀, 상단 바, 왼쪽 패널, 드러내기
+
+**목표**: 4구역의 틀과 상단 바·알림 띠가 있고, 트리·필터·목록·검색이 돌며, 주소를 읽고 쓰고, 드러내기의 탭·이름 설정·필터·선택이 정해진다(가운데 두기는 단계 7). · **위험**: 🟢 · **분량**: 1.25일 · **요구사항**: FR-09, FR-10(오른쪽 패널 안과 너비 조절 빼고), FR-11, FR-14(드러내기 1~3과 선택), FR-12(선택이 그려진 상자만: 상태 쪽) · **AC**: AC-02, AC-03, AC-09, AC-23(AC-04, AC-15, AC-21, AC-28을 먼저)
+
+- [ ] 5.1 `src/state/url.ts`: 부록 B의 문법(`!'()*`, 끝의 `/` 하나, 틀린 인코딩), 읽기·쓰기(`replaceState`, 폴더가 열리기 전에는 간직), `hashchange`. 전체 탭의 `'*'` ↔ `/all`(2장 6).
+- [ ] 5.2 `src/state/reveal.ts`: FR-14 드러내기 1~3과 선택, "가운데에 두기" 요청(배율 `max(지금, 0.5)`, 주소면 1)을 상태에 남긴다(단계 7이 받는다). 주소의 `table`과 목록·검색이 이것을 부른다. 선택이 그려지지 않게 되면 푼다(FR-12).
+- [ ] 5.3 `src/view/tree.ts`(FR-11 순서, 필터를 거친 수), `src/view/filter.ts`(항목, 거르기, 보임 여부), `src/view/search.ts`(NFC·소문자·부분 일치·차례·50건), `src/view/names.ts`(보이는 이름, 범위 표시).
+- [ ] 5.4 `src/ui/Shell.tsx`(`app-shell`, `top-bar`, `left-panel`, `canvas-region`, `right-panel`. 오른쪽 패널의 안은 단계 8, 캔버스 자리는 단계 7까지 열린 탭 이름 한 줄. **임시 4를 지운다**, **임시 5**), `TopBar.tsx`(부록 D의 상단 바 셋째 줄까지: `model-select`/`model-name`, `folder-name`, `open-other-folder`, 이름·수준 `radiogroup`, `focus-search`(`Ctrl+K`, `/`), `fit-view`(단계 7까지 아무것도 하지 않음. **임시 6**), `issues-button`(오류 n·경고 n·"문제 없음". 오른쪽 패널 탭을 바꾸는 상태만), `sync-status`), `Notices.tsx`(`role="status"`, 닫기, `dictionary`·`folder-lost`의 `-action`), `LeftPanel.tsx`와 `SchemaFilter`·`Tree`(`role="tree"`, `aria-expanded`, `aria-selected`)·`SearchBox`(`Escape`)·`EntityList`(`<button>` 44px, `data-selected`).
+- [ ] 5.5 탭의 상태(열기, 닫기, 열린 탭, 마지막 하나는 닫지 못함)와 기본 탭(FR-08). 탭 줄의 화면은 단계 7.
+- [ ] 5.6 **테스트**: `src/state/url.test.ts` "`AC-15` 주소"(25개 이상): 부록 B의 표 줄마다, 왕복 표본 `models/shop!()*'`, 빈 것 셋, 틀린 주소 넷, 쓰는 꼴(언제나 `view`), 폴더 전에는 간직. `src/state/reveal.test.ts` "`AC-28`·`AC-15` 드러내기"(12개 이상): `product_tag`(논리명 → 물리명으로, 기억도), 논리 전용 엔터티를 더한 사본(물리명 → 논리명), `order`는 그대로, 주어진 탭·열린 탭·첫 영역(`entities`만)·전체의 차례, 바깥 상자로 가진 탭(`party/table/order`), 갖지 않는 탭(`party/table/product`), 필터 풀기. `src/view/tree.test.ts` "`AC-03` 트리"(6개 이상): 예제의 순서와 이름, `order`가 같은·없는·묶음 없는 것을 섞은 모델, "묶음 없음", 필터를 거친 수. `src/view/filter.test.ts`(6개 이상. AC 번호는 단계 7에서 단다): 항목(스키마 없음 포함), 예제에는 없음, 목록·검색·트리의 수가 거른 것. `src/view/search.test.ts` "`AC-21` 검색"(10개 이상): `주문`의 차례, 같은 것 → 앞이 같은 것 → 나머지, 엔터티 먼저, NFC(조합형 한글), 50건과 나머지 수(합성 엔터티 60개). 구성요소: `Shell.test.tsx`(4개 이상), `TopBar.test.tsx`(8개 이상: 모델 하나·둘, 라디오가 열린 탭의 값, `issues-button`의 글 셋, 단축키), `LeftPanel.test.tsx`(10개 이상: `tree-*`, `schema-filter`(스키마 둘인 모델. 예제는 없음), `search-*` 다섯 상태, `entity-row-*`), `Notices.test.tsx`(6개 이상: 종류마다 `notice-<종류>`·`-close`, `-action`은 둘에만).
+- [ ] 5.7 **PW**: `e2e/tree.spec.ts` "`AC-03`"(2개 이상): 예제 트리의 글과 순서, 누르면 탭 하나·다시 눌러도 하나. `e2e/models.spec.ts` "`AC-02`"(1개 이상): OPFS에 모델 둘(`a`, `b`. 예제 사본 둘)을 쓰고 부록 그대로 → 새로고침 → `a`, 다시 `b`로 가면 탭 둘과 열린 탭(진짜 IndexedDB). `e2e/reopen.spec.ts` "`AC-09`"(2개 이상): OPFS 폴더를 연 뒤 새로고침하면 고르지 않고 같은 모델·탭, 주소가 없을 때와 있을 때. `e2e/dictionary.spec.ts` "`AC-23`"(2개 이상): 모델 폴더를 열면 `notice-dictionary`, 프로젝트 폴더를 열면 없고 `model()`의 사전 수가 0이 아님.
+- [ ] 5.8 **깨뜨려 확인할 것**: (1) 드러내기의 첫 영역을 바깥 상자까지 셈 → `reveal.test.ts`의 `table/order`가 `party`로 가 실패 (2) 검색의 NFC를 뺌 → 조합형 사례 실패 (3) 주소 문법에서 `!'()*`를 뺌 → 왕복 표본 실패 (4) 기억의 쓰기가 탭을 빠뜨림 → `models.spec` 실패.
+- [ ] 5.9 **검증**: 관문 5. 커밋(`Add the address, the frame, the top bar and the left panel`).
+
+### 단계 6: 캔버스의 계산
+
+**목표**: `src/view/`의 순수 함수가 열린 탭의 노드와 엣지(부록 F의 `view()`)를 내고, 부록 E의 기하가 예제의 수 그대로다. DOM이 없다. · **위험**: 🟢 · **분량**: 1.0일 · **요구사항**: FR-12(대상, 자리, 크기, 머리, 속성 줄), FR-13(대상, 선의 종류, 길, 끝 기호, 서브타입), FR-14(고르기의 타일 셈), FR-18(`view()`), 결정 6·18·19 · **AC**: 없다(AC-01, AC-04, AC-14, AC-18~AC-20을 먼저) · **독립 리뷰 대상**
+
+- [ ] 6.1 `boxes.ts`(대상: 영역·전체, 필터, 범위. 높이 `32 + 줄 × 24 (+1)`, 너비 `width`·196, `color`, 머리 글, 줄의 차례와 키 표시), `types.ts`(`typeText`. 부록 E.1. `dbms`는 첫 `targets`나 `''`), `grid.ts`(부록 E.2), `ghosts.ts`(부록 E.3), `routes.ts`(부록 E.4의 1~6. 반올림, 꺾임점 있는 선의 빈 자리, 재귀, `stroke-dashoffset`), `markers.ts`(부록 E.5. 관계마다 `d` 하나), `subtype.ts`(부록 E.6), `cull.ts`(부록 E.7의 타일 한 변·화면 사각형·길 사각형 40), `view.ts`(`buildView(model, tabState)` → 부록 F `view()`. 서브타입 선 ID `<서브타입 id>:<멤버 엔터티 id | super>`).
+- [ ] 6.2 `src/debug.ts`의 `view()`가 `buildView`를 부른다(**임시 3을 지운다**).
+- [ ] 6.3 **테스트**: `src/view/nodes.test.ts` "`AC-01`·`AC-18`·`AC-19` 노드와 엣지"(20개 이상. 예제의 세 영역과 전체): `sales` 상자 다섯의 자리와 `order` 너비 240, `order_bills_to`의 길 `(236, 380) → (520, 380) → (520, 217)`, `order_ships_to`의 `(236, 406) → (308, 406) → (308, 158) → (380, 158)`, `party`의 격자(`y2 = 249`), 선의 종류와 선분 수, `party`의 서브타입 선 셋, `catalog`의 범위(논리명에 `product_tag` 없고 `product_has_tag` 있음, 물리명은 반대), `order`의 `key` 줄 넷·`entity` 0, `주문` ↔ `ORDERS`, 논리명의 `order`에 `created_at` 없음·물리명에 `total_amt` 없음, 높이 `address` 129·`order` 177. `types.test.ts`(8개 이상): 부록 E.1의 네 줄, `targets`를 뺀 사본에서 물리명 = 논리 타입 표기, 예제 `order`의 `postgresql`(분석 4.1의 값). `grid.test.ts`(4개 이상): 열 수, 줄 높이, 일부만 놓인 배치. `ghosts.test.ts` "`AC-20` 바깥 상자"(6개 이상): `sales`의 넷(논리 `tag`, 물리 `product_tag`)과 `x = 1060`, `y` 40·120·200·280, 전체 탭에는 없음, 필터와 범위. `routes.test.ts`(12개 이상): 변 고르기 셋, 나누기의 두 열쇠(서브타입 선 포함, 분석 W13의 `customer` 아래 변), 꺾임점의 빈 자리, 직각 두·세 토막, `right`·`right`, 재귀 네 토막, 대시 이어짐. `markers.test.ts`(8개 이상): 기호 다섯과 조합, `exactly`의 글, 다대다. `subtype.test.ts`(5개 이상): 기호 자리, 묶음 둘의 44, 밑줄 셋, 판별 속성. `cull.test.ts`(8개 이상): 타일 한 변(배율 1, 0.4, 0.05), 부록 E.7 (a)(b)(c)의 길이 화면 사각형과 겹침, 타일 열쇠가 같은 화면 이동에서 그대로.
+- [ ] 6.4 **깨뜨려 확인할 것**: (1) 꺾임점 있는 선을 `n`에서 뺌 → `(236, 406)` 사례 실패 (2) 바깥 상자의 간격을 48로 → `ghosts.test.ts` 실패 (3) `resolveType`의 셋째 인자를 뺌 → 타입 검사(`pnpm lint`)가 실패 (4) 길의 사각형을 끝 상자로만 → `cull.test.ts`의 (a) 실패.
+- [ ] 6.5 **검증**: 관문 6. 커밋(`Compute the canvas nodes, routes and markers`).
+
+### 단계 7: 캔버스 그리기
+
+**목표**: React Flow가 상자를, 뷰포트 안의 우리 SVG 층이 관계선과 서브타입 선을 그리고, 단계·미니맵·범례·확대 버튼·탭 줄·탭마다의 뷰포트·화면 맞춤·드러내기의 가운데 두기가 돈다. · **위험**: 🟡 · **분량**: 1.25일 · **요구사항**: FR-12(탭 줄, 선택), FR-13(선 그리기, 범례), FR-14 전부, FR-18(`whenIdle`의 두 프레임) · **AC**: AC-01, AC-04, AC-14, AC-18, AC-19(AC-20, AC-25를 먼저) · **리드 확인**: 2장 8(성능 표시)
+
+- [ ] 7.1 `Canvas.tsx`(FR-14의 설정. `nodesDraggable={false}`, 잇기 없음, `Handle` 없음, 엣지 없음, `Background` 점 20px, `MiniMap`(`minimap`), "React Flow" 표시 그대로(결정 26), `data-testid="canvas"`와 `data-tier`), `EntityNode`·`GhostNode`·`SubtypeNode`(`node-<id>`, `node-<id>-attr-<속성>`, `ghost-<id>`, `subtype-<id>`. 단계별 글, `data-selected`, 선택 고리), `RelationshipLayer.tsx`(부록 E.7: `ViewportPortal` 안의 `<svg data-testid="relationships">`, 선마다 `memo`, 타일 열쇠 선택자, 단계 선택자, 선택에 닿은 선은 강조색), `Legend.tsx`(`legend`, `legend-toggle`), `ZoomButtons.tsx`(`zoom-in`, `zoom-out`, `aria-label`).
+- [ ] 7.2 `src/state/viewport.ts`: 단계 선택자(0.5, 0.3), 탭마다의 뷰포트(세션), 처음 열 때 화면 맞춤, 드러내기의 가운데 두기를 받음, `fit-view`(**임시 6을 지운다**).
+- [ ] 7.3 `TabBar.tsx`(`tab-bar`, `tab-all`, `tab-area-<id>`, `-close`, `role="tablist"`, 화살표, 마지막은 닫지 못함). 캔버스 자리(**임시 5를 지운다**).
+- [ ] 7.4 `whenIdle()`의 두 프레임을 캔버스가 그린 뒤로(부록 I.1), 성능 표시(2장 8).
+- [ ] 7.5 **테스트**: `src/ui/TabBar.test.tsx`(6개 이상), `src/state/viewport.test.ts`(6개 이상: 단계의 경계 0.5·0.3, 탭을 바꿨다 돌아오면 뷰포트, 처음 열 때만 맞춤, 드러내기의 배율). `src/view/filter.test.ts`에 `view()`의 필터 사례를 더하고 이름에 `AC-04`를 단다(스키마 둘인 합성 모델의 작은 판. 한쪽 끝이 가려진 관계 없음, 서브타입 기호의 남은 멤버).
+- [ ] 7.6 **PW**: `e2e/example.spec.ts` "`AC-01`"(2개 이상): 예제를 열어 `model().manifest.data.id`, `state().model`, 트리 셋, `layouts` 둘, `sales`·`party`의 `view()` 값, 문제 0. `e2e/canvas.spec.ts` "`AC-18`·`AC-19`·`AC-20`·`AC-25` 캔버스"(6개 이상): `order_ships_to`의 `<g>` 안 대시 `<path>`들과 `order_contains_item`의 대시 없는 `<path>`, `party`의 서브타입 기호와 선 셋, `catalog`의 범위 둘, 수준 `key`·`entity`와 이름 전환의 DOM, 바깥 상자 넷을 누르면 선택(AC-20의 링크는 단계 8에서 더한다), 부록 D의 "PW" 줄 전부(단계 `head`·`box`와 `entity`에서 없음, 전체 탭에 `ghost-*` 없음, `edge-<id>` 안의 `<path>` 수가 단계마다). `e2e/structure.spec.ts` "`AC-14` 구조"(5개: 가~마. 363 테이블은 `e2e/support/big.ts`, (마)는 `e2e/support/scenes.ts`가 OPFS에 쓴 작은 모델 셋). `e2e/filter.spec.ts` "`AC-04`"(2개 이상): 스키마 둘 합성 모델(`syntheticSchema(SYNTHETIC_SEED, 363, 2)`)에서 한 스키마 → 목록·검색·`view()`가 그 스키마뿐이고 가려진 관계 없음, "전체 스키마" → 처음과 같음, 예제에 `schema-filter` 없음.
+- [ ] 7.7 **깨뜨려 확인할 것**: (1) 비식별 선을 `d` 하나로 → 구조 (가) 실패 (2) 단계 선택자 대신 배율 전체를 구독 → 성능은 단계 9가 보지만 구조 (나)는 그대로일 수 있음을 7장에 적는다 (3) 관계선 층의 고르기를 끝 상자 사각형으로 → 구조 (마) 실패 (4) `onlyRenderVisibleElements`를 끔 → 구조 (다) 실패.
+- [ ] 7.8 **검증**: 관문 7. 커밋(`Draw the read-only canvas`).
+
+### 단계 8: 오른쪽 패널, 검증 탭, 상태 화면, 접근성
+
+**목표**: 오른쪽 패널의 속성·검증 탭과 너비 조절, 상태 화면 전부, 명암·키보드·크기가 스펙대로이고, 감시·주소·검색·깨진 모델의 끝에서 끝 시험이 돈다. · **위험**: 🟡 · **분량**: 1.5일 · **요구사항**: FR-10(오른쪽 너비, 문제 수 버튼이 검증 탭으로), FR-15, FR-16, FR-07(PW 한도) · **AC**: AC-11, AC-15, AC-20, AC-21, AC-22, AC-24, AC-25, AC-28
+
+- [ ] 8.1 `src/ui/right/`: `RightPanel`(`panel-tab-attributes`·`panel-tab-issues`, `role="tablist"`), `AttributesTab`(`entity-empty`, `entity-header`, `entity-area-link-<id>`(드러내기), `attr-table`(`<th scope="col">`, `attr-row-<id>`, `data-highlighted`, 타입 칸 두 줄), `key-list`, `relationship-list`·`relationship-row-<id>`(드러내기)), `IssuesTab`(`issue-list`, `issue-row-<n>`, `issue-more`, `issue-empty`. 오류 먼저, 200건), `Resizer`(`right-panel-resizer`, `role="separator"`, 320~720, 화살표 16px, 기억).
+- [ ] 8.2 `src/ui/screens/`: `screen-loading`(200 ms), `screen-no-model`, `screen-model-error`, `canvas-empty`·`clear-filter`, `screen-error`(오류 경계, 500자, "다시 읽기").
+- [ ] 8.3 `src/ui/theme.ts`(Design System의 밝은 테마 값), 초점 고리 2px, 크기(36~40, 44), 아이콘 버튼의 `aria-label`.
+- [ ] 8.4 **테스트**: `src/ui/RightPanel.test.tsx`(12개 이상: `order`의 속성 일곱과 열 여섯, `논리`·`물리` 표시, 타입 칸, 키 목록(AK·IE가 있는 엔터티), 관계 목록, 링크를 누르면 드러내기), `src/ui/IssuesTab.test.tsx`(5개 이상: 차례, 줄의 꼴, 200건과 나머지, 문제 없음), `src/ui/Screens.test.tsx` "`AC-24` 상태 화면"(8개 이상: 화면 여섯, 200 ms 안이면 읽는 중이 안 보임, `folder-lost`에서도 마지막 모델과 띠, 빈 탭과 필터 풀기), `src/ui/testids.test.tsx` "`AC-25` data-testid"(15개 이상: 부록 D에서 확인이 "구성요소"인 줄마다 그 상태를 만들어 모두 있는지. 줄의 목록을 시험 안에 표로 옮겨 적는다), `src/ui/contrast.test.ts` "`AC-25` 명암"(3개 이상: 쓰는 색 쌍마다 4.5 이상. WCAG 상대 휘도 공식).
+- [ ] 8.5 **PW**: `e2e/url.spec.ts` "`AC-15`·`AC-28` 주소"(4개 이상): `table/order`(선택, `node-order`, 표의 일곱), `area/catalog`, `area/party/table/order`(바깥 상자), 새 세션의 `table/product_tag`(물리명 보기와 새로고침 뒤 기억), 논리 전용 엔터티를 더한 사본. `e2e/search.spec.ts` "`AC-21`·`AC-28` 검색"(3개 이상): `주문`의 차례, 363 테이블의 흔한 낱말 50건과 `search-more`, 속성 결과 → 선택과 `data-highlighted`, `product_tag`를 검색으로. `e2e/watch.spec.ts` "`AC-11`·`AC-24` 밖에서 고치기"(8개 이상): OPFS(시험이 직접 쓴다)와 끌어놓은 임시 폴더(Node가 고친다) 각각 (가)~(라), 무시하는 폴더 셋(`reloads` 그대로), 같은 내용(`revision` 그대로), 탐색 수 0과 탭·선택·뷰포트 그대로, 훑기(`FileSystemObserver`를 지운 페이지, 한도 8초), AC-24 (나)(다)(OPFS). 단언은 `e2e/support/poll.ts`의 되풀이(감시 3초, 훑기 8초). `e2e/broken.spec.ts` "`AC-22`"(2개 이상): 엔터티 파일을 어긋나게 → 그 엔터티 없이, `issues-button`의 오류 수, 검증 탭의 줄. `model.yaml`을 깸 → `screen-model-error`. 고치면 돌아옴. `e2e/a11y.spec.ts` "`AC-25` 접근성"(3개 이상): 목록 줄·탭·트리 줄의 높이 44 이상, Tab으로 닿는 대상의 초점 고리, `aria-label`. `e2e/canvas.spec.ts`에 AC-20의 주제영역 링크 사례를 더한다.
+- [ ] 8.6 **깨뜨려 확인할 것**: (1) 감시의 모으기를 1초로 → `watch.spec`은 통과할 수 있으나 `signals.test.ts`가 실패(둘이 다른 것을 본다는 확인) (2) 오류 경계를 뺌 → `Screens.test.tsx` 실패 (3) 목록 줄을 40px로 → `a11y.spec` 실패 (4) 속성 표가 이름 설정을 따름 → `RightPanel.test.tsx` 실패.
+- [ ] 8.7 **검증**: 관문 8. 커밋(`Add the right panel, the state screens and accessibility`).
+
+### 단계 9: PWA와 성능
+
+**목표**: 설치할 수 있고 오프라인에서 열리며, 새 빌드가 새 캐시로 갈아타고, 363 테이블이 예산 안이다. · **위험**: 🟠(서비스 워커는 배포 뒤 되돌리기 어렵다. 배포는 이 기능에 없다) · **분량**: 1.0일 · **요구사항**: FR-17, FR-20(성능) · **AC**: AC-05, AC-06, AC-13, AC-30 · **독립 리뷰 대상**
+
+- [ ] 9.1 `public/manifest.webmanifest`(FR-17 그대로. `id` 없음), 아이콘 192·512(단색 바탕의 글자. 우리가 만든 PNG), `index.html`의 매니페스트 링크와 `theme-color`.
+- [ ] 9.2 `public/sw.js`(틀. 약 40줄: `install`에서 `new Request(경로, { cache: 'reload' })`로 받아 `erdmaker-<버전>`에 넣고 `skipWaiting()`, `activate`에서 다른 `erdmaker-*`를 지우고 `clients.claim()`, `fetch`는 같은 출처 `GET`만, 탐색은 `./`, 나머지는 `cache.match(request, { ignoreVary: true })` 먼저), `build/sw.ts`(`precacheVersion`, `writeServiceWorker(dist, 틀)`: 목록은 `sw.js`를 뺀 산출물 전부, `index.html`은 `./`), `vite.config.ts`의 SW 플러그인(`apply: 'build'`, `closeBundle`), `src/pwa.ts`(2장 11).
+- [ ] 9.3 **테스트**: `src/pwa-build.test.ts` "`AC-30` 버전"(5개 이상): 내용 한 바이트만 달라도 다른 값, 경로가 달라도 다른 값, 차례와 무관, 임시 폴더의 가짜 `dist`에서 `writeServiceWorker`가 자리 표시를 모두 바꾸고 목록에 `sw.js`가 없고 `./`가 있음, 같은 입력이면 같은 `sw.js`.
+- [ ] 9.4 **PW**: `e2e/pwa.spec.ts` "`AC-05`·`AC-06`·`AC-30` PWA"(3개 이상): 설치 가능 검사(본 페이지 `["in-incognito"]`, `serviceWorkers: 'block'` 컨텍스트의 대조 페이지 `["in-incognito", "no-manifest"]`, 같은 컨텍스트의 본 페이지 `["in-incognito"]`), 오프라인(한 번 연 뒤 `setOffline(true)`, 새 페이지 `#/m/./table/order`가 200이고 예제가 열리며 `order` 선택. 6장 3의 처리), 새 버전(`e2e/support/static.ts`: `dist` 사본, `Cache-Control: max-age=600`, 기준 경로를 고를 수 있음. 부록 G.2 그대로, 한도 10초). `e2e/perf.spec.ts` "`AC-13` 성능"(프로젝트 `perf`. 1개 이상): FR-20의 절차, 3회의 중앙값, 넘으면 한 번 더, 잰 값을 모두 출력, `e2e/perf/`의 `summarize`와 입력 넷.
+- [ ] 9.5 **깨뜨려 확인할 것**: (1) `install`에서 `cache: 'reload'`를 뺌 → 새 버전 시험 실패(분석에서 재현됨) (2) 버전을 경로만으로 → `pwa-build.test.ts`와 새 버전 시험 실패 (3) 매니페스트에 `id: "./"` → 관문의 매니페스트 검사 실패.
+- [ ] 9.6 **검증**: 관문 9(성능까지 돈다. 다른 일과 겹치지 않게). 잰 값(3회와 중앙값)을 7장에 적고 리드에게 넘긴다(결정 기록). 커밋(`Make the viewer an installable offline app and measure it`). 관문이 단계 9의 수를 `docs/handoff/web-viewer-stage9-counts.json`에 적는다.
+
+### 단계 10: 문서와 마무리
+
+**목표**: FR-21의 문서가 구현을 따른다. · **위험**: 🟢 · **분량**: 0.5일 · **요구사항**: FR-21 · **AC**: AC-27
+
+- [ ] 10.1 `CLAUDE.md`: FR-21의 다섯 곳(지금 상태의 `web`, 기술 스택 표, 명령(`pnpm --filter web dev`, `test:e2e`, `test:e2e:perf`, `pnpm exec playwright install chromium`, 포트 4310·4311과 `strictPort`, 새 `pnpm test` 시간과 파일 수, CI 작업 셋), Test Environment(`open-example`, P3 풀림, 예제의 관계 수), Design System(F09가 넣은 것과 뒤 기능의 것)). "채택 여부는 … 판정 뒤에 확정한다"를 지운다.
+- [ ] 10.2 `docs/planning.md`(3.7, 5.2, 5.3 표, 6장 주소, 7.3), `docs/stage1-backlog.md`(F09 상태, 첫날의 결과, P3·P4, 진행 기록, F10·F11·F12·F14로 넘긴 것). `docs/format-v0.md`는 고치지 않는다.
+- [ ] 10.3 7장을 채운다(단계별 수, 시간, 정한 세부, 임시 동작이 모두 지워졌는지).
+- [ ] 10.4 **검증**: 관문 10. 커밋(`Document the web viewer`).
+
+### 병합 전 (리드)
+
+- [ ] R.1 `agent-browser` 시나리오 S1~S8(부록 G.1, 개발 서버 4310. 관문과 겹치지 않게)과 디자인 리뷰(Design System 대조, S3의 찍은 화면). 고칠 것이 나오면 커밋하고 관문 10을 다시.
+- [ ] R.2 사람 확인 H1~H5(사용자와 실제 Chrome 정식판. 가능하면 Edge). AC-07, AC-10을 닫는다. 결정 기록에 브라우저 판·OS·결과.
+- [ ] R.3 결정 기록: 성능 3회 값(AC-13), 구현한 길로 잰 관계선 비용, 브라우저의 `loadModel` 값, CI의 설치 가능 검사 결과(AC-05. 다르면 스펙 7장 5대로 좁힌다), `pending-spec`의 답을 스펙에 옮긴 것.
+- [ ] R.4 Codex 마지막 리뷰, PR, CI 작업 셋(`check`, `db`, `e2e`) 통과, 스쿼시 병합.
+
+## 5. 품질 관문
+
+### 관문 스크립트
+
+`docs/handoff/web-viewer-gate.sh`(올리지 않는 폴더. 리드가 `pre`를 돌려 고친다). 쓰기: `bash docs/handoff/web-viewer-gate.sh <pre|0-10>`. 보는 것:
+
+| # | 무엇 | 단계 |
+| --- | --- | --- |
+| 0 | 다른 vitest·playwright 실행이 없고 포트 4310·4311이 비어 있다(`GATE_ALLOW_BUSY=1`이면 앞의 것만 넘긴다) | 전부 |
+| 1 | 브랜치 `feature/web-viewer`, 기준 커밋과 스펙 커밋이 있고 차례가 맞다 | 전부 |
+| 2 | 고정한 문서: 스펙·부록·분석 셋·`format-v0.md`는 언제나, `CLAUDE.md`·`planning.md`·`stage1-backlog.md`는 단계 10 전까지 스펙 커밋 그대로 | 전부 |
+| 3 | 고치지 않는 경로(`packages/core`·`cli`·`mcp`, `format`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `vitest.db.config.ts`, `docker-compose.test.yml`)가 기준과 같고 추적되지 않는 새 파일도 없다. 단계 1 전에는 `packages/web`과 루트 설정 일곱도 | 전부 |
+| 4 | 앞 기능의 테스트 204개(`web-viewer-prior-tests.list`)가 기준에 있고 바뀌지 않았다 | 전부 |
+| 5 | 계획 밖의 변경이 없다(커밋·색인·작업 폴더·추적되지 않는 것. 이름 바꾸기는 둘 다). 허용: 계획·결정 기록, 단계 1부터 `packages/web/`과 루트 설정 일곱, 단계 10에 문서 셋 | 전부 |
+| 6 | `spikes/`를 추적·스테이징하지 않고 해시가 그대로 | 전부 |
+| 7 | `packages/web`과 바뀐 루트 설정에 로컬 경로와 `spikes`라는 글이 없다(무늬의 자기 시험 먼저) | 전부 |
+| 8 | 의존성(키와 범위 글자), 루트 `package.json`이 기준 + 둘, 잠금의 판과 없어야 할 것, `zustand` 한 판, 잠금은 단계 1 커밋 하나에서만, 단계 2부터 루트 설정의 커밋하지 않은 변경 없음, 설정의 글(Vitest, ESLint, 무시 목록, Playwright, Vite, tsconfig, CI의 `check`·`db`가 기준 그대로이고 `e2e`가 끝에 있음), 오프라인 설치 | 1~ |
+| 9 | 빌드, `pnpm test`(JSON 보고서), 린트, `validate:format`, `dist`에 시험 파일 없음 | 전부 |
+| 10 | `dist/example-shop.json`이 예제 29 파일 그대로(2~), 매니페스트·`sw.js`·`index.html`(9~) | 2~ |
+| 11 | `pnpm test:e2e`(JSON 보고서, 건너뜀·실패·flaky 0)(1~), `pnpm test:e2e:perf`(9~) | 1~ |
+| 12 | 수: 파일마다의 하한, 단계의 합, AC마다 그 파일의 태그(셈기의 자기 시험 먼저), 단계 9의 수를 적고 단계 10이 줄지 않음 | 전부 |
+| 13 | 문서(FR-21) | 10 |
+
+파일 표와 AC 표는 스크립트 안(`counts.cjs`)에 있고 이 계획의 1장·4장과 같다. 고치면 둘을 함께 고친다.
+
+### 시간
+
+기준은 리드의 `pre`다. 아래는 목표이고 단계 4·8에서 겹치지 않게 재어 7장에 적는다.
+
+| 무엇 | 목표 |
+| --- | --- |
+| `pnpm test`에 더하는 시간 | +15초 이하(웹 파일 42개. 메모리 어댑터와 예제만) |
+| `pnpm test:e2e` | 단계 8에서 약 2~3분(파일 18개 × 2~8초 + 서버 1초). 새 파일의 첫 실행은 2.3분까지 걸린 적이 있다 |
+| `pnpm test:e2e:perf` | 약 2~4분(363 테이블 3회, 넘으면 한 번 더) |
+| 관문 한 번 | 단계 1~8 약 7~9분, 단계 9·10 약 10~13분 |
+
+### AC별 확인 (단계 10)
+
+| AC | 확인 |
+| --- | --- |
+| AC-01~AC-06, AC-08, AC-09, AC-11~AC-26, AC-28~AC-30 | 관문 `stage=10`의 12: AC마다 **그 AC에 적힌 파일마다** 이름에 `AC-<nn>`을 담은 통과 테스트(AC-14는 5, AC-29는 8 이상), 다른 웹 파일에 붙은 태그 없음, 단계 9의 수보다 줄지 않음 |
+| AC-07, AC-10 | 사람(부록 H4, H1·H2). 4장 R.2 |
+| AC-12의 나머지 | 리드가 모든 PW 파일과 AB 시나리오의 들어가는 길을 읽어 본다(R.1) |
+| AC-13 | 관문 9·10의 `perf`와 결정 기록의 값(R.3) |
+| AC-27 | 관문 10의 3(`git diff --stat main -- packages/core packages/cli packages/mcp`와 같은 뜻)과 CI `check` |
+
+## 6. 위험과 대응
+
+| # | 위험 | 가능성 | 대응 |
+| --- | --- | --- | --- |
+| 1 | **CI의 `e2e`를 돌려 본 적이 없다**(설치 가능 검사, 브라우저 설치, 첫 실행 시간) | 중간 | 단계 1에서 작업을 만들고 리드가 PR 초안을 일찍 올려 한 번 돌린다. 설치 가능 검사가 다르면 스펙 7장 5대로 AC-05의 단언을 좁힌다(리드 판단). `timeout-minutes: 30` |
+| 2 | **밖에서 고친 것의 시험이 흔들린다**(감시 3초·훑기 8초, WSL의 파일 시스템) | 중간 | 단언은 한도까지 되풀이(`expect.poll`). 시간의 성질(모으기, 훑기의 주기)은 단위의 가짜 시계가 본다. 흔들리면 한도를 늘리지 말고 원인을 7장에 적고 묻는다 |
+| 3 | **성능 예산을 넘는다**(구현한 길, 2px, 선택 강조, 변 나누기는 재지 않았다) | 낮음~중간 | 단계 7의 구조 시험이 조건 셋을 지킨다. 단계 9에서 넘으면 단계 선택자·타일 열쇠 구독을 먼저 본다. 예산은 바꾸지 않는다 |
+| 4 | **React Compiler 규칙**(`set-state-in-effect`, `refs`, `purity` 등 대부분 `error`)이 흔한 꼴을 막는다 | 중간 | 상태는 zustand 선택자로, 효과 안의 `setState` 대신 저장소의 동작으로. 규칙을 끄지 않는다. 막히면 7장에 적고 묻는다 |
+| 5 | **Playwright 첫 실행이 2.3분**, 관문이 길다 | 높음 | 관문 하나에 두 번 돌리지 않는다. 시간을 7장에 적는다. CI 한도 30분 |
+| 6 | **세대의 구멍**: `await` 뒤 쓰는 자리를 하나 빠뜨린다 | 중간 | 2장 2·4.2의 한 곳 거치기. 부록 I.2의 여덟과 리뷰어의 독립 재작성(단계 4) |
+| 7 | **happy-dom의 빈 곳**(`indexedDB`, OPFS, 측정 없음) | 낮음 | 키-값 주입(2장 12), 캔버스 대역(2장 5). 진짜는 PW |
+| 8 | **서비스 워커가 개발을 방해한다**(미리보기 4311에 옛 워커) | 중간 | Playwright는 비영속 컨텍스트라 매번 새것이다. 사람이 4311을 쓴 뒤에는 개발자 도구에서 워커를 지운다(10.1에 적는다). 개발 서버에서는 등록하지 않는다 |
+| 9 | **잠금 파일이 크다**(+827줄, 린트 전용 babel 열) | 낮음 | 분석 7장: 7.1.1 그대로. 관문이 단계 1 커밋 하나에서만 바뀌는지 본다 |
+| 10 | **관문 스크립트를 돌려 보지 않았다**(계획 단계에 셸이 없었다) | 높음 | 리드가 `pre`와 단계 0의 헛돌지 않음 시험을 한다(4장 0.3). 단계 1의 잠금 무늬(`^  react@19.3.1:` 꼴)와 Playwright JSON의 모양은 단계 1의 첫 실행에서 리드가 고친다 |
+| 11 | **어댑터를 부르는 길(2장 7)과 성능 표시(2장 8)가 스펙에 없다** | 중간 | 리드가 단계 2·7 전에 정한다. 다르게 정하면 그 단계의 PW 파일만 바뀐다 |
+| 12 | **비공개 정보와 로컬 경로가 들어간다** | 낮음 | 관문의 7. 시험은 예제와 합성 모델만 쓴다 |
+| 13 | **예제의 수가 구현과 다르다**(부록 E의 좌표, AC-01·AC-18~20) | 낮음 | 분석 5장과 D-07의 Codex 확인이 코어로 두 번 계산했다. 다르면 구현자 규칙 3 |
+
+### 스펙에서 걸리는 것 (스펙은 고치지 않는다. 리드가 정해 `pending-spec`에 적는다)
+
+1. **AC-17의 PW 몫과 FR-18**: `adapter.spec`은 OPFS에서 어댑터로 쓰고 읽고 `list`의 정렬을 보라는데, `window.__erd`는 부록 F의 여섯뿐이고 앱의 길(`findModels`·`loadModel`이 스스로 정렬한다)로는 `list`의 순서가 드러나지 않는다. 계획의 처리: 2장 7(시험이 같은 원본을 따로 묶어 넣는다).
+2. **AC-13 "캔버스 첫 화면"의 시작점**: 결정 24는 "모델을 다 읽은 때부터"인데 밖에서 그때를 알 길(표시, 이벤트, `__erd`의 값)이 스펙에 없다. 계획의 처리: 2장 8(`performance.mark` 둘).
+3. **AC-06의 "예제 열기가 되며"**: 한 번 연 컨텍스트는 `opfs` 폴더를 기억하므로 새 페이지는 시작할 때 바로 연다(FR-03). 그러면 `open-example`을 누를 화면이 없다. 계획의 처리: 오프라인 새 페이지에서 (가) 기억한 예제가 저절로 열리고 `order`가 선택되는 것을 보고, (나) 같은 오프라인 컨텍스트에서 기억을 지운(IndexedDB의 `folder`를 지운) 새 페이지에서 `open-example`을 눌러 열리는 것을 본다. 리드가 하나로 정하면 그것만 둔다.
+4. **FR-20 성능의 `workers: 1`**: 프로젝트 설정의 `workers`는 시제품에서 타입이 막혀 `as never`로 넘겼다. 파일이 하나라 어차피 작업자 하나다(2장 9). 결과는 같다.
+5. **전체 탭의 이름**: 부록 C·F는 `'*'`, 부록 B·D는 `all`이고 `view().tab`의 전체 값은 적혀 있지 않다(계획: `'*'`. 2장 6).
+6. **모델 전환 중의 "읽는 중"**: FR-06은 "앞의 화면 위에 '읽는 중'"이고 FR-16은 `screen-loading`이 200 ms 안에 끝나면 안 보인다고 한다. 전환의 덮개가 같은 `data-testid`이고 같은 200 ms 규칙인지 적혀 있지 않다(계획: 같은 구성요소, 같은 규칙. 처음 열기와 전환 모두).
+7. **부록 D의 라디오 상태**: "`aria-pressed`/`aria-checked`(라디오)"로 둘 다 적혀 있다. 계획: `role="radio"`와 `aria-checked`(FR-10이 `radiogroup`이다).
+
+### 남은 확인 (아직 열린 것)
+
+1. 잠금 파일의 꼴: 단계 1 뒤 관문 8의 잠금 무늬가 실제 잠금 파일에 맞는지(리드).
+2. Playwright JSON 보고서의 꼴(`suites[].file`, `specs[].tests[].status`)과 `PLAYWRIGHT_JSON_OUTPUT_FILE`이 1.65에서 그대로인지(단계 1의 첫 관문).
+3. `pnpm install --frozen-lockfile --offline`이 새 의존성으로도 도는지(단계 1).
+
+## 7. 구현 기록
+
+(구현하면서 적는다. 이 절의 변경은 각 단계의 커밋에 넣는다)
+
+### 기준선과 단계별 수
+
+| 단계 | 날짜 | Vitest 파일 | 통과 | 건너뜀 | `pnpm test`(초) | PW 파일 · 통과 | `test:e2e`(초) | 비고 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| pre | | | | | | — | — | 리드 |
+
+### 정한 세부
+
+### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
+
+1. `App.tsx`가 제품 이름만 보인다(단계 1 → 3).
+2. 시작 화면의 버튼이 아무것도 하지 않는다(단계 3 → 4).
+3. `__erd.view()`의 `nodes`·`edges`가 빈 배열이다(단계 4 → 6).
+4. `ready`에서 모델 이름 한 줄만 보인다(단계 4 → 5).
+5. 캔버스 자리에 열린 탭 이름 한 줄(단계 5 → 7).
+6. `fit-view`가 아무것도 하지 않는다(단계 5 → 7).
+
+### 깨뜨려 확인한 것
+
+### 시간
+
+### 의존성과 라이선스 (단계 1)
+
+### 성능 (단계 9)
+
+### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
+
+---
+
+Last Updated: 2026-12-02
+Status: ⏳ Pending
