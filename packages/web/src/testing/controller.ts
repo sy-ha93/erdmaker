@@ -1,0 +1,228 @@
+import { createMemoryFileSystem, type FileSystemAdapter } from '@erdmaker/core';
+import type { ReadAccess } from '../fs/open';
+import type { RootState } from '../fs/probe';
+import type { WatchDeps } from '../fs/watch';
+import {
+  createController,
+  type Controller,
+  type ControllerFiles,
+} from '../state/controller';
+import { createMemoryKeyValueStore, type KeyValueStore } from '../state/kv';
+import type { AppStore } from '../state/store';
+import { createFakeClock, type FakeClock } from './clock';
+import {
+  createFakeDocument,
+  createFakeWindow,
+  type FakeDocument,
+  type FakeTarget,
+} from './doc';
+import { createFakeFrames, type FakeFrames } from './frames';
+
+/** A folder handle standing for a memory adapter; only its name and identity matter. */
+export function fakeHandle(name: string): FileSystemDirectoryHandle {
+  const handle = {
+    kind: 'directory' as const,
+    name,
+    isSameEntry: (other: unknown) => Promise.resolve(other === handle),
+  };
+  return handle as unknown as FileSystemDirectoryHandle;
+}
+
+/** One `watch` call of the controller, as the fake watcher saw it. */
+export interface FakeWatch {
+  root: FileSystemDirectoryHandle;
+  /** Calls the controller's signal callback, as a change record would. */
+  signal(): void;
+  deps: WatchDeps;
+  stopped: boolean;
+}
+
+export interface Harness {
+  controller: Controller;
+  store: AppStore;
+  clock: FakeClock;
+  doc: FakeDocument;
+  win: FakeTarget & { isSecureContext: boolean };
+  frames: FakeFrames;
+  kv: KeyValueStore;
+  /** Every `put` the controller made, in order. */
+  puts: { key: string; value: unknown }[];
+  watches: FakeWatch[];
+  /** The newest watcher of `root`. */
+  watchOf(root: FileSystemDirectoryHandle): FakeWatch;
+  /** The probe's answers, by handle (`alive` when not set). */
+  probes: Map<FileSystemDirectoryHandle, RootState[] | RootState>;
+  access: Map<FileSystemDirectoryHandle, ReadAccess>;
+  opfs: Map<string, FileSystemDirectoryHandle>;
+  adapters: Map<FileSystemDirectoryHandle, FileSystemAdapter>;
+  /** What the next pick gives. */
+  picks: (FileSystemDirectoryHandle | null)[];
+  /** How many times the example was copied, and the adapter of each copy. */
+  copies: FileSystemAdapter[];
+  /** Opens `root` (a picked folder) and waits until idle. */
+  openPicked(root: FileSystemDirectoryHandle): Promise<void>;
+  /** Waits until idle, moving the clock on while timers wait. */
+  settle(): Promise<void>;
+  /** Disposes and checks that no timer and no listener is left (plan 2장 16). */
+  tearDown(): void;
+}
+
+export interface HarnessOptions {
+  kv?: KeyValueStore;
+  manualFrames?: boolean;
+  example?: Record<string, string>;
+  files?: Partial<ControllerFiles>;
+}
+
+/** A new controller over fakes for each test (plan 2장 16). */
+export function setUpController(options: HarnessOptions = {}): Harness {
+  const clock = createFakeClock();
+  const doc = createFakeDocument();
+  const win = Object.assign(createFakeWindow(), { isSecureContext: true });
+  const frames = createFakeFrames(options.manualFrames);
+  const base = options.kv ?? createMemoryKeyValueStore();
+  const puts: { key: string; value: unknown }[] = [];
+  const kv: KeyValueStore = {
+    get: (key) => base.get(key),
+    put: (key, value) => {
+      // A copy as JSON: what was put then, without the handle's methods.
+      puts.push({ key, value: JSON.parse(JSON.stringify(value)) as unknown });
+      return base.put(key, value);
+    },
+  };
+  const watches: FakeWatch[] = [];
+  const probes = new Map<FileSystemDirectoryHandle, RootState[] | RootState>();
+  const access = new Map<FileSystemDirectoryHandle, ReadAccess>();
+  const opfs = new Map<string, FileSystemDirectoryHandle>();
+  const adapters = new Map<FileSystemDirectoryHandle, FileSystemAdapter>();
+  const picks: (FileSystemDirectoryHandle | null)[] = [];
+  const copies: FileSystemAdapter[] = [];
+
+  const files: Partial<ControllerFiles> = {
+    isSupported: () => true,
+    pickFolder: () => Promise.resolve(picks.shift() ?? null),
+    folderFromDrop: () => Promise.resolve('not-folder'),
+    queryReadAccess: (handle) =>
+      Promise.resolve(
+        access.get(handle as FileSystemDirectoryHandle) ?? 'granted',
+      ),
+    requestReadAccess: (handle) =>
+      Promise.resolve(
+        access.get(handle as FileSystemDirectoryHandle) ?? 'granted',
+      ),
+    getOpfsRoot: () => Promise.resolve(fakeHandle('')),
+    openOpfs: (name) => {
+      const found = opfs.get(name);
+      return found === undefined
+        ? Promise.reject(new DOMException('gone', 'NotFoundError'))
+        : Promise.resolve(found);
+    },
+    copyExample: (json) => {
+      const root = fakeHandle('example-shop');
+      const fs = createMemoryFileSystem(json);
+      adapters.set(root, fs);
+      opfs.set('example-shop', root);
+      copies.push(fs);
+      return Promise.resolve(root);
+    },
+    probeRoot: (root) => {
+      const answer = probes.get(root);
+      if (Array.isArray(answer)) {
+        return Promise.resolve(answer.length > 1 ? answer.shift()! : answer[0]);
+      }
+      return Promise.resolve(answer ?? 'alive');
+    },
+    fsFor: (root) => {
+      const fs = adapters.get(root);
+      if (fs === undefined) throw new Error(`No adapter for ${root.name}`);
+      return fs;
+    },
+    watch: (root, onSignal, deps) => {
+      const watch: FakeWatch = {
+        root,
+        signal: onSignal,
+        deps,
+        stopped: false,
+      };
+      watches.push(watch);
+      deps.onKind?.('observer');
+      return () => {
+        watch.stopped = true;
+      };
+    },
+    sameFolder: (a, b) => Promise.resolve(a === b),
+    ...options.files,
+  };
+
+  const controller = createController({
+    kv,
+    win,
+    doc,
+    clock,
+    frames,
+    files,
+    fetchExample: () =>
+      Promise.resolve(options.example ?? { 'model.yaml': 'x' }),
+  });
+
+  async function settle(): Promise<void> {
+    let idle = false;
+    void controller.whenIdle().then(() => {
+      idle = true;
+    });
+    for (let i = 0; i < 100 && !idle; i++) {
+      await clock.advance(100);
+    }
+    if (!idle) throw new Error('The controller never went idle');
+  }
+
+  return {
+    controller,
+    store: controller.store,
+    clock,
+    doc,
+    win,
+    frames,
+    kv,
+    puts,
+    watches,
+    watchOf(root) {
+      const found = watches.filter((watch) => watch.root === root).at(-1);
+      if (found === undefined) throw new Error(`${root.name} is not watched`);
+      return found;
+    },
+    probes,
+    access,
+    opfs,
+    adapters,
+    picks,
+    copies,
+    async openPicked(root) {
+      picks.push(root);
+      await controller.store.getState().openFolder();
+      await settle();
+    },
+    settle,
+    tearDown() {
+      controller.dispose();
+      if (clock.pending() !== 0) {
+        throw new Error(`${clock.pending()} timer(s) left after dispose`);
+      }
+      if (doc.listeners() + win.listeners() !== 0) {
+        throw new Error('Listeners left after dispose');
+      }
+    },
+  };
+}
+
+/** A memory adapter and a handle standing for it, registered in the harness. */
+export function addFolder(
+  harness: Harness,
+  name: string,
+  files: Readonly<Record<string, string>>,
+): { root: FileSystemDirectoryHandle; fs: FileSystemAdapter } {
+  const root = fakeHandle(name);
+  const fs = createMemoryFileSystem(files);
+  harness.adapters.set(root, fs);
+  return { root, fs };
+}

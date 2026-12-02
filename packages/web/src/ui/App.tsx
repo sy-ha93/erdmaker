@@ -16,7 +16,27 @@ export function App({ store }: { store: AppStore }) {
 function Screen() {
   const status = useApp((state) => state.status);
   if (status === 'unsupported') return <UnsupportedScreen />;
-  return <DropArea>{status === 'start' ? <StartScreen /> : null}</DropArea>;
+  return (
+    <DropArea>{status === 'start' ? <StartScreen /> : <ModelLine />}</DropArea>
+  );
+}
+
+/** Until the screen frame comes (stage 5): the model's name, or what is happening. */
+function ModelLine() {
+  const status = useApp((state) => state.status);
+  const name = useApp(
+    (state) => state.loaded?.model.manifest?.data.name ?? state.model ?? '',
+  );
+  const folder = useApp((state) => state.folder?.name ?? '');
+  const text =
+    status === 'ready'
+      ? name
+      : status === 'loading'
+        ? `${folder} 읽는 중`
+        : status === 'no-model'
+          ? `${folder}에 model.yaml이 있는 폴더가 없다`
+          : '모델을 읽지 못했다';
+  return <main className="model-line">{text}</main>;
 }
 
 const carriesFiles = (event: DragEvent) =>
@@ -26,6 +46,7 @@ const carriesFiles = (event: DragEvent) =>
 function DropArea({ children }: { children: ReactNode }) {
   const dragging = useApp((state) => state.dragging);
   const setDragging = useApp((state) => state.setDragging);
+  const openDropped = useApp((state) => state.openDropped);
   // Entering a child fires dragenter on it before dragleave on the parent:
   // counting both keeps the overlay up while the drag stays in the window.
   const depth = useRef(0);
@@ -51,6 +72,8 @@ function DropArea({ children }: { children: ReactNode }) {
         event.preventDefault();
         depth.current = 0;
         setDragging(false);
+        // Within the event: the dropped items stop answering once it ends.
+        if (carriesFiles(event)) void openDropped(event.dataTransfer.items);
       }}
     >
       {children}

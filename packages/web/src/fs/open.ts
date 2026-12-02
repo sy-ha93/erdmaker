@@ -124,3 +124,11 @@ export function requestReadAccess(
 ): Promise<ReadAccess> {
   return handle.requestPermission({ mode: 'read' });
 }
+
+/** Whether two folder handles are the same folder on disk. */
+export function sameFolder(
+  a: FileSystemHandle,
+  b: FileSystemHandle,
+): Promise<boolean> {
+  return a.isSameEntry(b);
+}

@@ -16,6 +16,8 @@ export interface SignalCollectorDeps {
 export interface SignalCollector {
   /** One change that may matter: a watch record, a scan that differed. */
   signal(): void;
+  /** A gathering timer is set or a reload is queued behind the running one. */
+  pending(): boolean;
   /** Clears the timer and removes the listeners; nothing runs afterwards. */
   stop(): void;
 }
@@ -78,6 +80,7 @@ export function createSignalCollector(
 
   return {
     signal,
+    pending: () => timer !== undefined || queued,
     stop() {
       if (stopped) return;
       stopped = true;

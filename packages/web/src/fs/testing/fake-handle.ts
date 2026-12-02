@@ -97,6 +97,9 @@ const toBytes = (content: string | Uint8Array): Bytes =>
     ? encoder.encode(content)
     : new Uint8Array(content);
 
+/** The fake folder each directory handle belongs to. */
+const owners = new WeakMap<object, object>();
+
 const byCodeUnits = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
@@ -112,6 +115,9 @@ export function createFakeFolder(
   let alive = true;
   let clock = 1_700_000_000_000;
   const faults = new Map<FaultPoint, unknown[]>();
+  /** Which folder and path a handle of this fake stands for (`isSameEntry`). */
+  const places = new WeakMap<object, string>();
+  const self = {};
 
   const state = {
     permission: 'granted' as PermissionState,
@@ -275,7 +281,15 @@ export function createFakeFolder(
         });
       },
       entries: () => entries(path),
+      isSameEntry: (other: FileSystemHandle) =>
+        Promise.resolve(
+          other.kind === 'directory' &&
+            places.get(other) === path.join('/') &&
+            owners.get(other) === self,
+        ),
     };
+    places.set(handle, path.join('/'));
+    owners.set(handle, self);
     return handle as unknown as FileSystemDirectoryHandle;
   }
 

@@ -4,6 +4,9 @@ import { useApp } from './store-context';
 export function StartScreen() {
   const remembered = useApp((state) => state.remembered);
   const reopenRemembered = useApp((state) => state.reopenRemembered);
+  const openFolder = useApp((state) => state.openFolder);
+  const openExample = useApp((state) => state.openExample);
+  const dropRefused = useApp((state) => state.dropRefused);
 
   return (
     <main className="start-screen" data-testid="screen-start">
@@ -15,6 +18,7 @@ export function StartScreen() {
       {remembered?.access === 'missing' && (
         <p className="start-problem">폴더를 찾지 못했다</p>
       )}
+      {dropRefused && <p className="start-problem">폴더를 놓아 주세요</p>}
       <div className="start-actions">
         {remembered?.access === 'prompt' && (
           <button
@@ -27,10 +31,21 @@ export function StartScreen() {
             {remembered.name} 다시 열기
           </button>
         )}
-        <button type="button" className="button" data-testid="open-folder">
+        <button
+          type="button"
+          className="button"
+          data-testid="open-folder"
+          // No await before it: the folder picker needs this click's activation.
+          onClick={() => void openFolder()}
+        >
           폴더 열기
         </button>
-        <button type="button" className="button" data-testid="open-example">
+        <button
+          type="button"
+          className="button"
+          data-testid="open-example"
+          onClick={() => void openExample()}
+        >
           예제 모델 열기
         </button>
       </div>

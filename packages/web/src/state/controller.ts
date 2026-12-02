@@ -1,0 +1,1091 @@
+import {
+  findModels,
+  loadModel,
+  validateModel,
+  type FileSystemAdapter,
+  type FoundModels,
+  type Issue,
+  type ReadonlyModel,
+} from '@erdmaker/core';
+import { createHandleFileSystem } from '../fs/handle-fs';
+import {
+  copyExample,
+  EXAMPLE_FOLDER,
+  folderFromDrop,
+  getOpfsRoot,
+  isSupported,
+  openOpfs,
+  pickFolder,
+  queryReadAccess,
+  requestReadAccess,
+  sameFolder,
+  type HostWindow,
+  type ReadAccess,
+} from '../fs/open';
+import { probeRoot, type RootState } from '../fs/probe';
+import { watchFolder, type WatchDeps } from '../fs/watch';
+import { areasInTreeOrder } from '../view/tree';
+import type { Clock, Listenable, VisibleDocument } from './clock';
+import {
+  createGenerations,
+  type Generations,
+  type Held,
+} from './generation-guard';
+import type { KeyValueStore } from './kv';
+import {
+  createMemoryWriter,
+  emptyState,
+  FOLDER_KEY,
+  parseRememberedFolder,
+  parseRememberedState,
+  readMemory,
+  STATE_KEY,
+  type RememberedFolder,
+  type RememberedModel,
+  type RememberedState,
+  type TabDisplay,
+} from './memory';
+import {
+  closeNotice,
+  modelNotices,
+  showNotice,
+  withModelNotices,
+  type NoticeKind,
+} from './notices';
+import { createSignalCollector, type SignalCollector } from './signals';
+import {
+  ALL_TAB,
+  createAppStore,
+  layoutDisplay,
+  RIGHT_PANEL_WIDTH,
+  type AppState,
+  type AppStore,
+} from './store';
+
+/** How long a failed read waits before its one more try (FR-07). */
+export const RETRY_DELAY = 300;
+
+/** The file layer the controller calls; `src/fs/` by default (plan 2장 2). */
+export interface ControllerFiles {
+  isSupported(win: HostWindow): boolean;
+  pickFolder(win: HostWindow): Promise<FileSystemDirectoryHandle | null>;
+  folderFromDrop(
+    items: ArrayLike<DataTransferItem>,
+  ): Promise<FileSystemDirectoryHandle | 'not-folder'>;
+  queryReadAccess(handle: FileSystemHandle): Promise<ReadAccess>;
+  requestReadAccess(handle: FileSystemHandle): Promise<ReadAccess>;
+  getOpfsRoot(): Promise<FileSystemDirectoryHandle>;
+  openOpfs(name: string): Promise<FileSystemDirectoryHandle>;
+  copyExample(
+    files: Readonly<Record<string, string>>,
+    opfsRoot: FileSystemDirectoryHandle,
+  ): Promise<FileSystemDirectoryHandle>;
+  probeRoot(root: FileSystemDirectoryHandle): Promise<RootState>;
+  fsFor(root: FileSystemDirectoryHandle): FileSystemAdapter;
+  watch(
+    root: FileSystemDirectoryHandle,
+    onSignal: () => void,
+    deps: WatchDeps,
+  ): () => void;
+  sameFolder(a: FileSystemHandle, b: FileSystemHandle): Promise<boolean>;
+}
+
+const defaultFiles: ControllerFiles = {
+  isSupported,
+  pickFolder,
+  folderFromDrop,
+  queryReadAccess,
+  requestReadAccess,
+  getOpfsRoot: () => getOpfsRoot(),
+  openOpfs: (name) => openOpfs(name),
+  copyExample,
+  probeRoot,
+  fsFor: createHandleFileSystem,
+  watch: watchFolder,
+  sameFolder,
+};
+
+export interface ControllerDeps {
+  /** Where the memory is kept (appendix C). */
+  kv: KeyValueStore;
+  win: HostWindow & Listenable;
+  doc: VisibleDocument;
+  clock: Clock;
+  /** Resolves once the canvas has drawn two frames. */
+  frames(): Promise<void>;
+  files?: Partial<ControllerFiles>;
+  /** The example as `example-shop.json` gives it (FR-04). */
+  fetchExample?(): Promise<Record<string, string>>;
+}
+
+export interface Controller {
+  readonly store: AppStore;
+  /** Opens the remembered folder, if any (FR-03 "시작할 때"). */
+  start(): Promise<void>;
+  /** Opens the OPFS folder `name` (appendix F; tests make the folder). */
+  openOpfsFolder(name: string): Promise<void>;
+  /** Resolves when the current generation is idle (FR-18, appendix I.1). */
+  whenIdle(): Promise<void>;
+  /** Stops watching, removes every listener and drops every timer. */
+  dispose(): void;
+}
+
+async function fetchExampleJson(): Promise<Record<string, string>> {
+  const response = await fetch('./example-shop.json');
+  if (!response.ok) {
+    throw new Error(`Cannot read the example: HTTP ${response.status}`);
+  }
+  return (await response.json()) as Record<string, string>;
+}
+
+/** The second frame from now (the canvas has drawn what was set before). */
+function browserFrames(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  });
+}
+
+export const defaultControllerFrames = browserFrames;
+export const defaultFetchExample = fetchExampleJson;
+
+/** Work dropped because a newer folder or model was chosen meanwhile. */
+class Stale extends Error {}
+
+/** The folder is gone or no longer readable (FR-07 "폴더를 잃음"). */
+class Lost extends Error {
+  constructor(readonly state: Exclude<RootState, 'alive'>) {
+    super(state);
+  }
+}
+
+const isNotAllowed = (error: unknown) =>
+  error instanceof DOMException && error.name === 'NotAllowedError';
+
+const reason = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+/** A model read: the folder's model list and the chosen model with its issues. */
+interface ModelRead {
+  found: FoundModels;
+  dir: string;
+  model: ReadonlyModel;
+  issues: Issue[];
+}
+
+/** The opened folder and what runs on it. */
+interface Session {
+  readonly held: Held;
+  readonly root: FileSystemDirectoryHandle;
+  readonly fs: FileSystemAdapter;
+  readonly folder: RememberedFolder;
+  memory: RememberedState;
+  found?: FoundModels;
+  /** What the last read gave, to tell a reload that changed nothing (FR-07). */
+  lastRead?: string;
+  stopWatch?: () => void;
+  collector?: SignalCollector;
+  /** Notice kinds the user closed while this folder is open. */
+  closed: Set<NoticeKind>;
+}
+
+interface Task {
+  held: Held;
+}
+
+/** The issues of a model read (FR-06): `loadModel`'s, `validateModel`'s, then `P02` in its folder. */
+function modelIssues(
+  loaded: Awaited<ReturnType<typeof loadModel>>,
+  found: FoundModels,
+  dir: string,
+): Issue[] {
+  const prefix = dir === '' ? '' : `${dir}/`;
+  return [
+    ...loaded.issues,
+    ...validateModel(loaded.model, loaded.positions),
+    ...found.issues.filter((issue) => issue.file.startsWith(prefix)),
+  ];
+}
+
+const countIssues = (issues: readonly Issue[]) => ({
+  errors: issues.filter((issue) => issue.severity === 'error').length,
+  warnings: issues.filter((issue) => issue.severity === 'warning').length,
+});
+
+const readKey = (read: ModelRead) =>
+  JSON.stringify([read.found.models, read.dir, read.model, read.issues]);
+
+/** The tab shown when nothing is remembered: the tree's first area, else the whole model (FR-08). */
+export function defaultTab(model: ReadonlyModel): string {
+  return areasInTreeOrder(model)[0]?.id ?? ALL_TAB;
+}
+
+const isTab = (model: ReadonlyModel, tab: string) =>
+  tab === ALL_TAB || model.subjectAreas.some((area) => area.data.id === tab);
+
+/** Whether the schema filter `filter` still picks something this model can show (FR-07). */
+function isFilter(model: ReadonlyModel, filter: string | null): boolean {
+  const schemas = model.entities.map((entity) => entity.data.physical?.schema);
+  if (filter === null) return schemas.includes(undefined);
+  return (
+    schemas.includes(filter) ||
+    (model.manifest?.data.schemas ?? []).some(
+      (schema) => schema.name === filter,
+    )
+  );
+}
+
+/** The tabs, display and filter of a model as remembered, less what is no longer there (FR-08). */
+function restoreView(
+  model: ReadonlyModel,
+  entry: RememberedModel | undefined,
+): Pick<
+  AppState,
+  'tabs' | 'activeTab' | 'display' | 'names' | 'level' | 'schemaFilter'
+> {
+  const tabs = [...new Set(entry?.tabs ?? [])].filter((tab) =>
+    isTab(model, tab),
+  );
+  if (tabs.length === 0) tabs.push(defaultTab(model));
+  const activeTab =
+    entry?.activeTab !== undefined && tabs.includes(entry.activeTab)
+      ? entry.activeTab
+      : tabs[0];
+  const display: Record<string, Required<TabDisplay>> = {};
+  for (const tab of tabs) {
+    display[tab] = { ...layoutDisplay(model, tab), ...entry?.display?.[tab] };
+  }
+  const filter = entry?.schemaFilter;
+  return {
+    tabs,
+    activeTab,
+    display,
+    names: display[activeTab].names,
+    level: display[activeTab].level,
+    schemaFilter:
+      filter !== undefined && isFilter(model, filter) ? filter : undefined,
+  };
+}
+
+/** The view kept over a reload that changed the model: what is gone is let go (FR-07 "남는 것"). */
+function keepView(
+  state: AppState,
+  model: ReadonlyModel,
+): Pick<
+  AppState,
+  | 'tabs'
+  | 'activeTab'
+  | 'display'
+  | 'names'
+  | 'level'
+  | 'schemaFilter'
+  | 'selection'
+> {
+  const tabs = state.tabs.filter((tab) => isTab(model, tab));
+  let activeTab = state.activeTab;
+  if (activeTab === null || !tabs.includes(activeTab)) {
+    const at = activeTab === null ? -1 : state.tabs.indexOf(activeTab);
+    const left = state.tabs
+      .slice(0, Math.max(0, at))
+      .reverse()
+      .find((tab) => tabs.includes(tab));
+    activeTab = left ?? defaultTab(model);
+    if (!tabs.includes(activeTab)) tabs.push(activeTab);
+  }
+  const display: Record<string, Required<TabDisplay>> = {};
+  for (const tab of tabs) {
+    display[tab] = state.display[tab] ?? layoutDisplay(model, tab);
+  }
+  const selection =
+    state.selection !== null &&
+    model.entities.some((entity) => entity.data.id === state.selection?.entity)
+      ? state.selection
+      : null;
+  return {
+    tabs,
+    activeTab,
+    display,
+    names: display[activeTab].names,
+    level: display[activeTab].level,
+    schemaFilter:
+      state.schemaFilter !== undefined && isFilter(model, state.schemaFilter)
+        ? state.schemaFilter
+        : undefined,
+    selection,
+  };
+}
+
+/** The state of an app with no folder's model in it (FR-08 "state를 지우고"). */
+const clearedModel = (): Partial<AppState> => ({
+  models: [],
+  model: null,
+  switching: null,
+  loaded: null,
+  tabs: [],
+  activeTab: null,
+  display: {},
+  selection: null,
+  names: 'logical',
+  level: 'attribute',
+  schemaFilter: undefined,
+  revision: 0,
+  reloads: 0,
+  issues: { errors: 0, warnings: 0 },
+  notices: [],
+  watch: 'off',
+});
+
+/**
+ * The app's controller (plan 2장 2): it opens folders, reads and switches
+ * models, reloads on change signals, keeps the memory and answers
+ * `whenIdle()`. Every write after an await goes through the generations
+ * (FR-08, appendix I): work of an older folder or model is dropped.
+ */
+export function createController(deps: ControllerDeps): Controller {
+  const files: ControllerFiles = { ...defaultFiles, ...deps.files };
+  const { clock, kv } = deps;
+  const fetchExample = deps.fetchExample ?? fetchExampleJson;
+
+  let session: Session | null = null;
+  let disposed = false;
+  let changes = 0;
+  let lastMemoryKey: string | undefined;
+  const tasks = new Set<Task>();
+  const retries = new Map<number, { held: Held; resolve: () => void }>();
+  let waiters: (() => void)[] = [];
+
+  function notify(): void {
+    const woken = waiters;
+    waiters = [];
+    for (const wake of woken) wake();
+  }
+
+  const gens: Generations = createGenerations((held) => {
+    store.setState({ generation: { ...held } });
+    notify();
+  });
+
+  const store = createAppStore({
+    win: deps.win,
+    files,
+    onFolderGranted: (handle) =>
+      void openRoot(
+        handle,
+        { kind: 'picked', name: handle.name, handle },
+        'keep',
+      ),
+    onNoticeClosed: (kind) => session?.closed.add(kind),
+    actions: {
+      openFolder,
+      openExample,
+      openDropped,
+      selectModel,
+      reopenLost,
+    },
+  });
+
+  const memoryWriter = createMemoryWriter({
+    kv,
+    clock,
+    folderGeneration: () => gens.current().folder,
+    read: () =>
+      session === null
+        ? undefined
+        : { folder: session.folder, state: session.memory },
+    onSettled: notify,
+  });
+
+  const unsubscribe = store.subscribe(() => {
+    changes += 1;
+    remember();
+  });
+
+  /** Puts the open model's view into the memory and writes it when it changed (FR-08). */
+  function remember(): void {
+    const s = session;
+    if (s === null || disposed || store.getState().status === 'loading') return;
+    const state = store.getState();
+    const memory = s.memory;
+    if (state.model !== null) {
+      memory.lastModel = state.model;
+      if (state.loaded !== null) {
+        const entry: RememberedModel = {
+          tabs: [...state.tabs],
+          display: structuredClone(state.display),
+        };
+        const name = memory.models[state.model]?.name;
+        if (name !== undefined) entry.name = name;
+        if (state.activeTab !== null) entry.activeTab = state.activeTab;
+        if (state.schemaFilter !== undefined) {
+          entry.schemaFilter = state.schemaFilter;
+        }
+        memory.models[state.model] = entry;
+      }
+    }
+    memory.rightPanelWidth = state.rightPanelWidth;
+    const key = JSON.stringify([s.folder.kind, s.folder.name, memory]);
+    if (key === lastMemoryKey) return;
+    lastMemoryKey = key;
+    memoryWriter.schedule(s.held.folder);
+  }
+
+  /** Runs `work` as a piece of the generations `held` (whenIdle waits for current ones). */
+  function track<T>(held: Held, work: (task: Task) => Promise<T>): Promise<T> {
+    const task: Task = { held };
+    tasks.add(task);
+    notify();
+    return work(task).finally(() => {
+      tasks.delete(task);
+      notify();
+    });
+  }
+
+  /** Throws `Stale` when `held` is no longer current. */
+  function check(held: Held): void {
+    if (!gens.isCurrent(held)) throw new Stale();
+  }
+
+  /** Waits `ms`; the wait ends early when the folder changes (then `Stale`). */
+  function wait(held: Held, ms: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const id = clock.setTimeout(() => {
+        retries.delete(id);
+        resolve();
+      }, ms);
+      retries.set(id, { held, resolve });
+    }).then(() => check(held));
+  }
+
+  function clearRetries(): void {
+    for (const [id, { resolve }] of retries) {
+      clock.clearTimeout(id);
+      resolve();
+    }
+    retries.clear();
+  }
+
+  async function probe(s: Session): Promise<RootState> {
+    try {
+      return await files.probeRoot(s.root);
+    } catch {
+      return 'denied';
+    }
+  }
+
+  /**
+   * Runs a read, and once more 300 ms later when it fails (FR-07). A refused
+   * permission is the folder lost, at once; so is a failure on a folder no
+   * longer there.
+   */
+  async function attempt<T>(
+    held: Held,
+    s: Session,
+    read: () => Promise<T>,
+  ): Promise<T> {
+    for (let tries = 1; ; tries += 1) {
+      try {
+        return await read();
+      } catch (error) {
+        if (error instanceof Stale || error instanceof Lost) throw error;
+        check(held);
+        if (isNotAllowed(error)) throw new Lost('denied');
+        const state = await probe(s);
+        check(held);
+        if (state !== 'alive') throw new Lost(state);
+        if (tries === 2) throw error;
+        await wait(held, RETRY_DELAY);
+      }
+    }
+  }
+
+  async function readModel(
+    s: Session,
+    found: FoundModels,
+    dir: string,
+  ): Promise<ModelRead> {
+    const loaded = await loadModel(s.fs, dir);
+    return {
+      found,
+      dir,
+      model: loaded.model,
+      issues: modelIssues(loaded, found, dir),
+    };
+  }
+
+  /** Stops what runs on the folder: watching, gathering, retries. */
+  function stopWatching(s: Session): void {
+    s.stopWatch?.();
+    s.stopWatch = undefined;
+    s.collector?.stop();
+    s.collector = undefined;
+    clearRetries();
+  }
+
+  /** Watches the opened folder and gathers its signals into reloads (FR-07). */
+  function startWatching(s: Session): void {
+    if (s.stopWatch !== undefined || disposed) return;
+    const collector = createSignalCollector({
+      clock,
+      doc: deps.doc,
+      win: deps.win,
+      reload,
+    });
+    s.collector = collector;
+    s.stopWatch = files.watch(
+      s.root,
+      () => {
+        // A signal of an older folder is no signal (appendix I.1).
+        if (session === s && gens.isCurrentFolder(s.held)) collector.signal();
+      },
+      {
+        clock,
+        doc: deps.doc,
+        onKind: (watch) => {
+          if (session === s && gens.isCurrentFolder(s.held)) {
+            store.setState({ watch });
+          }
+        },
+        onLost: () => {
+          if (session === s && gens.isCurrentFolder(s.held)) folderLost(s);
+        },
+      },
+    );
+  }
+
+  /** Keeps the last model on screen and says the folder cannot be read (FR-07). */
+  function folderLost(s: Session): void {
+    stopWatching(s);
+    store.setState({
+      watch: 'off',
+      switching: null,
+      notices: showNotice(store.getState().notices, { kind: 'folder-lost' }),
+    });
+  }
+
+  /** Back to the start screen: the folder could not be read when opened (P-09). */
+  function lostOnOpen(s: Session, state: Exclude<RootState, 'alive'>): void {
+    stopWatching(s);
+    session = null;
+    memoryWriter.discard();
+    store.setState({
+      ...clearedModel(),
+      status: 'start',
+      folder: null,
+      remembered:
+        s.folder.kind === 'picked'
+          ? {
+              name: s.folder.name,
+              handle: s.folder.handle,
+              access: state === 'denied' ? 'denied' : 'missing',
+            }
+          : null,
+    });
+  }
+
+  /** The model list with the names known of each model (decision 12). */
+  function modelList(s: Session, found: FoundModels) {
+    return found.models.map((dir) => {
+      const name = s.memory.models[dir]?.name;
+      return name === undefined ? { dir } : { dir, name };
+    });
+  }
+
+  /** Learns the model's name for the model list (decision 12). */
+  function learnName(s: Session, read: ModelRead): void {
+    const name = read.model.manifest?.data.name;
+    if (typeof name !== 'string') return;
+    const entry = s.memory.models[read.dir] ?? { tabs: [] };
+    s.memory.models[read.dir] = { ...entry, name };
+  }
+
+  /** Shows a model just chosen, with its remembered view (FR-06, FR-08). */
+  function showModel(
+    s: Session,
+    read: ModelRead,
+    extra: Partial<AppState> = {},
+  ) {
+    learnName(s, read);
+    s.found = read.found;
+    s.lastRead = readKey(read);
+    const notices = withModelNotices(
+      closeNotice(store.getState().notices, 'reload-error'),
+      modelNotices(read.model, s.closed),
+    );
+    store.setState({
+      status: read.model.manifest === undefined ? 'model-error' : 'ready',
+      models: modelList(s, read.found),
+      model: read.dir,
+      switching: null,
+      loaded: { model: read.model, issues: read.issues },
+      selection: null,
+      issues: countIssues(read.issues),
+      ...restoreView(read.model, s.memory.models[read.dir]),
+      ...extra,
+      notices: extra.notices ?? notices,
+    });
+  }
+
+  /** Begins a new folder: the generations rise and what ran on the old one stops (FR-08). */
+  function beginFolder(folder: {
+    kind: 'picked' | 'opfs';
+    name: string;
+  }): Held {
+    const held = gens.nextFolder();
+    if (session !== null) stopWatching(session);
+    session = null;
+    memoryWriter.discard();
+    lastMemoryKey = undefined;
+    store.setState({
+      ...clearedModel(),
+      status: 'loading',
+      folder: { kind: folder.kind, name: folder.name },
+      remembered: null,
+      dropRefused: false,
+    });
+    return held;
+  }
+
+  /** Whether `folder` is the remembered one, whose memory carries over (P-08). */
+  async function isRemembered(folder: RememberedFolder): Promise<boolean> {
+    const before = parseRememberedFolder(await readMemory(kv, FOLDER_KEY));
+    if (before === undefined || before.kind !== folder.kind) return false;
+    if (before.kind === 'opfs' || folder.kind === 'opfs') {
+      return before.name === folder.name;
+    }
+    try {
+      return await files.sameFolder(before.handle, folder.handle);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Opens a folder whose handle is in hand. `keep` carries the memory over,
+   * `same` only when it is the remembered folder, `reset` never (P-08).
+   */
+  function openRoot(
+    root: FileSystemDirectoryHandle,
+    folder: RememberedFolder,
+    memory: 'keep' | 'same' | 'reset',
+    started?: Held,
+  ): Promise<void> {
+    const held = started ?? beginFolder(folder);
+    return track(held, () => loadFolder(held, root, folder, memory));
+  }
+
+  async function loadFolder(
+    held: Held,
+    root: FileSystemDirectoryHandle,
+    folder: RememberedFolder,
+    keep: 'keep' | 'same' | 'reset',
+  ): Promise<void> {
+    try {
+      const carried =
+        keep === 'keep' || (keep === 'same' && (await isRemembered(folder)));
+      check(held);
+      const remembered = carried
+        ? parseRememberedState(await readMemory(kv, STATE_KEY))
+        : undefined;
+      check(held);
+      const s: Session = {
+        held,
+        root,
+        fs: files.fsFor(root),
+        folder,
+        memory: remembered ?? emptyState(),
+        closed: new Set(),
+      };
+      session = s;
+      store.setState({
+        rightPanelWidth: s.memory.rightPanelWidth ?? RIGHT_PANEL_WIDTH,
+      });
+      await openModels(held, s);
+    } catch (error) {
+      if (error instanceof Stale) return;
+      throw error;
+    }
+  }
+
+  /** Finds the models and reads the chosen one (FR-03 "연 뒤", FR-06). */
+  async function openModels(held: Held, s: Session): Promise<void> {
+    let found: FoundModels;
+    let read: ModelRead | undefined;
+    try {
+      found = await attempt(held, s, () => findModels(s.fs, ''));
+      check(held);
+      if (found.models.length === 0) {
+        const state = await probe(s);
+        check(held);
+        if (state !== 'alive') throw new Lost(state);
+        s.found = found;
+        s.lastRead = JSON.stringify([found.models]);
+        store.setState({ status: 'no-model' });
+        remember();
+        startWatching(s);
+        return;
+      }
+      const last = s.memory.lastModel;
+      const dir =
+        last !== undefined && found.models.includes(last)
+          ? last
+          : found.models[0];
+      store.setState({ models: modelList(s, found), model: dir });
+      try {
+        read = await attempt(held, s, () => readModel(s, found, dir));
+      } catch (error) {
+        if (error instanceof Stale || error instanceof Lost) throw error;
+        check(held);
+        // P-11: the model could not be read; watching may bring it back.
+        s.found = found;
+        store.setState({
+          status: 'model-error',
+          notices: showNotice(store.getState().notices, {
+            kind: 'reload-error',
+            reason: reason(error),
+          }),
+        });
+        startWatching(s);
+        return;
+      }
+      check(held);
+    } catch (error) {
+      if (error instanceof Lost) lostOnOpen(s, error.state);
+      else throw error;
+      return;
+    }
+    showModel(s, read);
+    startWatching(s);
+  }
+
+  async function openFolder(): Promise<void> {
+    // The picker is asked for before any await: it needs the click's activation.
+    const picking = files.pickFolder(deps.win);
+    const handle = await picking;
+    if (handle === null || disposed) return;
+    await openRoot(
+      handle,
+      { kind: 'picked', name: handle.name, handle },
+      'same',
+    );
+  }
+
+  async function openDropped(
+    items: ArrayLike<DataTransferItem>,
+  ): Promise<void> {
+    // Asked within the drop event: the items stop answering once it ends.
+    const dropping = files.folderFromDrop(items);
+    const handle = await dropping;
+    if (disposed) return;
+    if (handle === 'not-folder') {
+      if (store.getState().status === 'start')
+        store.setState({ dropRefused: true });
+      return;
+    }
+    await openRoot(
+      handle,
+      { kind: 'picked', name: handle.name, handle },
+      'same',
+    );
+  }
+
+  async function openExample(): Promise<void> {
+    const folder: RememberedFolder = { kind: 'opfs', name: EXAMPLE_FOLDER };
+    // The generation rises before copying (FR-08): the copy is this open's work.
+    const held = beginFolder(folder);
+    await track(held, async () => {
+      let root: FileSystemDirectoryHandle;
+      try {
+        const json = await fetchExample();
+        check(held);
+        const opfs = await files.getOpfsRoot();
+        check(held);
+        root = await files.copyExample(json, opfs);
+        check(held);
+      } catch (error) {
+        if (error instanceof Stale || !gens.isCurrent(held)) return;
+        store.setState({ ...clearedModel(), status: 'start', folder: null });
+        throw error;
+      }
+      await loadFolder(held, root, folder, 'reset');
+    });
+  }
+
+  async function openOpfsFolder(name: string): Promise<void> {
+    const root = await files.openOpfs(name);
+    if (disposed) return;
+    await openRoot(root, { kind: 'opfs', name }, 'same');
+  }
+
+  async function reopenLost(): Promise<void> {
+    const s = session;
+    if (s === null) return;
+    if (s.folder.kind === 'picked') {
+      // Asked before any await: it needs the click's activation (FR-03).
+      const asking = files.requestReadAccess(s.folder.handle);
+      if ((await asking) !== 'granted' || session !== s) return;
+      await openRoot(s.folder.handle, s.folder, 'keep');
+      return;
+    }
+    const root = await files.openOpfs(s.folder.name);
+    if (session !== s) return;
+    await openRoot(root, s.folder, 'keep');
+  }
+
+  async function selectModel(dir: string): Promise<void> {
+    const s = session;
+    if (s === null || s.found === undefined || !s.found.models.includes(dir)) {
+      return;
+    }
+    const found = s.found;
+    const held = gens.nextModel();
+    store.setState({ switching: dir });
+    await track(held, async () => {
+      let read: ModelRead;
+      try {
+        read = await attempt(held, s, () => readModel(s, found, dir));
+        check(held);
+      } catch (error) {
+        if (error instanceof Stale) return;
+        if (error instanceof Lost) {
+          folderLost(s);
+          return;
+        }
+        store.setState({
+          switching: null,
+          notices: showNotice(store.getState().notices, {
+            kind: 'reload-error',
+            reason: reason(error),
+          }),
+        });
+        return;
+      }
+      showModel(s, read);
+    });
+  }
+
+  /** One reload of the opened folder (FR-07); the collector never overlaps two. */
+  function reload(): Promise<void> {
+    const s = session;
+    const held = gens.current();
+    if (s === null || !gens.isCurrentFolder(s.held)) return Promise.resolve();
+    return track(held, (task) => reloadFolder(s, task));
+  }
+
+  async function reloadFolder(s: Session, task: Task): Promise<void> {
+    const held = task.held;
+    let result:
+      { found: FoundModels; read?: ModelRead; chosen?: string } | undefined;
+    try {
+      result = await attempt(held, s, async () => {
+        const first = await probe(s);
+        check(held);
+        if (first !== 'alive') throw new Lost(first);
+        const found = await findModels(s.fs, '');
+        check(held);
+        // A model being switched to is the one to read (FR-06).
+        const current = store.getState().switching ?? store.getState().model;
+        let read: ModelRead | undefined;
+        let chosen: string | undefined;
+        if (found.models.length > 0) {
+          chosen =
+            current !== null && found.models.includes(current)
+              ? current
+              : found.models[0];
+          read = await readModel(s, found, chosen);
+          check(held);
+        }
+        // Read again before writing: a folder gone meanwhile reads as empty (FR-07).
+        const second = await probe(s);
+        check(held);
+        if (second !== 'alive') throw new Lost(second);
+        return { found, read, chosen };
+      });
+    } catch (error) {
+      const standing = gens.standing(held);
+      if (standing === 'folder-changed') return;
+      if (standing === 'model-changed') {
+        // Dropped for a newer model: count it as a signal (FR-08).
+        s.collector?.signal();
+        return;
+      }
+      if (error instanceof Lost) {
+        folderLost(s);
+        return;
+      }
+      store.setState({
+        notices: showNotice(store.getState().notices, {
+          kind: 'reload-error',
+          reason: reason(error),
+        }),
+      });
+      return;
+    }
+    applyReload(s, task, result);
+  }
+
+  function applyReload(
+    s: Session,
+    task: Task,
+    result: { found: FoundModels; read?: ModelRead; chosen?: string },
+  ): void {
+    const state = store.getState();
+    const reloads = state.reloads + 1;
+    const notices = closeNotice(state.notices, 'reload-error');
+    const { found, read } = result;
+    if (read === undefined) {
+      // The folder is there and holds no model (FR-07).
+      const key = JSON.stringify([found.models]);
+      if (key === s.lastRead) {
+        store.setState({ reloads, notices });
+        return;
+      }
+      s.found = found;
+      s.lastRead = key;
+      store.setState({
+        ...clearedModel(),
+        status: 'no-model',
+        watch: state.watch,
+        revision: state.revision + 1,
+        reloads,
+        notices: withModelNotices(notices, []),
+      });
+      return;
+    }
+    if (read.dir === state.switching) {
+      // The switch under way chose this model; the reload shows it first.
+      showModel(s, read, { reloads });
+      return;
+    }
+    if (read.dir !== state.model) {
+      // Another model now: the generation of models rises (FR-08).
+      task.held = gens.nextModel();
+      const moved =
+        state.model !== null && state.loaded !== null
+          ? showNotice(notices, { kind: 'model-moved', from: state.model })
+          : notices;
+      showModel(s, read, {
+        revision: state.revision + 1,
+        reloads,
+        notices: withModelNotices(moved, modelNotices(read.model, s.closed)),
+      });
+      return;
+    }
+    const key = readKey(read);
+    if (key === s.lastRead) {
+      store.setState({ reloads, notices });
+      return;
+    }
+    learnName(s, read);
+    s.found = found;
+    s.lastRead = key;
+    store.setState({
+      status: read.model.manifest === undefined ? 'model-error' : 'ready',
+      models: modelList(s, found),
+      loaded: { model: read.model, issues: read.issues },
+      issues: countIssues(read.issues),
+      ...keepView(state, read.model),
+      revision: state.revision + 1,
+      reloads,
+      notices: withModelNotices(notices, modelNotices(read.model, s.closed)),
+    });
+  }
+
+  async function start(): Promise<void> {
+    if (store.getState().status !== 'start') return;
+    const held = gens.current();
+    await track(held, async () => {
+      const folder = parseRememberedFolder(await readMemory(kv, FOLDER_KEY));
+      if (folder === undefined || !gens.isCurrent(held) || disposed) return;
+      if (folder.kind === 'opfs') {
+        let root: FileSystemDirectoryHandle;
+        try {
+          root = await files.openOpfs(folder.name);
+        } catch {
+          return;
+        }
+        if (!gens.isCurrent(held) || disposed) return;
+        await openRoot(root, folder, 'keep');
+        return;
+      }
+      let access: ReadAccess;
+      try {
+        access = await files.queryReadAccess(folder.handle);
+      } catch {
+        access = 'denied';
+      }
+      if (!gens.isCurrent(held) || disposed) return;
+      if (access === 'granted') {
+        let state: RootState;
+        try {
+          state = await files.probeRoot(folder.handle);
+        } catch {
+          state = 'denied';
+        }
+        if (!gens.isCurrent(held) || disposed) return;
+        if (state === 'alive') {
+          await openRoot(folder.handle, folder, 'keep');
+          return;
+        }
+        store.setState({
+          remembered: {
+            name: folder.name,
+            handle: folder.handle,
+            access: state === 'denied' ? 'denied' : 'missing',
+          },
+        });
+        return;
+      }
+      store.setState({
+        remembered: {
+          name: folder.name,
+          handle: folder.handle,
+          access: access === 'prompt' ? 'prompt' : 'denied',
+        },
+      });
+    });
+  }
+
+  /** Whether work of the current generations is under way or waiting (appendix I.1). */
+  function busy(): boolean {
+    for (const task of tasks) if (gens.isCurrent(task.held)) return true;
+    return (
+      (session?.collector?.pending() ?? false) ||
+      [...retries.values()].some((retry) => gens.isCurrent(retry.held)) ||
+      memoryWriter.busy()
+    );
+  }
+
+  async function whenIdle(): Promise<void> {
+    for (;;) {
+      if (disposed) return;
+      if (busy()) {
+        await new Promise<void>((resolve) => waiters.push(resolve));
+        continue;
+      }
+      const before = changes;
+      const { folder, model } = gens.current();
+      await deps.frames();
+      const now = gens.current();
+      if (
+        !busy() &&
+        changes === before &&
+        now.folder === folder &&
+        now.model === model
+      ) {
+        return;
+      }
+    }
+  }
+
+  function dispose(): void {
+    if (disposed) return;
+    disposed = true;
+    gens.close();
+    if (session !== null) stopWatching(session);
+    clearRetries();
+    memoryWriter.stop();
+    unsubscribe();
+    notify();
+  }
+
+  return { store, start, openOpfsFolder, whenIdle, dispose };
+}
