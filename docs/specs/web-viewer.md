@@ -2,7 +2,7 @@
 
 작성: 2026-12-02, 확정: 2026-12-02 (Codex 리뷰 3회차 승인) · 기준 문서: [stage1-backlog.md](../stage1-backlog.md) F09·F10~F16, [planning.md](../planning.md) 3.7절·5.2절·5.3절·6장, [format-v0.md](../format-v0.md), [core-model-io.md](./core-model-io.md)(F02), [P4 보고서](../analysis/web-viewer-canvas-spike.md), [브라우저 API 점검](../analysis/web-viewer-probe.md), [분석 보고서](../analysis/web-viewer.md), [결정 기록](../decisions/web-viewer.md)(D-00~D-07), `CLAUDE.md`(바꾸지 않는 결정, Design System, Test Environment) · 부록: [web-viewer-appendix.md](./web-viewer-appendix.md)(어댑터 동작 표, 주소 문법, 기억하는 것, `data-testid`, 캔버스 기하, `window.__erd`, E2E 시나리오, 사람이 한 번 확인할 것, 세대와 훑기의 시간)
 
-- **상태**: 확정, 분석 반영, 구현 중의 답(P-01~P-47) 반영 (2026-12-02). Codex 리뷰 세 번(REVISE 10건, REVISE 4건, APPROVED와 작은 것 1건)을 거쳤고 지적을 모두 반영했다. 건마다의 처리는 결정 기록 D-04~D-06. 그 뒤 분석(시제품으로 7장을 돌려 봄)의 수정 제안 W1~W17을 반영했다(D-07). 그 뒤 구현 중에 리드가 준 답 P-01~P-47을 그 주제의 자리(FR, 결정, AC, 부록)에 옮겼다
+- **상태**: 확정, 분석 반영, 구현 중의 답(P-01~P-48) 반영 (2026-12-02). Codex 리뷰 세 번(REVISE 10건, REVISE 4건, APPROVED와 작은 것 1건)을 거쳤고 지적을 모두 반영했다. 건마다의 처리는 결정 기록 D-04~D-06. 그 뒤 분석(시제품으로 7장을 돌려 봄)의 수정 제안 W1~W17을 반영했다(D-07). 그 뒤 구현 중에 리드가 준 답 P-01~P-48을 그 주제의 자리(FR, 결정, AC, 부록)에 옮겼다
 - **브랜치**: `feature/web-viewer`
 - **분량**: 백로그 7일, 이 스펙의 추정 9.5~10.5일(10장)
 
