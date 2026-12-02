@@ -475,6 +475,11 @@ describe('AC-22 열기와 읽기 (단계 4 리뷰)', () => {
     expect(state.switching).toBeNull();
     expect(state.notices.map((n) => n.kind)).toEqual(['folder-lost']);
     expect(state.watch).toBe('off');
+    expect(state.folderLost).toBe(true);
+    // Opening a folder again: no longer lost (P-33).
+    const other = addFolder(h, 'q', under('c', tinyModel('c')));
+    await h.openPicked(other.root);
+    expect(h.store.getState().folderLost).toBe(false);
   });
 
   test('AC-22: an example that cannot be fetched stays on the start screen with the reason (P-15)', async () => {
@@ -557,5 +562,46 @@ describe('AC-22 열기와 읽기 (단계 4 리뷰)', () => {
     });
     expect(seen).toEqual([]);
     expect(h.store.getState().status).toBe('start');
+  });
+});
+
+describe('탭 닫기와 필터의 선택 (단계 5 리뷰)', () => {
+  test('closing the open tab opens its left neighbour', async () => {
+    const h = setUp({ example: example() });
+    await run(h, () => h.store.getState().openExample());
+    const state = () => h.store.getState();
+    state().openTab('sales');
+    state().openTab('party');
+    state().openTab('sales');
+    expect(state()).toMatchObject({
+      tabs: ['catalog', 'sales', 'party'],
+      activeTab: 'sales',
+    });
+    state().closeTab('sales');
+    expect(state()).toMatchObject({
+      tabs: ['catalog', 'party'],
+      activeTab: 'catalog',
+    });
+    expect(Object.keys(state().display).sort()).toEqual(['catalog', 'party']);
+  });
+
+  test('the last tab is not closed', async () => {
+    const h = setUp({ example: example() });
+    await run(h, () => h.store.getState().openExample());
+    h.store.getState().closeTab('catalog');
+    expect(h.store.getState()).toMatchObject({
+      tabs: ['catalog'],
+      activeTab: 'catalog',
+    });
+  });
+
+  test('a filter that hides the selected entity lets the selection go (FR-12)', async () => {
+    const h = setUp({ example: example() });
+    await run(h, () => h.store.getState().openExample());
+    h.store.getState().select({ entity: 'product' });
+    h.store.getState().setSchemaFilter(null);
+    expect(h.store.getState().selection).toEqual({ entity: 'product' });
+    h.store.getState().setSchemaFilter('other');
+    expect(h.store.getState().selection).toBeNull();
   });
 });

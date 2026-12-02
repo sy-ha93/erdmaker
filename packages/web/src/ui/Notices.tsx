@@ -1,5 +1,4 @@
 import type { Notice } from '../state/notices';
-import { currentModelLabel } from './labels';
 import { useApp } from './store-context';
 
 const URL_TARGETS = { model: '모델', area: '주제영역', entity: '엔터티' };
@@ -21,7 +20,6 @@ function NoticeBand({ notice }: { notice: Notice }) {
   const closeNotice = useApp((state) => state.closeNotice);
   const openFolder = useApp((state) => state.openFolder);
   const reopenLost = useApp((state) => state.reopenLost);
-  const label = useApp(currentModelLabel);
   const id = `notice-${notice.kind}`;
   let text: string;
   let actions = null;
@@ -70,7 +68,7 @@ function NoticeBand({ notice }: { notice: Notice }) {
       );
       break;
     case 'model-moved':
-      text = `모델 폴더 ${notice.from === '' ? '.' : notice.from}을 찾지 못해 ${label}를 엽니다`;
+      text = `모델 폴더 ${notice.from === '' ? '.' : notice.from}을 찾지 못해 ${notice.to}를 엽니다`;
       break;
     case 'url':
       text = `주소가 가리키는 ${URL_TARGETS[notice.target]}를 찾지 못했다`;

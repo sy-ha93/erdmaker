@@ -186,7 +186,9 @@ describe('AC-11·AC-24 다시 읽기', () => {
     const state = h.store.getState();
     expect(state.model).toBe('a');
     expect(state.status).toBe('ready');
-    expect(state.notices).toEqual([{ kind: 'model-moved', from: 'b' }]);
+    expect(state.notices).toEqual([
+      { kind: 'model-moved', from: 'b', to: 'a' },
+    ]);
     expect(state.generation.model).toBe(generation + 1);
     expect(state.models).toEqual([{ dir: 'a', name: 'a' }]);
   });

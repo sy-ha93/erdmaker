@@ -54,6 +54,17 @@ describe('AC-21 검색', () => {
     ).toEqual(['tag', 'tags', 'xtag']);
   });
 
+  test('AC-21: a prefix match ranks above a later match even when its name sorts after', async () => {
+    const model = await read(tinyModel('m', { entities: ['atag', 'tagz'] }));
+    expect(
+      keys(
+        search(model, 'tag', 'logical', undefined)!.hits.filter(
+          (h) => h.kind === 'entity',
+        ),
+      ),
+    ).toEqual(['tagz', 'atag']);
+  });
+
   test('AC-21: within a rank, by shown name in code units, then by ID', async () => {
     const files = tinyModel('m', { entities: ['b', 'a', 'c'] });
     files['entities/b.yaml'] = files['entities/b.yaml'].replace(

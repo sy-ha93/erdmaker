@@ -11,7 +11,7 @@ const ALL: Notice[] = [
   { kind: 'notation' },
   { kind: 'reload-error', reason: 'boom' },
   { kind: 'folder-lost' },
-  { kind: 'model-moved', from: 'old' },
+  { kind: 'model-moved', from: 'old', to: '쇼핑몰' },
   { kind: 'url', target: 'area' },
 ];
 
@@ -103,5 +103,19 @@ describe('알림 띠', () => {
     expect(screen.getByTestId('notice-url').textContent).toContain(
       '주소가 가리키는 엔터티를 찾지 못했다',
     );
+  });
+
+  test('model-moved names the model opened then, not the one shown now (P-19)', async () => {
+    const h = await shown([{ kind: 'model-moved', from: 'b', to: 'a' }]);
+    change(() =>
+      h.store.setState({
+        model: 'c',
+        models: [{ dir: 'c', name: '다른 모델' }],
+      }),
+    );
+    expect(
+      screen.getByTestId('notice-model-moved').querySelector('.notice-text')
+        ?.textContent,
+    ).toBe('모델 폴더 b을 찾지 못해 a를 엽니다');
   });
 });

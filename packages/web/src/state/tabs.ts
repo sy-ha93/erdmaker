@@ -26,6 +26,10 @@ export function layoutDisplay(
   };
 }
 
+/** A model's label in the model list: its name once read, else its folder (decision 12). */
+export const modelLabel = (model: { dir: string; name?: string }): string =>
+  model.name ?? (model.dir === '' ? '.' : model.dir);
+
 /** The tab shown when nothing is remembered: the tree's first area, else the whole model (FR-08). */
 export function defaultTab(model: ReadonlyModel): string {
   return areasInTreeOrder(model)[0]?.id ?? ALL_TAB;

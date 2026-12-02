@@ -5,9 +5,11 @@ import {
   setUpController,
   type Harness,
 } from '../testing/controller';
+import { createFakeClock } from '../testing/clock';
 import { example, tinyModel, under } from '../testing/example';
 import { createMemoryKeyValueStore, type KeyValueStore } from './kv';
 import {
+  createMemoryWriter,
   FOLDER_KEY,
   parseRememberedFolder,
   parseRememberedState,
@@ -282,5 +284,46 @@ describe('기억의 모양', () => {
     ).toBeUndefined();
     expect(parseRememberedFolder({ kind: 'opfs' })).toBeUndefined();
     expect(parseRememberedFolder('example-shop')).toBeUndefined();
+  });
+});
+
+describe('기억 쓰기의 바쁨 (단계 5 리뷰)', () => {
+  test('a put of the current folder under way is busy; once it ends, not', async () => {
+    const clock = createFakeClock();
+    let release: () => void = () => undefined;
+    const puts: string[] = [];
+    const kv: KeyValueStore = {
+      get: () => Promise.resolve(undefined),
+      put: (key) => {
+        puts.push(key);
+        return key === FOLDER_KEY
+          ? new Promise<void>((resolve) => {
+              release = resolve;
+            })
+          : Promise.resolve();
+      },
+    };
+    const writer = createMemoryWriter({
+      kv,
+      clock,
+      folderGeneration: () => 1,
+      read: () => ({
+        folder: { kind: 'opfs', name: 'x' },
+        state: { models: {} } as unknown as RememberedState,
+      }),
+      onSettled: () => undefined,
+    });
+    writer.schedule(1);
+    expect(writer.busy()).toBe(true);
+    await clock.advance(500);
+    expect(puts).toEqual([FOLDER_KEY]);
+    // The timer is gone; the put still runs.
+    expect(clock.pending()).toBe(0);
+    expect(writer.busy()).toBe(true);
+    release();
+    await clock.flush();
+    expect(puts).toEqual([FOLDER_KEY, STATE_KEY]);
+    expect(writer.busy()).toBe(false);
+    writer.stop();
   });
 });

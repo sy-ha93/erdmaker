@@ -219,9 +219,11 @@ function SyncStatus() {
   const text = useApp((state) =>
     state.status === 'loading' || state.switching !== null
       ? '읽는 중'
-      : state.watch === 'polling'
-        ? '주기적으로 확인 중'
-        : '폴더와 같음',
+      : state.folderLost
+        ? '폴더에 접근할 수 없음'
+        : state.watch === 'polling'
+          ? '주기적으로 확인 중'
+          : '폴더와 같음',
   );
   return (
     <span className="sync-status" data-testid="sync-status">

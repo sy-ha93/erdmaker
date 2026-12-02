@@ -59,7 +59,7 @@ import {
   type AppState,
   type AppStore,
 } from './store';
-import { defaultTab, isTab, layoutDisplay } from './tabs';
+import { defaultTab, isTab, layoutDisplay, modelLabel } from './tabs';
 import { formatAddress, parseAddress, type Address } from './url';
 
 /** How long a failed read waits before its one more try (FR-07). */
@@ -337,6 +337,7 @@ const clearedModel = (): Partial<AppState> => ({
   issues: { errors: 0, warnings: 0 },
   notices: [],
   watch: 'off',
+  folderLost: false,
 });
 
 /**
@@ -484,7 +485,11 @@ export function createController(deps: ControllerDeps): Controller {
       keptAddress = hash;
       return;
     }
-    if (s.found === undefined || state.loaded === null) return;
+    if (s.found === undefined || state.loaded === null) {
+      // No model shown yet (being read, none, unreadable): kept until one is.
+      keptAddress = hash;
+      return;
+    }
     const { address, missing } = readAddress(hash, s.found.models);
     if (address !== undefined && address.model !== state.model) {
       const shown = address;
@@ -495,6 +500,25 @@ export function createController(deps: ControllerDeps): Controller {
   }
 
   deps.win.addEventListener('hashchange', onHashChange);
+
+  /**
+   * Applies an address that came while no model was shown, once one is
+   * (FR-09): to the model shown, or by switching to the model it names.
+   * Returns whether there was one.
+   */
+  function applyKeptAddress(found: FoundModels): boolean {
+    const hash = keptAddress;
+    if (hash === null) return false;
+    keptAddress = null;
+    const { address, missing } = readAddress(hash, found.models);
+    if (address !== undefined && address.model !== store.getState().model) {
+      const named = address;
+      void settled(() => selectModel(named.model, named))();
+      return true;
+    }
+    applyAddress(address, missing);
+    return true;
+  }
 
   /** Puts the open model's view into the memory and writes it when it changed (FR-08). */
   function remember(): void {
@@ -665,6 +689,7 @@ export function createController(deps: ControllerDeps): Controller {
     store.setState({
       watch: 'off',
       switching: null,
+      folderLost: true,
       notices: showNotice(store.getState().notices, { kind: 'folder-lost' }),
     });
   }
@@ -697,10 +722,16 @@ export function createController(deps: ControllerDeps): Controller {
     });
   }
 
+  /** The model's name as read, if it has one. */
+  function nameOf(read: ModelRead): string | undefined {
+    const name = read.model.manifest?.data.name;
+    return typeof name === 'string' ? name : undefined;
+  }
+
   /** Learns the model's name for the model list (decision 12). */
   function learnName(s: Session, read: ModelRead): void {
-    const name = read.model.manifest?.data.name;
-    if (typeof name !== 'string') return;
+    const name = nameOf(read);
+    if (name === undefined) return;
     const entry = s.memory.models[read.dir] ?? { tabs: [] };
     s.memory.models[read.dir] = { ...entry, name };
   }
@@ -919,7 +950,7 @@ export function createController(deps: ControllerDeps): Controller {
     const shown = read;
     commit(held, () => {
       showModel(s, shown);
-      applyAddress(address, missing);
+      if (!applyKeptAddress(shown.found)) applyAddress(address, missing);
       startWatching(s);
     });
   }
@@ -954,7 +985,8 @@ export function createController(deps: ControllerDeps): Controller {
     const dropping = files.folderFromDrop(items);
     const held = gens.current();
     const handle = await dropping.catch((): 'not-folder' => 'not-folder');
-    if (disposed) return;
+    // Something opened meanwhile wins (decision 28).
+    if (disposed || !gens.isCurrent(held)) return;
     if (handle === 'not-folder') {
       commit(held, () => {
         if (store.getState().status === 'start') {
@@ -1000,8 +1032,10 @@ export function createController(deps: ControllerDeps): Controller {
   }
 
   async function openOpfsFolder(name: string): Promise<void> {
+    const held = gens.current();
     const root = await files.openOpfs(name);
-    if (disposed) return;
+    // Something opened meanwhile wins (decision 28).
+    if (disposed || !gens.isCurrent(held)) return;
     await openRoot(root, { kind: 'opfs', name }, 'same');
   }
 
@@ -1182,13 +1216,22 @@ export function createController(deps: ControllerDeps): Controller {
       // model are the first choices of the read (FR-07).
       const moved =
         state.model !== null && state.loaded !== null
-          ? showNotice(notices, { kind: 'model-moved', from: state.model })
+          ? showNotice(notices, {
+              kind: 'model-moved',
+              from: state.model,
+              to: modelLabel({
+                dir: read.dir,
+                name: nameOf(read) ?? s.memory.models[read.dir]?.name,
+              }),
+            })
           : notices;
       showModel(s, read, {
         revision: state.revision + 1,
         reloads,
         notices: withModelNotices(moved, modelNotices(read.model, s.closed)),
       });
+      // The first model shown takes an address that came meanwhile (FR-09).
+      if (state.loaded === null) applyKeptAddress(found);
       return;
     }
     const key = readKey(read);

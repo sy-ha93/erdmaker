@@ -398,3 +398,57 @@ describe('거부와 옛 세대의 실패 (단계 3·4 고침 리뷰)', () => {
     });
   }
 });
+
+describe('늦게 풀린 여는 길 (단계 5 리뷰)', () => {
+  test('a drop that resolves after the example was opened does not replace it (R2)', async () => {
+    let resolveDrop: (handle: FileSystemDirectoryHandle) => void = () =>
+      undefined;
+    const dropped = fakeHandle('dropped');
+    const h = (harness = setUpController({
+      example: tinyModel('ex'),
+      files: {
+        folderFromDrop: () =>
+          new Promise<FileSystemDirectoryHandle>((resolve) => {
+            resolveDrop = resolve;
+          }),
+      },
+    }));
+    h.adapters.set(dropped, createMemoryFileSystem(tinyModel('dd')));
+    const dropping = h.store
+      .getState()
+      .openDropped([] as unknown as DataTransferItem[]);
+    await h.store.getState().openExample();
+    await h.settle();
+    expect(h.store.getState().folder?.name).toBe('example-shop');
+    resolveDrop(dropped);
+    await dropping;
+    await h.settle();
+    expect(h.store.getState().folder?.name).toBe('example-shop');
+  });
+
+  test('an OPFS folder found after the example was opened does not replace it', async () => {
+    let resolveOpfs: (handle: FileSystemDirectoryHandle) => void = () =>
+      undefined;
+    const mine = fakeHandle('mine');
+    const h = (harness = setUpController({
+      example: tinyModel('ex'),
+      files: {
+        openOpfs: () =>
+          new Promise<FileSystemDirectoryHandle>((resolve) => {
+            resolveOpfs = resolve;
+          }),
+      },
+    }));
+    h.adapters.set(mine, createMemoryFileSystem(tinyModel('mm')));
+    const opening = h.controller.openOpfsFolder('mine');
+    await h.store.getState().openExample();
+    await h.settle();
+    resolveOpfs(mine);
+    await opening;
+    await h.settle();
+    expect(h.store.getState().folder).toEqual({
+      kind: 'opfs',
+      name: 'example-shop',
+    });
+  });
+});

@@ -164,6 +164,16 @@ describe('왼쪽 패널', () => {
     expect(h.store.getState().query).toBe('주문');
   });
 
+  test('a query of spaces only is no search: no clear button, the list stays', async () => {
+    const h = await openApp();
+    renderWith(h, <LeftPanel />);
+    fireEvent.change(screen.getByTestId('search-input'), {
+      target: { value: '   ' },
+    });
+    expect(screen.queryByTestId('search-clear')).toBeNull();
+    expect(screen.getByTestId('entity-list')).toBeTruthy();
+  });
+
   test('an attribute result selects its entity and the attribute', async () => {
     const h = await openApp();
     renderWith(h, <LeftPanel />);

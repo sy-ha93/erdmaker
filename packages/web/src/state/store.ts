@@ -92,6 +92,8 @@ export interface AppState extends AppActions {
   notices: Notice[];
   rightPanelWidth: number;
   remembered: RememberedPicked | null;
+  /** The opened folder was lost: watching stopped until it is opened again (FR-07). */
+  folderLost: boolean;
   /** Only files were dropped: "폴더를 놓아 주세요" (FR-03). */
   dropRefused: boolean;
   /** Why the example could not be fetched or copied (P-15), or `null`. */
@@ -193,6 +195,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       notices: [],
       rightPanelWidth: RIGHT_PANEL_WIDTH,
       remembered: null,
+      folderLost: false,
       dropRefused: false,
       exampleError: null,
       dragging: false,

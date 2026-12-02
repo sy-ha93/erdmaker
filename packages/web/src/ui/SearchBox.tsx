@@ -1,3 +1,4 @@
+import { normalizeQuery } from '../view/search';
 import { useApp } from './store-context';
 
 /** The search box (FR-11): `Escape` empties it. */
@@ -17,7 +18,7 @@ export function SearchBox() {
           if (event.key === 'Escape') setQuery('');
         }}
       />
-      {query !== '' && (
+      {normalizeQuery(query) !== '' && (
         <button
           type="button"
           className="button search-clear"

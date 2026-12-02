@@ -1,9 +1,7 @@
 import type { AppState } from '../state/store';
-import { ALL_TAB } from '../state/tabs';
+import { ALL_TAB, modelLabel } from '../state/tabs';
 
-/** A model's label in the model list: its name once read, else its folder (decision 12). */
-export const modelLabel = (model: { dir: string; name?: string }): string =>
-  model.name ?? (model.dir === '' ? '.' : model.dir);
+export { modelLabel };
 
 /** The label of the model on screen. */
 export function currentModelLabel(state: AppState): string {

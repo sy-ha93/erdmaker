@@ -28,6 +28,17 @@ describe('상단 바', () => {
     );
   });
 
+  test('an unread model at the opened folder itself is labelled "."', async () => {
+    const h = await openApp(
+      { ...under('a', example()), ...under('b', example()) },
+      { name: 'project' },
+    );
+    renderWith(h, <TopBar />);
+    change(() => h.store.setState({ models: [{ dir: '' }, { dir: 'b' }] }));
+    const select = screen.getByTestId('model-select') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['.', 'b']);
+  });
+
   test('two models: a select of their labels; choosing one switches', async () => {
     const h = await openApp(
       { ...under('a', example()), ...under('b', example()) },
@@ -143,6 +154,26 @@ describe('상단 바', () => {
     expect(status.textContent).toBe('읽는 중');
     change(() => h.store.setState({ switching: null, watch: 'polling' }));
     expect(status.textContent).toBe('주기적으로 확인 중');
+  });
+
+  test('the sync status after the folder is lost: no access (P-33)', async () => {
+    const h = await openApp();
+    renderWith(h, <TopBar />);
+    change(() =>
+      h.store.setState({
+        watch: 'off',
+        folderLost: true,
+        notices: [{ kind: 'folder-lost' }],
+      }),
+    );
+    expect(screen.getByTestId('sync-status').textContent).toBe(
+      '폴더에 접근할 수 없음',
+    );
+    // Closing the band does not bring the folder back.
+    change(() => h.store.setState({ notices: [] }));
+    expect(screen.getByTestId('sync-status').textContent).toBe(
+      '폴더에 접근할 수 없음',
+    );
   });
 
   test('fit-view and the other buttons are there', async () => {

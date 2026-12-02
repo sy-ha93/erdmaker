@@ -27,8 +27,11 @@ export type Notice =
   /** Why the folder could not be read again (FR-07). */
   | { kind: 'reload-error'; reason: string }
   | { kind: 'folder-lost' }
-  /** The model folder the shown model moved from (FR-07). */
-  | { kind: 'model-moved'; from: string }
+  /**
+   * The model folder the shown model moved from (FR-07), and the label of
+   * the model opened instead, as it was then (P-19).
+   */
+  | { kind: 'model-moved'; from: string; to: string }
   /** What the address pointed to that is not there (FR-09). */
   | { kind: 'url'; target: 'model' | 'area' | 'entity' };
 

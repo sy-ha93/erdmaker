@@ -114,6 +114,16 @@ describe('AC-03 트리', () => {
     expect(rows(model, null)[0]).toBe('전체 8');
   });
 
+  test('AC-03: an entity listed twice in an area counts once', async () => {
+    // The schema refuses such a file, so the model is changed after reading.
+    const model = structuredClone(await read(example())) as {
+      subjectAreas: { data: { id: string; entities: string[] } }[];
+    } & ReadonlyModel;
+    const sales = model.subjectAreas.find((area) => area.data.id === 'sales')!;
+    sales.data.entities.push('order', 'order');
+    expect(rows(model).at(-1)).toBe('sales 주문 5');
+  });
+
   test('AC-03: a group with no area still shows, empty', async () => {
     const files = tinyModel('empty', {
       manifest: lines('areaGroups:', '  - id: g', '    name: 빈 묶음'),

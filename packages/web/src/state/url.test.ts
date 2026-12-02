@@ -5,6 +5,7 @@ import {
   fakeHandle,
   type Harness,
 } from '../testing/controller';
+import { createDeferredFileSystem } from '../testing/deferred-fs';
 import { example, under } from '../testing/example';
 import { createMemoryKeyValueStore, type KeyValueStore } from './kv';
 import { STATE_KEY, type RememberedState } from './memory';
@@ -43,6 +44,9 @@ describe('AC-15 주소: 문법', () => {
     '#/m/shop/extra',
     '#/m/sh%op/all',
     '#m/shop/all',
+    // Well-formed escapes that are not UTF-8: decoding throws.
+    '#/m/%FF/all',
+    '#/m/%C0%80/all',
   ])('AC-15: %j is a wrong address', (hash) => {
     expect(parseAddress(hash)).toEqual({ kind: 'wrong' });
   });
@@ -389,5 +393,86 @@ describe('AC-15 주소: 쓰기와 hashchange', () => {
       notices: [],
       hash: '#/m/x/area/catalog',
     });
+  });
+});
+
+describe('AC-15 주소: 모델을 보이기 전의 hashchange (단계 5 리뷰)', () => {
+  /** Starts opening `files` with reads under `held` held back until released. */
+  async function opening(files: Record<string, string>, held: string) {
+    const h = setUpController();
+    harnesses.push(h);
+    const root = fakeHandle('project');
+    const fs = createDeferredFileSystem(createMemoryFileSystem(files));
+    h.adapters.set(root, fs);
+    fs.hold(held);
+    h.picks.push(root);
+    void h.store.getState().openFolder();
+    for (let i = 0; i < 50 && fs.waiting() === 0; i++) await Promise.resolve();
+    await h.clock.advance(0);
+    expect(fs.waiting()).toBeGreaterThan(0);
+    return { h, fs };
+  }
+
+  test('AC-15: an address changed while the first model is read is applied when it shows (R1)', async () => {
+    const { h, fs } = await opening(under('shop', example()), 'shop/entities');
+    h.goTo('#/m/shop/area/party');
+    fs.release('shop/entities');
+    await h.settle();
+    expect(h.store.getState().activeTab).toBe('party');
+    expect(h.win.location.hash).toBe('#/m/shop/area/party');
+  });
+
+  test('AC-15: an address changed while the chosen model’s files are read is applied when it shows', async () => {
+    // Held past the model list: the address was already taken to choose the model.
+    const { h, fs } = await opening(
+      under('shop', example()),
+      'shop/entities/order.yaml',
+    );
+    h.goTo('#/m/shop/area/sales/table/order');
+    fs.release('shop/entities/order.yaml');
+    await h.settle();
+    expect(h.store.getState()).toMatchObject({
+      activeTab: 'sales',
+      selection: { entity: 'order' },
+    });
+    expect(h.win.location.hash).toBe('#/m/shop/area/sales/table/order');
+  });
+
+  test('AC-15: an address naming another model while the first is read switches to it', async () => {
+    const { h, fs } = await opening(
+      { ...under('a', example()), ...under('b', example()) },
+      'a/entities/order.yaml',
+    );
+    h.goTo('#/m/b/area/party/table/customer');
+    fs.release('a/entities/order.yaml');
+    await h.settle();
+    expect(h.store.getState()).toMatchObject({
+      model: 'b',
+      activeTab: 'party',
+      selection: { entity: 'customer' },
+    });
+    expect(h.win.location.hash).toBe('#/m/b/area/party/table/customer');
+  });
+
+  test('AC-15: an address changed with no model is applied when a reload shows one', async () => {
+    const h = setUpController();
+    harnesses.push(h);
+    const root = fakeHandle('project');
+    const fs = createMemoryFileSystem({ 'notes.txt': 'x' });
+    h.adapters.set(root, fs);
+    await h.openPicked(root);
+    expect(h.store.getState().status).toBe('no-model');
+    h.goTo('#/m/shop/area/sales/table/order');
+    for (const [path, text] of Object.entries(under('shop', example()))) {
+      await fs.writeText(path, text);
+    }
+    h.watchOf(root).signal();
+    await h.settle();
+    expect(h.store.getState()).toMatchObject({
+      model: 'shop',
+      activeTab: 'sales',
+      selection: { entity: 'order' },
+    });
+    expect(h.win.location.hash).toBe('#/m/shop/area/sales/table/order');
   });
 });
