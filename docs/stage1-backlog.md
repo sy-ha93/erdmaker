@@ -64,8 +64,8 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 
 - [x] **P1 저장소 분리**: 독립 저장소 github.com/sy-ha93/erdmaker로 분리했다(2026-11-27). `main`이 기본 브랜치다.
 - [x] **P2 `CLAUDE.md`**: 기술 스택(기획 5.3절), 스펙 위치(`docs/specs/`), 빌드·테스트·린트 명령, `## Design System`(기획 6장의 배치·색·글꼴), `## Test Environment`(로그인 없음, 개발 서버 실행 방법과 포트).
-- [x] **P3 브라우저 실행 환경**: `agent-browser`가 `libasound.so.2`가 없어 Chrome을 띄우지 못한다. `sudo apt install libasound2t64`로 해결하고 `agent-browser open about:blank`로 확인한다.
-- [x] **P4 캔버스 스파이크 판정** (1일): 중단한 `spikes/canvas-perf`를 마친다. 점선 관계선의 비용(프레임당 93 ms)을 피할 방법과 전체 보기 성능을 재고, React Flow를 쓸지 판정한다. F09 전에 끝나야 한다.
+- [x] **P3 브라우저 실행 환경**: `agent-browser`가 `libasound.so.2`가 없어 Chrome을 띄우지 못한다. `sudo apt install libasound2t64`로 해결하고 `agent-browser open about:blank`로 확인한다. **결과**: 풀렸다. F09의 자동 시험은 Playwright 1.65의 Chromium(Chrome for Testing 159)이 맡고, `agent-browser`는 개발 서버(4310)에서 사람의 흐름을 본다.
+- [x] **P4 캔버스 스파이크 판정** (1일): 중단한 `spikes/canvas-perf`를 마친다. 점선 관계선의 비용(프레임당 93 ms)을 피할 방법과 전체 보기 성능을 재고, React Flow를 쓸지 판정한다. F09 전에 끝나야 한다. **결과**: React Flow를 쓴다(`docs/analysis/web-viewer-canvas-spike.md`, 결정 기록 `docs/decisions/web-viewer.md`의 D-02). 점선은 선분마다 `<path>` 하나, 보이는 것만 그리기, 낮은 배율 단순화의 세 조건이고, F09는 관계선을 React Flow 엣지 대신 뷰포트 안의 우리 SVG 층에 그렸다. 363 테이블의 전체 탭이 예산 안이다(F09 절).
 - [ ] **P5 시험 스키마**: 완료 기준의 363개 테이블 스키마를 공개 저장소에 넣을 수 있는지 확인한다. 못 넣으면 비공개 경로에 두고, 공개용으로 `packages/core/src/testing/ddl-import/synthetic.ts` 생성기의 스키마를 쓴다. (결정 D3)
 
 ## 3. 먼저 정할 것
@@ -178,6 +178,11 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
   - 잘못된 입력은 어느 규칙을 어겼는지 담은 오류로 돌려준다.
 
 ### F09 `web-viewer` (7일)
+
+- **상태**: 구현 완료, 병합 전(2026-12-02. 브랜치 `feature/web-viewer`). 남은 것은 `agent-browser` 시나리오와 디자인 리뷰, 사람 확인(진짜 폴더, 다시 열기, `git checkout` 반영, 설치한 앱의 오프라인 시작. 스펙의 AC-07·AC-10), 마지막 리뷰와 PR이다. 스펙·분석·계획·결정 기록은 `docs/specs/web-viewer.md`(부록 `web-viewer-appendix.md`), `docs/analysis/web-viewer.md`, `docs/plans/web-viewer.md`, `docs/decisions/web-viewer.md`. 코어는 고치지 않았다.
+- **첫날의 결과**: 폴더 열기(선택 창, 끌어놓기), 변경 감지(FileSystemObserver), OPFS, `.git`에서 `main` 읽기(isomorphic-git)가 Chrome에서 모두 되었다(`docs/analysis/web-viewer-probe.md`). 그래서 `serve`로 바꾸지 않고 PWA로 간다. 감시는 기록을 놓치므로 신호로만 쓰고 통째로 다시 읽는다. 감시가 없는 브라우저는 3초 훑기다.
+- **잰 것**(363 테이블 전체 탭, 1920×1080, 헤드리스, 3회 중앙값): 첫 화면(모델을 읽은 때부터 캔버스 준비까지) 약 170 ms(예산 2초), 힙 23.8 MB(64), 이동·확대의 메인 스레드 바쁨/프레임 2.0~6.2 ms(15), 확대의 BeginMainFrame p95 약 7 ms(50). 폴더에서 읽는 `loadModel`은 브라우저에서 2.3~2.4초이고 예산 밖으로 결정 기록에 적었다.
+- **뒤 기능으로 넘긴 것**: F10은 읽기 권한을 `readwrite`로 올리기(첫 편집 때), 배치의 `height`와 탭의 표시 설정을 파일에 쓰기(F09는 브라우저에만 기억한다), `window.__erd`의 `execute`·`undo`·`redo`. F11은 관계선 고르기, 검증 탭의 문제를 눌러 그 객체로 가기. F12는 격자 함수(`src/view/grid.ts`의 `gridPositions`)를 ELK로 바꾸는 자리와 1,000 테이블 예산(F09는 363에서만 쟀다). F14는 왼쪽 패널의 변경 내역 탭과 상단 바의 브랜치·비교 자리(F09에는 탭 줄도 버튼도 없다. 꺼진 버튼으로 미리 두지 않았다). F13은 단어사전 탭.
 
 - **범위**: PWA 틀(매니페스트, 서비스 워커, 설치 가능, 오프라인에서 열림). 브라우저용 파일 어댑터: 모델 폴더 열기(File System Access API), 다시 열 때 폴더 기억, 변경 감지(FileSystemObserver). 예제 모델 열기: 예제를 브라우저 내부 저장소(OPFS)에 복사해 같은 어댑터로 연다(체험용이자 E2E용). 폴더 접근을 지원하지 않는 브라우저에는 안내 화면. 화면 틀 4구역(기획 6장). 프로젝트 폴더를 열면 그 안의 모델을 모두 찾아 상단 바에서 전환한다. 왼쪽 패널에 묶음 → 주제영역 트리와 스키마 필터. 캔버스 위에 열어 둔 주제영역 탭. 엔터티 목록과 통합 검색. 읽기 전용 캔버스: IE 표기, 식별 실선·비식별 점선, 서브타입 기호, 논리명/물리명 전환, 표시 수준(엔터티·키·속성), 주제영역 전환, 미니맵, 화면 맞춤. 오른쪽 패널에 선택한 엔터티의 속성 표. URL로 엔터티·주제영역 지정.
 - **제외**: 편집, 다크 테마, IDEF1X 표기, 호스팅 배포(릴리스에서 한다).
@@ -299,4 +304,4 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 
 | #   | 시작 | 병합 | 실제 일수 | 메모 |
 | --- | ---- | ---- | --------- | ---- |
-|     |      |      |           |      |
+| F09 | 2026-12-02 |      |           | 스펙·분석·계획·구현 10단계를 같은 날에 했다. 병합은 사람 확인 뒤 |
