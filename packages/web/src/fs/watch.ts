@@ -123,15 +123,25 @@ export function watchFolder(
   /** The folder's state; a probe that fails says it can no longer be read. */
   const probeSafely = () => probe(root).catch((): RootState => 'denied');
 
-  async function observe(): Promise<void> {
+  /**
+   * Observes the folder, or scans when it cannot. After an `errored` record
+   * (`recovered`) the way back gives one signal: changes in the gap may have
+   * gone unrecorded (P-14).
+   */
+  async function observe(recovered = false): Promise<void> {
     if (Observer === undefined) {
-      startScanning();
+      startScanning(recovered);
       return;
     }
-    const current: Pick<FileSystemObserver, 'observe' | 'disconnect'> =
-      new Observer((records) => {
+    let current: Pick<FileSystemObserver, 'observe' | 'disconnect'>;
+    try {
+      current = new Observer((records) => {
         if (!stopped && observer === current) take(records);
       });
+    } catch {
+      if (!stopped) startScanning(recovered);
+      return;
+    }
     observer = current;
     try {
       await current.observe(root, { recursive: true });
@@ -139,11 +149,13 @@ export function watchFolder(
       if (observer === current) {
         observer = undefined;
         current.disconnect();
-        if (!stopped) startScanning();
+        if (!stopped) startScanning(recovered);
       }
       return;
     }
-    if (!stopped && observer === current) deps.onKind?.('observer');
+    if (stopped || observer !== current) return;
+    deps.onKind?.('observer');
+    if (recovered) onSignal();
   }
 
   function take(records: readonly FileSystemChangeRecord[]): void {
@@ -156,12 +168,13 @@ export function watchFolder(
     observer = undefined;
     const state = await probeSafely();
     if (stopped) return;
-    if (state === 'alive') await observe();
+    if (state === 'alive') await observe(true);
     else lose(state);
   }
 
-  function startScanning(): void {
+  function startScanning(recovered = false): void {
     deps.onKind?.('polling');
+    if (recovered) onSignal();
     void scan();
   }
 

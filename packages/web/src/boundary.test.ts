@@ -156,11 +156,21 @@ const isNodeBuiltin = (specifier: string) =>
   specifier.startsWith('node:') ||
   builtinModules.includes(specifier.split('/')[0]);
 
+/** Git packages whose names do not hold `git` as a word of their own. */
+const GIT_PACKAGE_NAMES = new Set(['nodegit', 'dugite']);
+
 /**
- * A package whose name holds `git` in any case: `isomorphic-git`,
- * `simple-git`, `nodegit`, `dugite`, `@napi-rs/simple-git`.
+ * A Git package: a segment of its name (between `/`, without the scope's
+ * `@`) that is `git`, holds `git` as a word between `-`, `.` or `_`
+ * (`isomorphic-git`, `simple-git`, `@napi-rs/simple-git`), or is a known
+ * one (`nodegit`, `dugite`). Names that merely hold the letters (`digit`,
+ * `github-slugger`) are not.
  */
-const isGitPackage = (specifier: string) => /git/i.test(specifier);
+const isGitPackage = (specifier: string) =>
+  specifier.split('/').some((segment) => {
+    const name = segment.replace(/^@/, '').toLowerCase();
+    return GIT_PACKAGE_NAMES.has(name) || name.split(/[-._]/).includes('git');
+  });
 
 /** What is wrong with the imports of the product file `file` (FR-19). */
 function importProblems(file: string, text: string): string[] {
@@ -219,7 +229,9 @@ function textsOf(file: string, text: string): string[] {
 function gitProblems(file: string, text: string): string[] {
   const problems: string[] = [];
   for (const piece of textsOf(file, text)) {
-    if (/^git(?:\s|$)/i.test(piece)) {
+    // The program as a command line would name it: `git`, `git status`,
+    // `git log --oneline`; not prose such as `Git 저장소`.
+    if (/^git(?: [a-z-]+)*$/i.test(piece)) {
       problems.push(`${file}: the text ${JSON.stringify(piece)}`);
     } else if (/(?:^|\/)\.git(?:\/|$)/i.test(piece)) {
       if (!(file === GIT_FOLDER_NAME_IN && piece === '.git')) {
@@ -656,6 +668,12 @@ describe('AC-26·AC-12 경계', () => {
         '../testing/clock.ts is for tests only',
       ],
       ["import git from 'nodegit';", 'nodegit; no Git in the app'],
+      ["import git from 'git';", 'git; no Git in the app'],
+      [
+        "import git from 'isomorphic-git/http/web';",
+        'isomorphic-git/http/web; no Git in the app',
+      ],
+      ["import { Git } from '@git/core';", '@git/core; no Git in the app'],
       ["import { exec } from 'dugite';", 'dugite; no Git in the app'],
       [
         "import { simpleGit } from 'simple-git';",
@@ -675,6 +693,10 @@ describe('AC-26·AC-12 경계', () => {
       ["const files = import.meta.glob('./view/*.ts');"],
       ["const url = new URL('./worker.ts', import.meta.url);"],
       ["const url = new URL('https://example.com/');"],
+      ["import slug from 'github-slugger';"],
+      ["import { digits } from 'x-digit';"],
+      ["import legit from 'legit';"],
+      ["import x from '@scope/gitter';"],
     ])('AC-26: the reference %s is allowed', (text) => {
       expect(importProblems('state/x.ts', text)).toEqual([]);
     });
@@ -682,6 +704,11 @@ describe('AC-26·AC-12 경계', () => {
     test.each([
       ["spawn('git status');", 'the text "git status"'],
       ["run('GIT', ['log']);", 'the text "GIT"'],
+      ["run('git log --oneline');", 'the text "git log --oneline"'],
+      [
+        "exec('git rev-parse --abbrev-ref');",
+        'the text "git rev-parse --abbrev-ref"',
+      ],
       ["const head = await fs.readText('.GIT/HEAD');", 'the path ".GIT/HEAD"'],
       ["const dir = 'models/.Git';", 'the path "models/.Git"'],
     ])('AC-26: Git in %s is caught in any case', (text, problem) => {
@@ -694,7 +721,7 @@ describe('AC-26·AC-12 경계', () => {
       expect(
         gitProblems(
           'state/x.ts',
-          "const a = ['digit', 'github', '.github/x', 'gitter-like'];",
+          "const a = ['digit', 'x-digit', 'github', '.github/x', 'gitter-like', 'Git 저장소', 'git은 읽지 않는다', 'git\\tstatus'];",
         ),
       ).toEqual([]);
     });

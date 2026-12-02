@@ -143,6 +143,8 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
   const files = deps.files ?? { isSupported, requestReadAccess };
   const onFolderGranted = deps.onFolderGranted ?? (() => undefined);
   const actions = deps.actions ?? {};
+  // A permission request under way; a second click waits for its answer.
+  let reopening = false;
   return createStore<AppState>()((set, get) => {
     const setDisplay = (change: TabDisplay) => {
       const { activeTab, display } = get();
@@ -190,8 +192,18 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
 
       async reopenRemembered() {
         const remembered = get().remembered;
-        if (remembered === null) return;
-        const access = await files.requestReadAccess(remembered.handle);
+        if (remembered === null || reopening) return;
+        reopening = true;
+        let access: ReadAccess;
+        try {
+          // Asked before any await: the click's activation must still hold (AC-09).
+          access = await files.requestReadAccess(remembered.handle);
+        } catch {
+          // A request the browser refuses outright is a refusal (FR-03).
+          access = 'denied';
+        } finally {
+          reopening = false;
+        }
         if (access === 'granted') {
           onFolderGranted(remembered.handle);
         } else if (access === 'denied' && get().remembered === remembered) {

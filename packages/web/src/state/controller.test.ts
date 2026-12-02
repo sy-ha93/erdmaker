@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { createMemoryFileSystem } from '@erdmaker/core';
+import { folderFromDrop } from '../fs/open';
 import {
   addFolder,
   fakeHandle,
@@ -303,6 +304,43 @@ describe('AC-22 열기와 읽기', () => {
       kind: 'picked',
       handle: root,
     });
+  });
+
+  test('of dropped items, a dragged text is passed over and a file before the folder too (M32)', async () => {
+    const trap = fakeHandle('text');
+    const root = fakeHandle('dropped');
+    const file = { kind: 'file', name: 'model.yaml' } as FileSystemHandle;
+    const asked: string[] = [];
+    const item = (kind: 'file' | 'string', handle: FileSystemHandle) =>
+      ({
+        kind,
+        getAsFileSystemHandle: () => {
+          asked.push(handle.name);
+          return Promise.resolve(handle);
+        },
+      }) as unknown as DataTransferItem;
+    // The controller's own file layer (`folderFromDrop` of src/fs/open.ts).
+    const h = setUp({ files: { folderFromDrop } });
+    h.adapters.set(root, createMemoryFileSystem(example()));
+    h.adapters.set(trap, createMemoryFileSystem(example()));
+    await h.store.getState().openDropped([item('file', file)]);
+    await h.settle();
+    expect(h.store.getState().status).toBe('start');
+    expect(h.store.getState().dropRefused).toBe(true);
+    await h.store
+      .getState()
+      .openDropped([
+        item('string', trap),
+        item('file', file),
+        item('file', root),
+      ]);
+    await h.settle();
+    expect(asked).toEqual(['model.yaml', 'model.yaml', 'dropped']);
+    expect(h.store.getState().folder).toEqual({
+      kind: 'picked',
+      name: 'dropped',
+    });
+    expect(h.store.getState().dropRefused).toBe(false);
   });
 
   test('after dispose a signal reads nothing, and no timer or listener is left', async () => {

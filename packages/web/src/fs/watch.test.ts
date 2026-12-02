@@ -281,11 +281,13 @@ describe('AC-11 감시와 훑기', () => {
       ]);
       expect(r.kinds).toEqual(['observer', 'observer']);
       expect(r.lost).toEqual([]);
-      fake.emit(record('modified', 'entities/order.yaml'));
+      // One signal for the gap while it was not observed (P-14).
       expect(r.signals).toBe(1);
+      fake.emit(record('modified', 'entities/order.yaml'));
+      expect(r.signals).toBe(2);
       // Records of the observer it gave up are not signals any more.
       fake.made[0].callback([record('modified', 'entities/order.yaml')]);
-      expect(r.signals).toBe(1);
+      expect(r.signals).toBe(2);
     });
 
     test('a living folder whose observing is refused again switches to scanning', async () => {
@@ -295,12 +297,15 @@ describe('AC-11 감시와 훑기', () => {
       await r.clock.flush();
       expect(fake.made).toHaveLength(2);
       expect(r.kinds).toEqual(['observer', 'polling']);
+      // One signal for the gap (P-14); the first scan only takes the base.
+      expect(r.signals).toBe(1);
+      expect(fake.made[1].disconnected).toBe(true);
       r.folder.put('entities/order.yaml', 'id: order\nname: 주문\n');
       await r.clock.advance(SCAN_INTERVAL);
-      expect(r.signals).toBe(1);
+      expect(r.signals).toBe(2);
     });
 
-    test('the probe decides: errored is not itself a signal', async () => {
+    test('the probe decides: errored is not itself a signal, the way back is one (P-14)', async () => {
       const fake = fakeObserverType();
       let probes = 0;
       const r = await setUp({
@@ -311,8 +316,29 @@ describe('AC-11 감시와 훑기', () => {
         },
       });
       fake.emit(record('errored', ''));
+      // Not before the probe has answered.
+      expect(r.signals).toBe(0);
       await r.clock.flush();
       expect(probes).toBe(1);
+      expect(r.signals).toBe(1);
+      // A change in the same batch is its own signal, the way back one more.
+      fake.emit(record('errored', ''), record('modified', 'model.yaml'));
+      expect(r.signals).toBe(2);
+      await r.clock.flush();
+      expect(r.signals).toBe(3);
+    });
+
+    test('a probe that fails after errored is not alive: the folder is lost (M12)', async () => {
+      const fake = fakeObserverType();
+      const r = await setUp({
+        observer: fake.type,
+        probe: () => Promise.reject(new Error('gone')),
+      });
+      fake.emit(record('errored', ''));
+      await r.clock.flush();
+      expect(fake.made).toHaveLength(1);
+      expect(r.kinds).toEqual(['observer', 'off']);
+      expect(r.lost).toEqual(['denied']);
       expect(r.signals).toBe(0);
     });
   });
@@ -506,6 +532,72 @@ describe('AC-11 감시와 훑기', () => {
       await clock.advance(SCAN_INTERVAL * 2);
       expect(kinds).toEqual([]);
       expect(clock.pending()).toBe(0);
+    });
+
+    test('an observer that cannot be made switches to scanning', async () => {
+      class Throwing {
+        constructor() {
+          throw new DOMException('Not supported', 'NotSupportedError');
+        }
+      }
+      const r = await setUp({ observer: Throwing as unknown as ObserverType });
+      expect(r.kinds).toEqual(['polling']);
+      r.folder.put('model.yaml', 'id: shop\nname: 쇼핑\n');
+      await r.clock.advance(SCAN_INTERVAL);
+      expect(r.signals).toBe(1);
+    });
+
+    test('an observe that is refused disconnects that observer (M08)', async () => {
+      const fake = fakeObserverType(['reject']);
+      const r = await setUp({ observer: fake.type });
+      expect(fake.made).toHaveLength(1);
+      expect(fake.made[0].disconnected).toBe(true);
+      expect(r.kinds).toEqual(['polling']);
+    });
+
+    test('stop while a scan is reading: no signal and no next scan (M10)', async () => {
+      const r = await setUp({ observer: undefined });
+      r.folder.put('model.yaml', 'id: shop\nname: 쇼핑\n');
+      const root = r.folder.root as unknown as {
+        entries: () => AsyncIterableIterator<[string, FileSystemHandle]>;
+      };
+      const entries = root.entries.bind(root);
+      root.entries = () => {
+        // The watcher is stopped once this scan has begun reading.
+        r.stop();
+        return entries();
+      };
+      await r.clock.advance(SCAN_INTERVAL);
+      await r.clock.flush();
+      expect(r.signals).toBe(0);
+      expect(r.clock.pending()).toBe(0);
+    });
+
+    test('an observe that ends after stop reports no kind (M13)', async () => {
+      const clock = createFakeClock();
+      const folder = createFakeFolder(EXAMPLE_FILES);
+      let finish: () => void = () => undefined;
+      class Slow {
+        observe() {
+          return new Promise<void>((resolve) => {
+            finish = resolve;
+          });
+        }
+        disconnect() {}
+      }
+      const kinds: WatchKind[] = [];
+      const stop = watchFolder(folder.root, () => undefined, {
+        clock,
+        doc: createFakeDocument(),
+        observer: Slow as unknown as ObserverType,
+        onKind: (kind) => kinds.push(kind),
+      });
+      rig = { clock, folder, signals: 0, kinds, lost: [], stop };
+      await clock.flush();
+      stop();
+      finish();
+      await clock.flush();
+      expect(kinds).toEqual([]);
     });
 
     test('stop during an errored probe neither observes again nor reports', async () => {

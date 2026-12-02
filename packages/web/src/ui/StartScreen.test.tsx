@@ -112,6 +112,61 @@ describe('AC-16·AC-09 시작 화면', () => {
     expect(screen.getByTestId('reopen-folder')).toBeTruthy();
   });
 
+  test('AC-09: clicking twice before the answer asks for permission once', async () => {
+    const { folder, granted } = setUp({ remembered: rememberedPrompt });
+    let answer: (access: PermissionState) => void = () => undefined;
+    let asked = 0;
+    const root = folder.root as unknown as {
+      requestPermission: () => Promise<PermissionState>;
+    };
+    root.requestPermission = () => {
+      asked += 1;
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    };
+    fireEvent.click(screen.getByTestId('reopen-folder'));
+    fireEvent.click(screen.getByTestId('reopen-folder'));
+    expect(asked).toBe(1);
+    await act(async () => {
+      answer('prompt');
+      await Promise.resolve();
+    });
+    // Once answered, the button asks again.
+    fireEvent.click(screen.getByTestId('reopen-folder'));
+    expect(asked).toBe(2);
+    await act(async () => {
+      answer('granted');
+      await Promise.resolve();
+    });
+    expect(granted).toHaveBeenCalledTimes(1);
+  });
+
+  test('AC-09: a permission request that throws is a refusal, with no unhandled rejection', async () => {
+    const { folder, granted } = setUp({ remembered: rememberedPrompt });
+    const root = folder.root as unknown as {
+      requestPermission: () => Promise<PermissionState>;
+    };
+    root.requestPermission = () =>
+      Promise.reject(
+        new DOMException('User activation is required.', 'SecurityError'),
+      );
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('reopen-folder'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(granted).not.toHaveBeenCalled();
+    expect(screen.getByText('이 폴더를 읽을 권한이 없다')).toBeTruthy();
+    expect(screen.queryByTestId('reopen-folder')).toBeNull();
+  });
+
   test('AC-09: a remembered folder that is gone says it was not found and offers no reopen', () => {
     setUp({ remembered: () => ({ name: 'shop', access: 'missing' }) });
     expect(screen.getByText('폴더를 찾지 못했다')).toBeTruthy();
@@ -152,6 +207,22 @@ describe('AC-16·AC-09 시작 화면', () => {
     expect(screen.queryByTestId('drop-overlay')).toBeNull();
     fireEvent.dragEnter(start, { dataTransfer: { types: ['Files'] } });
     fireEvent.drop(start, { dataTransfer: { types: ['Files'] } });
+    expect(screen.queryByTestId('drop-overlay')).toBeNull();
+  });
+
+  test('after a drop the count starts over: the next enter and leave hide the overlay (M29)', () => {
+    setUp();
+    const start = screen.getByTestId('screen-start');
+    const child = screen.getByTestId('open-folder');
+    const files = { dataTransfer: { types: ['Files'], items: [] } };
+    // Dropped on a child: its parent was never left.
+    fireEvent.dragEnter(start, files);
+    fireEvent.dragEnter(child, files);
+    fireEvent.drop(child, files);
+    expect(screen.queryByTestId('drop-overlay')).toBeNull();
+    fireEvent.dragEnter(start, files);
+    expect(screen.getByTestId('drop-overlay')).toBeTruthy();
+    fireEvent.dragLeave(start, files);
     expect(screen.queryByTestId('drop-overlay')).toBeNull();
   });
 
