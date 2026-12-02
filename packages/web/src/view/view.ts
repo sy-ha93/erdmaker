@@ -6,6 +6,7 @@ import {
   boxHeight,
   boxRows,
   boxTitle,
+  layoutHeight,
   layoutOf,
   type BoxRow,
 } from './boxes';
@@ -116,7 +117,8 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
   );
 
   // The grid places every entity of the tab with no layout node, drawn or
-  // not, so the filter and names never move a box (P-21).
+  // not, by its layout height, so the filter and names never move a box
+  // (P-21, P-48).
   const rowsOf = new Map<string, BoxRow[]>();
   const placedBottoms: number[] = [];
   const unplaced: { id: string; height: number }[] = [];
@@ -126,7 +128,7 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
     const node = Object.hasOwn(layoutNodes, entity.id)
       ? layoutNodes[entity.id]
       : undefined;
-    const height = boxHeight(rows.length);
+    const height = layoutHeight(entity, level);
     if (node === undefined) unplaced.push({ id: entity.id, height });
     else placedBottoms.push(node.y + height);
   }

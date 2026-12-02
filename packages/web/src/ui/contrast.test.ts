@@ -73,6 +73,22 @@ describe('AC-25 명암', () => {
     expect(written.length).toBeGreaterThan(2);
   });
 
+  test('AC-25: a rule that writes text but no background has a checked pair on the panel it sits in', () => {
+    const pairs = new Set(
+      textPairs.map(([text, back]) => `${colors[text]} on ${colors[back]}`),
+    );
+    const inherited: string[] = [];
+    for (const [, selector, body] of styles.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const text = /(?:^|[;\s])color: (#[0-9a-f]{6})/i.exec(body)?.[1];
+      if (text === undefined || /background(?:-color)?:/i.test(body)) continue;
+      const pair = `${text.toLowerCase()} on ${colors.panel}`;
+      inherited.push(pair);
+      expect(pairs, selector.trim()).toContain(pair);
+    }
+    // The issues tab's error mark is on the right panel's white.
+    expect(inherited).toContain(`${colors.warningText} on ${colors.panel}`);
+  });
+
   test('AC-25: React Flow’s link is the secondary color on opaque white, not its own #999 on half-white', () => {
     const rule = (selector: string) =>
       new RegExp(`${selector.replace(/[.]/g, '\\.')} \\{([^}]*)\\}`).exec(

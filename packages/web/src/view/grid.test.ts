@@ -93,4 +93,83 @@ describe('격자 (부록 E.2)', () => {
       y: 152,
     });
   });
+
+  describe('P-48 배치용 높이', () => {
+    /** The example with three logical-only and three physical-only attributes added to `address`. */
+    const oneSided = (): Record<string, string> => {
+      const files = example();
+      const extra = (['logical', 'physical'] as const)
+        .flatMap((scope) =>
+          [1, 2, 3].map((n) =>
+            [
+              `  - id: ${scope}_only_${n}`,
+              `    name: ${scope === 'logical' ? '논리전용' : '물리전용'}${n}`,
+              '    type:',
+              '      base: string',
+              '      length: 10',
+              `    scope: ${scope}`,
+              '    physical:',
+              `      name: ${scope.toUpperCase()}_ONLY_${n}`,
+            ].join('\n'),
+          ),
+        )
+        .join('\n');
+      const path = 'entities/address.yaml';
+      // The attributes end where the keys begin.
+      expect(files[path]).toMatch(/^keys:$/m);
+      files[path] = files[path].replace(/^keys:$/m, `${extra}\nkeys:`);
+      return files;
+    };
+    const place = async (
+      files: Record<string, string>,
+      tab: string,
+      names: 'logical' | 'physical',
+    ) => {
+      const view = buildView(await read(files), {
+        tab,
+        names,
+        level: 'attribute',
+        filter: undefined,
+      });
+      return (id: string) => view.nodes.find((node) => node.id === id)!;
+    };
+
+    test('a grid row is as high as its tallest box with the rows of both scopes, under either names', async () => {
+      // party: address has 4 rows of both scopes and 3 + 3 one-sided ones,
+      // so it draws 7 rows (201) and is laid out with 10 (32 + 240 + 1).
+      const files = oneSided();
+      for (const names of ['logical', 'physical'] as const) {
+        const at = await place(files, 'party', names);
+        expect(at('address').height, names).toBe(201);
+        expect(at('customer'), names).toMatchObject({
+          x: 40,
+          y: 40 + 273 + 80,
+        });
+        expect(at('personal_customer'), names).toMatchObject({
+          x: 380,
+          y: 40 + 273 + 80,
+        });
+      }
+    });
+
+    test('the bottom of the placed boxes is measured with the layout height too', async () => {
+      // sales without order_item and product in its layout: the lowest placed
+      // box is address at 320, laid out 273 high though drawn 201.
+      const files = oneSided();
+      const layout = JSON.parse(files['layouts/sales.json']) as {
+        nodes: Record<string, unknown>;
+      };
+      delete layout.nodes.order_item;
+      delete layout.nodes.product;
+      files['layouts/sales.json'] = JSON.stringify(layout);
+      for (const names of ['logical', 'physical'] as const) {
+        const at = await place(files, 'sales', names);
+        expect(at('address'), names).toMatchObject({ y: 320, height: 201 });
+        expect(at('order_item'), names).toMatchObject({
+          x: 40,
+          y: 320 + 273 + 80,
+        });
+      }
+    });
+  });
 });

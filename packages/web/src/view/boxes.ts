@@ -1,7 +1,13 @@
 import type { ReadonlyModel } from '@erdmaker/core';
 import type { Level, Names } from '../state/memory';
 import { ALL_TAB } from '../state/tabs';
-import { attributeName, entityName, fitsNames, type Entity } from './names';
+import {
+  attributeName,
+  entityName,
+  fitsNames,
+  type Attribute,
+  type Entity,
+} from './names';
 import { typeText } from './types';
 
 /** A box's width when the layout gives none (FR-12). */
@@ -41,6 +47,24 @@ function primaryKey(entity: Entity): Set<string> {
   return new Set(key?.attributes ?? []);
 }
 
+/** The attributes the level shows, whatever their scope. */
+function atLevel(entity: Entity, level: Level, pk: Set<string>): Attribute[] {
+  if (level === 'entity') return [];
+  if (level === 'attribute') return [...entity.attributes];
+  return entity.attributes.filter(
+    (attribute) =>
+      pk.has(attribute.id) || (attribute.migratedFrom?.length ?? 0) > 0,
+  );
+}
+
+/**
+ * A box's layout height (appendix E.2, P-48): its height at the tab's level
+ * with no row left out for the names setting, so the grid stays put when
+ * the names change. The drawn height is this or less.
+ */
+export const layoutHeight = (entity: Entity, level: Level): number =>
+  boxHeight(atLevel(entity, level, primaryKey(entity)).length);
+
 /**
  * The rows a box shows (FR-12): none at level `entity`; at `key` the
  * primary key's attributes and the migrated ones; at `attribute` all.
@@ -54,15 +78,10 @@ export function boxRows(
   names: Names,
   level: Level,
 ): BoxRow[] {
-  if (level === 'entity') return [];
   const pk = primaryKey(entity);
-  const shown = entity.attributes.filter((attribute) => {
-    if (!fitsNames(attribute.scope ?? entity.scope, names)) return false;
-    if (level === 'key') {
-      return pk.has(attribute.id) || (attribute.migratedFrom?.length ?? 0) > 0;
-    }
-    return true;
-  });
+  const shown = atLevel(entity, level, pk).filter((attribute) =>
+    fitsNames(attribute.scope ?? entity.scope, names),
+  );
   const ordered = [
     ...shown.filter((attribute) => pk.has(attribute.id)),
     ...shown.filter((attribute) => !pk.has(attribute.id)),

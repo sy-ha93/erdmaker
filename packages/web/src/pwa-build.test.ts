@@ -97,6 +97,24 @@ describe('`AC-30` 버전', () => {
     expect(precacheVersion([base[1], base[0]])).toBe(precacheVersion(base));
   });
 
+  test('orders the paths by code unit, not by locale (./B before ./a)', () => {
+    // A locale puts `a` before `B`; the version must not differ between
+    // build machines with different locales.
+    const files = [
+      { path: './a', bytes: bytes('lower') },
+      { path: './B', bytes: bytes('upper') },
+    ];
+    const expected = createHash('sha256')
+      .update('./B\u00005\u0000upper')
+      .update('./a\u00005\u0000lower')
+      .digest('hex')
+      .slice(0, 16);
+    expect(precacheVersion(files)).toBe(expected);
+    expect(precacheVersion([files[1], files[0]])).toBe(expected);
+    const dist = fakeDist({ a: 'lower', B: 'upper', 'sw.js': TEMPLATE });
+    expect(writeServiceWorker(dist, TEMPLATE).files).toEqual(['./B', './a']);
+  });
+
   test('keeps the bytes of neighbouring files apart (count and NUL in the hash)', () => {
     const a = [
       { path: './a', bytes: bytes('xy') },

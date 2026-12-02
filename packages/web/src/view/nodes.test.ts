@@ -334,7 +334,9 @@ describe('`AC-01`·`AC-18`·`AC-19` 노드와 엣지', () => {
     const logical = await viewOf('*');
     const physical = await viewOf('*', 'physical');
     // Row 2: order, order_item, personal_customer, product; row 3 at
-    // 249 + 177 (order) + 80: product_tag, tag.
+    // 249 + 201 + 80: order draws 6 rows (177) under either names but is
+    // laid out with its 7 (the logical-only total_amt and the physical-only
+    // created_at, P-48): product_tag, tag.
     expect(place(logical, 'personal_customer')).toMatchObject({
       x: 720,
       y: 249,
@@ -343,9 +345,9 @@ describe('`AC-01`·`AC-18`·`AC-19` 노드와 엣지', () => {
       x: 720,
       y: 249,
     });
-    expect(place(logical, 'tag')).toMatchObject({ x: 380, y: 506 });
-    expect(place(physical, 'tag')).toMatchObject({ x: 380, y: 506 });
-    expect(place(physical, 'product_tag')).toMatchObject({ x: 40, y: 506 });
+    expect(place(logical, 'tag')).toMatchObject({ x: 380, y: 530 });
+    expect(place(physical, 'tag')).toMatchObject({ x: 380, y: 530 });
+    expect(place(physical, 'product_tag')).toMatchObject({ x: 40, y: 530 });
   });
 
   test('AC-01 publicView keeps appendix F’s fields only', async () => {
@@ -417,9 +419,10 @@ describe('단계 6 리뷰의 사례 (노드)', () => {
     expect(model.entities).toHaveLength(3);
     const view = buildView(model, tabS);
     expect(view.nodes.map((item) => item.id)).toEqual(['a', 'c']);
-    // b, 32 high in the logical view (no row of it shows): 500 + 32 + 80.
+    // b is not drawn in the logical view but is laid out with its one row
+    // (P-48): 500 + 57 + 80.
     const c = node(view, 'c');
-    expect([c.x, c.y]).toEqual([40, 612]);
+    expect([c.x, c.y]).toEqual([40, 637]);
   });
 
   test('E.4 2번: a tie on one side goes by line ID, subtype lines among them', async () => {

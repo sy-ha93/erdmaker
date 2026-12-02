@@ -36,7 +36,13 @@ interface Run {
   heapMB: number;
   actions: Record<
     ActionName,
-    { task: number; mainP95: number; frames: number }
+    {
+      task: number;
+      mainP95: number;
+      frames: number;
+      nodesInDom: number;
+      edgesInDom: number;
+    }
   >;
 }
 
@@ -96,6 +102,14 @@ async function measure(
       const { view, kind } = ACTIONS[name];
       await toView(page, view);
       const point = await panePoint(page);
+      // What is drawn, as the P4 bench printed it, so a run can be set beside
+      // E.7's values (this canvas is narrower than the bench's 1920 px).
+      const inDom = await page.evaluate(() => ({
+        nodesInDom: document.querySelectorAll('.react-flow__node').length,
+        edgesInDom: document.querySelectorAll(
+          '[data-testid^="edge-"], [data-testid^="subtype-link-"]',
+        ).length,
+      }));
       await browser.startTracing(page, { categories: TRACE_CATEGORIES });
       const moved = await drive(page, kind, point);
       const trace = JSON.parse((await browser.stopTracing()).toString()) as
@@ -109,6 +123,7 @@ async function measure(
         task: summary.task,
         mainP95: summary.mainP95,
         frames: summary.frames,
+        ...inDom,
       };
     }
     return {

@@ -28,9 +28,14 @@ export async function serveDir(dir: string, base = '/'): Promise<StaticServer> {
   const server = createServer((request, response) => {
     void (async () => {
       response.setHeader('cache-control', 'max-age=600');
-      const path = decodeURIComponent(
-        (request.url ?? '/').split('?')[0] ?? '/',
-      );
+      let path: string;
+      try {
+        path = decodeURIComponent((request.url ?? '/').split('?')[0] ?? '/');
+      } catch {
+        response.statusCode = 400;
+        response.end();
+        return;
+      }
       if (!path.startsWith(base)) {
         response.statusCode = 404;
         response.end();
