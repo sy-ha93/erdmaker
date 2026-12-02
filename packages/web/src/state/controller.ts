@@ -1216,6 +1216,7 @@ export function createController(deps: ControllerDeps): Controller {
         reloads,
         notices: withModelNotices(notices, []),
       });
+      dropModelLoaded();
       return;
     }
     if (read.dir === state.switching) {

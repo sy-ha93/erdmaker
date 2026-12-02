@@ -374,17 +374,17 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 
 **목표**: 설치할 수 있고 오프라인에서 열리며(P-03의 두 사례), 새 빌드가 새 캐시로 갈아타고, 363 테이블이 예산 안이다. · **위험**: 🟠(서비스 워커는 배포 뒤 되돌리기 어렵다. 배포는 이 기능에 없다) · **분량**: 1.0일 · **요구사항**: FR-17, FR-20(성능) · **AC**: AC-05, AC-06, AC-13, AC-30 · **독립 리뷰 대상** · **따르는 답**: P-02(잴 때의 표시), P-03
 
-- [ ] 9.1 `public/manifest.webmanifest`(FR-17 그대로. `id` 없음), 아이콘 192·512(단색 바탕의 글자. 우리가 만든 PNG), `index.html`의 매니페스트 링크와 `theme-color`.
-- [ ] 9.2 `public/sw.js`(틀. 약 40줄: `install`에서 `new Request(경로, { cache: 'reload' })`로 받아 `erdmaker-<버전>`에 넣고 `skipWaiting()`, `activate`에서 다른 `erdmaker-*`를 지우고 `clients.claim()`, `fetch`는 같은 출처 `GET`만, 탐색은 `./`, 나머지는 `cache.match(request, { ignoreVary: true })` 먼저), `build/sw.ts`(`precacheVersion`, `writeServiceWorker(dist, 틀)`: 목록은 `sw.js`를 뺀 산출물 전부, `index.html`은 `./`), `vite.config.ts`의 SW 플러그인(`apply: 'build'`, `closeBundle`), `src/pwa.ts`(2장 11).
-- [ ] 9.3 **테스트**: `src/pwa-build.test.ts` "`AC-30` 버전"(5개 이상): 내용 한 바이트만 달라도 다른 값, 경로가 달라도 다른 값, 차례와 무관, 임시 폴더의 가짜 `dist`에서 `writeServiceWorker`가 자리 표시를 모두 바꾸고 목록에 `sw.js`가 없고 `./`가 있음, 같은 입력이면 같은 `sw.js`.
-- [ ] 9.4 **PW**: `e2e/pwa.spec.ts` "`AC-05`·`AC-06`·`AC-30` PWA"(4개 이상):
+- [x] 9.1 `public/manifest.webmanifest`(FR-17 그대로. `id` 없음), 아이콘 192·512(단색 바탕의 글자. 우리가 만든 PNG), `index.html`의 매니페스트 링크와 `theme-color`.
+- [x] 9.2 `public/sw.js`(틀. 약 40줄: `install`에서 `new Request(경로, { cache: 'reload' })`로 받아 `erdmaker-<버전>`에 넣고 `skipWaiting()`, `activate`에서 다른 `erdmaker-*`를 지우고 `clients.claim()`, `fetch`는 같은 출처 `GET`만, 탐색은 `./`, 나머지는 `cache.match(request, { ignoreVary: true })` 먼저), `build/sw.ts`(`precacheVersion`, `writeServiceWorker(dist, 틀)`: 목록은 `sw.js`를 뺀 산출물 전부, `index.html`은 `./`), `vite.config.ts`의 SW 플러그인(`apply: 'build'`, `closeBundle`), `src/pwa.ts`(2장 11).
+- [x] 9.3 **테스트**: `src/pwa-build.test.ts` "`AC-30` 버전"(5개 이상): 내용 한 바이트만 달라도 다른 값, 경로가 달라도 다른 값, 차례와 무관, 임시 폴더의 가짜 `dist`에서 `writeServiceWorker`가 자리 표시를 모두 바꾸고 목록에 `sw.js`가 없고 `./`가 있음, 같은 입력이면 같은 `sw.js`.
+- [x] 9.4 **PW**: `e2e/pwa.spec.ts` "`AC-05`·`AC-06`·`AC-30` PWA"(4개 이상):
   - **설치 가능 검사**(AC-05): 본 페이지 `["in-incognito"]`, `serviceWorkers: 'block'` 컨텍스트의 대조 페이지 `["in-incognito", "no-manifest"]`, 같은 컨텍스트의 본 페이지 `["in-incognito"]`.
   - **오프라인 (가)**(AC-06, P-03): 한 번 예제를 연 뒤 `setOffline(true)`, 새 페이지 `#/m/./table/order`가 200이고 기억한 예제가 저절로 열리며 `order` 선택.
   - **오프라인 (나)**(AC-06, P-03. 필수): (가)와 같은 컨텍스트(예제를 한 번 열어 기억이 있고, 서비스 워커가 캐시를 가진 상태)에서, 오프라인인 채로 (1) `about:blank` 페이지 하나를 연다(앱을 부팅하지 않는다. 같은 출처의 탐색이 아니므로 서비스 워커가 `./`를 주지 않는다) (2) 그 컨텍스트의 **앱 페이지를 모두 닫는다**(남은 것은 `about:blank` 하나. `context.pages()`로 확인) (3) `context.newCDPSession(blank)`로 `Storage.clearDataForOrigin({ origin: <baseURL의 출처>, storageTypes: 'indexeddb' })`을 보내고 끝을 기다린다(캐시 저장소와 OPFS는 지우지 않는다) (4) 새 페이지로 `./`를 연다 → 기억이 없으므로 저절로 열리지 않고 시작 화면(`state().status`가 `start`, `open-example`이 보임) → `open-example`을 눌러 예제가 열리고 `state().folder.kind`가 `opfs`. 페이지 안의 `indexedDB.deleteDatabase`는 쓰지 않는다(관문 10이 본다).
   - **새 버전**(AC-30): `e2e/support/static.ts`(`dist` 사본, `Cache-Control: max-age=600`, 기준 경로를 고를 수 있음. 부록 G.2 그대로, 한도 10초).
   - `e2e/perf.spec.ts` "`AC-13` 성능"(프로젝트 `perf`. 1개 이상): FR-20의 절차, `erd:model-loaded`에서 `erd:canvas-ready`까지(P-02), 3회의 중앙값, 넘으면 한 번 더, 잰 값을 모두 출력, `e2e/perf/`의 `summarize`와 입력 넷.
-- [ ] 9.5 **깨뜨려 확인할 것**: (1) `install`에서 `cache: 'reload'`를 뺌 → 새 버전 시험 실패(분석에서 재현됨) (2) 버전을 경로만으로 → `pwa-build.test.ts`와 새 버전 시험 실패 (3) 매니페스트에 `id: "./"` → 관문의 매니페스트 검사 실패 (4) (나)에서 `clearDataForOrigin`을 빼면 기억한 예제가 저절로 열려 시작 화면 단언이 실패(시험이 지우기에 기대고 있다는 확인).
-- [ ] 9.6 **검증**: 관문 9(성능까지 돈다. 다른 일과 겹치지 않게). 잰 값(3회와 중앙값)을 7장에 적고 리드에게 넘긴다(결정 기록). 커밋(`Make the viewer an installable offline app and measure it`). 관문이 단계 9의 수를 `docs/handoff/web-viewer-stage9-counts.json`에 적는다.
+- [x] 9.5 **깨뜨려 확인할 것**: (1) `install`에서 `cache: 'reload'`를 뺌 → 새 버전 시험 실패(분석에서 재현됨) (2) 버전을 경로만으로 → `pwa-build.test.ts`와 새 버전 시험 실패 (3) 매니페스트에 `id: "./"` → 관문의 매니페스트 검사 실패 (4) (나)에서 `clearDataForOrigin`을 빼면 기억한 예제가 저절로 열려 시작 화면 단언이 실패(시험이 지우기에 기대고 있다는 확인).
+- [x] 9.6 **검증**: 관문 9(성능까지 돈다. 다른 일과 겹치지 않게). 잰 값(3회와 중앙값)을 7장에 적고 리드에게 넘긴다(결정 기록). 커밋(`Make the viewer an installable offline app and measure it`). 관문이 단계 9의 수를 `docs/handoff/web-viewer-stage9-counts.json`에 적는다.
 
 ### 단계 10: 스펙 이관(리드), 문서와 마무리
 
@@ -434,6 +434,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 파일 표와 AC 표는 스크립트 안(`counts.cjs`)에 있고 이 계획의 1장·4장과 같다. 고치면 둘을 함께 고친다.
 
 - (단계 8) (1) 모으기를 1초로(`GATHER_QUIET`) 하면 `signals.test.ts` 8개가 실패하고 `watch.spec`은 8개 모두 통과했다(둘이 다른 것을 본다). (2) `App`에서 오류 경계를 빼면 `Screens.test.tsx`의 앱 경계 시험, 경계가 오류를 잡지 않게(`getDerivedStateFromError`가 다시 던짐) 하면 두 시험이 실패했다. 200 ms를 0으로 하면 `Screens.test.tsx` 2개가 실패했다. (3) 목록 줄을 40px로 하면 `a11y.spec`의 크기 시험이 실패했다. (4) 속성 표가 이름 설정을 따르게 하면 `RightPanel.test.tsx` 3개가 실패했다. (5) 목록 줄의 클릭이 `select`만 하면 `search.spec`의 AC-28 (1)~(4)가 실패했다(검색 결과도 같은 `EntityRow`를 쓴다). (6) 드러내기가 탭의 `display`에 이름 설정을 쓰지 않게(위의 `names`만) 하면 `url.spec`의 AC-28 (1)(2)와 `search.spec`의 AC-28 (1)~(4)가 새로고침 뒤 단언에서 실패했다. 모두 되돌림.
+- (단계 9) (1) `sw.js`의 `install`에서 `cache: 'reload'`를 빼면 AC-30 시험이 `Expected: "꼬리표" Received: "태그"`로 실패했다(새 캐시에 HTTP 캐시의 옛 `example-shop.json`). (2) 버전을 경로만으로 하면 `pwa-build.test.ts` 4개와 AC-30 시험(`expect(second).not.toBe(first)`)이 실패했다. (3) 매니페스트에 `id: "./"`를 넣으면 관문 10의 매니페스트 검사(같은 `node` 글을 떼어 돌림)가 `id (FR-17: not written)`로 실패했다. (4) (나)에서 `clearDataForOrigin`을 빼면 기억한 예제가 저절로 열려 `Expected: "start" Received: "ready"`로 실패했다. (5) P-47의 `dropModelLoaded()`를 빼면 새 `marks.test.ts` 시험이 `erd:canvas-ready`를 받아 실패했다(구현 전에 먼저 본 실패). 모두 되돌림.
 ### 시간
 
 기준은 리드의 `pre`다. 아래는 목표이고 단계 4·8에서 겹치지 않게 재어 7장에 적는다.
@@ -509,6 +510,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 | 6 | 2026-12-02 | 236 | 7,288 | 3 | 162 | 8 · 18 | 133 | 웹 +8파일 +90(`nodes` 25, `types` 9, `grid` 6, `ghosts` 8, `routes` 16, `markers` 9, `subtype` 7, `cull` 8, `debug` +2). PW는 그대로. 관문 한 번 332초 |
 | 7 | 2026-12-02 | 238 | 7,331 | 3 | 161 | 12 · 34 | 192 | 웹 +2파일 +43(`TabBar` 7, `viewport` 13, `filter` +5, 나머지 18은 "Address the stage 5 review" 커밋의 것. `Shell`은 바꿔 수 그대로), PW `example` 2, `canvas` 7, `structure` 5, `filter` 2. 관문 한 번 392초 |
 | 8 | 2026-12-02 | 243 | 7,401 | 3 | 163 | 17 · 62 | 209 | 웹 +5파일 +56(`RightPanel` 16, `IssuesTab` 6, `Screens` 12, `testids` 18, `contrast` 4), PW `url` 6, `search` 8, `watch` 8, `broken` 2, `a11y` 3, `canvas` +1. 관문 한 번 412초 |
+| 9 | 2026-12-02 | 245 | 7,416 | 3 | 162 | 18 · 69, perf 1 · 1 | 212, perf 123 | 웹 +1파일 +10(`pwa-build` 9, `marks` +1(P-47)), PW `pwa` 4, `perf` 1(프로젝트 `perf`). 관문 한 번 536초 |
 
 ### 정한 세부
 
@@ -573,6 +575,13 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 8) 오른쪽 패널 `src/ui/right/`: `RightPanel`(탭 둘, 좌우 화살표로 옮김, `tabpanel`), `AttributesTab`(머리: 논리명은 제목, 그 아래 `<dl>`에 물리명(`physical.name`, 없으면 ID. 논리 전용이고 물리명이 없으면 줄 없음), ID, 스키마(있을 때), 범위("논리·물리"·"논리 전용"·"물리 전용"), 정의(있을 때), 그리고 "주제영역" 링크들), `AttrTable`(물리명 칸은 속성의 `physical.name`, 없으면 ID, 그 범위가 논리 전용이면 빈 칸. 타입 칸 첫 줄은 `typeText(…, 'logical')`), `KeyList`(키 종류, 키 ID, 속성 논리명들을 `, `로. AK·IE가 없으면 그리지 않는다), `RelationshipList`, `IssuesTab`(심각도 "오류"·"경고", 자리는 줄이 없으면 `<file>`만(CLI와 같다), 문구는 `lang="en"`), `Resizer`(`aria-valuenow/min/max`, `aria-orientation="vertical"`, 패널 왼쪽 가장자리 8px). 순수 계산은 새 제품 파일 `src/view/panel.ts`(`keyMarks`, `keyLines`, `relationshipLines`, `areasHolding`, `orderedIssues`, `issuePlace`, `severityText`, `ISSUE_LIMIT`). 저장소에 `setRightPanelWidth`(`clampPanelWidth`)와 동작 `reread`를 더했다.
 - (단계 8) 상태 화면 `src/ui/screens/`: `Loading`(읽는 동안만 그려지고 그릴 때마다 제 200 ms를 잰다. 구성요소 시험은 진짜 시간을 쓴다), `NoModel`, `ModelError`, `EmptyTab`(`tabMembers`의 상자 수), `ErrorBoundary`(`role="alert"`. 버튼에 testid 없음). `Shell`의 캔버스 자리는 `ready`면 탭 줄과 `canvas-stage`(캔버스와 빈 탭 덮개), 그 밖에는 상태 화면이고, 읽는 중은 그 위에 덮는다. `theme.ts`는 Design System의 밝은 색과 글자·바탕 쌍 열하나다. `<a>`(React Flow 표시의 링크)와 링크 버튼·패널 탭에도 초점 고리를 더했다.
 - (단계 8) 시험의 수: `RightPanel` 16, `IssuesTab` 6, `Screens` 12, `testids` 18, `contrast` 4(웹의 Vitest 43파일 829개). `TabBar.test.tsx`의 탭 모으기를 `tab-bar` 안으로 좁혔다(오른쪽 패널에도 `role="tab"`이 생겼다). PW `url` 6, `search` 8, `watch` 8, `broken` 2, `a11y` 3, `canvas` +1(AC-20 주제영역 링크). 새 도우미 `e2e/support/logical-copy.ts`(논리 전용 `wish`를 `catalog`에 더한 사본, OPFS 폴더 `logical-copy`). `watch.spec`의 줄 글은 `page.evaluate`에 인자로 ID를 넘겨 되풀이해 본다(닫힘을 넘길 수 없다). 끌어놓은 진짜 폴더는 `os.tmpdir()`의 `mkdtemp`에 예제를 복사해 Node가 고치고 끝나면 지운다. 무시하는 폴더는 쓴 뒤 1.5초를 기다려 `reloads`가 그대로인지 본다. "겹친 신호가 한 번으로 모인다"는 시간에 기대므로 PW에 두지 않았다(단위 `signals.test.ts`).
+- (단계 9) 매니페스트는 FR-17의 값 그대로이고 `id`가 없다. 아이콘 둘(`public/icon-192.png`, `icon-512.png`)은 강조색 `#3868e9` 바탕에 흰 굵은 글자 `erd`이고, Playwright의 Chromium 캔버스로 그려 PNG로 저장했다(우리가 만든 것). `index.html`에는 매니페스트 링크와 `theme-color`만 더했다(파비콘 링크는 없다).
+- (단계 9) `public/sw.js`의 자리 표시는 따옴표까지 포함한 글자 `'__ERDMAKER_VERSION__'`, `'__ERDMAKER_FILES__'`이고, `build/sw.ts`의 `writeServiceWorker`가 각각 `'<버전>'`과 JSON 배열로 바꾼다(`split`·`join`이라 `$` 무늬를 타지 않는다. 자리 표시가 없으면 던진다). 목록의 경로는 `./`(= `index.html`)와 `./<dist 안의 경로>`이고 코드 단위 순이다. `precacheVersion`은 그 목록 경로로 계산한다. 탐색은 `new URL('./', registration.scope)`의 캐시를 준다. Vite 플러그인 `erdmaker-sw`는 `apply: 'build'`, `closeBundle`에서 `dist/sw.js`(Vite가 복사한 틀)를 덮어쓴다.
+- (단계 9) `src/pwa.ts`의 `registerServiceWorker()`는 `main.tsx`에서 `controller.start()` 뒤에 부른다(`import.meta.env.PROD`이고 `navigator.serviceWorker`가 있을 때만). 미리보기(4311)도 운영 빌드라 모든 PW 시험에서 워커가 깔린다(시험마다 새 컨텍스트라 서로 섞이지 않는다. 관문의 `e2e` 69개가 그대로 통과했다).
+- (단계 9) `pwa.spec`: 설치 가능 검사의 본 페이지는 미리보기(보통 컨텍스트, 워커가 맡은 뒤), 대조는 `dist` 사본에 매니페스트 링크를 뺀 `no-manifest.html`을 더해 `e2e/support/static.ts`로 내고 `serviceWorkers: 'block'` 컨텍스트에서 그 페이지와 본 페이지를 본다. 오프라인 (가)·(나)는 한 번 연 뒤 워커가 페이지를 맡을 때까지 기다리고(`ready`와 `controller`) `setOffline(true)`. (나)의 지우기는 `about:blank`에서 연 CDP 세션으로 `Storage.clearDataForOrigin({ origin: baseURL의 출처, storageTypes: 'indexeddb' })`. 새 버전은 정적 서버를 하위 경로 `/erdmaker/`로 열고, 사본의 `entities/tag.yaml`의 이름 `태그`를 `꼬리표`로 바꿔 `writeServiceWorker`로 `sw.js`를 다시 만든다. 새로 연 뒤 `caches.keys()`와 `open-example`로 연 모델의 `tag` 이름(`__erd.model()`)을 10초 되풀이로 보고 목록 줄의 글도 본다.
+- (단계 9) 정적 서버(`e2e/support/static.ts`)는 `listen(0, '127.0.0.1')`, 주소는 `http://localhost:<port><base>`, 모든 응답(404 포함)에 `Cache-Control: max-age=600`, 기준 경로 밖은 404, 폴더 밖은 403.
+- (단계 9) `perf.spec`: 회마다 새 컨텍스트(1920×1080, 제 OPFS와 기억)에서 `bigModel()`(`syntheticSchema(SYNTHETIC_SEED, 363, 1)` = 기본값)을 OPFS `big`에 쓰고, `about:blank`를 거쳐 `#/m/./all`을 연 뒤 시작 화면임을 보고 `openOpfsFolder('big')`. 첫 화면은 `erd:model-loaded`에서 `erd:canvas-ready`까지(각각 하나뿐임을 단언), 힙은 그 직후 CDP `Runtime.getHeapUsage`의 `usedSize`(정밀 메모리 플래그 없이 V8 힙을 바로 읽는다. 스파이크는 `performance.memory`). 입력 넷(`e2e/perf/inputs.ts`)은 P4의 `bench.mjs` 그대로(이동 250번·4 ms, 휠 120번·12 ms, 20 들어가고 20 나오기 세 번)이고 지표는 `e2e/perf/summarize.ts`(P4의 `summarize`를 타입만 붙여 옮김)의 `task`(바쁨/프레임)와 `mainP95`(BMF p95). 우리 앱에는 `__rf`가 없어 보기를 이렇게 만든다: 전체 보기는 `fit-view`를 누름, 100%는 모든 상자의 가운데에 가장 가까운 엔터티를 주소(`#/m/./all/table/<id>`)로 드러냄(배율 1, 가운데. 주소가 매번 바뀌게 그 이웃을 먼저 드러낸다. 그래서 그 엔터티가 선택되어 강조된 채로 잰다). 끌 자리는 캔버스 안쪽의 빈 판(`.react-flow__pane`). 입력이 캔버스를 실제로 움직였는지(이동은 끝에, 확대는 첫 20번 뒤 `.react-flow__viewport`의 `transform`이 바뀜) 단언한다. 판정은 지표마다의 중앙값이고, 넘으면 3회를 한 번 더 하고 그래도 넘으면 실패, 회마다와 중앙값을 모두 `console.log`한다.
+- (단계 9) P-47: 다시 읽기가 `no-model`로 끝나면(`controller.ts`의 다시 읽기의 그 갈래) 기다리던 `erd:*` 짝을 버린다(`dropModelLoaded()`). 시험은 `marks.test.ts`에 하나.
 
 ### 임시 동작 (뒤 단계가 바꾸는 것. 지운 단계에 표시한다)
 
@@ -627,6 +636,7 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - (단계 6) 관문 `6` 한 번 332초(`pnpm test` 162초, `test:e2e` 133초). 웹의 `src/view` 11파일 111개는 합쳐 1초 안쪽이다. `test:e2e`는 앞 단계와 같은 시험 전의 SYN 기다림이다(PW 시험은 바뀌지 않았다).
 - (단계 7) 관문 `7` 한 번 392초(`pnpm test` 161초, `test:e2e` 192초). 웹 Vitest의 새 시험은 합쳐 1초 안쪽이다. 새 PW 시험 16개 가운데 363 테이블을 OPFS에 쓰는 것 다섯(`structure` 넷, `filter` 하나)이 각 13~15초이고(쓰기와 읽기), 나머지는 1~4초다. `test:e2e`의 나머지는 앞 단계와 같은 시험 전의 SYN 기다림이다.
 - (단계 8) 관문 `8` 한 번 412초(`pnpm test` 163초, `test:e2e` 209초). 웹 Vitest의 새 시험 다섯 파일은 합쳐 약 2초(`Screens`의 읽는 중 시험이 진짜 200 ms를 기다린다). 새 PW 시험 가운데 `search`의 363 테이블 시험이 약 12초, `watch`의 훑기 시험이 약 7초, 나머지는 2~4.5초다. 첫 관문은 0초에 멈췄다: `IssuesTab.test.tsx`의 정규식 `yaml:\d`가 로컬 경로 무늬(`[A-Za-z]:\`)에 걸려 `(:[0-9]+){2}`로 고쳤다.
+- (단계 9) 관문 `9` 한 번 536초(`pnpm test` 162초, `test:e2e` 212초, `test:e2e:perf` 123초). `pwa.spec` 넷은 0.7~2.8초씩이고, `perf`는 시험 하나가 2.0분(회마다 OPFS 쓰기·열기와 입력 넷). 혼자 돌린 첫 `perf` 실행도 2.0분이었다(앞의 SYN 기다림을 더해 4.3분). 웹 Vitest의 새 시험은 0.2초 안쪽이다.
 
 ### 의존성과 라이선스 (단계 1)
 
@@ -636,6 +646,22 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 - Playwright 1.65.2의 Chromium(Chrome for Testing 159.0.8154.6, revision 1255)은 이 컴퓨터에 이미 있었다.
 
 ### 성능 (단계 9)
+
+363 테이블, `#/m/./all`(전체 탭, 격자), 1920×1080, 헤드리스 Chromium 159.0.8154.6(Playwright 1.65.2), 이 개발 컴퓨터. 단위 ms(힙은 MB). 바쁨은 메인 스레드 바쁨/프레임, p95는 BeginMainFrame p95. 예산: 바쁨 15 이하, 확대 둘의 p95 50 이하, 첫 화면 2,000 이하, 힙 64 이하. 두 번 재어 두 번 다 첫 3회에서 예산 안이었다(다시 재지 않았다).
+
+| 실행 | 회 | 첫 화면 | 힙 | 100% 이동 바쁨 / p95 | 100% 확대 바쁨 / p95 | 전체 보기 이동 바쁨 / p95 | 전체 보기 확대 바쁨 / p95 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 혼자(관문 전) | 1 | 165 | 23.8 | 3.7 / 3.9 | 2.2 / 7.5 | 6.1 / 6.6 | 2.3 / 6.7 |
+| | 2 | 168 | 23.8 | 3.8 / 4.0 | 2.1 / 6.8 | 6.2 / 6.6 | 2.2 / 7.4 |
+| | 3 | 173 | 23.8 | 3.7 / 3.9 | 1.8 / 6.9 | 6.0 / 6.4 | 2.3 / 6.9 |
+| | **중앙값** | **168** | **23.8** | **3.7 / 3.9** | **2.1 / 6.9** | **6.1 / 6.6** | **2.3 / 6.9** |
+| 관문 9 | 1 | 185 | 23.8 | 3.7 / 3.7 | 2.3 / 7.6 | 6.2 / 6.7 | 2.3 / 7.1 |
+| | 2 | 178 | 23.8 | 3.7 / 4.2 | 2.0 / 6.7 | 6.1 / 6.7 | 2.2 / 7.1 |
+| | 3 | 172 | 23.8 | 3.6 / 3.7 | 1.8 / 6.7 | 6.0 / 7.0 | 2.1 / 6.9 |
+| | **중앙값** | **178** | **23.8** | **3.7 / 3.7** | **2.0 / 6.7** | **6.1 / 6.7** | **2.2 / 7.1** |
+
+- 프레임 수: 이동 251~257, 100% 확대 264~332, 전체 보기 확대 338~359. 혼자 돌린 첫 실행은 `moved` 단언을 넣기 전이다(입력과 지표는 같다).
+- 스파이크(부록 E.7의 우리 층, 1px·선택 강조 없음)의 3.5~3.6 / 3.8~4.0 / 5.9 / 4.5~4.6과 견주면 이동 둘은 거의 같고 확대 둘은 낮다. 100% 보기에 선택된 엔터티가 하나 있다(위 "정한 세부"). 첫 화면은 표시 사이(P-02)라 스파이크의 첫 그리기(393~435, 마운트부터)와 재는 구간이 다르다. 전체 탭은 처음에 맞춘 배율(약 0.1, 단계 `box`)로 그려진다.
 
 ### 멈추고 물은 것, 고친 기대값, 계획과 달라진 점, 리뷰 대응
 
@@ -672,3 +698,4 @@ F08과 같다. 단계 N의 리뷰는 단계 N+1의 구현과 함께 한다. 리�
 
 Last Updated: 2026-12-02
 Status: 🔄 In Progress (단계 8/10 완료)
+- (단계 9) **P-47**(리드가 단계 9를 맡길 때 준 답): 다시 읽기가 `no-model`로 끝나도 `model-error`처럼 기다리던 `erd:*` 짝을 버린다. 이 단계의 커밋에 넣었다(위 "정한 세부"). 멈추고 물은 것은 없다. P-03 (나)의 CDP 지우기는 계획 6장 위험 14의 걱정과 달리 1.65의 Chromium에서 그대로 들었다.

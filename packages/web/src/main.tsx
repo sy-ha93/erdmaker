@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { installDebug } from './debug';
 import { createIdbKeyValueStore } from './fs/idb';
+import { registerServiceWorker } from './pwa';
 import { createController, defaultControllerFrames } from './state/controller';
 import { canvasActivity } from './state/viewport';
 import { App } from './ui/App';
@@ -35,3 +36,4 @@ createRoot(root).render(
   </StrictMode>,
 );
 void controller.start();
+registerServiceWorker();

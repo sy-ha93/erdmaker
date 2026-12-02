@@ -94,6 +94,17 @@ describe('P-45 첫 화면 표시', () => {
     expect(drawn()).toEqual([]);
   });
 
+  test('P-47: a reload that ends in no model drops the waiting mark: a later canvas is not paired with it', async () => {
+    const h = setUp();
+    const { root, fs } = addFolder(h, 'shop', example());
+    await h.openPicked(root);
+    marked = [];
+    await fs.remove('model.yaml');
+    await change(h, root);
+    expect(h.store.getState().status).toBe('no-model');
+    expect(drawn()).toEqual([]);
+  });
+
   test('a model unreadable at the first open marks nothing; fixed, it is marked when shown', async () => {
     const h = setUp();
     const files = example();
