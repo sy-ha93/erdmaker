@@ -31,7 +31,7 @@
 | 연 폴더 자체가 사라짐                           | `list('')`는 `[]`, `readText`는 `FileNotFoundError`        | 같다(어댑터의 약속은 그대로다). 가르는 것은 `probeRoot`다: `missing`. 살아 있는 폴더의 없는 하위 폴더에서는 `alive`다                  |
 | 연 폴더의 권한이 회수됨                         | —                                                          | `probeRoot`가 `denied`. 어댑터의 호출은 위 줄대로 `NotAllowedError`로 거부한다                                                         |
 
-가짜 핸들(`src/fs/testing/fake-handle.ts`)은 `FileSystemDirectoryHandle`·`FileSystemFileHandle`에서 어댑터와 감시가 쓰는 것만 흉내 낸다: `kind`, `name`, `entries()`, `getFileHandle(name, { create })`, `getDirectoryHandle(name, { create })`, `removeEntry(name)`, `getFile()`(`arrayBuffer`, `size`, `lastModified`), `createWritable()`(`write`, `close`, `abort`), `queryPermission`, `requestPermission`. 오류는 진짜와 같은 `name`의 `DOMException`이다. 권한을 바꾸는 손잡이와 루트를 지우는 손잡이가 있다(지운 뒤에는 진짜 OPFS처럼 `entries().next()`와 `getDirectoryHandle`이 `NotFoundError`이고 `queryPermission`은 `granted` 그대로다. 본문 2장에서 돌려 본 값). 진짜 OPFS와 같은 답인지는 PW `adapter.spec`이 같은 표본으로 본다.
+가짜 핸들(`src/fs/testing/fake-handle.ts`)은 `FileSystemDirectoryHandle`·`FileSystemFileHandle`에서 어댑터와 감시가 쓰는 것만 흉내 낸다: `kind`, `name`, `entries()`, `getFileHandle(name, { create })`, `getDirectoryHandle(name, { create })`, `removeEntry(name)`, `getFile()`(`arrayBuffer`, `size`, `lastModified`), `createWritable()`(`write`, `close`, `abort`), `queryPermission`, `requestPermission`. 오류는 진짜와 같은 `name`의 `DOMException`이다. 권한을 바꾸는 손잡이와 루트를 지우는 손잡이가 있다(지운 뒤에는 진짜 OPFS처럼 `entries().next()`와 `getDirectoryHandle`이 `NotFoundError`이고 `queryPermission`은 `granted` 그대로다. 본문 2장에서 돌려 본 값). 진짜 OPFS와 같은 답인지는 PW `adapter.spec`이 같은 표본으로 본다: 시험이 Vite의 빌드 API로 `src/fs/handle-fs.ts`를 묶어 페이지에 넣고 OPFS 핸들로 부른다(`window.__erd`에 더하지 않는다).
 
 ## B. 주소 (FR-09, AC-15)
 
@@ -44,7 +44,8 @@ id     = 형식의 ID: ^[a-z0-9][a-z0-9_-]{0,62}$
 
 단위 테스트의 왕복 표본에 문장 부호가 든 폴더 이름을 넣는다: 모델 폴더 `models/shop!()*'`의 주소는 `#/m/models%2Fshop!()*'/all`이고 읽으면 같은 경로가 나온다.
 
-- 빈 것(`''`, `#`, `#/`)은 주소가 없는 것이다. 끝의 `/` 하나는 받아들인다. 그 밖에 문법에 맞지 않는 것은 틀린 주소다.
+- 빈 것(`''`, `#`, `#/`)은 주소가 없는 것이다(폴더가 열린 뒤의 `hashchange`면 아무것도 바꾸지 않고 지금 상태의 주소로 다시 쓴다. FR-09). 끝의 `/` 하나는 받아들인다.
+- 전체 탭은 주소에서만 `/all`이고 상태·기억에서는 `'*'`다(FR-08). 주제영역 `all`은 `/area/all`이다. 그 밖에 문법에 맞지 않는 것은 틀린 주소다.
 - `model`은 `decodeURIComponent`한 뒤 `findModels`의 경로와 글자 그대로 견준다(`.`은 `''`와). 모델 폴더가 `models/shop`이면 `#/m/models%2Fshop/…`이다.
 - 화면이 쓰는 꼴은 언제나 `view`가 있다: `#/m/shop/area/sales`, `#/m/shop/area/sales/table/order`, `#/m/./all`.
 - 주소에는 프로젝트 안의 상대 경로와 ID만 든다. 폴더 이름이 방문 기록에 남는다.
@@ -61,7 +62,7 @@ id     = 형식의 ID: ^[a-z0-9][a-z0-9_-]{0,62}$
 | `#/m/shop/area/party/table/product`                              | `party`는 `product`를 갖지 않는다(상자도 바깥 상자도 아니다): 탭이 없는 주소처럼 고른다(기억한 열린 탭이 `product`를 가지면 그 탭, 새 세션이면 `catalog`). 주소도 그 탭으로 고쳐진다                                                                                                                                  |
 | `#/m/shop/area/catalog/table/product_tag`                        | `catalog` 탭, 이름 설정이 물리명 보기로 바뀌고(물리 전용) `product_tag` 선택. 그 탭의 기억도 물리명 보기가 된다                                                                                                                                                                                                       |
 | `#/m/shop/table/product_tag`                                     | 새 세션이면 위와 같다(기본 탭 `catalog`가 갖는다). 기억한 열린 탭이 `sales`면 `sales`가 물리명 보기로 바뀌고 바깥 상자 `product_tag`를 고른다(물리명 보기의 `sales`가 그것을 바깥 상자로 갖는다)                                                                                                                      |
-| `#/m/shop/area/nope`                                             | 기본 탭, 띠 "주소가 가리키는 주제영역을 찾지 못했다"                                                                                                                                                                                                                                                                  |
+| `#/m/shop/area/nope`                                             | 기억한 열린 탭(새 세션이면 트리의 첫 주제영역 `catalog`), 띠 "주소가 가리키는 주제영역을 찾지 못했다"                                                                                                                                                                                                                 |
 | `#/m/shop/area/sales/table/nope`                                 | `sales` 탭, 선택 없음, 띠(엔터티)                                                                                                                                                                                                                                                                                     |
 | `#/m/nope/area/sales`                                            | 주소 없이 연 것처럼(기억, 없으면 첫 모델), 띠(모델)                                                                                                                                                                                                                                                                   |
 | `#/m/%E0%A4%A/all`, `#/x`, `#/m/shop/area`, `#/m/shop/table/A B` | 틀린 주소: 주소 없이 연 것처럼, 띠(모델)                                                                                                                                                                                                                                                                              |
@@ -85,7 +86,7 @@ type RememberedFolder =
   | { kind: 'picked'; name: string; handle: FileSystemDirectoryHandle }
   | { kind: 'opfs'; name: string }; // OPFS 루트 아래의 폴더 이름. 예제는 'example-shop'
 
-// 키 'state' (연 폴더 하나의 것. 다른 폴더를 열면 지운다)
+// 키 'state' (연 폴더 하나의 것. 다른 폴더를 열면 지운다. 같은 폴더를 다시 열면 이어 받고, 예제 열기는 언제나 지운다. FR-03)
 interface RememberedState {
   version: 1;
   lastModel?: string; // 모델 폴더 경로
@@ -97,6 +98,7 @@ interface RememberedState {
       activeTab?: string;
       schemaFilter?: string | null; // null은 "(스키마 없음)", 없으면 전체
       display?: {
+        // 탭의 키는 주제영역 ID나 '*'(전체)
         [tab: string]: {
           names?: 'logical' | 'physical';
           level?: 'entity' | 'key' | 'attribute';
@@ -111,33 +113,33 @@ interface RememberedState {
 
 ## D. `data-testid` (FR-10~16, AC-25)
 
-`<id>`는 그 객체의 ID 그대로다. 전체 탭은 `all`을 쓴다. "확인"은 그 줄을 보는 테스트다: **구성요소**는 happy-dom의 구성요소 테스트(캔버스를 그리지 않는다), **PW**는 Playwright(React Flow 안에 있어 진짜 브라우저에서만 생긴다). 괄호는 그 `data-testid`가 생기는 상태이고, 적지 않은 것은 예제를 연 `ready` 상태다. 뒤 기능의 자리는 "뒤" 열이다.
+`<id>`는 그 객체의 ID 그대로다. 전체 탭은 `all`을 쓴다(`tab-all`, `tab-all-close`, `tree-all`. 상태의 `'*'`가 아니다. 주제영역 `all`의 탭은 `tab-area-all`이라 겹치지 않는다. FR-08). "확인"은 그 줄을 보는 테스트다: **구성요소**는 happy-dom의 구성요소 테스트(캔버스를 그리지 않는다), **PW**는 Playwright(React Flow 안에 있어 진짜 브라우저에서만 생긴다). 괄호는 그 `data-testid`가 생기는 상태이고, 적지 않은 것은 예제를 연 `ready` 상태다. 뒤 기능의 자리는 "뒤" 열이다.
 
-| 구역        | `data-testid`                                                                                                                                                        | 확인(상태)                                                                                                                       | 뒤                                                                                       |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 화면        | `screen-unsupported`, `screen-start`, `screen-loading`, `screen-no-model`, `screen-model-error`, `screen-error`                                                      | 구성요소(`status`마다 하나씩. `screen-loading`은 읽기가 200 ms를 넘긴 때, `screen-error`는 자식이 던지는 대역)                   |                                                                                          |
-| 시작        | `open-folder`, `open-example`, `reopen-folder`, `drop-overlay`                                                                                                       | 구성요소(`start`. `reopen-folder`는 기억한 `picked` 폴더의 권한이 `prompt`일 때, `drop-overlay`는 폴더를 끌고 들어온 동안)       |                                                                                          |
-| 틀          | `app-shell`, `top-bar`, `left-panel`, `canvas-region`, `right-panel`, `right-panel-resizer`                                                                          | 구성요소                                                                                                                         |                                                                                          |
-| 상단 바     | `model-select`, `model-name`, `folder-name`, `open-other-folder`                                                                                                     | 구성요소(`model-select`는 모델이 둘 이상, `model-name`은 하나일 때)                                                              | F14: 브랜치 표시가 `folder-name` 뒤                                                      |
-| 상단 바     | `names-logical`, `names-physical`, `level-entity`, `level-key`, `level-attribute`                                                                                    | 구성요소                                                                                                                         | F11: 표기법 전환이 그 뒤                                                                 |
-| 상단 바     | `focus-search`, `fit-view`, `issues-button`, `sync-status`                                                                                                           | 구성요소                                                                                                                         | F12: 자동 배치가 `fit-view` 뒤. F14: 비교. F10: `sync-status`가 "파일에 저장됨"을 겸한다 |
-| 알림        | `notice-<종류>`, `notice-<종류>-close`, `notice-<종류>-action`. 종류: `dictionary`, `notation`, `reload-error`, `folder-lost`, `model-moved`, `url`                  | 구성요소(종류마다 그 띠를 띄운 상태. `-action`은 버튼이 있는 `dictionary`와 `folder-lost`에만)                                   |                                                                                          |
-| 왼쪽        | `schema-filter`                                                                                                                                                      | 구성요소(스키마가 둘인 모델. 예제에서는 없음을 본다)                                                                             | F13·F14: 패널 맨 위에 탭 줄                                                              |
-| 왼쪽        | `tree`, `tree-all`, `tree-group-<id>`, `tree-group-none`, `tree-area-<id>`, `tree-area-<id>-count`                                                                   | 구성요소(`tree-group-none`은 묶음 없는 주제영역이 있는 모델)                                                                     |                                                                                          |
-| 왼쪽        | `search-input`, `search-clear`, `search-results`, `search-result-entity-<id>`, `search-result-attribute-<엔터티 id>.<속성 id>`, `search-more`, `search-empty`        | 구성요소(`search-clear`와 결과는 검색어가 있을 때, `search-more`는 50건을 넘는 모델, `search-empty`는 결과가 없을 때)            |                                                                                          |
-| 왼쪽        | `entity-list`, `entity-row-<id>`                                                                                                                                     | 구성요소                                                                                                                         |                                                                                          |
-| 캔버스 위   | `tab-bar`, `tab-all`, `tab-area-<id>`, `tab-all-close`, `tab-area-<id>-close`                                                                                        | 구성요소(전체 탭과 주제영역 탭을 연 상태)                                                                                        |                                                                                          |
-| 캔버스 자리 | `canvas-empty`, `clear-filter`                                                                                                                                       | 구성요소(보일 엔터티가 없는 탭. `clear-filter`는 필터 때문일 때)                                                                 |                                                                                          |
-| 캔버스      | `canvas`, `relationships`, `minimap`, `zoom-in`, `zoom-out`, `legend`, `legend-toggle`                                                                               | PW                                                                                                                               | F16: 내보내기가 같은 `view()`를 쓴다                                                     |
-| 캔버스      | `node-<id>`, `node-<id>-attr-<속성 id>`                                                                                                                              | PW(예제 `sales` 탭, 화면 맞춤. 속성 줄은 단계 `full`, 표시 수준 `key`·`attribute`일 때. `head`·`box`와 `entity`에서 없음도 본다) |                                                                                          |
-| 캔버스      | `ghost-<id>`                                                                                                                                                         | PW(예제 `sales` 탭. **전체** 탭에서 없음도 본다)                                                                                 |                                                                                          |
-| 캔버스      | `subtype-<id>`, `subtype-link-<서브타입 id>-<멤버 엔터티 id>`, `subtype-link-<서브타입 id>-super`                                                                    | PW(예제 `party` 탭)                                                                                                              |                                                                                          |
-| 캔버스      | `edge-<id>`: 그 관계의 `<g>`이고 선분과 기호가 그 안에 있다                                                                                                          | PW(예제 `sales` 탭. 단계 셋에서 안의 `<path>` 수가 FR-14대로다)                                                                  |                                                                                          |
-| 오른쪽      | `panel-tab-attributes`, `panel-tab-issues`                                                                                                                           | 구성요소                                                                                                                         | F10: 편집 폼은 속성 탭 안. F11: 경고 패널이 검증 탭을 넓힌다                             |
-| 오른쪽      | `entity-empty`, `entity-header`, `entity-area-link-<주제영역 id>`, `attr-table`, `attr-row-<속성 id>`, `key-list`, `relationship-list`, `relationship-row-<관계 id>` | 구성요소(`entity-empty`는 선택이 없을 때, 나머지는 `order`를 고른 때. `key-list`는 AK나 IE가 있는 엔터티를 고른 때)              |                                                                                          |
-| 오른쪽      | `issue-list`, `issue-row-<순번>`, `issue-more`, `issue-empty`. 순번은 0부터                                                                                          | 구성요소(문제가 있는 모델, 200건을 넘는 모델, 없는 모델)                                                                         |                                                                                          |
+| 구역        | `data-testid`                                                                                                                                                        | 확인(상태)                                                                                                                                                                     | 뒤                                                                                       |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| 화면        | `screen-unsupported`, `screen-start`, `screen-loading`, `screen-no-model`, `screen-model-error`, `screen-error`                                                      | 구성요소(`status`마다 하나씩. `screen-loading`은 읽기가 200 ms를 넘긴 때, `screen-error`는 자식이 던지는 대역)                                                                 |                                                                                          |
+| 시작        | `open-folder`, `open-example`, `reopen-folder`, `drop-overlay`                                                                                                       | 구성요소(`start`. `reopen-folder`는 기억한 `picked` 폴더의 권한이 `prompt`일 때, `drop-overlay`는 폴더를 끌고 들어온 동안. `open-folder`·`open-example`은 `no-model`에도 있다) |                                                                                          |
+| 틀          | `app-shell`, `top-bar`, `left-panel`, `canvas-region`, `right-panel`, `right-panel-resizer`                                                                          | 구성요소                                                                                                                                                                       |                                                                                          |
+| 상단 바     | `model-select`, `model-name`, `folder-name`, `open-other-folder`                                                                                                     | 구성요소(`model-select`는 모델이 둘 이상, `model-name`은 하나일 때)                                                                                                            | F14: 브랜치 표시가 `folder-name` 뒤                                                      |
+| 상단 바     | `names-logical`, `names-physical`, `level-entity`, `level-key`, `level-attribute`                                                                                    | 구성요소                                                                                                                                                                       | F11: 표기법 전환이 그 뒤                                                                 |
+| 상단 바     | `focus-search`, `fit-view`, `issues-button`, `sync-status`                                                                                                           | 구성요소                                                                                                                                                                       | F12: 자동 배치가 `fit-view` 뒤. F14: 비교. F10: `sync-status`가 "파일에 저장됨"을 겸한다 |
+| 알림        | `notice-<종류>`, `notice-<종류>-close`, `notice-<종류>-action`. 종류: `dictionary`, `notation`, `reload-error`, `folder-lost`, `model-moved`, `url`                  | 구성요소(종류마다 그 띠를 띄운 상태. `-action`은 버튼이 있는 `dictionary`와 `folder-lost`("다시 열기")에만. `folder-lost`의 "폴더 열기"에는 `data-testid`가 없다)              |                                                                                          |
+| 왼쪽        | `schema-filter`                                                                                                                                                      | 구성요소(스키마가 둘인 모델. 예제에서는 없음을 본다)                                                                                                                           | F13·F14: 패널 맨 위에 탭 줄                                                              |
+| 왼쪽        | `tree`, `tree-all`, `tree-group-<id>`, `tree-group-none`, `tree-area-<id>`, `tree-area-<id>-count`                                                                   | 구성요소(`tree-group-none`은 묶음 없는 주제영역이 있는 모델)                                                                                                                   |                                                                                          |
+| 왼쪽        | `search-input`, `search-clear`, `search-results`, `search-result-entity-<id>`, `search-result-attribute-<엔터티 id>.<속성 id>`, `search-more`, `search-empty`        | 구성요소(`search-clear`와 결과는 검색어가 있을 때, `search-more`는 50건을 넘는 모델, `search-empty`는 결과가 없을 때)                                                          |                                                                                          |
+| 왼쪽        | `entity-list`, `entity-row-<id>`                                                                                                                                     | 구성요소                                                                                                                                                                       |                                                                                          |
+| 캔버스 위   | `tab-bar`, `tab-all`, `tab-area-<id>`, `tab-all-close`, `tab-area-<id>-close`                                                                                        | 구성요소(전체 탭과 주제영역 탭을 연 상태)                                                                                                                                      |                                                                                          |
+| 캔버스 자리 | `canvas-empty`, `clear-filter`                                                                                                                                       | 구성요소(엔터티 상자가 없는 탭. `clear-filter`는 필터를 풀면 상자가 생길 때)                                                                                                   |                                                                                          |
+| 캔버스      | `canvas`, `relationships`, `minimap`, `zoom-in`, `zoom-out`, `legend`, `legend-toggle`                                                                               | PW                                                                                                                                                                             | F16: 내보내기가 같은 `view()`를 쓴다                                                     |
+| 캔버스      | `node-<id>`, `node-<id>-attr-<속성 id>`                                                                                                                              | PW(예제 `sales` 탭, 화면 맞춤. 속성 줄은 단계 `full`, 표시 수준 `key`·`attribute`일 때. `head`·`box`와 `entity`에서 없음도 본다)                                               |                                                                                          |
+| 캔버스      | `ghost-<id>`                                                                                                                                                         | PW(예제 `sales` 탭. **전체** 탭에서 없음도 본다)                                                                                                                               |                                                                                          |
+| 캔버스      | `subtype-<id>`, `subtype-link-<서브타입 id>-<멤버 엔터티 id>`, `subtype-link-<서브타입 id>-super`                                                                    | PW(예제 `party` 탭)                                                                                                                                                            |                                                                                          |
+| 캔버스      | `edge-<id>`: 그 관계의 `<g>`이고 선분과 기호가 그 안에 있다                                                                                                          | PW(예제 `sales` 탭. 단계 셋에서 안의 `<path>` 수가 FR-14대로다)                                                                                                                |                                                                                          |
+| 오른쪽      | `panel-tab-attributes`, `panel-tab-issues`                                                                                                                           | 구성요소                                                                                                                                                                       | F10: 편집 폼은 속성 탭 안. F11: 경고 패널이 검증 탭을 넓힌다                             |
+| 오른쪽      | `entity-empty`, `entity-header`, `entity-area-link-<주제영역 id>`, `attr-table`, `attr-row-<속성 id>`, `key-list`, `relationship-list`, `relationship-row-<관계 id>` | 구성요소(`entity-empty`는 선택이 없을 때, 나머지는 `order`를 고른 때. `key-list`는 AK나 IE가 있는 엔터티를 고른 때)                                                            |                                                                                          |
+| 오른쪽      | `issue-list`, `issue-row-<순번>`, `issue-more`, `issue-empty`. 순번은 0부터                                                                                          | 구성요소(문제가 있는 모델, 200건을 넘는 모델, 없는 모델. 검증 탭에만 있고 `screen-model-error`의 문제 줄에는 없다)                                                             |                                                                                          |
 
-상태를 알리는 속성: 선택된 것은 `aria-selected="true"`(탭, 트리 줄)나 `aria-pressed`/`aria-checked`(라디오), 선택된 상자와 목록 줄은 `data-selected="true"`, 강조된 속성 줄은 `data-highlighted="true"`, 캔버스는 `data-tier="full|head|box"`다.
+상태를 알리는 속성: 선택된 것은 `aria-selected="true"`(탭, 트리 줄)나 `aria-checked="true"`(`role="radio"`. `aria-pressed`는 쓰지 않는다), 선택된 상자와 목록 줄은 `data-selected="true"`, 강조된 속성 줄은 `data-highlighted="true"`, 캔버스는 `data-tier="full|head|box"`다.
 
 ## E. 캔버스의 기하 (FR-12~14)
 
@@ -156,14 +158,15 @@ interface RememberedState {
 
 ### E.2 격자 (결정 6)
 
+- 놓을 엔터티는 그 탭의 엔터티 전부 가운데 배치 노드가 없는 것이다(필터·이름 설정과 상관없다. 격자는 그 둘에 따라 움직이지 않는다). 놓은 뒤에 그리지 않을 것을 뺀다.
 - 놓을 엔터티를 ID의 코드 단위 순으로, 열 수 `ceil(sqrt(n))`, 왼쪽에서 오른쪽, 위에서 아래로 놓는다.
 - 열 간격 340(상자 너비 196), 첫 상자 `(40, 40)`. 한 줄의 높이는 그 줄에서 가장 큰 상자의 높이(그 탭의 표시 수준과 이름 설정으로 계산한 값) + 80이다.
-- 배치 파일이 일부만 놓았으면 격자의 첫 줄은 `y = (놓인 상자들의 가장 아래) + 80`, `x = 40`에서 시작한다.
+- 배치 파일이 일부만 놓았으면 격자의 첫 줄은 `y = (놓인 상자들의 가장 아래) + 80`, `x = 40`에서 시작한다. "놓인 상자들의 가장 아래"도 그 탭의 배치 노드가 있는 엔터티 전부로 잰다.
 - 예제의 `party`(표시 수준 `attribute`, 논리명): `address`, `corporate_customer`, `customer`, `personal_customer`가 2열로 `(40, 40)`, `(380, 40)`, `(40, y2)`, `(380, y2)`이고 `y2 = 40 + max(높이(address), 높이(corporate_customer)) + 80`이다.
 
 ### E.3 바깥 상자 (결정 18)
 
-- 대상: 탭의 영역에 없고, 그려진 영역 엔터티와 관계(어느 쪽 끝이든)나 서브타입(슈퍼타입이나 멤버)으로 바로 이어진 엔터티. 필터와 범위(FR-12)를 똑같이 거른다.
+- 대상: 탭의 영역에 없고, 그려진 영역 엔터티와 관계(어느 쪽 끝이든)나 서브타입(슈퍼타입이나 멤버)으로 바로 이어진 엔터티. 필터와 범위(FR-12)를 똑같이 거른다. 관계·서브타입은 그려지는 것(이름 설정에 맞는 범위)만 센다(AC-20과 같다). 드러내기의 "가진다"(FR-14)와 선택 풀기(FR-12)도 같은 판정이다.
 - 크기 196 × 32(머리만. 이름은 보조 글자색, 테두리는 회색 2px 점선). 표시 수준과 상관없다.
 - 자리: ID 순으로 `k = 0, 1, …`이라 하면 `x = (영역 상자들의 가장 오른쪽) + 144`, `y_k = (영역 상자들의 가장 위) + k × 80`이다. 48은 상자 사이의 틈(한 상자의 아래끝에서 다음 상자의 위끝까지)이고 상자 높이 32를 더해 80이다. 영역에 상자가 없으면 바깥 상자도 없다.
 - 예(예제 `sales`, 논리명): 영역 상자의 가장 오른쪽은 `product`의 916, 가장 위는 40이다. 바깥 상자 `category`, `corporate_customer`, `personal_customer`, `tag`가 `x = 1060`, `y` 40, 120, 200, 280이다.
@@ -171,11 +174,12 @@ interface RememberedState {
 ### E.4 관계선의 길 (결정 19)
 
 1. **변 고르기**: 배치의 `parentSide`·`childSide`가 있으면 그것. 없는 쪽은 두 상자의 사각형으로 정한다: 가로로 겹치지 않으면(한 상자의 오른쪽 끝이 다른 상자의 왼쪽 끝보다 왼쪽) 마주 보는 `right`·`left`, 아니고 세로로 겹치지 않으면 마주 보는 `bottom`·`top`, 둘 다 겹치면 `right`·`right`다.
-2. **붙는 점**: 상자의 변마다 거기 붙는 선들(관계선과 서브타입 선. 꺾임점이 있는 선도 든다)을 (상대 끝 상자 가운데의 그 변 방향 좌표, `view()`의 엣지 `id`) 순으로 세워 변을 `n + 1`로 나눈 점에 차례로 붙인다. 둘째 열쇠는 관계 ID나 서브타입 선의 `<서브타입 id>:super`·`<서브타입 id>:<멤버 엔터티 id>`(부록 F. `members[].entity`이고 `members[].id`가 아니다)이고 코드 단위 순으로 견준다. 그래서 한 서브타입의 멤버 선끼리는 첫째 열쇠가 같으면 멤버 엔터티 ID의 코드 단위 순이다. 꺾임점이 있는 선은 `n`과 차례에 들어 제 자리를 차지하되 그 자리는 비워 두고, 그 선만 첫(끝) 꺾임점을 그 변에 내린 점(변의 범위로 자른다)에 붙는다. 같은 변의 다른 선이 꺾임점이 있는 선과 붙어 나란히 가지 않게 하려는 것이다. 좌표는 정수로 반올림한다.
-3. **꺾임점이 없을 때**: 두 붙는 점을 직각 세 토막으로 잇는다. 마주 보는 가로 변이면 가운데 `x`에서 꺾고, 세로 변이면 가운데 `y`에서 꺾는다. 변의 방향이 서로 직각이면 두 토막(모서리 하나)이다. 같은 방향의 변(`right`·`right`)이면 더 바깥 쪽 변에서 24 나가서 꺾는 세 토막이다. 길이 0인 토막은 뺀다.
+2. **붙는 점**: 엔터티 상자의 변마다 거기 붙는 선들(관계선과 서브타입 선. 꺾임점이 있는 선도 든다. 서브타입 기호 쪽 끝은 나누지 않는다: E.6)을 (상대 끝 상자 가운데의 그 변 방향 좌표, `view()`의 엣지 `id`) 순으로 세워 변을 `n + 1`로 나눈 점에 차례로 붙인다. 둘째 열쇠는 관계 ID나 서브타입 선의 `<서브타입 id>:super`·`<서브타입 id>:<멤버 엔터티 id>`(부록 F. `members[].entity`이고 `members[].id`가 아니다)이고 코드 단위 순으로 견준다. 그래서 한 서브타입의 멤버 선끼리는 첫째 열쇠가 같으면 멤버 엔터티 ID의 코드 단위 순이다. 꺾임점이 있는 선은 `n`과 차례에 들어 제 자리를 차지하되 그 자리는 비워 두고, 그 선만 첫(끝) 꺾임점을 그 변에 내린 점(변의 범위로 자른다)에 붙는다. 같은 변의 다른 선이 꺾임점이 있는 선과 붙어 나란히 가지 않게 하려는 것이다. 좌표는 정수로 반올림한다.
+3. **꺾임점이 없을 때**: 두 붙는 점을 직각 세 토막으로 잇는다. 마주 보는 가로 변이면 가운데 `x`에서 꺾고, 세로 변이면 가운데 `y`에서 꺾는다. 변의 방향이 서로 직각이면 두 토막(모서리 하나)이고, 첫 토막은 시작 변에 수직으로 나간다: 시작 변이 위·아래면 꺾는 점은 `(sx, ey)`, 왼·오른쪽이면 `(ex, sy)`다(`(sx, sy)`는 시작 끝, `(ex, ey)`는 다른 끝). 시작은 관계의 부모 끝, 슈퍼 선은 슈퍼타입의 아래다(멤버 선은 E.6). 같은 방향의 변(`right`·`right`)이면 더 바깥 쪽 변에서 24 나가서 꺾는 세 토막이다. 길이 0인 토막은 뺀다.
 4. **꺾임점이 있을 때**: 붙는 점 → 꺾임점들 → 붙는 점을 차례로 잇는다. 이웃한 두 점이 가로세로로 나란하지 않으면 가로 먼저 가는 모서리 하나를 끼운다.
-5. **재귀 관계**: 부모 끝은 `right` 변의 위에서 1/3, 자식 끝은 `bottom` 변의 오른쪽에서 1/3. 오른쪽으로 32, 아래로 상자 아래 32까지, 왼쪽으로 자식 끝의 `x`까지, 위로 들어온다(네 토막). 2번의 나누기에 끼지 않는다.
+5. **재귀 관계**: 언제나 이 규칙이다(배치의 변·꺾임점을 쓰지 않는다). 부모 끝은 `right` 변의 위에서 1/3, 자식 끝은 `bottom` 변의 오른쪽에서 1/3. 오른쪽으로 32, 아래로 상자 아래 32까지, 왼쪽으로 자식 끝의 `x`까지, 위로 들어온다(네 토막). 2번의 나누기에 끼지 않는다.
 6. **점선의 이어짐**: 비식별 선의 선분 `k`의 `stroke-dashoffset`은 앞 선분들의 길이 합을 10(대시 6 + 틈 4)으로 나눈 나머지다.
+7. **토막과 좌표**: 어느 길에서든 길이 0인 토막만 버리고, 한 줄로 이어지는 토막을 합치지 않는다. 계산한 좌표는 모두 `Math.round`한다(붙는 점, 3번의 가운데, 24 나가는 선, 재귀의 1/3 점).
 
 예(예제 `sales`, 표시 수준 `attribute`, 논리명. 높이는 `address` 129, `customer` 129, `order` 177이라 `order`의 아래는 217이다): `order_bills_to`는 `address`(40, 320)의 `right`, `order`(380, 40, 너비 240)의 `bottom`, 꺾임점 `(520, 380)`이다(배치 파일의 것). 부모 끝은 `(236, 380)`, 자식 끝은 `(520, 217)`이고 길은 `(236, 380) → (520, 380) → (520, 217)` 두 토막이다. 비식별이라 `<path>`가 둘이다.
 
@@ -194,9 +198,12 @@ interface RememberedState {
 
 ### E.6 서브타입 기호
 
-- 기호(지름 28)의 가운데는 `x = 슈퍼타입 상자의 가운데`, `y = 슈퍼타입의 아래 + 54`다. 한 슈퍼타입에 묶음이 둘 이상이면 ID 순으로 `x`를 44씩 오른쪽으로 민다.
+- 기호(지름 28)의 가운데는 `x = 슈퍼타입 상자의 가운데`, `y = 슈퍼타입의 아래 + 54`다. 한 슈퍼타입에 그려진 묶음(FR-13의 그리는 조건)이 둘 이상이면 그 묶음을 ID 순으로 세어 `x`를 44씩 오른쪽으로 민다.
 - 밑줄: 동그라미 아래 4와 8에 길이 28의 가로선(`complete`는 둘, `incomplete`는 위의 하나).
-- 선: 슈퍼타입의 `bottom`(E.4의 나누기에 낀다) → 기호의 위. 기호의 아래(밑줄 아래) → 멤버마다 E.4의 3번 규칙(기호는 크기 28 × 36의 상자로 본다. 멤버 쪽 변은 E.4의 1번).
+- 기호는 크기 28 × 36의 상자(동그라미와 밑줄)로 본다. 그 상자는 `(cx − 14, cy − 14)`에서 시작하고 가운데는 `(cx, cy + 4)`다(`(cx, cy)`는 동그라미의 가운데).
+- 기호 쪽 끝은 나눠 붙이지 않는다(E.4의 2번에 끼지 않는다). 슈퍼 선은 기호 위 가운데 `(cx, cy − 14)`에서 끝나고, 멤버 선은 모두 기호 아래 가운데 `(cx, cy + 22)`에서 나간다. 엔터티 변의 나누기(E.4의 2번)에서 기호 쪽 상대의 가운데는 28 × 36 상자의 가운데 `(cx, cy + 4)`다.
+- 슈퍼 선: 슈퍼타입의 `bottom`(E.4의 나누기에 낀다) → 기호의 위. 길은 E.4의 3번이다.
+- 멤버 선: 기호 아래 가운데 `(cx, cy + 22)`에서 먼저 24 내려가 `yb = cy + 46`에 닿은 뒤 멤버의 붙는 점 `(ax, ay)`로 간다. 멤버 쪽 변은 28 × 36 상자와 멤버 상자 사이의 E.4의 1번 규칙이다. 그 변이 위·아래면 `(cx, cy + 22) → (cx, yb) → (ax, yb) → (ax, ay)`, 왼·오른쪽이면 `(cx, cy + 22) → (cx, yb) → (ax ∓ 24, yb) → (ax ∓ 24, ay) → (ax, ay)`다(변의 바깥으로 24. 왼쪽 변이면 −, 오른쪽 변이면 +). 길이 0인 토막은 버린다.
 - 판별 속성의 이름은 기호 오른쪽 8에 11px 보조 글자다.
 
 ### E.7 관계선 층 (결정 27, FR-14)
@@ -245,8 +252,8 @@ interface ErdDebug {
     folder: { kind: 'picked' | 'opfs'; name: string } | null;
     models: { dir: string; name?: string }[];
     model: string | null; // 지금 모델의 폴더 경로
-    tabs: string[]; // 주제영역 ID나 '*'
-    activeTab: string | null;
+    tabs: string[]; // 주제영역 ID나 '*'(전체)
+    activeTab: string | null; // 주제영역 ID나 '*'
     selection: { entity: string; attribute?: string } | null;
     names: 'logical' | 'physical'; // 열린 탭의 것
     level: 'entity' | 'key' | 'attribute';
@@ -263,9 +270,10 @@ interface ErdDebug {
   model(): ReadonlyModel | null; // @erdmaker/core의 타입
   issues(): readonly Issue[];
   view(): {
-    tab: string | null;
+    tab: string | null; // 주제영역 ID나 '*'
     nodes: {
-      id: string;
+      // 차례: 엔터티 상자(ID 순), 바깥 상자(ID 순), 서브타입 기호(ID 순)
+      id: string; // 엔터티 ID. 서브타입 기호는 `subtype:<서브타입 id>`
       kind: 'entity' | 'ghost' | 'subtype';
       x: number;
       y: number;
@@ -280,11 +288,12 @@ interface ErdDebug {
       }[];
     }[];
     edges: {
+      // 차례: 관계와 서브타입 선 모두를 `id`의 코드 단위 순
       id: string; // 관계 ID, 또는 `<서브타입 id>:<멤버 엔터티 id | super>` (멤버 엔터티 id는 `members[].entity`)
       kind: 'identifying' | 'non-identifying' | 'many-to-many' | 'subtype';
-      parent: string;
-      child: string;
-      dashed: boolean;
+      parent: string; // 노드 id. `<st>:super`는 슈퍼타입, `<st>:<멤버>`는 `subtype:<st>`
+      child: string; // 노드 id. `<st>:super`는 `subtype:<st>`, `<st>:<멤버>`는 그 멤버
+      dashed: boolean; // 서브타입 선은 false
       points: { x: number; y: number }[]; // 붙는 점과 모서리. 선분 수는 length - 1
     }[];
   };
@@ -292,6 +301,8 @@ interface ErdDebug {
   openOpfsFolder(name: string): Promise<void>; // 시험용
 }
 ```
+
+서브타입 노드(`kind: 'subtype'`): `id`는 `subtype:<서브타입 id>`(엔터티와 같은 ID여도 겹치지 않는다. React Flow의 노드 ID도 같다), `x = cx − 14`, `y = cy − 14`, `width` 28, `height` 36(부록 E.6의 28 × 36), `title`은 판별 속성의 보이는 이름(판별 속성이 없으면 `''`, 그 속성을 찾지 못하면 그 ID), `rows`는 비어 있다. 서브타입 선의 엣지 `id`와 `data-testid`(`subtype-<id>`, `subtype-link-…`)는 접두 없이 그대로다.
 
 F10이 더할 것: `execute(command)`, `undo()`, `redo()`, `commands()`(실행한 명령의 기록). F14가 더할 것: 변경안과 비교의 상태. 이름과 뜻을 바꾸지 않고 더하기만 한다.
 
@@ -317,6 +328,8 @@ F10이 더할 것: `execute(command)`, `undo()`, `redo()`, `commands()`(실행�
 `example`, `models`, `tree`, `filter`, `url`, `search`, `canvas`, `watch`, `drop`, `reopen`, `adapter`, `broken`, `dictionary`, `unsupported`, `pwa`, `a11y`, `structure`(이상 프로젝트 `e2e`), `perf`(프로젝트 `perf`). 공통 도우미 `e2e/support/`: OPFS에 파일 묶음을 쓰기, 예제의 사본 만들기, CDP 끌어놓기(`Input.dispatchDragEvent`에 `files`), `whenIdle` 기다리기, 밖에서 쓴 뒤의 되풀이 단언(`expect.poll`에 FR-07의 한도), `FileSystemObserver`를 지우는 초기 스크립트(훑기), 363 테이블 픽스처(시험 안에서 `syntheticDdl(syntheticSchema(SYNTHETIC_SEED), 'postgresql')` → `importDdl` → `serializeModel`. 약 0.7초), `dist`의 사본을 내는 작은 정적 서버(기준 경로를 고를 수 있고 모든 응답에 `Cache-Control: max-age=600`을 보낸다). 끌어놓기 시험은 임시 폴더(`os.tmpdir()` 아래)를 쓰고 끝나면 지운다. 저장소의 예제 원본은 고치지 않는다.
 
 `pwa.spec`의 설치 가능 검사(AC-05): 본 페이지는 보통 컨텍스트에서, 매니페스트 링크를 뺀 대조 페이지는 `browser.newContext({ serviceWorkers: 'block' })`로 만든 새 컨텍스트에서 연다(서비스 워커가 맡은 페이지는 대조 페이지로의 탐색에도 캐시한 `./`를 준다). 그 컨텍스트에서 대조 페이지는 `["in-incognito", "no-manifest"]`다.
+
+`pwa.spec`의 오프라인 시험(AC-06)은 둘 다 본다: (가) 기억한 예제가 오프라인에서 저절로 열리고 `order`가 선택된다. (나) 앱 페이지를 모두 닫고 기억을 지운 뒤(CDP `Storage.clearDataForOrigin`, `storageTypes: "indexeddb"`. 캐시 저장소는 남는다) 오프라인에서 `open-example`을 눌러 열린다. 앱 페이지로 탐색하면 서비스 워커가 앱을 부팅하므로 페이지 안의 `deleteDatabase`를 쓰지 않는다.
 
 `pwa.spec`의 새 버전 시험(AC-30): `dist`를 임시 폴더에 복사해 정적 서버(`Cache-Control: max-age=600`. `vite preview`는 `no-cache`라 HTTP 캐시의 회귀를 가린다)로 열고(캐시 `erdmaker-<v1>`), 사본의 `example-shop.json`에서 엔터티 이름 하나를 고친 뒤 빌드 플러그인의 같은 함수(`precacheVersion`과 `sw.js` 만들기)로 사본의 `sw.js`를 다시 만든다. 페이지에서 `registration.update()`를 부르고 새 워커의 `statechange`가 `activated`가 되고 `controllerchange`가 올 때까지 기다린 뒤 새로 연다. 그다음 `caches.keys()`가 `erdmaker-<v2>` 하나가 되는 것과 "예제 모델 열기"가 고친 이름을 보이는 것을 한도 10초로 되풀이해 단언한다. `whenIdle()`은 서비스 워커를 기다리지 않는다. `install`이 `cache: 'reload'`로 받지 않으면(FR-17) 새 캐시에 옛 `example-shop.json`이 담겨 이 시험이 실패한다(분석에서 재현했다).
 
