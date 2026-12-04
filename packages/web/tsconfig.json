@@ -4,9 +4,17 @@
     "rootDir": "src",
     "noEmit": true,
     "lib": ["ES2022", "DOM"],
-    "types": [],
+    "types": ["vite/client"],
+    "jsx": "react-jsx",
     "module": "ESNext",
     "moduleResolution": "Bundler"
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/test-setup.ts",
+    "src/testing",
+    "src/fs/testing"
+  ]
 }

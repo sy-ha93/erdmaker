@@ -1,0 +1,894 @@
+/* Font files are not bundled (spec decision 20): the system's fonts are used. */
+:root {
+  --font-sans: Pretendard, 'Noto Sans KR', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'D2Coding', Consolas, monospace;
+  --color-canvas: #f6f8fb;
+  --color-text: #1c2433;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-canvas);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+button {
+  font: inherit;
+}
+
+.button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid #c9d2df;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--color-text);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button.primary {
+  border-color: #2f5bd6;
+  background: #2f5bd6;
+  color: #ffffff;
+}
+
+.button:focus-visible {
+  outline: 2px solid #3868e9;
+  outline-offset: 2px;
+}
+
+.drop-area {
+  position: relative;
+  height: 100%;
+}
+
+.start-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  padding: 0 16px;
+  text-align: center;
+}
+
+.start-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.start-lead,
+.start-hint,
+.start-problem {
+  margin: 0;
+}
+
+.start-hint {
+  color: #5a6577;
+  font-size: 12px;
+}
+
+.start-problem {
+  padding: 8px 12px;
+  border: 1px solid #e3c06a;
+  border-radius: 8px;
+  background: #fff6e0;
+  color: #6b4500;
+}
+
+.start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed #3868e9;
+  background: rgb(233 239 253 / 0.9);
+  color: #2f5bd6;
+  font-size: 22px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* The frame of an opened folder (FR-10, Design System). */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.top-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 12px;
+  border-bottom: 1px solid #dde3ec;
+  background: #ffffff;
+  box-sizing: border-box;
+}
+
+.product-name {
+  font-weight: 700;
+}
+
+.top-bar-gap {
+  flex: 1;
+}
+
+.folder-name,
+.sync-status {
+  color: #5a6577;
+  font-size: 12px;
+}
+
+.folder-name {
+  font-family: var(--font-mono);
+}
+
+.model-select,
+.schema-filter,
+.search-input {
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid #c9d2df;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--color-text);
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.radios {
+  display: flex;
+}
+
+.radio {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #c9d2df;
+  background: #ffffff;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.radio + .radio {
+  border-left: none;
+}
+
+.radio:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.radio:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.radio[aria-checked='true'] {
+  background: #e9effd;
+  color: #2f5bd6;
+  font-weight: 700;
+}
+
+.radio:focus-visible,
+.tree-row:focus-visible,
+.tree-group:focus-visible,
+.entity-row:focus-visible,
+.search-input:focus-visible,
+.model-select:focus-visible,
+.schema-filter:focus-visible {
+  outline: 2px solid #3868e9;
+  outline-offset: -2px;
+}
+
+.notices {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-bottom: 1px solid #e3c06a;
+  background: #fff6e0;
+  color: #6b4500;
+}
+
+.notice-text {
+  flex: 1;
+}
+
+.notice-close {
+  padding: 0 12px;
+}
+
+.shell-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.left-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  width: 300px;
+  padding: 8px;
+  overflow-y: auto;
+  border-right: 1px solid #dde3ec;
+  background: #ffffff;
+  box-sizing: border-box;
+}
+
+.canvas-region {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background-color: var(--color-canvas);
+  background-image: radial-gradient(#dde3ec 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.canvas-place,
+.canvas-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The state screens (FR-16) in the canvas region, or over the canvas. */
+.state-screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  overflow: auto;
+  color: #5a6577;
+  text-align: center;
+}
+
+.state-screen p {
+  margin: 0;
+}
+
+.state-screen.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: rgb(246 248 251 / 0.9);
+}
+
+.state-screen .issue-list {
+  max-width: 720px;
+  text-align: left;
+}
+
+.state-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* The right panel (FR-15) and its divider (FR-10). */
+.right-panel {
+  position: relative;
+  display: flex;
+  flex: none;
+  min-width: 0;
+  border-left: 1px solid #dde3ec;
+  background: #ffffff;
+}
+
+.right-panel-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  z-index: 20;
+  width: 8px;
+  cursor: col-resize;
+}
+
+.right-panel-resizer:focus-visible {
+  outline: 2px solid #3868e9;
+  outline-offset: -2px;
+}
+
+.right-panel-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.panel-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid #dde3ec;
+}
+
+.panel-content {
+  flex: 1;
+  padding: 12px;
+  overflow: auto;
+}
+
+.panel-empty,
+.panel-more {
+  margin: 0;
+  color: #5a6577;
+}
+
+.panel-more {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.entity-header-name {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.entity-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+}
+
+.entity-facts dt {
+  color: #5a6577;
+  font-size: 12px;
+}
+
+.entity-facts dd {
+  margin: 0;
+}
+
+.entity-areas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.entity-areas-label {
+  color: #5a6577;
+  font-size: 12px;
+}
+
+.link-button {
+  min-height: 36px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #2f5bd6;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-button:focus-visible,
+.tab-button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #3868e9;
+  outline-offset: -2px;
+}
+
+.attr-table {
+  width: 100%;
+  margin: 12px 0;
+  border-collapse: collapse;
+}
+
+.attr-table th,
+.attr-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid #dde3ec;
+  text-align: left;
+  vertical-align: top;
+  /* Korean names break between words, not inside one (주문번/호). */
+  word-break: keep-all;
+}
+
+.attr-table th {
+  color: #5a6577;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.attr-table tr[data-highlighted='true'] td {
+  background: #e9effd;
+}
+
+.attr-key {
+  color: #5a6577;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.attr-definition {
+  /* The other columns keep their own widths; past this the panel scrolls sideways. */
+  min-width: 160px;
+}
+
+.attr-type span {
+  display: block;
+}
+
+.attr-type-physical {
+  color: #5a6577;
+  font-size: 11px;
+}
+
+.panel-section-title {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.key-list,
+.relationship-list,
+.issue-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key-line,
+.relationship-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+/* A list item with a link to press (Design System: 44px or more). */
+.relationship-row {
+  min-height: 44px;
+}
+
+.key-kind,
+.relationship-role,
+.relationship-kind {
+  color: #5a6577;
+  font-size: 12px;
+}
+
+.issue-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid #dde3ec;
+}
+
+.issue-severity {
+  font-weight: 700;
+}
+
+.issue-row.error .issue-severity {
+  color: #6b4500;
+}
+
+.issue-place {
+  color: #5a6577;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.issue-rule {
+  color: #5a6577;
+}
+
+.tree,
+.tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree ul .tree-row {
+  padding-left: 28px;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.tree-row[aria-selected='true'] {
+  background: #e9effd;
+  font-weight: 700;
+}
+
+.tree-name {
+  flex: 1;
+}
+
+.tree-count {
+  color: #5a6577;
+  font-size: 12px;
+}
+
+.search-box {
+  display: flex;
+  gap: 4px;
+}
+
+.search-input {
+  flex: 1;
+}
+
+.search-clear {
+  padding: 0 12px;
+}
+
+.entity-list,
+.search-results {
+  display: flex;
+  flex-direction: column;
+}
+
+.entity-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.entity-row[data-selected='true'] {
+  background: #e9effd;
+}
+
+.entity-row-other,
+.search-more,
+.search-empty {
+  color: #5a6577;
+  font-size: 12px;
+}
+
+.scope-mark {
+  display: inline-block;
+  padding: 0 6px;
+  white-space: nowrap;
+  border: 1px solid #c9d2df;
+  border-radius: 999px;
+  color: #5a6577;
+  font-size: 12px;
+}
+
+.search-more,
+.search-empty {
+  margin: 8px;
+}
+
+/* The tab bar above the canvas (FR-12). */
+.tab-bar {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  border-bottom: 1px solid #dde3ec;
+  background: #ffffff;
+}
+
+.tab {
+  display: flex;
+  align-items: stretch;
+  border-right: 1px solid #dde3ec;
+}
+
+.tab-button,
+.tab-close {
+  min-height: 44px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #5a6577;
+  cursor: pointer;
+}
+
+.tab-button {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.tab-close {
+  min-width: 36px;
+  padding: 0 8px;
+}
+
+.tab-button[aria-selected='true'] {
+  border-bottom-color: #3868e9;
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.tab-button:focus-visible,
+.tab-close:focus-visible,
+.zoom-button:focus-visible,
+.legend-toggle:focus-visible,
+.react-flow__node:focus-visible {
+  outline: 2px solid #3868e9;
+  outline-offset: -2px;
+}
+
+/* The canvas (FR-12~FR-14). */
+.canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.canvas .react-flow {
+  --xy-background-color: var(--color-canvas);
+}
+
+/* React Flow's own link (Tab reaches it): opaque white under the secondary color, 4.5:1 or more. */
+.canvas .react-flow__attribution {
+  background: #ffffff;
+}
+
+.canvas .react-flow__attribution a {
+  color: #5a6577;
+}
+
+.entity-box {
+  --head-color: #ffffff;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  outline: 2px solid #dde3ec;
+  outline-offset: -2px;
+  background: #ffffff;
+  font-size: 12px;
+}
+
+.entity-box[data-selected='true'],
+.ghost-box[data-selected='true'] {
+  outline-color: #3868e9;
+  /* The accent, see-through, so the ring shows on the canvas background. */
+  box-shadow: 0 0 0 3px rgba(56, 104, 233, 0.3);
+}
+
+.entity-head {
+  height: 32px;
+  padding: 0 10px;
+  overflow: hidden;
+  background: var(--head-color);
+  color: var(--head-text, inherit);
+  font-weight: 700;
+  line-height: 32px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entity-divider {
+  height: 1px;
+  background: #dde3ec;
+}
+
+.entity-row-line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+}
+
+.entity-key {
+  flex: none;
+  width: 30px;
+  color: #5a6577;
+  font-size: 10px;
+}
+
+.entity-name,
+.entity-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entity-name {
+  flex: 1;
+}
+
+.entity-row-line.pk .entity-name {
+  font-weight: 700;
+}
+
+.entity-type {
+  max-width: 45%;
+  color: #5a6577;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.ghost-box {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 2px dashed #c9d2df;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #5a6577;
+  font-size: 12px;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ghost-box[data-selected='true'] {
+  border-color: #3868e9;
+}
+
+.subtype-symbol {
+  overflow: visible;
+}
+
+.subtype-symbol circle {
+  fill: var(--color-canvas);
+}
+
+.subtype-symbol circle,
+.subtype-symbol line {
+  stroke: #5a6577;
+  stroke-width: 2;
+}
+
+.subtype-symbol text {
+  fill: #5a6577;
+  font-size: 11px;
+}
+
+/* The line layer (decision 27, appendix E.7). */
+.relationships {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.relationships .edge path {
+  fill: none;
+  stroke: #5a6577;
+  stroke-width: 2;
+}
+
+.relationships .edge .edge-mark {
+  fill: var(--color-canvas);
+}
+
+.relationships .edge.highlighted path {
+  stroke: #3868e9;
+}
+
+.edge-count {
+  fill: #5a6577;
+  font-size: 10px;
+}
+
+.minimap-place {
+  display: contents;
+}
+
+.zoom-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.zoom-button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #c9d2df;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--color-text);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.legend {
+  padding: 8px 12px;
+  border: 1px solid #dde3ec;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 12px;
+}
+
+.legend-toggle {
+  min-height: 36px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.legend-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend-items li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.legend-line path {
+  fill: none;
+  stroke: #5a6577;
+  stroke-width: 2;
+}
+
+.legend-ghost {
+  width: 28px;
+  height: 12px;
+  border: 2px dashed #c9d2df;
+  border-radius: 4px;
+}
+
+.legend-key {
+  color: #5a6577;
+  font-size: 10px;
+}

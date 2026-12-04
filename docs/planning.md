@@ -155,9 +155,9 @@
 ### 3.7 저장과 실행 방식 (MVP)
 
 - **브라우저에 설치하는 웹앱(PWA)이다**(2026-11-27 확정. 2026-11-26에 정한 `serve` 방식을 바꿨다). Chrome이나 Edge에서 주소를 열고 주소창의 설치 아이콘으로 설치한다. 로그인, DB, 서버가 없고 Node를 설치하지 않아도 된다.
-- 처음에 모델 폴더를 한 번 고른다. 화면이 브라우저의 폴더 접근 기능(File System Access API)으로 그 폴더를 직접 읽고 쓴다.
+- 처음에 모델 폴더를 한 번 고른다(선택 창이나 창에 폴더 끌어놓기). 화면이 브라우저의 폴더 접근 기능(File System Access API)으로 그 폴더를 직접 읽고 쓴다. F09(뷰어)는 **읽기 권한**으로 시작하고, 쓰기 권한(`readwrite`)은 F10이 첫 편집 때 청한다. 연 폴더는 브라우저(IndexedDB)에 기억해 다시 열 때 고르지 않는다(권한 확인은 뜰 수 있다). 체험용 "예제 모델 열기"는 예제를 브라우저 내부 저장소(OPFS)에 복사해 같은 길로 연다.
 - 편집 내용은 모델 폴더의 파일에 즉시 쓴다. 저장 버튼이 없고 새로고침해도 남는다.
-- 파일이 밖에서 바뀌면(MCP, 코딩 에이전트, `git pull`) 화면이 감지해 다시 읽는다. UI, MCP, CLI, Git이 같은 파일을 본다.
+- 파일이 밖에서 바뀌면(MCP, 코딩 에이전트, `git pull`) 화면이 감지해 다시 읽는다(5.2). UI, MCP, CLI, Git이 같은 파일을 본다.
 - 화면 파일은 정적 호스팅(GitHub Pages)에 올린다. 모델은 사용자의 컴퓨터를 떠나지 않는다. 설치한 뒤에는 오프라인에서도 열린다.
 - MCP 서버와 CLI는 Node 프로그램이다. 에이전트나 명령줄을 쓰는 사람만 설치한다.
 - **편집은 Chrome과 Edge에서만 된다.** Firefox와 Safari에서는 단일 파일 HTML 뷰어(3.3)로 본다.
@@ -310,7 +310,8 @@ v0에 넣지 않은 것: N항 관계, 서브타입의 물리 통합·분리 옵�
 
 - **원본은 모델 폴더의 파일이다.** 편집 명령마다 바뀐 파일만 다시 쓴다. 별도의 DB나 편집 중 상태 저장소가 없다.
 - **파일 접근은 어댑터 하나로 모은다.** 구현은 둘이다. 화면은 브라우저용(File System Access API)을, CLI와 MCP는 Node용을 쓴다. 실행 방식을 바꿔도 이 어댑터만 갈아 끼운다.
-- **화면과의 동기화는 파일 변경 감지다.** 화면이 브라우저의 변경 감지 기능(FileSystemObserver)으로 폴더를 지켜보고 밖에서 바뀐 파일을 반영한다. 화면에서 고치는 중인 객체가 밖에서도 바뀌면 덮어쓰지 않고 사용자에게 묻는다.
+- **화면과의 동기화는 파일 변경 감지다.** 화면이 브라우저의 변경 감지 기능(FileSystemObserver)으로 폴더를 지켜보고 밖에서 바뀐 파일을 반영한다. 감시의 기록은 **신호**로만 쓴다(기록을 놓치기도 하고 `git checkout`은 지웠다 만든다): 300 ms 모아(가장 길게 2초) 지금 모델을 **통째로 다시 읽고**, 결과가 전과 같으면 아무것도 바꾸지 않는다. 감시가 없거나 실패하면 3초마다 파일의 크기·시각을 훑는다. 밖에서 쓴 것은 감시면 3초, 훑기면 8초 안에 보인다(F09). 화면에서 고치는 중인 객체가 밖에서도 바뀌면 덮어쓰지 않고 사용자에게 묻는다(F10).
+- **공용 사전은 프로젝트 폴더를 열어야 보인다.** 브라우저는 연 폴더 밖을 읽지 못하므로, 모델 폴더만 열었는데 `dictionaries`가 밖(`..`)을 가리키면 그 사전은 빈 것으로 읽히고 화면이 알림 띠로 프로젝트 폴더를 열라고 한다.
 - **사람 사이의 동기화는 Git이다.** 브랜치 간 병합은 모델 단위 3-way 병합으로 한다(3.6).
 - **두지 않는 것**: CRDT, 동기화 서버, 서버 DB, 브라우저 SQLite.
 - 검색과 영향도 분석은 메모리에 올린 모델에서 처리한다. 테이블 1,000개 규모에서 충분한지는 확인하지 않았다.
@@ -322,9 +323,11 @@ v0에 넣지 않은 것: N항 관계, 서브타입의 물리 통합·분리 옵�
 | 영역 | 선택 | 라이선스 | 이유와 주의점 |
 | --- | --- | --- | --- |
 | 언어 | TypeScript 모노레포 |  | 코어를 브라우저·Node·CLI에서 같이 쓴다 |
-| 캔버스 | [React Flow (xyflow)](https://github.com/xyflow/xyflow) | MIT | 노드를 React 컴포넌트로 그린다. ChartDB와 Liam이 쓴다. tldraw는 상용 라이선스라 제외 |
+| 화면 | React 19.3, zustand 5, Vite 8 | MIT | F09에서 확정. 상태는 저장소 하나(zustand)에 두고 React 밖(`window.__erd`, 주소, 감시)에서도 읽는다 |
+| 캔버스 | [React Flow (xyflow)](https://github.com/xyflow/xyflow) `@xyflow/react` 13.0 | MIT | 노드를 React 컴포넌트로 그린다. ChartDB와 Liam이 쓴다. tldraw는 상용 라이선스라 제외. P4 스파이크 판정으로 확정했다(F09). 관계선은 React Flow 엣지 대신 뷰포트 안의 우리 SVG 층에 그린다(엣지는 두 끝 상자로만 걸러져 꺾인 선이 사라진다) |
 | 자동 배치 | [elkjs](https://github.com/kieler/elkjs) | EPL-2.0 | 참고 화면이 이미 ELK를 쓴다. 약한 카피레프트라 수정 없이 의존성으로만 쓴다. 대안은 dagre(MIT) |
-| 실행 방식 | PWA + 브라우저의 File System Access API |  | 사용자가 고른 모델 폴더를 화면이 직접 읽고 쓴다. 밖에서 바뀐 파일은 FileSystemObserver로 감지한다. Chrome·Edge 전용이다. 서버와 DB가 없다. 막히면 Node 로컬 프로그램(serve)으로 물러난다 |
+| 실행 방식 | PWA + 브라우저의 File System Access API |  | 사용자가 고른 모델 폴더를 화면이 직접 읽고 쓴다. 밖에서 바뀐 파일은 FileSystemObserver로 감지한다(없으면 3초 훑기). Chrome·Edge 전용이다. 서버와 DB가 없다. 서비스 워커는 손으로 쓴 것이고(의존성 없음) 빌드가 미리 캐시할 목록과 버전을 넣는다. F09 첫날의 확인(폴더 열기, 변경 감지, OPFS, Git 읽기)이 통과해 serve로 물러나지 않았다 |
+| 화면 테스트 | Vitest + happy-dom + Testing Library, [Playwright](https://github.com/microsoft/playwright) 1.65 | MIT, Apache-2.0 | 구성요소는 `pnpm test`의 happy-dom에서, 캔버스·진짜 파일 API·설치·오프라인·성능은 Playwright의 Chromium에서 본다(CI 작업 `e2e`) |
 | SQL 파서 | 코어 안의 자체 파서 (의존성 없음) |  | MySQL·PostgreSQL 방언별 렉서와 읽는 문장(테이블·키·FK·인덱스·주석)만의 재귀 하강 파서. 처음에 고른 node-sql-parser(Apache-2.0)는 F07에서 버렸다: 덤프를 통째로 읽지 못하고, 낯선 타입 하나가 테이블 전체를 잃게 하며, 타입과 식의 원문 글자를 주지 않아 왕복이 깨지고, 위치를 일부 노드에만 준다(방언 둘에 584 KB). 근거는 `docs/specs/ddl-import.md`의 결정 1 |
 | DBML | [@dbml/core](https://github.com/holistics/dbml) | Apache-2.0 | DBML ↔ SQL 변환 |
 | 스키마 diff | 자체 모델 diff + [sqldef](https://github.com/sqldef/sqldef) 검토 | MIT | 모델 간 diff는 코어가 한다. DB 대상 ALTER 생성에 sqldef(MySQL, PostgreSQL, SQLite, MSSQL)를 검토. [Atlas](https://atlasgo.io/community-edition)는 커뮤니티판에 Oracle·MSSQL 드라이버와 뷰·트리거가 빠져 있어 기본 엔진으로 쓰지 않는다 |
@@ -349,7 +352,7 @@ isomorphic-git, mysql2, pg의 라이선스는 이번 조사에서 저장소를 �
 
 - **이름 우선순위**: 직접 수정 > DDL 주석 > 추정 후보. 출처를 값마다 기록한다.
 - **추정 관계는 기본 숨김**: 근거 등급(상·중·하)을 표시하고 승인한 것만 모델에 넣는다.
-- **URL이 공유 단위**: `#모델/area/영역`, `#모델/table/테이블` 주소로 특정 엔터티를 바로 가리킨다.
+- **URL이 공유 단위**: `#/m/<모델>[/all | /area/<영역>][/table/<엔터티>]` 주소로 주제영역과 엔터티를 바로 가리킨다(F09). `<모델>`은 연 폴더 기준의 모델 폴더 경로를 `encodeURIComponent`한 것이고 연 폴더 자신은 `.`이다(예: `#/m/./area/sales/table/order`, `#/m/models%2Fshop/all`). 열 때 그 엔터티를 가진 탭을 열고 가운데에 둔다.
 - **레이아웃은 모델과 분리된 파일**(`layout.json`)로 저장한다.
 - 색과 글꼴: 밝은 배경(#f6f8fb), 강조색 파랑(#3868e9), Pretendard. 다크 테마를 추가한다.
 
@@ -390,7 +393,7 @@ isomorphic-git, mysql2, pg의 라이선스는 이번 조사에서 저장소를 �
 | LLM이 그럴듯하지만 틀린 모델을 만든다 | 항상 변경안으로 제안, 근거 문장 표시, 규칙 검증 통과 후 사람이 수락 |
 | DBMS마다 DDL과 카탈로그가 다르다 | MySQL과 PostgreSQL만 직접 유지, 나머지는 방언 플러그인과 적합성 테스트 묶음 |
 | Git이 충돌 없이 합쳤는데 모델이 깨진다(예: 한쪽이 지운 PK를 다른 쪽이 FK로 이주) | PR마다 validate를 자동 실행. 병합 뒤 로컬에서 열 때도 검증 |
-| 폴더 접근과 변경 감지가 Chrome·Edge에서만 되고, 변경 감지는 나온 지 오래되지 않은 기능이다 | 파일 접근을 어댑터 하나로 모은다. F09 첫날에 폴더 열기·변경 감지·Git 읽기를 먼저 붙여 보고, 안 되면 Node 어댑터로 serve를 낸다. Firefox·Safari는 HTML 뷰어로 본다 |
+| 폴더 접근과 변경 감지가 Chrome·Edge에서만 되고, 변경 감지는 나온 지 오래되지 않은 기능이다 | 파일 접근을 어댑터 하나로 모은다. F09 첫날에 폴더 열기·변경 감지·Git 읽기를 먼저 붙여 보고, 안 되면 Node 어댑터로 serve를 낸다. Firefox·Safari는 HTML 뷰어로 본다. **결과(F09)**: 폴더 열기와 변경 감지가 되어 PWA로 간다. 감시는 기록을 놓치고, 연 폴더가 지워지면 `errored`가 오며 권한은 `granted` 그대로라, 기록을 신호로만 쓰고 통째로 다시 읽으며 폴더의 생사를 따로 본다. 감시가 없는 브라우저(Chrome 122~132)는 3초 훑기다. `.git`에서 `main`의 파일 읽기(isomorphic-git)도 점검에서 되었고(`docs/analysis/web-viewer-probe.md` 5절) 화면에는 F14가 붙인다 |
 
 ### 7.4 결정이 필요한 것
 
