@@ -1029,7 +1029,78 @@ const DICTIONARY_SAMPLES: readonly SampleCommand[] = [
   },
 ];
 
-/** One sample or more of each of the 35 kinds (spec section 6, F04 FR-11, F05 appendix A), each with its expected items. */
+const SALES_LAYOUT = 'layouts/sales.json';
+
+/** The samples of the layout commands (F10 FR-03): a new layout and a changed one of each. */
+const LAYOUT_SAMPLES: readonly SampleCommand[] = [
+  {
+    start: 'example',
+    command: {
+      type: 'layout.placeNodes',
+      subjectArea: 'party',
+      nodes: { address: { x: 400, y: 60 } },
+    },
+    items: () => ({
+      'layouts/party.json': {
+        formatVersion: '0.1',
+        subjectArea: 'party',
+        nodes: { address: { x: 400, y: 60 } },
+      },
+    }),
+  },
+  {
+    start: 'example',
+    command: {
+      type: 'layout.placeNodes',
+      subjectArea: 'sales',
+      nodes: { order: { x: 400, y: 60 }, customer: { x: 40, y: 60 } },
+    },
+    items: (model) => {
+      const layout = dataAt(model, SALES_LAYOUT) as LayoutData;
+      return {
+        [SALES_LAYOUT]: {
+          ...layout,
+          nodes: {
+            ...layout.nodes,
+            order: { x: 400, y: 60, width: 240 },
+            customer: { x: 40, y: 60 },
+          },
+        },
+      };
+    },
+  },
+  {
+    start: 'example',
+    command: {
+      type: 'layout.update',
+      subjectArea: 'sales',
+      set: { display: { names: 'physical' } },
+    },
+    items: (model) => ({
+      [SALES_LAYOUT]: patched(model, SALES_LAYOUT, {
+        display: { level: 'attribute', names: 'physical' },
+      }),
+    }),
+  },
+  {
+    start: 'example',
+    command: {
+      type: 'layout.update',
+      subjectArea: 'party',
+      set: { display: { level: 'key' } },
+    },
+    items: () => ({
+      'layouts/party.json': {
+        formatVersion: '0.1',
+        subjectArea: 'party',
+        display: { level: 'key' },
+        nodes: {},
+      },
+    }),
+  },
+];
+
+/** One sample or more of each of the 37 kinds (spec section 6, F04 FR-11, F05 appendix A, F10 FR-03), each with its expected items. */
 export const SAMPLE_COMMANDS: readonly SampleCommand[] = [
   {
     start: 'example',
@@ -1393,6 +1464,7 @@ export const SAMPLE_COMMANDS: readonly SampleCommand[] = [
   },
   ...SUBTYPE_SAMPLES,
   ...DICTIONARY_SAMPLES,
+  ...LAYOUT_SAMPLES,
 ];
 
 /**

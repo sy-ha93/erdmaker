@@ -1,7 +1,6 @@
 import type { Issue, ReadonlyModel } from '@erdmaker/core';
 import type { Names } from '../state/memory';
 import { entityName, type Attribute, type Entity } from './names';
-import { areasInTreeOrder } from './tree';
 
 /** The issues tab shows this many issues at most (FR-15). */
 export const ISSUE_LIMIT = 200;
@@ -111,16 +110,6 @@ export function relationshipLines(
   return lines;
 }
 
-/** The areas that list the entity, in tree order (FR-15, P-38). */
-export function areasHolding(
-  model: ReadonlyModel,
-  entity: string,
-): { id: string; name: string }[] {
-  return areasInTreeOrder(model)
-    .filter((area) => area.entities.includes(entity))
-    .map((area) => ({ id: area.id, name: area.name }));
-}
-
 /** Errors first, then warnings, each in the core's order (FR-15). */
 export function orderedIssues(issues: readonly Issue[]): Issue[] {
   return [
@@ -129,11 +118,17 @@ export function orderedIssues(issues: readonly Issue[]): Issue[] {
   ];
 }
 
-/** Where an issue is: `<file>:<line>:<column>`, or `<file>` without a place. */
-export const issuePlace = (issue: Issue): string =>
-  issue.line === undefined
-    ? issue.file
-    : `${issue.file}:${issue.line}:${issue.column ?? 1}`;
+/**
+ * Where an issue is: `<file>:<line>:<column>`; without a place in the text
+ * (the validator's, right after an edit: F10 FR-04) `<file> <path>`, or
+ * `<file>` when the path is the whole file.
+ */
+export const issuePlace = (issue: Issue): string => {
+  if (issue.line !== undefined) {
+    return `${issue.file}:${issue.line}:${issue.column ?? 1}`;
+  }
+  return issue.path === '' ? issue.file : `${issue.file} ${issue.path}`;
+};
 
 export const severityText = (issue: Issue): string =>
   issue.severity === 'error' ? '오류' : '경고';

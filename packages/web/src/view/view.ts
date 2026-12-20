@@ -103,6 +103,35 @@ function tabEntities(model: ReadonlyModel, tab: string): Entity[] {
 }
 
 /**
+ * Where the grid puts the tab's entities with no layout node (decision 6,
+ * appendix E.2 of F09), in ID order. Every such entity of the tab, drawn or
+ * not, is placed by its layout height at `level`, so the filter and the
+ * names setting never move a box (P-21, P-48). The canvas draws these
+ * places and every `layout.placeNodes` the screen gives pins them.
+ */
+export function gridPlaces(
+  model: ReadonlyModel,
+  tab: string,
+  level: Level,
+): Map<string, Point> {
+  const layoutNodes = layoutOf(model, tab)?.nodes ?? {};
+  const placedBottoms: number[] = [];
+  const unplaced: { id: string; height: number }[] = [];
+  for (const entity of tabEntities(model, tab)) {
+    const node = Object.hasOwn(layoutNodes, entity.id)
+      ? layoutNodes[entity.id]
+      : undefined;
+    const height = layoutHeight(entity, level);
+    if (node === undefined) unplaced.push({ id: entity.id, height });
+    else placedBottoms.push(node.y + height);
+  }
+  return gridPositions(
+    unplaced,
+    placedBottoms.length > 0 ? Math.max(...placedBottoms) : undefined,
+  );
+}
+
+/**
  * The nodes and lines of a tab (FR-12, FR-13, appendix E, appendix F's
  * `view()`): the boxes the names setting and the filter let through, at
  * the layout's place or on the grid; the ghosts; the subtype symbols; the
@@ -119,32 +148,13 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
     model.entities.map((item) => [item.data.id, item.data]),
   );
 
-  // The grid places every entity of the tab with no layout node, drawn or
-  // not, by its layout height, so the filter and names never move a box
-  // (P-21, P-48).
-  const rowsOf = new Map<string, BoxRow[]>();
-  const placedBottoms: number[] = [];
-  const unplaced: { id: string; height: number }[] = [];
-  for (const entity of tabEntities(model, tab)) {
-    const rows = boxRows(model, entity, names, level);
-    rowsOf.set(entity.id, rows);
-    const node = Object.hasOwn(layoutNodes, entity.id)
-      ? layoutNodes[entity.id]
-      : undefined;
-    const height = layoutHeight(entity, level);
-    if (node === undefined) unplaced.push({ id: entity.id, height });
-    else placedBottoms.push(node.y + height);
-  }
-  const grid = gridPositions(
-    unplaced,
-    placedBottoms.length > 0 ? Math.max(...placedBottoms) : undefined,
-  );
+  const grid = gridPlaces(model, tab, level);
 
   const rects = new Map<string, Rect>();
   const nodes: ViewNode[] = [];
   for (const id of [...members.boxes].sort(byCodeUnits)) {
     const entity = entityById.get(id)!;
-    const rows = rowsOf.get(id) ?? boxRows(model, entity, names, level);
+    const rows = boxRows(model, entity, names, level);
     const node = Object.hasOwn(layoutNodes, id) ? layoutNodes[id] : undefined;
     const place = node ?? grid.get(id)!;
     const box: ViewNode = {

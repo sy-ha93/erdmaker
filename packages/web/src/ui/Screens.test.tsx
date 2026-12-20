@@ -1,5 +1,7 @@
 import { createMemoryFileSystem } from '@erdmaker/core';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createHandleFileSystem } from '../fs/handle-fs';
 import { probeRoot } from '../fs/probe';
@@ -98,14 +100,16 @@ describe('AC-24 상태 화면', () => {
     expect(has('tab-bar')).toBe(false);
   });
 
-  test('AC-24: a broken model.yaml is "모델을 읽지 못했다" with its issues (no issue-* IDs there)', async () => {
+  test('AC-24: a broken model.yaml is "모델을 읽지 못했습니다" with its issues (no issue-* IDs there)', async () => {
     const h = await openApp(
       replaceIn(example(), 'model.yaml', 'id: shop\n', 'id: [shop\n'),
     );
     renderWith(h, <App store={h.store} />);
     expect(h.store.getState().status).toBe('model-error');
     const shown = screen.getByTestId('screen-model-error');
-    expect(shown.querySelector('p')?.textContent).toBe('모델을 읽지 못했다');
+    expect(shown.querySelector('p')?.textContent).toBe(
+      '모델을 읽지 못했습니다',
+    );
     const rows = shown.querySelectorAll('li');
     expect(rows.length).toBeGreaterThan(0);
     expect(rows[0].textContent).toMatch(/^오류model\.yaml/);
@@ -188,7 +192,7 @@ describe('AC-24 상태 화면', () => {
     h.watchOf(folder.root).signal();
     await act(() => h.settle());
     expect(screen.getByTestId('notice-folder-lost').textContent).toContain(
-      '폴더에 접근할 수 없다',
+      '폴더에 접근할 수 없습니다',
     );
     expect(has('canvas-stub')).toBe(true);
     expect(has('tab-area-catalog')).toBe(true);
@@ -285,5 +289,80 @@ describe('AC-24 상태 화면', () => {
     fireEvent.click(screen.getByRole('button', { name: '다시 읽기' }));
     await act(() => h.settle());
     expect(h.store.getState().reloads).toBe(reloads + 1);
+  });
+});
+
+describe('단계 5 디자인 (F10 FR-17, 부록 J)', () => {
+  test('the state screens hold a card: the words as the screen title (the first p), then the buttons', async () => {
+    const empty = await openApp({ 'notes.txt': 'x' }, { name: 'empty' });
+    const { unmount } = renderWith(empty, <App store={empty.store} />);
+    const noModel = screen.getByTestId('screen-no-model');
+    const card = noModel.querySelector('.card');
+    expect(card?.className).toBe('card state-card');
+    expect(card?.querySelector('p')?.className).toBe('state-title');
+    expect(
+      [...noModel.querySelectorAll('button')].map((b) => b.className),
+    ).toEqual(['button primary', 'button']);
+    unmount();
+    const broken = await openApp(
+      replaceIn(example(), 'model.yaml', 'id: shop\n', 'id: [shop\n'),
+    );
+    renderWith(broken, <App store={broken.store} />);
+    const error = screen.getByTestId('screen-model-error');
+    expect(error.querySelector('.card')?.className).toBe('card state-card');
+    expect(error.querySelector('p')?.className).toBe('state-title');
+    expect(error.querySelector('.card .issue-list')).not.toBeNull();
+  });
+
+  test('단계 5 리뷰 2회차: the drawing error’s title alone is the screen title (28/36 · 700); its 500-character words are 14/20 · 400 body text that wraps', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // The screen's own stylesheet, so the computed style is the rules'.
+    let dir = process.cwd();
+    while (!existsSync(join(dir, 'pnpm-workspace.yaml'))) dir = dirname(dir);
+    const style = document.createElement('style');
+    style.textContent = readFileSync(
+      join(dir, 'packages/web/src/styles.css'),
+      'utf8',
+    );
+    document.head.append(style);
+    try {
+      function Child(): never {
+        throw new Error('x'.repeat(600));
+      }
+      render(
+        <ErrorBoundary onReread={() => undefined}>
+          <Child />
+        </ErrorBoundary>,
+      );
+      const shown = screen.getByTestId('screen-error');
+      const title = shown.querySelector<HTMLElement>('.state-title')!;
+      const words = shown.querySelector<HTMLElement>('.state-error-text');
+      const look = (element: HTMLElement) => {
+        const computed = getComputedStyle(element);
+        return [
+          computed.fontSize,
+          computed.lineHeight,
+          computed.fontWeight,
+          computed.overflowWrap,
+        ];
+      };
+      expect(title.textContent).toBe('화면을 그리다 오류가 났다:');
+      expect(look(title).slice(0, 3)).toEqual(['28px', '36px', '700']);
+      expect(words?.textContent).toBe('x'.repeat(500));
+      expect(look(words!)).toEqual(['14px', '20px', '400', 'anywhere']);
+      // The words are not inside the title.
+      expect(title.contains(words)).toBe(false);
+    } finally {
+      style.remove();
+    }
+  });
+
+  test('the empty tab is a card too', async () => {
+    const h = await openApp(twoSchemas());
+    renderWith(h, <App store={h.store} />);
+    change(() => h.store.getState().openTab('b'));
+    const empty = screen.getByTestId('canvas-empty');
+    expect(empty.querySelector('.card')?.className).toBe('card state-card');
+    expect(empty.querySelector('p')?.className).toBe('state-title');
   });
 });

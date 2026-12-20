@@ -1,7 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openArea, openExample } from './support/canvas';
 import { erdReady, idleState, whenIdle } from './support/idle';
-import { LOGICAL_ONLY, openLogicalCopy } from './support/logical-copy';
+import {
+  LOGICAL_COPY,
+  LOGICAL_ONLY,
+  openLogicalCopy,
+} from './support/logical-copy';
+import { layoutDisplayIn } from './support/opfs';
+import { EXAMPLE } from './support/example';
 
 /** A new page of the same context at `hash`: the remembered folder opens there. */
 async function reopenAt(page: Page, hash: string): Promise<void> {
@@ -67,7 +73,7 @@ test.describe('AC-15·AC-28 주소', () => {
     expect((await idleState(page)).selection).toEqual({ entity: 'order' });
   });
 
-  test('AC-28 (1): a new session at #/m/./table/product_tag turns catalog to physical names, and it is remembered', async ({
+  test('AC-28 (1): a new session at #/m/./table/product_tag turns catalog to physical names in that window only (F10 FR-12)', async ({
     page,
   }) => {
     await openExample(page);
@@ -76,11 +82,14 @@ test.describe('AC-15·AC-28 주소', () => {
     expect((await idleState(page)).activeTab).toBe('catalog');
     expect(await checkedNames(page)).toBe('physical');
     await expectChosenBox(page, 'product_tag');
-    // Memory written: a new page with no address shows catalog in physical names.
+    // The turn is not saved: a new page with no address shows catalog's layout, logical names.
     await whenIdle(page);
+    expect(await layoutDisplayIn(page, EXAMPLE, 'layouts/catalog.json')).toBe(
+      undefined,
+    );
     await reopenAt(page, '');
     expect((await idleState(page)).activeTab).toBe('catalog');
-    expect(await checkedNames(page)).toBe('physical');
+    expect(await checkedNames(page)).toBe('logical');
   });
 
   test('AC-28 (2): in the copy with a logical-only entity, its address turns a physical tab to logical names', async ({
@@ -92,13 +101,18 @@ test.describe('AC-15·AC-28 주소', () => {
     expect((await idleState(page)).activeTab).toBe('catalog');
     await page.getByTestId('names-physical').click();
     await whenIdle(page);
+    // The segment saved catalog's names into its layout (F10 FR-12).
+    expect(
+      await layoutDisplayIn(page, LOGICAL_COPY, 'layouts/catalog.json'),
+    ).toEqual({ names: 'physical' });
     await reopenAt(page, `#/m/./table/${LOGICAL_ONLY}`);
     expect(await checkedNames(page)).toBe('logical');
     await expectChosenBox(page, LOGICAL_ONLY);
     await whenIdle(page);
+    // The address's turn was this window's: the layout's names come back.
     await reopenAt(page, '');
     expect((await idleState(page)).activeTab).toBe('catalog');
-    expect(await checkedNames(page)).toBe('logical');
+    expect(await checkedNames(page)).toBe('physical');
   });
 
   test('AC-28 (3): order, of both scopes, keeps the names setting in physical and in logical names', async ({
@@ -108,11 +122,19 @@ test.describe('AC-15·AC-28 주소', () => {
     await openArea(page, 'sales');
     await page.getByTestId('names-physical').click();
     await whenIdle(page);
+    expect(await layoutDisplayIn(page, EXAMPLE, 'layouts/sales.json')).toEqual({
+      level: 'attribute',
+      names: 'physical',
+    });
     await reopenAt(page, '#/m/./table/order');
     expect(await checkedNames(page)).toBe('physical');
     await expectChosenBox(page, 'order');
     await page.getByTestId('names-logical').click();
     await whenIdle(page);
+    expect(await layoutDisplayIn(page, EXAMPLE, 'layouts/sales.json')).toEqual({
+      level: 'attribute',
+      names: 'logical',
+    });
     await reopenAt(page, '#/m/./area/sales/table/order');
     expect(await checkedNames(page)).toBe('logical');
     await expectChosenBox(page, 'order');

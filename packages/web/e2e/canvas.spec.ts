@@ -6,7 +6,10 @@ import {
   pathCount,
   zoomOutTo,
 } from './support/canvas';
+import { dragNode } from './support/drag';
+import { EXAMPLE, exampleText, openOpfsText, under } from './support/example';
 import { idleState, whenIdle } from './support/idle';
+import { readOpfsFiles } from './support/opfs';
 
 // Wide enough that the fitted sales tab is at tier full.
 test.use({ viewport: { width: 1920, height: 1080 } });
@@ -207,6 +210,10 @@ test.describe('AC-18·AC-19·AC-20·AC-25 캔버스', () => {
     await page.getByTestId('ghost-category').click();
     await whenIdle(page);
     await expect(page.getByTestId('entity-header')).toContainText('카테고리');
+    // F10 FR-14: the header is the entity form's; its logical name field holds the name.
+    await expect(
+      page.getByTestId('entity-form').getByTestId('entity-field-name'),
+    ).toHaveValue('카테고리');
     await page.getByTestId('entity-area-link-catalog').click();
     await expect
       .poll(async () => {
@@ -426,5 +433,528 @@ test.describe('AC-18·AC-19·AC-20·AC-25 캔버스', () => {
     await page.getByTestId('fit-view').click();
     await expect.poll(async () => (await idleState(page)).tier).toBe('full');
     await expect(page.getByTestId('node-order-attr-ord_no')).toHaveCount(1);
+  });
+});
+
+/** The React Flow node wrapping the element of `testId`. */
+const flowNode = (page: Page, testId: string) =>
+  page.locator(`.react-flow__node:has([data-testid="${testId}"])`);
+
+/** The text of `path` in the OPFS folder `folder`, or `undefined` when it is not there. */
+async function opfsText(
+  page: Page,
+  folder: string,
+  path: string,
+): Promise<string | undefined> {
+  const bytes = (await readOpfsFiles(page, folder))[path];
+  return bytes === undefined
+    ? undefined
+    : new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+test.describe('F10 캔버스 편집 (FR-09·11·16·20·21, AC-02·22)', () => {
+  test('AC-02: entity boxes can be dragged; ghosts and subtype symbols stay put', async ({
+    page,
+  }) => {
+    await openExample(page);
+    await openArea(page, 'sales');
+    for (const entity of ['order', 'customer', 'order_item']) {
+      await expect(flowNode(page, `node-${entity}`)).toHaveClass(/draggable/);
+    }
+    for (const ghost of ['ghost-category', 'ghost-tag']) {
+      await expect(flowNode(page, ghost)).not.toHaveClass(/draggable/);
+    }
+    await openArea(page, 'party');
+    const symbol = page.locator(
+      '.react-flow__node:has([data-testid^="subtype-"]:not([data-testid^="subtype-link-"]))',
+    );
+    await expect(symbol).toHaveCount(1);
+    await expect(symbol).not.toHaveClass(/draggable/);
+  });
+
+  test('AC-02: dragging a box in party (no layout) writes layouts/party.json, the grid pinned', async ({
+    page,
+  }) => {
+    await openExample(page);
+    await openArea(page, 'party');
+    expect(await opfsText(page, EXAMPLE, 'layouts/party.json')).toBeUndefined();
+    const before = await idleView(page);
+    const at = (view: typeof before, id: string) => {
+      const node = view.nodes.find((item) => item.id === id)!;
+      return { x: node.x, y: node.y };
+    };
+    await dragNode(page, 'node-customer', { x: 80, y: 60 }, () =>
+      expect(page.getByTestId('node-customer')).toHaveAttribute(
+        'data-dragging',
+        'true',
+      ),
+    );
+    await expect(page.getByTestId('node-customer')).not.toHaveAttribute(
+      'data-dragging',
+    );
+    const after = await idleView(page);
+    const moved = at(after, 'customer');
+    expect(moved).not.toEqual(at(before, 'customer'));
+    expect(Number.isInteger(moved.x) && Number.isInteger(moved.y)).toBe(true);
+    const text = await opfsText(page, EXAMPLE, 'layouts/party.json');
+    expect(text).toBeDefined();
+    const layout = JSON.parse(text!) as {
+      subjectArea: string;
+      nodes: Record<string, { x: number; y: number }>;
+    };
+    expect(layout.subjectArea).toBe('party');
+    expect(Object.keys(layout.nodes).sort()).toEqual([
+      'address',
+      'corporate_customer',
+      'customer',
+      'personal_customer',
+    ]);
+    expect(layout.nodes.customer).toEqual(moved);
+    for (const id of ['address', 'corporate_customer', 'personal_customer']) {
+      expect(layout.nodes[id], id).toEqual(at(before, id));
+      expect(at(after, id), id).toEqual(at(before, id));
+    }
+  });
+
+  test('단계 4 리뷰 1회차: a press with a few pixels of jitter does not move the box or write a layout; it chooses it', async ({
+    page,
+  }) => {
+    await openExample(page);
+    await openArea(page, 'party');
+    const before = await idleView(page);
+    const box = (await page.getByTestId('node-customer').boundingBox())!;
+    const start = { x: box.x + box.width / 2, y: box.y + 16 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 3, start.y + 2, { steps: 3 });
+    await page.mouse.up();
+    await whenIdle(page);
+    const after = await idleView(page);
+    const at = (view: typeof before) =>
+      view.nodes.find((item) => item.id === 'customer')!;
+    expect({ x: at(after).x, y: at(after).y }).toEqual({
+      x: at(before).x,
+      y: at(before).y,
+    });
+    expect(await opfsText(page, EXAMPLE, 'layouts/party.json')).toBeUndefined();
+    expect((await idleState(page)).selection).toEqual({ entity: 'customer' });
+  });
+
+  test('단계 4 리뷰 1회차: the dragged box has a soft shadow and keeps its size', async ({
+    page,
+  }) => {
+    await openExample(page);
+    await openArea(page, 'party');
+    await whenIdle(page);
+    const node = page.getByTestId('node-customer');
+    const look = () =>
+      node.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          shadow: getComputedStyle(element).boxShadow,
+          width: rect.width,
+          height: rect.height,
+          border: getComputedStyle(element).borderTopWidth,
+        };
+      });
+    const resting = await look();
+    let dragging = resting;
+    await dragNode(page, 'node-customer', { x: 80, y: 60 }, async () => {
+      await expect(node).toHaveAttribute('data-dragging', 'true');
+      dragging = await look();
+    });
+    expect(dragging.shadow).not.toBe(resting.shadow);
+    expect(dragging.shadow).toMatch(/rgba\(0, 0, 0, 0\.18\) 0px 8px 24px/);
+    expect({
+      width: dragging.width,
+      height: dragging.height,
+      border: dragging.border,
+    }).toEqual({
+      width: resting.width,
+      height: resting.height,
+      border: resting.border,
+    });
+  });
+
+  test('단계 4 리뷰 1회차: the refusal toast sits at the bottom centre of the canvas, within it, above the legend and minimap', async ({
+    page,
+  }) => {
+    await openExample(page);
+    await openArea(page, 'sales');
+    await whenIdle(page);
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __erd: { execute(command: unknown): Promise<unknown> };
+        }
+      ).__erd.execute({
+        type: 'entity.update',
+        id: 'no_such_entity',
+        set: { name: '없음' },
+      }),
+    );
+    const toast = page.getByTestId('toast');
+    await expect(toast).toBeVisible();
+    const rect = (testId: string) =>
+      page.getByTestId(testId).evaluate((element) => {
+        const r = element.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      });
+    const region = await rect('canvas-region');
+    const card = await rect('toast');
+    const legend = await rect('legend');
+    const minimap = await page
+      .locator('.react-flow__minimap')
+      .evaluate((element) => element.getBoundingClientRect().top);
+    expect(card.left).toBeGreaterThanOrEqual(region.left + 16);
+    expect(card.right).toBeLessThanOrEqual(region.right - 16);
+    expect(
+      Math.abs((card.left + card.right) / 2 - (region.left + region.right) / 2),
+    ).toBeLessThanOrEqual(1);
+    expect(card.bottom).toBeLessThanOrEqual(region.bottom);
+    expect(card.bottom).toBeLessThanOrEqual(legend.top - 8);
+    expect(card.bottom).toBeLessThanOrEqual(minimap - 8);
+  });
+
+  test('FR-16: an empty tab keeps add-entity outside its cover; the new entity lands in that area', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await openOpfsText(
+      page,
+      'empty-area',
+      under('shop', {
+        ...exampleText(),
+        'subject-areas/empty.yaml': 'id: empty\nname: 빈 영역\nentities: []\n',
+      }),
+    );
+    await expect.poll(async () => (await idleState(page)).status).toBe('ready');
+    await openArea(page, 'empty');
+    await expect(page.getByTestId('canvas-empty')).toBeVisible();
+    const add = page.getByTestId('add-entity');
+    await expect(add).toBeVisible();
+    expect(
+      await add.evaluate(
+        (button) => button.closest('[data-testid="canvas-empty"]') === null,
+      ),
+    ).toBe(true);
+    await add.click();
+    await expect(page.getByTestId('new-entity-form')).toBeVisible();
+    await page.getByTestId('new-entity-name').fill('배송');
+    await page.getByTestId('new-entity-physical').fill('DELIVERY');
+    await page.getByTestId('new-entity-id').fill('delivery');
+    await page.getByTestId('new-entity-create').click();
+    await expect(page.getByTestId('node-delivery')).toBeVisible();
+    await expect(page.getByTestId('canvas-empty')).toHaveCount(0);
+    await expect(page.getByTestId('attr-add')).toBeFocused();
+    await whenIdle(page);
+    expect(
+      await opfsText(page, 'empty-area', 'shop/entities/delivery.yaml'),
+    ).toContain('name: 배송');
+    expect(
+      await opfsText(page, 'empty-area', 'shop/subject-areas/empty.yaml'),
+    ).toContain('- delivery');
+  });
+
+  test('FR-09: add-entity from the issues tab opens the new entity form in the attributes tab', async ({
+    page,
+  }) => {
+    await openExample(page);
+    await openArea(page, 'sales');
+    await page.getByTestId('panel-tab-issues').click();
+    await expect(page.getByTestId('panel-tab-issues')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await page.getByTestId('add-entity').click();
+    await expect(page.getByTestId('panel-tab-attributes')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByTestId('new-entity-form')).toBeVisible();
+    await expect(page.getByTestId('new-entity-name')).toBeFocused();
+  });
+});
+
+test.describe('단계 5: 캔버스의 카드와 상자 (Design System)', () => {
+  /** The legend's and the minimap's rectangles. */
+  const corners = (page: Page) =>
+    page.evaluate(() => {
+      const rect = (selector: string) =>
+        document.querySelector(selector)!.getBoundingClientRect().toJSON() as {
+          left: number;
+          right: number;
+          top: number;
+          bottom: number;
+        };
+      return {
+        legend: rect('[data-testid="legend"]'),
+        minimap: rect('.react-flow__minimap'),
+      };
+    });
+
+  const meet = (
+    a: { left: number; right: number; top: number; bottom: number },
+    b: { left: number; right: number; top: number; bottom: number },
+  ) =>
+    a.left < b.right &&
+    b.left < a.right &&
+    a.top < b.bottom &&
+    b.top < a.bottom;
+
+  test('단계 5: on a 360px canvas the legend stands above the minimap, open or folded; on a wide one beside it', async ({
+    page,
+  }) => {
+    await openExample(page);
+    await openArea(page, 'sales');
+    await whenIdle(page);
+    const wide = await corners(page);
+    expect(meet(wide.legend, wide.minimap)).toBe(false);
+    expect(Math.abs(wide.legend.bottom - wide.minimap.bottom)).toBeLessThan(1);
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await whenIdle(page);
+    const region = await page
+      .getByTestId('canvas-region')
+      .evaluate((element) => element.getBoundingClientRect().width);
+    expect(region).toBe(360);
+    const open = await corners(page);
+    expect(meet(open.legend, open.minimap), JSON.stringify(open)).toBe(false);
+    expect(open.legend.bottom).toBeLessThanOrEqual(open.minimap.top - 8 + 0.5);
+    await page.getByTestId('legend-toggle').click();
+    const folded = await corners(page);
+    expect(meet(folded.legend, folded.minimap), JSON.stringify(folded)).toBe(
+      false,
+    );
+  });
+
+  test('단계 5 (5.08): the canvas is --panel with 16px dots of 1px radius at any zoom, in --canvas-dot', async ({
+    page,
+  }) => {
+    await openExample(page);
+    await openArea(page, 'sales');
+    await whenIdle(page);
+    /** The dot pattern against the zoom, and its colors against the tokens. */
+    const dots = () =>
+      page.getByTestId('canvas').evaluate((canvas) => {
+        const probe = document.createElement('span');
+        const computed = (property: 'color', value: string) => {
+          probe.style[property] = value;
+          document.body.append(probe);
+          const found = getComputedStyle(probe)[property];
+          probe.remove();
+          return found;
+        };
+        const viewport = canvas.querySelector<HTMLElement>(
+          '.react-flow__viewport',
+        )!;
+        const zoom = new DOMMatrix(getComputedStyle(viewport).transform).a;
+        const pattern = canvas.querySelector(
+          '.react-flow__background pattern',
+        )!;
+        const dot = pattern.querySelector('circle')!;
+        return {
+          gap: Number(pattern.getAttribute('width')) / zoom,
+          gapY: Number(pattern.getAttribute('height')) / zoom,
+          radius: Number(dot.getAttribute('r')) / zoom,
+          fill:
+            getComputedStyle(dot).fill ===
+            computed('color', 'var(--canvas-dot)'),
+          back:
+            getComputedStyle(canvas.querySelector('.react-flow')!)
+              .backgroundColor === computed('color', 'var(--panel)'),
+        };
+      });
+    const near = (found: Awaited<ReturnType<typeof dots>>) => ({
+      gap: Math.round(found.gap * 100) / 100,
+      gapY: Math.round(found.gapY * 100) / 100,
+      radius: Math.round(found.radius * 100) / 100,
+      fill: found.fill,
+      back: found.back,
+    });
+    const want = { gap: 16, gapY: 16, radius: 1, fill: true, back: true };
+    expect(near(await dots())).toEqual(want);
+    await page.getByTestId('zoom-in').click();
+    await whenIdle(page);
+    expect(near(await dots())).toEqual(want);
+    // The canvas region behind it (before the canvas is drawn): the same 16px dots on --panel.
+    expect(
+      await page.getByTestId('canvas-region').evaluate((region) => {
+        const style = getComputedStyle(region);
+        return [
+          style.backgroundSize,
+          style.backgroundImage.startsWith('radial-gradient('),
+        ];
+      }),
+    ).toEqual(['16px 16px', true]);
+  });
+
+  test('단계 5: an entity box has radius 8 and a 1px --border line inside it; chosen, a --primary line and the 3px ring', async ({
+    page,
+  }) => {
+    await openExample(page);
+    await openArea(page, 'sales');
+    await whenIdle(page);
+    const node = page.getByTestId('node-order');
+    const look = () =>
+      node.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          radius: style.borderTopLeftRadius,
+          outline: `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`,
+          offset: style.outlineOffset,
+          ring: /oklab\([^)]*\) 0px 0px 0px 3px/.test(style.boxShadow),
+        };
+      });
+    expect(await look()).toEqual({
+      radius: '8px',
+      outline: '1px solid rgb(231, 229, 228)',
+      offset: '-1px',
+      ring: false,
+    });
+    await node.click();
+    await expect(node).toHaveAttribute('data-selected', 'true');
+    expect(await look()).toEqual({
+      radius: '8px',
+      outline: '1px solid rgb(20, 71, 230)',
+      offset: '-1px',
+      ring: true,
+    });
+  });
+
+  test('단계 5 리뷰 1회차: Tab to an entity box or a ghost shows the chosen look on the box (a --primary edge and the 3px ring); the box keeps its size', async ({
+    page,
+  }) => {
+    await openExample(page);
+    await openArea(page, 'sales');
+    await whenIdle(page);
+    // From the search input, Tab walks the tab bar into the canvas's nodes.
+    await page.getByTestId('search-input').focus();
+    /** The focused node's box: its kind, edge, ring and size. */
+    const focused = () =>
+      page.evaluate(() => {
+        const node = document.activeElement;
+        if (node === null || !node.matches('.react-flow__node')) return null;
+        const box = node.querySelector<HTMLElement>('.entity-box, .ghost-box');
+        if (box === null) return null;
+        const style = getComputedStyle(box);
+        const ghost = box.classList.contains('ghost-box');
+        const rect = box.getBoundingClientRect();
+        const zoom = rect.width / box.offsetWidth;
+        return {
+          kind: ghost ? 'ghost' : 'entity',
+          selected: box.dataset.selected === 'true',
+          visible: node.matches(':focus-visible'),
+          nodeOutline: getComputedStyle(node).outlineStyle,
+          edge: ghost ? style.borderTopColor : style.outlineColor,
+          ring: /oklab\([^)]*\) 0px 0px 0px 3px/.test(style.boxShadow),
+          size: [Math.round(rect.width / zoom), Math.round(rect.height / zoom)],
+        };
+      });
+    const seen = new Map<string, Awaited<ReturnType<typeof focused>>>();
+    for (let k = 0; k < 80 && seen.size < 2; k += 1) {
+      await page.keyboard.press('Tab');
+      const found = await focused();
+      if (found !== null && !seen.has(found.kind)) seen.set(found.kind, found);
+    }
+    expect(seen.get('entity')).toMatchObject({
+      selected: false,
+      visible: true,
+      nodeOutline: 'none',
+      edge: 'rgb(20, 71, 230)',
+      ring: true,
+    });
+    expect(seen.get('entity')!.size[0]).toBe(196);
+    expect(seen.get('ghost')).toMatchObject({
+      selected: false,
+      visible: true,
+      nodeOutline: 'none',
+      edge: 'rgb(20, 71, 230)',
+      ring: true,
+      size: [196, 32],
+    });
+  });
+
+  test('단계 5 리뷰 2회차: a row’s key mark (PK FK, PK, FK or none) is one line inside its 24px row, and key, name and type do not meet, in either names', async ({
+    page,
+  }) => {
+    // At 1920×1080 the fitted sales tab is at tier full (the box's own
+    // pixels do not change with the window).
+    await openExample(page);
+    await openArea(page, 'sales');
+    await whenIdle(page);
+    /** Every row line of the tab's boxes, in the box's own pixels. */
+    const lines = () =>
+      page.evaluate(() =>
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            '.react-flow__node .entity-row-line',
+          ),
+        ].map((line) => {
+          const box = line.closest<HTMLElement>('.entity-box')!;
+          const zoom = box.getBoundingClientRect().width / box.offsetWidth;
+          const [key, name, type] = (
+            ['.entity-key', '.entity-name', '.entity-type'] as const
+          ).map((selector) => line.querySelector<HTMLElement>(selector)!);
+          const row = line.getBoundingClientRect();
+          const at = (element: HTMLElement) => {
+            const rect = element.getBoundingClientRect();
+            return {
+              left: (rect.left - row.left) / zoom,
+              right: (rect.right - row.left) / zoom,
+              top: (rect.top - row.top) / zoom,
+              bottom: (rect.bottom - row.top) / zoom,
+            };
+          };
+          const [k, n, t] = [at(key), at(name), at(type)];
+          return {
+            id: line.dataset.testid,
+            key: key.textContent,
+            // The box keeps its node's width (196, or the layout's).
+            box:
+              box.offsetWidth ===
+              box.closest<HTMLElement>('.react-flow__node')!.offsetWidth,
+            row: line.offsetHeight,
+            keyHeight: key.offsetHeight,
+            keyWrap: getComputedStyle(key).whiteSpace,
+            keyFits: key.scrollWidth <= key.clientWidth,
+            keyInside: k.top >= -0.5 && k.bottom <= line.offsetHeight + 0.5,
+            apart: k.right <= n.left + 0.5 && n.right <= t.left + 0.5,
+            inside: t.right <= line.offsetWidth + 0.5,
+          };
+        }),
+      );
+    for (const names of ['logical', 'physical'] as const) {
+      await page.getByTestId(`names-${names}`).click();
+      await whenIdle(page);
+      const found = await lines();
+      // order_item has all four: PK FK (ord_no), PK (line_no), FK (prod_no), none (qty).
+      expect(
+        Object.fromEntries(
+          found
+            .filter((line) => line.id?.startsWith('node-order_item-attr-'))
+            .map((line) => [line.id, line.key]),
+        ),
+        names,
+      ).toMatchObject({
+        'node-order_item-attr-ord_no': 'PK FK',
+        'node-order_item-attr-line_no': 'PK',
+        'node-order_item-attr-prod_no': 'FK',
+        'node-order_item-attr-qty': '',
+      });
+      expect(found.length, names).toBeGreaterThan(10);
+      for (const line of found) {
+        expect(line.keyHeight, `${names} ${line.id}`).toBeLessThanOrEqual(16);
+        expect(line, `${names} ${line.id}`).toMatchObject({
+          box: true,
+          row: 24,
+          keyWrap: 'nowrap',
+          keyFits: true,
+          keyInside: true,
+          apart: true,
+          inside: true,
+        });
+      }
+    }
   });
 });

@@ -1,13 +1,19 @@
 import type { FileSystemAdapter } from '@erdmaker/core';
 
-type Operation = 'readText' | 'list' | 'writeText' | 'remove';
+export type Operation = 'readText' | 'list' | 'writeText' | 'remove';
 
 /** An adapter whose calls a test can hold back and make fail (appendix I.2). */
 export interface DeferredFileSystem extends FileSystemAdapter {
-  /** Calls on paths starting with `prefix` (all calls for `''`) wait until `release(prefix)`. */
-  hold(prefix: string): void;
-  /** Lets the held calls under `prefix` and later ones go on. */
-  release(prefix: string): void;
+  /**
+   * Calls on paths starting with `prefix` (all calls for `''`) wait until
+   * `release(prefix)`; with `operation`, only the calls of that operation
+   * (then `release(prefix, operation)`).
+   */
+  hold(prefix: string, operation?: Operation): void;
+  /** Lets the held calls under `prefix` (of `operation`, if given) and later ones go on. */
+  release(prefix: string, operation?: Operation): void;
+  /** Every call once its hold lifted, as `<operation> <path>`, in order; one made to fail included. */
+  readonly log: string[];
   /** How many calls are waiting. */
   waiting(): number;
   /** The next call of `operation` on a path starting with `prefix` rejects with `error`. */
@@ -18,9 +24,20 @@ export interface DeferredFileSystem extends FileSystemAdapter {
 export function createDeferredFileSystem(
   inner: FileSystemAdapter,
 ): DeferredFileSystem {
-  const gates = new Map<string, { promise: Promise<void>; open: () => void }>();
+  const gates = new Map<
+    string,
+    {
+      prefix: string;
+      operation?: Operation;
+      promise: Promise<void>;
+      open: () => void;
+    }
+  >();
   const faults: { operation: Operation; prefix: string; error: unknown }[] = [];
+  const log: string[] = [];
   let waiting = 0;
+  const gateKey = (prefix: string, operation?: Operation) =>
+    `${operation ?? '*'} ${prefix}`;
 
   async function call<T>(
     operation: Operation,
@@ -28,15 +45,20 @@ export function createDeferredFileSystem(
     run: () => Promise<T>,
   ): Promise<T> {
     for (;;) {
-      const gate = [...gates].find(([prefix]) => path.startsWith(prefix));
+      const gate = [...gates.values()].find(
+        (item) =>
+          path.startsWith(item.prefix) &&
+          (item.operation === undefined || item.operation === operation),
+      );
       if (gate === undefined) break;
       waiting += 1;
-      await gate[1].promise;
+      await gate.promise;
       waiting -= 1;
     }
     const at = faults.findIndex(
       (fault) => fault.operation === operation && path.startsWith(fault.prefix),
     );
+    log.push(`${operation} ${path}`);
     if (at >= 0) throw faults.splice(at, 1)[0].error;
     return run();
   }
@@ -47,18 +69,21 @@ export function createDeferredFileSystem(
     writeText: (path, text) =>
       call('writeText', path, () => inner.writeText(path, text)),
     remove: (path) => call('remove', path, () => inner.remove(path)),
-    hold(prefix) {
-      if (gates.has(prefix)) return;
+    hold(prefix, operation) {
+      const key = gateKey(prefix, operation);
+      if (gates.has(key)) return;
       let open = () => undefined as void;
       const promise = new Promise<void>((resolve) => {
         open = resolve;
       });
-      gates.set(prefix, { promise, open });
+      gates.set(key, { prefix, operation, promise, open });
     },
-    release(prefix) {
-      gates.get(prefix)?.open();
-      gates.delete(prefix);
+    release(prefix, operation) {
+      const key = gateKey(prefix, operation);
+      gates.get(key)?.open();
+      gates.delete(key);
     },
+    log,
     waiting: () => waiting,
     failNext(operation, prefix, error) {
       faults.push({ operation, prefix, error });

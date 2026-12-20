@@ -202,7 +202,7 @@ describe('AC-15 주소: 부록 B의 표', () => {
     expect(h.store.getState().tabs).toEqual(['catalog']);
   });
 
-  test('AC-15: #/m/shop/area/catalog/table/product_tag turns catalog to physical names and remembers it', async () => {
+  test('AC-15: #/m/shop/area/catalog/table/product_tag turns catalog to physical names in this window only (F10 FR-12)', async () => {
     const h = await open('#/m/shop/area/catalog/table/product_tag');
     expect(view(h)).toMatchObject({
       activeTab: 'catalog',
@@ -210,8 +210,12 @@ describe('AC-15 주소: 부록 B의 표', () => {
       selection: { entity: 'product_tag' },
     });
     await h.settle();
+    expect(h.store.getState().display).toEqual({
+      catalog: { names: 'physical' },
+    });
     const memory = (await h.kv.get(STATE_KEY)) as RememberedState;
-    expect(memory.models.shop.display?.catalog?.names).toBe('physical');
+    expect(memory.models.shop).not.toHaveProperty('display');
+    expect(h.controller.commands().map((line) => line.kind)).toEqual(['reset']);
   });
 
   test('AC-15: #/m/shop/table/product_tag with a remembered sales turns sales physical and selects the ghost', async () => {

@@ -79,21 +79,37 @@ export function createHandleFileSystem(
       if (names.length === 0) throw notRegular();
       // A file on the way rejects here with the browser's TypeMismatchError.
       const folder = await folderAt(names.slice(0, -1), true);
+      const name = names[names.length - 1];
       let handle: FileSystemFileHandle;
+      let made = false;
       try {
-        handle = await folder.getFileHandle(names[names.length - 1], {
-          create: true,
-        });
+        try {
+          handle = await folder.getFileHandle(name);
+        } catch (error) {
+          if (!(
+            error instanceof DOMException && error.name === 'NotFoundError'
+          ))
+            throw error;
+          handle = await folder.getFileHandle(name, { create: true });
+          made = true;
+        }
       } catch (error) {
         if (isTypeMismatch(error)) throw notRegular(error);
         throw error;
       }
-      const writable = await handle.createWritable();
       try {
-        await writable.write(text);
-        await writable.close();
+        const writable = await handle.createWritable();
+        try {
+          await writable.write(text);
+          await writable.close();
+        } catch (error) {
+          await writable.abort().catch(() => undefined);
+          throw error;
+        }
       } catch (error) {
-        await writable.abort().catch(() => undefined);
+        // An empty file left by a failed first write would make the next save
+        // of the same path refuse it as taken (분석 5.2, R11).
+        if (made) await folder.removeEntry(name).catch(() => undefined);
         throw error;
       }
     },

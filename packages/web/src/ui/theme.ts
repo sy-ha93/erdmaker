@@ -1,39 +1,86 @@
 /**
- * The light theme's colors (Design System). `styles.css` writes the same
- * values; `contrast.test.ts` checks every pair the screen puts text on.
+ * The light theme's colors (CLAUDE.md "Design System"): each is the value
+ * of the `styles.css` `:root` token of the same name in kebab case
+ * (`mutedForeground` → `--muted-foreground`), and for an `oklch()` or
+ * `color-mix()` token the Design System's ≈ hex. `contrast.test.ts` checks
+ * both and every pair the screen puts text on.
  */
 export const colors = {
-  canvas: '#f6f8fb',
-  panel: '#ffffff',
-  border: '#dde3ec',
-  control: '#c9d2df',
-  text: '#1c2433',
-  secondary: '#5a6577',
-  accent: '#3868e9',
-  accentText: '#2f5bd6',
-  selected: '#e9effd',
-  warningBack: '#fff6e0',
-  warningBorder: '#e3c06a',
-  warningText: '#6b4500',
+  primary: '#1447e6',
+  foreground: '#0c0a09',
+  mutedForeground: '#79716b',
+  /** The secondary text on `muted`, `panel`, `hover` and `selected` (#79716b is under 4.5:1 there). */
+  secondaryOnMuted: '#57534e',
+  muted: '#f3f4f8',
+  panel: '#eef0f4',
+  hover: '#eaedf2',
+  border: '#e7e5e4',
+  destructive: '#e7000b',
+  warning: '#ea580c',
+  success: '#00a63e',
+  white: '#ffffff',
+  /** `color-mix(in oklab, var(--primary) 8%, white)`. */
+  selected: '#ebf2ff',
+  dangerBack: '#fdf2f0',
+  dangerText: '#c10007',
+  warningBack: '#fff0e0',
+  warningText: '#c2410c',
+  successBack: '#dcfce7',
+  successText: '#008236',
+  /** The canvas's dots. */
+  canvasDot: '#c7cbd1',
 } as const;
 
 export type ColorName = keyof typeof colors;
 
-/** The text-on-background pairs the screen uses: [text, background, where]. */
+/**
+ * The text-on-background pairs the screen uses: [text, background, where]
+ * (단계 5 리뷰 1회차: each where as the stylesheet draws it now).
+ */
 export const textPairs: readonly [ColorName, ColorName, string][] = [
-  ['text', 'panel', '패널의 본문'],
-  ['text', 'canvas', '캔버스 위의 글'],
-  ['text', 'selected', '선택 바탕의 본문'],
-  ['secondary', 'panel', '패널의 보조 글자'],
-  ['secondary', 'canvas', '캔버스의 보조 글자(상태 화면, 선의 수)'],
-  ['secondary', 'selected', '선택된 목록 줄의 보조 글자'],
-  ['secondary', 'warningBack', '알림 띠 위의 보조 글자'],
-  ['accentText', 'panel', '강조 글자'],
-  ['accentText', 'selected', '고른 라디오의 글자'],
-  ['panel', 'accentText', '채운 버튼의 글자'],
-  ['warningText', 'warningBack', '알림 띠와 문제 줄'],
-  ['warningText', 'panel', '검증 탭의 오류 표시'],
-  ['secondary', 'panel', 'React Flow 표시 링크(불투명한 흰 바탕)'],
+  ['foreground', 'white', '패널·카드·상자·대화상자의 본문, 보조 버튼의 글자'],
+  [
+    'mutedForeground',
+    'white',
+    '흰 바탕의 보조 글자(표 머리, 폼의 ID, 검증 목록의 자리), 입력란의 자리 글, React Flow 표시 링크',
+  ],
+  ['foreground', 'panel', '앱 바탕(`:root`)의 기본 글자'],
+  [
+    'secondaryOnMuted',
+    'panel',
+    '캔버스·앱 바탕 위의 보조 글자(상태 덮개, 선 수, 서브타입 글)',
+  ],
+  [
+    'secondaryOnMuted',
+    'muted',
+    '세그먼트의 고르지 않은 칸, 태그(범위 표시), 속성 표의 키 표시 뱃지',
+  ],
+  ['foreground', 'hover', 'hover한 목록·트리 줄의 본문'],
+  ['secondaryOnMuted', 'hover', 'hover한 트리 줄의 수, 목록 줄의 다른 이름'],
+  ['foreground', 'selected', '고른 목록·트리 줄과 고른 속성 행의 본문'],
+  [
+    'secondaryOnMuted',
+    'selected',
+    '고른 줄·행의 보조 글자(트리 수, 다른 이름, 물리 타입)',
+  ],
+  [
+    'secondaryOnMuted',
+    'white',
+    '목록 줄·속성 표의 보조 글자(hover·선택 바탕과 같은 색)',
+  ],
+  ['primary', 'white', '링크 버튼, 끌어놓기 덮개의 제목(흰 카드)'],
+  ['white', 'primary', '주 버튼의 글자'],
+  ['white', 'destructive', '위험 버튼의 글자'],
+  ['white', 'foreground', '토스트의 글자'],
+  ['dangerText', 'dangerBack', '위험 뱃지(문제 수의 오류)'],
+  ['warningText', 'warningBack', '주의 뱃지, 알림 띠, 시작 화면의 문제'],
+  ['successText', 'successBack', '정상 뱃지'],
+  [
+    'dangerText',
+    'white',
+    '칸 아래의 입력 오류, 검증 목록의 "오류", 지우기 버튼의 글자',
+  ],
+  ['warningText', 'white', '검증 목록의 "경고"(검증 탭, 모델 오류 화면)'],
 ];
 
 /** WCAG 2's relative luminance of `#rrggbb`. */
@@ -59,7 +106,7 @@ const contrast = (a: string, b: string): number => {
  * always reaches 4.5:1.
  */
 export function headTextColor(background: string): string {
-  for (const text of [colors.text, '#ffffff']) {
+  for (const text of [colors.foreground, colors.white]) {
     if (contrast(text, background) >= 4.5) return text;
   }
   return '#000000';

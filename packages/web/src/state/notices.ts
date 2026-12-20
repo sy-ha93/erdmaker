@@ -8,7 +8,12 @@ export type NoticeKind =
   | 'reload-error'
   | 'folder-lost'
   | 'model-moved'
-  | 'url';
+  | 'url'
+  | 'permission'
+  | 'drop-readonly'
+  | 'save-failed'
+  | 'save-partial'
+  | 'external-change';
 
 export const NOTICE_KINDS: readonly NoticeKind[] = [
   'dictionary',
@@ -17,6 +22,11 @@ export const NOTICE_KINDS: readonly NoticeKind[] = [
   'folder-lost',
   'model-moved',
   'url',
+  'permission',
+  'drop-readonly',
+  'save-failed',
+  'save-partial',
+  'external-change',
 ];
 
 /** A notice and what its text needs. */
@@ -33,7 +43,70 @@ export type Notice =
    */
   | { kind: 'model-moved'; from: string; to: string }
   /** What the address pointed to that is not there (FR-09). */
-  | { kind: 'url'; target: 'model' | 'area' | 'entity' };
+  | { kind: 'url'; target: 'model' | 'area' | 'entity' }
+  /** The folder could not be written: the permission was not given (F10 FR-05). */
+  | { kind: 'permission' }
+  /** A dropped folder cannot be made writable (F10 FR-05). */
+  | { kind: 'drop-readonly' }
+  /** A write changed nothing and failed: "다시 시도" (F10 FR-06). */
+  | { kind: 'save-failed'; reason: string }
+  /** A write stopped halfway; the folder was read again (F10 FR-06). */
+  | { kind: 'save-partial'; reason: string }
+  /** The folder changed outside and the undo history was cleared (F10 FR-07). */
+  | { kind: 'external-change' };
+
+/** How much of an error's text a band shows (F10 appendix E.2 `<이유>`). */
+export const REASON_LENGTH = 200;
+
+/**
+ * C0 and C1 controls, DEL, the line and paragraph separators, the
+ * bidirectional controls and (with `u`) lone surrogates: what could break
+ * or turn a band's line (as the CLI's one-line rule).
+ */
+const LINE_BREAKING =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\ud800-\udfff]/gu;
+const SHORT_ESCAPES: Readonly<Record<string, string>> = {
+  '\n': '\\n',
+  '\r': '\\r',
+  '\t': '\\t',
+};
+
+/**
+ * The `<이유>` of a band (F10 appendix E.2): the error's `message`, else the
+ * value as text, its first 200 code points, with what would break the line
+ * written as a visible escape. Never throws.
+ */
+export function noticeReason(error: unknown): string {
+  let text: string;
+  try {
+    text = error instanceof Error ? String(error.message) : String(error);
+  } catch {
+    return 'unknown error';
+  }
+  const cut = [...text].slice(0, REASON_LENGTH).join('');
+  return cut.replace(
+    LINE_BREAKING,
+    (char) =>
+      SHORT_ESCAPES[char] ?? `\\u{${char.codePointAt(0)!.toString(16)}}`,
+  );
+}
+
+/**
+ * The bands that last until another model or folder opens (F10 FR-16):
+ * those of the model left go; the folder's stay.
+ */
+const MODEL_BANDS = new Set<NoticeKind>([
+  'save-failed',
+  'save-partial',
+  'external-change',
+  'drop-readonly',
+]);
+
+/** `notices` less the bands of the model left (F10 FR-16 수명). */
+export function leftModelNotices(notices: readonly Notice[]): Notice[] {
+  return notices.filter((notice) => !MODEL_BANDS.has(notice.kind));
+}
 
 /** `notices` with `notice` shown: one band per kind, a new one in place of the old. */
 export function showNotice(

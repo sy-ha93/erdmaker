@@ -1,5 +1,6 @@
 import { createMemoryFileSystem, type FileSystemAdapter } from '@erdmaker/core';
 import type { ReadAccess } from '../fs/open';
+import type { WriteAccess } from '../fs/permission';
 import type { RootState } from '../fs/probe';
 import type { WatchDeps } from '../fs/watch';
 import {
@@ -57,6 +58,12 @@ export interface Harness {
   /** The probe's answers, by handle (`alive` when not set). */
   probes: Map<FileSystemDirectoryHandle, RootState[] | RootState>;
   access: Map<FileSystemDirectoryHandle, ReadAccess>;
+  /** What the write permission query answers, by handle (`granted` when not set; OPFS always `granted`). */
+  writeAccess: Map<FileSystemDirectoryHandle, WriteAccess>;
+  /** What a write permission request makes the permission, by handle (`granted` when not set). */
+  writeAnswers: Map<FileSystemDirectoryHandle, WriteAccess>;
+  /** The names of the folders a write permission request was made for, in order (pushed when called). */
+  writeRequests: string[];
   opfs: Map<string, FileSystemDirectoryHandle>;
   adapters: Map<FileSystemDirectoryHandle, FileSystemAdapter>;
   /** What the next pick gives. */
@@ -112,6 +119,9 @@ export function setUpController(options: HarnessOptions = {}): Harness {
   const watches: FakeWatch[] = [];
   const probes = new Map<FileSystemDirectoryHandle, RootState[] | RootState>();
   const access = new Map<FileSystemDirectoryHandle, ReadAccess>();
+  const writeAccess = new Map<FileSystemDirectoryHandle, WriteAccess>();
+  const writeAnswers = new Map<FileSystemDirectoryHandle, WriteAccess>();
+  const writeRequests: string[] = [];
   const opfs = new Map<string, FileSystemDirectoryHandle>();
   const adapters = new Map<FileSystemDirectoryHandle, FileSystemAdapter>();
   const picks: (FileSystemDirectoryHandle | null)[] = [];
@@ -129,6 +139,18 @@ export function setUpController(options: HarnessOptions = {}): Harness {
       Promise.resolve(
         access.get(handle as FileSystemDirectoryHandle) ?? 'granted',
       ),
+    writePermission: (root, place) =>
+      Promise.resolve(
+        place?.opfs === true ? 'granted' : (writeAccess.get(root) ?? 'granted'),
+      ),
+    askWritePermission: (root, place) => {
+      if (place?.opfs === true) return Promise.resolve('granted');
+      // Pushed within the call: a test sees whether it left before any await.
+      writeRequests.push(root.name);
+      const answer = writeAnswers.get(root) ?? 'granted';
+      writeAccess.set(root, answer);
+      return Promise.resolve(answer);
+    },
     getOpfsRoot: () => Promise.resolve(fakeHandle('')),
     openOpfs: (name) => {
       const found = opfs.get(name);
@@ -219,6 +241,9 @@ export function setUpController(options: HarnessOptions = {}): Harness {
     },
     probes,
     access,
+    writeAccess,
+    writeAnswers,
+    writeRequests,
     opfs,
     adapters,
     picks,

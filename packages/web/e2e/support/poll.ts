@@ -7,6 +7,55 @@ import type { PageErd } from './idle';
  */
 export const LIMIT = { observer: 3_000, polling: 8_000 } as const;
 
+/** The clock `sampleWithin` reads and sleeps by; a test gives a fake one. */
+export interface SampleClock {
+  /** Milliseconds, monotonic. */
+  now(): number;
+  sleep(ms: number): Promise<void>;
+}
+
+/** The process's monotonic clock: take `since` from it. */
+export const systemClock: SampleClock = {
+  now: () => performance.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
+/** What `sampleWithin` waits for, and how long. */
+export interface SampleWithin<T> {
+  /** `clock.now()` just before the outside change. */
+  since: number;
+  limit: number;
+  done: (now: T) => boolean;
+  /** Asserted on every sample on the way. */
+  each?: (now: T) => void;
+  clock?: SampleClock;
+}
+
+/**
+ * Takes a sample every 100 ms until `done` holds, asserting `each` on every
+ * sample on the way. The deadline runs from `since`, not from the call, and
+ * is checked on the time each sample is received, before `done`: a sample
+ * received more than `limit` ms after `since` fails even when it is the one
+ * awaited (FR-07: seen within the limit).
+ */
+export async function sampleWithin<T>(
+  take: () => Promise<T>,
+  { since, limit, done, each = () => {}, clock = systemClock }: SampleWithin<T>,
+): Promise<T> {
+  for (;;) {
+    const now = await take();
+    const elapsed = clock.now() - since;
+    each(now);
+    if (elapsed > limit) {
+      throw new Error(
+        `Not seen within ${limit} ms (sample at ${Math.round(elapsed)} ms): ${JSON.stringify(now)}`,
+      );
+    }
+    if (done(now)) return now;
+    await clock.sleep(100);
+  }
+}
+
 /** The limit for the way the page watches now (`state().watch`). */
 export async function changeLimit(page: Page): Promise<number> {
   const watch = await page.evaluate(

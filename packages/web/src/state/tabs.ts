@@ -1,4 +1,5 @@
 import type { ReadonlyModel } from '@erdmaker/core';
+import { layoutOf } from '../view/boxes';
 import { areasInTreeOrder } from '../view/tree';
 import type { TabDisplay } from './memory';
 
@@ -6,24 +7,28 @@ import type { TabDisplay } from './memory';
 export const ALL_TAB = '*';
 
 /**
- * A tab's names and level before the user changes them: its layout's
- * `display` (`both` shows logical names, spec 8장), else logical and
- * attribute (decision 17). The whole model's layout has no `subjectArea`.
+ * A tab's names and level from its layout's `display` (`both` shows logical
+ * names, spec 8장), else logical and attribute (decision 17, F10 FR-12).
  */
 export function layoutDisplay(
   model: ReadonlyModel | undefined,
   tab: string,
 ): Required<TabDisplay> {
-  const layout = model?.layouts.find((item) =>
-    tab === ALL_TAB
-      ? item.data.subjectArea === undefined
-      : item.data.subjectArea === tab,
-  );
-  const display = layout?.data.display;
+  const display =
+    model === undefined ? undefined : layoutOf(model, tab)?.display;
   return {
     names: display?.names === 'physical' ? 'physical' : 'logical',
     level: display?.level ?? 'attribute',
   };
+}
+
+/** A tab's names and level: the layout's, then this window's override over it (F10 FR-12). */
+export function tabDisplay(
+  model: ReadonlyModel | undefined,
+  tab: string,
+  override: TabDisplay | undefined,
+): Required<TabDisplay> {
+  return { ...layoutDisplay(model, tab), ...override };
 }
 
 /** A model's label in the model list: its name once read, else its folder (decision 12). */

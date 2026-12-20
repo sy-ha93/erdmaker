@@ -4,9 +4,9 @@ import { joinPath, normalizePath } from '../fs/path.js';
 import { dictionaryEntries } from '../model/dictionary-entries.js';
 import { field, ownStrings } from '../validate/plain.js';
 
-/** The folders new entities, subject areas, relationships and subtypes go to (spec FR-06, F04 FR-01). */
+/** The folders new entities, subject areas, relationships, subtypes and layouts go to (spec FR-06, F04 FR-01, F10 FR-02). */
 export type NewItemFolder =
-  'entities' | 'subject-areas' | 'relationships' | 'subtypes';
+  'entities' | 'subject-areas' | 'relationships' | 'subtypes' | 'layouts';
 
 /** The folders `listReservedFiles` lists, in the order it asks the adapter. */
 const RESERVED_FOLDERS: readonly NewItemFolder[] = [
@@ -14,6 +14,7 @@ const RESERVED_FOLDERS: readonly NewItemFolder[] = [
   'subject-areas',
   'relationships',
   'subtypes',
+  'layouts',
 ];
 
 /**
@@ -33,13 +34,20 @@ export function pathKeys(paths: Iterable<string>): Set<string> {
   return keys;
 }
 
-/** The file of a new item: `<dir>/<folder>/<id>.yaml`, `dir` as the model has it. */
+/**
+ * The file of a new item: `<dir>/<folder>/<id>.yaml`, `dir` as the model
+ * has it; a layout's is `.json` (F10 FR-02).
+ */
 export function newItemFile(
   dir: string,
   folder: NewItemFolder,
   id: string,
 ): string {
-  return joinPath(dir, folder, `${id}.yaml`);
+  return joinPath(
+    dir,
+    folder,
+    `${id}${folder === 'layouts' ? '.json' : '.yaml'}`,
+  );
 }
 
 /**
@@ -276,6 +284,33 @@ export function newDictionaryPath(
   }
 }
 
+/**
+ * The path of a new layout file of the model folder `dir` (F10 FR-02,
+ * appendix B): `layouts/<name>.json`, else the first free of
+ * `layouts/<name>_2.json`, `_3`, …. `name` is the subject area's id, or
+ * `_model` for the whole model. A path is not free when `taken` says so (a
+ * path in use or reserved, or one an initial path differs from only by key:
+ * F03 FR-06). With `memory` (the editor's for this `execute`), the suffixes
+ * of a name start after the last one chosen, so within one `execute` they
+ * only grow (F03 FR-05); the name itself is always asked first.
+ */
+export function newLayoutPath(
+  dir: string,
+  name: string,
+  taken: (path: string) => boolean,
+  memory?: Map<string, number>,
+): string {
+  const first = newItemFile(dir, 'layouts', name);
+  if (!taken(first)) return first;
+  for (let n = memory?.get(name) ?? 2; ; n += 1) {
+    const path = newItemFile(dir, 'layouts', `${name}_${n}`);
+    if (!taken(path)) {
+      memory?.set(name, n + 1);
+      return path;
+    }
+  }
+}
+
 /** The folders whose files `loadModel` reads as another kind than a dictionary. */
 const OTHER_KINDS = [
   'entities',
@@ -357,10 +392,11 @@ export function fileSpace(places: {
 }
 
 /**
- * Everything directly under `entities/`, `subject-areas/`, `relationships/`
- * and `subtypes/` of the model folder `modelDir`, files and folders, those
- * of the model included (spec FR-06, F04 FR-01), in code unit order. Lists
- * each folder once; an adapter error passes through.
+ * Everything directly under `entities/`, `subject-areas/`, `relationships/`,
+ * `subtypes/` and `layouts/` of the model folder `modelDir`, files and
+ * folders, those of the model included (spec FR-06, F04 FR-01, F10 FR-02),
+ * in code unit order. Lists each folder once; an adapter error passes
+ * through.
  */
 export async function listReservedFiles(
   fs: FileSystemAdapter,

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import type { WriteAccess } from '../fs/permission';
 import { StoreContext } from '../ui/store-context';
 import { fakeHandle, setUpController, type Harness } from './controller';
 import { exampleJson } from '../../build/example';
@@ -25,15 +26,30 @@ export function example(): Record<string, string> {
 /** The harnesses made in a test file, torn down after each test. */
 export const openedApps: Harness[] = [];
 
-/** A controller that opened `files` as a picked folder (the example by default). */
+/**
+ * A controller that opened `files` as a picked folder (the public example by
+ * default) whose write permission is faked: `granted` unless `writeAccess`
+ * says otherwise (then a request answers `writeAnswer`, `granted` if not given).
+ */
 export async function openApp(
   files: Readonly<Record<string, string>> = example(),
-  options: { hash?: string; name?: string } = {},
+  options: {
+    hash?: string;
+    name?: string;
+    writeAccess?: WriteAccess;
+    writeAnswer?: WriteAccess;
+  } = {},
 ): Promise<Harness> {
   const h = setUpController({ hash: options.hash });
   openedApps.push(h);
   const root = fakeHandle(options.name ?? 'shop');
   h.adapters.set(root, createMemoryFileSystem(files));
+  if (options.writeAccess !== undefined) {
+    h.writeAccess.set(root, options.writeAccess);
+  }
+  if (options.writeAnswer !== undefined) {
+    h.writeAnswers.set(root, options.writeAnswer);
+  }
   await h.openPicked(root);
   return h;
 }

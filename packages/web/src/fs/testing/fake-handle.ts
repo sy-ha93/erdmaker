@@ -32,17 +32,31 @@ export type FaultPoint =
   | 'getFile'
   | 'createWritable'
   | 'write'
-  | 'close';
+  | 'close'
+  | 'requestPermission';
 
 /** What a test sees and turns on a fake folder. */
 export interface FakeFolder {
   /** The opened folder's handle, as the adapter receives it. */
   readonly root: FileSystemDirectoryHandle;
-  /** What `queryPermission` answers. Anything but `granted` makes every other call reject with `NotAllowedError`. */
+  /** What `queryPermission({ mode: 'read' })` answers. Anything but `granted` makes every other call reject with `NotAllowedError`. */
   permission: PermissionState;
-  /** What `requestPermission` answers (and then sets `permission` to). */
+  /** What `requestPermission({ mode: 'read' })` answers (and then sets `permission` to). */
   requestAnswer: PermissionState;
-  /** Calls in order: `queryPermission`, `requestPermission`, `removeEntry <path>`, `abort <path>`. Pushed when the call is made. */
+  /**
+   * The write permission. `queryPermission({ mode: 'readwrite' })` answers
+   * it while `permission` is `granted`, and `permission` otherwise. Anything
+   * but `granted` makes every call that changes the folder (creating,
+   * writing, removing) reject with `NotAllowedError`.
+   */
+  writePermission: PermissionState;
+  /** What `requestPermission({ mode: 'readwrite' })` answers (and then sets `writePermission` to; `granted` grants reading too). */
+  writeRequestAnswer: PermissionState;
+  /**
+   * Calls in order: `queryPermission`, `requestPermission` (read mode),
+   * `queryPermission readwrite`, `requestPermission readwrite`,
+   * `removeEntry <path>`, `abort <path>`. Pushed when the call is made.
+   */
   readonly calls: string[];
   /** Removes the opened folder: then as the browser's removed folder (spec 2장). */
   removeRoot(): void;
@@ -60,6 +74,10 @@ export interface FakeFolder {
   makeFolder(path: string): void;
   /** Removes an entry and what it holds, as another program would. */
   delete(path: string): void;
+}
+
+interface ModeDescriptor {
+  mode?: 'read' | 'readwrite';
 }
 
 const domError = (name: string, message: string) =>
@@ -122,6 +140,8 @@ export function createFakeFolder(
   const state = {
     permission: 'granted' as PermissionState,
     requestAnswer: 'granted' as PermissionState,
+    writePermission: 'granted' as PermissionState,
+    writeRequestAnswer: 'granted' as PermissionState,
   };
   const calls: string[] = [];
 
@@ -133,6 +153,11 @@ export function createFakeFolder(
 
   function guard(): void {
     if (state.permission !== 'granted') throw notAllowed();
+  }
+
+  function guardWrite(): void {
+    guard();
+    if (state.writePermission !== 'granted') throw notAllowed();
   }
 
   /** The node at `path`, or a thrown `NotFoundError`/`TypeMismatchError`. */
@@ -152,10 +177,15 @@ export function createFakeFolder(
   const folderAt = (path: readonly string[]) =>
     resolve(path, 'directory') as FolderNode;
 
-  const run = async <T>(point: FaultPoint, body: () => T): Promise<T> => {
+  const run = async <T>(
+    point: FaultPoint,
+    body: () => T,
+    writes = false,
+  ): Promise<T> => {
     // Settled later than the call, as the browser's promises are.
     await Promise.resolve();
-    guard();
+    if (writes) guardWrite();
+    else guard();
     fault(point);
     return body();
   };
@@ -164,8 +194,10 @@ export function createFakeFolder(
     const handle = {
       kind: 'file' as const,
       name: path[path.length - 1],
-      queryPermission: () => permissionQuery(),
-      requestPermission: () => permissionRequest(),
+      queryPermission: (descriptor?: ModeDescriptor) =>
+        permissionQuery(descriptor),
+      requestPermission: (descriptor?: ModeDescriptor) =>
+        permissionRequest(descriptor),
       getFile: () =>
         run('getFile', () => {
           const node = resolve(path, 'file') as FileNode;
@@ -177,46 +209,61 @@ export function createFakeFolder(
           };
         }),
       createWritable: () =>
-        run('createWritable', () => {
-          resolve(path, 'file');
-          let swap: Uint8Array[] = [];
-          let open = true;
-          const ensureOpen = () => {
-            if (!open) throw new TypeError('The stream is closed.');
-          };
-          return {
-            write: (data: string | Uint8Array | ArrayBuffer) =>
-              run('write', () => {
-                ensureOpen();
-                swap.push(
-                  data instanceof ArrayBuffer
-                    ? new Uint8Array(data)
-                    : toBytes(data),
-                );
-              }),
-            close: () =>
-              run('close', () => {
-                ensureOpen();
+        run(
+          'createWritable',
+          () => {
+            resolve(path, 'file');
+            let swap: Uint8Array[] = [];
+            let open = true;
+            const ensureOpen = () => {
+              if (!open) throw new TypeError('The stream is closed.');
+            };
+            return {
+              write: (data: string | Uint8Array | ArrayBuffer) =>
+                run(
+                  'write',
+                  () => {
+                    ensureOpen();
+                    swap.push(
+                      data instanceof ArrayBuffer
+                        ? new Uint8Array(data)
+                        : toBytes(data),
+                    );
+                  },
+                  true,
+                ),
+              close: () =>
+                run(
+                  'close',
+                  () => {
+                    ensureOpen();
+                    open = false;
+                    const node = resolve(path, 'file') as FileNode;
+                    const size = swap.reduce(
+                      (n, part) => n + part.byteLength,
+                      0,
+                    );
+                    const bytes = new Uint8Array(size);
+                    let at = 0;
+                    for (const part of swap) {
+                      bytes.set(part, at);
+                      at += part.byteLength;
+                    }
+                    node.bytes = bytes;
+                    node.lastModified = ++clock;
+                  },
+                  true,
+                ),
+              abort: () => {
+                calls.push(`abort ${path.join('/')}`);
                 open = false;
-                const node = resolve(path, 'file') as FileNode;
-                const size = swap.reduce((n, part) => n + part.byteLength, 0);
-                const bytes = new Uint8Array(size);
-                let at = 0;
-                for (const part of swap) {
-                  bytes.set(part, at);
-                  at += part.byteLength;
-                }
-                node.bytes = bytes;
-                node.lastModified = ++clock;
-              }),
-            abort: () => {
-              calls.push(`abort ${path.join('/')}`);
-              open = false;
-              swap = [];
-              return Promise.resolve();
-            },
-          };
-        }),
+                swap = [];
+                return Promise.resolve();
+              },
+            };
+          },
+          true,
+        ),
     };
     return handle as unknown as FileSystemFileHandle;
   }
@@ -225,60 +272,74 @@ export function createFakeFolder(
     const handle = {
       kind: 'directory' as const,
       name: path.length === 0 ? name : path[path.length - 1],
-      queryPermission: () => permissionQuery(),
-      requestPermission: () => permissionRequest(),
+      queryPermission: (descriptor?: ModeDescriptor) =>
+        permissionQuery(descriptor),
+      requestPermission: (descriptor?: ModeDescriptor) =>
+        permissionRequest(descriptor),
       getDirectoryHandle: (child: string, options?: { create?: boolean }) =>
-        run('getDirectoryHandle', () => {
-          checkName(child);
-          const folder = folderAt(path);
-          const found = folder.children.get(child);
-          if (found === undefined) {
-            if (!options?.create) throw notFound();
-            folder.children.set(child, {
-              kind: 'directory',
-              children: new Map(),
-            });
-          } else if (found.kind !== 'directory') {
-            throw typeMismatch();
-          }
-          return folderHandle([...path, child]);
-        }),
+        run(
+          'getDirectoryHandle',
+          () => {
+            checkName(child);
+            const folder = folderAt(path);
+            const found = folder.children.get(child);
+            if (found === undefined) {
+              if (!options?.create) throw notFound();
+              folder.children.set(child, {
+                kind: 'directory',
+                children: new Map(),
+              });
+            } else if (found.kind !== 'directory') {
+              throw typeMismatch();
+            }
+            return folderHandle([...path, child]);
+          },
+          options?.create === true,
+        ),
       getFileHandle: (child: string, options?: { create?: boolean }) =>
-        run('getFileHandle', () => {
-          checkName(child);
-          const folder = folderAt(path);
-          const found = folder.children.get(child);
-          if (found === undefined) {
-            if (!options?.create) throw notFound();
-            folder.children.set(child, {
-              kind: 'file',
-              bytes: new Uint8Array(0),
-              lastModified: ++clock,
-            });
-          } else if (found.kind !== 'file') {
-            throw typeMismatch();
-          }
-          return fileHandle([...path, child]);
-        }),
+        run(
+          'getFileHandle',
+          () => {
+            checkName(child);
+            const folder = folderAt(path);
+            const found = folder.children.get(child);
+            if (found === undefined) {
+              if (!options?.create) throw notFound();
+              folder.children.set(child, {
+                kind: 'file',
+                bytes: new Uint8Array(0),
+                lastModified: ++clock,
+              });
+            } else if (found.kind !== 'file') {
+              throw typeMismatch();
+            }
+            return fileHandle([...path, child]);
+          },
+          options?.create === true,
+        ),
       removeEntry: (child: string, options?: { recursive?: boolean }) => {
         calls.push(`removeEntry ${[...path, child].join('/')}`);
-        return run('removeEntry', () => {
-          checkName(child);
-          const folder = folderAt(path);
-          const found = folder.children.get(child);
-          if (found === undefined) throw notFound();
-          if (
-            found.kind === 'directory' &&
-            found.children.size > 0 &&
-            !options?.recursive
-          ) {
-            throw domError(
-              'InvalidModificationError',
-              'The object can not be modified in this way.',
-            );
-          }
-          folder.children.delete(child);
-        });
+        return run(
+          'removeEntry',
+          () => {
+            checkName(child);
+            const folder = folderAt(path);
+            const found = folder.children.get(child);
+            if (found === undefined) throw notFound();
+            if (
+              found.kind === 'directory' &&
+              found.children.size > 0 &&
+              !options?.recursive
+            ) {
+              throw domError(
+                'InvalidModificationError',
+                'The object can not be modified in this way.',
+              );
+            }
+            folder.children.delete(child);
+          },
+          true,
+        );
       },
       entries: () => entries(path),
       isSameEntry: (other: FileSystemHandle) =>
@@ -313,14 +374,36 @@ export function createFakeFolder(
     }
   }
 
-  function permissionQuery(): Promise<PermissionState> {
+  const writeAccess = (): PermissionState =>
+    state.permission === 'granted' ? state.writePermission : state.permission;
+
+  function permissionQuery(
+    descriptor?: ModeDescriptor,
+  ): Promise<PermissionState> {
+    if (descriptor?.mode === 'readwrite') {
+      calls.push('queryPermission readwrite');
+      return Promise.resolve(writeAccess());
+    }
     calls.push('queryPermission');
     return Promise.resolve(state.permission);
   }
 
-  function permissionRequest(): Promise<PermissionState> {
+  function permissionRequest(
+    descriptor?: ModeDescriptor,
+  ): Promise<PermissionState> {
     // Logged when called, before any await: a test sees whether the request
     // left within the caller's own call stack.
+    if (descriptor?.mode === 'readwrite') {
+      calls.push('requestPermission readwrite');
+      try {
+        fault('requestPermission');
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      state.writePermission = state.writeRequestAnswer;
+      if (state.writePermission === 'granted') state.permission = 'granted';
+      return Promise.resolve(writeAccess());
+    }
     calls.push('requestPermission');
     state.permission = state.requestAnswer;
     return Promise.resolve(state.permission);
@@ -359,6 +442,18 @@ export function createFakeFolder(
     },
     set requestAnswer(value) {
       state.requestAnswer = value;
+    },
+    get writePermission() {
+      return state.writePermission;
+    },
+    set writePermission(value) {
+      state.writePermission = value;
+    },
+    get writeRequestAnswer() {
+      return state.writeRequestAnswer;
+    },
+    set writeRequestAnswer(value) {
+      state.writeRequestAnswer = value;
     },
     calls,
     removeRoot() {

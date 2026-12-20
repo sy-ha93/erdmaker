@@ -4,9 +4,10 @@ import {
   type ReadonlyModel,
 } from '@erdmaker/core';
 import { describe, expect, test } from 'vitest';
-import { example } from '../testing/example';
+import { ALL_TAB } from '../state/tabs';
+import { example, replaceIn } from '../testing/example';
 import { gridPositions } from './grid';
-import { buildView } from './view';
+import { buildView, gridPlaces } from './view';
 
 const read = async (files: Record<string, string>): Promise<ReadonlyModel> =>
   (await loadModel(createMemoryFileSystem(files), '')).model;
@@ -171,5 +172,97 @@ describe('격자 (부록 E.2)', () => {
         });
       }
     });
+  });
+});
+
+describe('gridPlaces: 그 탭의 격자 자리 (F10 FR-09·11, 결정 6, 4.01)', () => {
+  /** The example with `customer` in schema `crm`, so a filter can hide the rest. */
+  const withSchema = () =>
+    replaceIn(
+      example(),
+      'entities/customer.yaml',
+      'physical:\n  name: CUSTOMER\n',
+      'physical:\n  name: CUSTOMER\n  schema: crm\n',
+    );
+
+  const drawnPlaces = (
+    model: ReadonlyModel,
+    tab: string,
+    names: 'logical' | 'physical',
+    filter: string | null | undefined,
+  ) =>
+    Object.fromEntries(
+      buildView(model, { tab, names, level: 'attribute', filter })
+        .nodes.filter((node) => node.kind === 'entity')
+        .map((node) => [node.id, { x: node.x, y: node.y }]),
+    );
+
+  test('a tab with no layout: every entity of the tab, where buildView draws it', async () => {
+    const model = await read(example());
+    const places = gridPlaces(model, 'party', 'attribute');
+    expect([...places.keys()]).toEqual([
+      'address',
+      'corporate_customer',
+      'customer',
+      'personal_customer',
+    ]);
+    expect(Object.fromEntries(places)).toEqual(
+      drawnPlaces(model, 'party', 'logical', undefined),
+    );
+  });
+
+  test('the filter and the names setting move no grid place (only what is drawn changes)', async () => {
+    const model = await read(withSchema());
+    for (const tab of ['party', ALL_TAB]) {
+      const places = Object.fromEntries(gridPlaces(model, tab, 'attribute'));
+      for (const names of ['logical', 'physical'] as const) {
+        for (const filter of [undefined, 'crm', null]) {
+          const drawn = drawnPlaces(model, tab, names, filter);
+          expect(
+            Object.keys(drawn).length,
+            `${tab} ${names} ${filter}`,
+          ).toBeGreaterThan(0);
+          for (const [id, place] of Object.entries(drawn)) {
+            expect(place, `${tab} ${names} ${filter} ${id}`).toEqual(
+              places[id],
+            );
+          }
+        }
+      }
+    }
+    // product_tag is physical only: hidden under logical names, still on the grid.
+    expect(
+      drawnPlaces(model, ALL_TAB, 'logical', undefined),
+    ).not.toHaveProperty('product_tag');
+    expect(gridPlaces(model, ALL_TAB, 'attribute').has('product_tag')).toBe(
+      true,
+    );
+  });
+
+  test('a tab whose layout places all its entities has no grid place; one placing some has the rest', async () => {
+    const model = await read(example());
+    expect(gridPlaces(model, 'sales', 'attribute').size).toBe(0);
+    const files = example();
+    const layout = JSON.parse(files['layouts/sales.json']) as {
+      nodes: Record<string, unknown>;
+    };
+    delete layout.nodes.order_item;
+    delete layout.nodes.product;
+    files['layouts/sales.json'] = JSON.stringify(layout);
+    expect(
+      Object.fromEntries(gridPlaces(await read(files), 'sales', 'attribute')),
+    ).toEqual({
+      order_item: { x: 40, y: 449 + 80 },
+      product: { x: 380, y: 449 + 80 },
+    });
+  });
+
+  test('the level sets the row heights; an unknown tab has none', async () => {
+    const model = await read(example());
+    expect(gridPlaces(model, 'party', 'entity').get('customer')).toEqual({
+      x: 40,
+      y: 152,
+    });
+    expect(gridPlaces(model, 'nowhere', 'attribute').size).toBe(0);
   });
 });

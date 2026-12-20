@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { installDebug, type ErdDebug } from './debug';
-import { setUpController, type Harness } from './testing/controller';
+import { createMemoryFileSystem } from '@erdmaker/core';
+import {
+  fakeHandle,
+  setUpController,
+  type Harness,
+} from './testing/controller';
+import { LOG_LIMIT } from './state/edit';
 import { example } from './testing/example';
 
 let harness: Harness | undefined;
@@ -21,11 +27,15 @@ async function setUp(): Promise<{ h: Harness; erd: ErdDebug }> {
 }
 
 describe('window.__erd', () => {
-  test('has version 1 and the six names of appendix F', async () => {
+  test('has version 1, the six names of F09 appendix F and the four of F10', async () => {
     const { erd } = await setUp();
     expect(erd.version).toBe(1);
     expect(Object.keys(erd).sort()).toEqual(
       [
+        'commands',
+        'execute',
+        'redo',
+        'undo',
         'issues',
         'model',
         'openOpfsFolder',
@@ -45,6 +55,7 @@ describe('window.__erd', () => {
     expect(Object.keys(state).sort()).toEqual(
       [
         'activeTab',
+        'edit',
         'folder',
         'generation',
         'issues',
@@ -77,7 +88,17 @@ describe('window.__erd', () => {
       watch: 'observer',
       issues: { errors: 0, warnings: 0 },
       notices: [],
+      edit: {
+        permission: 'granted',
+        save: 'idle',
+        pending: false,
+        canUndo: false,
+        canRedo: false,
+      },
     });
+    expect(Object.keys(state.edit).sort()).toEqual(
+      ['canRedo', 'canUndo', 'pending', 'permission', 'save'].sort(),
+    );
     expect(state.schemaFilter).toBeUndefined();
     h.store.setState({ notices: [{ kind: 'reload-error', reason: 'x' }] });
     expect(erd.state().notices).toEqual(['reload-error']);
@@ -177,5 +198,175 @@ describe('window.__erd', () => {
     const h = (harness = setUpController());
     const erd = installDebug({}, h.controller);
     expect(erd.view()).toEqual({ tab: null, nodes: [], edges: [] });
+  });
+});
+
+describe('window.__erd 편집 (F10 FR-18, 부록 F)', () => {
+  const rename = (name: string) => ({
+    type: 'entity.update',
+    id: 'order',
+    set: { name },
+  });
+
+  test('AC-19: execute runs the command as debug; state, revision and the log follow; whenIdle waits for the write', async () => {
+    const { h, erd } = await setUp();
+    const result = await erd.execute(rename('가'));
+    expect(result).toEqual({ ok: true, changed: true });
+    expect(erd.state()).toMatchObject({
+      revision: 1,
+      edit: { pending: true, canUndo: true, save: 'saving' },
+    });
+    await erd.whenIdle();
+    // Settled right after the write: the file says it.
+    expect(await h.copies[0].readText('entities/order.yaml')).toContain(
+      'name: 가\n',
+    );
+    expect(erd.state().edit).toMatchObject({ save: 'saved', pending: false });
+    expect(erd.commands()).toEqual([
+      { seq: 1, kind: 'reset', model: '', reason: 'open' },
+      {
+        seq: 2,
+        kind: 'execute',
+        origin: 'debug',
+        model: '',
+        command: rename('가'),
+        ok: true,
+        changed: true,
+      },
+    ]);
+  });
+
+  test('AC-19: undo and redo as debug; nothing to redo is a refusal logged without a toast', async () => {
+    const { h, erd } = await setUp();
+    await erd.execute(rename('가'));
+    await expect(erd.undo()).resolves.toEqual({ ok: true, changed: true });
+    await expect(erd.redo()).resolves.toEqual({ ok: true, changed: true });
+    await expect(erd.redo()).resolves.toMatchObject({
+      ok: false,
+      code: 'nothing-to-redo',
+    });
+    expect(erd.commands().slice(-3)).toEqual([
+      { seq: 3, kind: 'undo', origin: 'debug', model: '', ok: true },
+      { seq: 4, kind: 'redo', origin: 'debug', model: '', ok: true },
+      {
+        seq: 5,
+        kind: 'redo',
+        origin: 'debug',
+        model: '',
+        ok: false,
+        code: 'nothing-to-redo',
+      },
+    ]);
+    expect(h.store.getState().toast).toBeNull();
+    await h.settle();
+  });
+
+  test("AC-19: a wrong command is invalid-command with the core's words, and logged", async () => {
+    const { erd } = await setUp();
+    const result = await erd.execute({ type: 'entity.nope' });
+    expect(result).toMatchObject({ ok: false, code: 'invalid-command' });
+    expect((result as { message: string }).message.length).toBeGreaterThan(0);
+    expect(erd.commands().at(-1)).toEqual({
+      seq: 2,
+      kind: 'execute',
+      origin: 'debug',
+      model: '',
+      command: { type: 'entity.nope' },
+      ok: false,
+      code: 'invalid-command',
+    });
+  });
+
+  test('an input that cannot be cloned is logged as null and refused by the core', async () => {
+    const { erd } = await setUp();
+    const odd = { type: 'entity.update', id: 'order', set: { name: () => 1 } };
+    await expect(erd.execute(odd)).resolves.toMatchObject({
+      ok: false,
+      code: 'invalid-command',
+    });
+    expect(erd.commands().at(-1)).toMatchObject({
+      kind: 'execute',
+      command: null,
+      ok: false,
+    });
+  });
+
+  test('commands() is a frozen copy; the log keeps the last 1,000 lines', async () => {
+    const { erd } = await setUp();
+    const log = erd.commands();
+    expect(Object.isFrozen(log)).toBe(true);
+    expect(Object.isFrozen(log[0])).toBe(true);
+    expect(Object.isFrozen(log)).toBe(true);
+    expect(() => (log as unknown[]).push(1)).toThrow(TypeError);
+    for (let i = 0; i < LOG_LIMIT; i++) {
+      await erd.execute({ type: 'entity.nope' });
+    }
+    const kept = erd.commands();
+    expect(kept).toHaveLength(LOG_LIMIT);
+    expect(kept[0].seq).toBe(2);
+    expect(kept.at(-1)!.seq).toBe(LOG_LIMIT + 1);
+    expect(Object.isFrozen((kept[0] as { command: object }).command)).toBe(
+      true,
+    );
+  });
+
+  test('another folder starts the log again at 1', async () => {
+    const { h, erd } = await setUp();
+    await erd.execute(rename('가'));
+    await h.settle();
+    await h.store.getState().openExample();
+    await h.settle();
+    expect(erd.commands()).toEqual([
+      { seq: 1, kind: 'reset', model: '', reason: 'open' },
+    ]);
+  });
+
+  test('AC-23: not editable and not writable are answered, not logged (AC-03: a replay could not give them)', async () => {
+    const h = (harness = setUpController());
+    const erd = installDebug({}, h.controller);
+    await expect(erd.execute(rename('가'))).resolves.toEqual({
+      ok: false,
+      code: 'not-editable',
+      message: 'the model cannot be edited now',
+    });
+    const root = fakeHandle('shop');
+    h.adapters.set(root, createMemoryFileSystem(example()));
+    h.writeAccess.set(root, 'prompt');
+    h.writeAnswers.set(root, 'prompt');
+    await h.openPicked(root);
+    // No user activation: the request is refused (FR-18).
+    await expect(erd.execute(rename('가'))).resolves.toEqual({
+      ok: false,
+      code: 'not-writable',
+      message: 'no permission to write the folder',
+    });
+    expect(erd.commands().map((line) => line.kind)).toEqual(['reset']);
+    expect(erd.state().edit.permission).toBe('prompt');
+  });
+});
+
+describe('단계 2 리뷰 1회차: 기록의 사본', () => {
+  test('#9: a command holding a typed array is refused, logged, and commands() still reads', async () => {
+    const { erd } = await setUp();
+    const odd = {
+      type: 'entity.update',
+      id: 'order',
+      set: { name: new Uint8Array([1, 2]) },
+    };
+    await expect(erd.execute(odd)).resolves.toMatchObject({
+      ok: false,
+      code: 'invalid-command',
+    });
+    const log = erd.commands();
+    const last = log.at(-1) as { command: { set: { name: unknown } } };
+    expect(last).toMatchObject({ kind: 'execute', ok: false });
+    expect(Object.isFrozen(last)).toBe(true);
+    expect(Object.isFrozen(last.command)).toBe(true);
+    expect(Object.isFrozen(last.command.set)).toBe(true);
+    expect([...(last.command.set.name as Uint8Array)]).toEqual([1, 2]);
+    // What a caller does to the copy never reaches the log.
+    (last.command.set.name as Uint8Array)[0] = 9;
+    const again = erd.commands().at(-1) as typeof last;
+    expect([...(again.command.set.name as Uint8Array)]).toEqual([1, 2]);
   });
 });

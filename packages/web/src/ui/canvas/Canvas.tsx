@@ -7,10 +7,18 @@ import {
   useNodesInitialized,
   useReactFlow,
   type NodeChangeset,
+  type OnNodeDrag,
   type Viewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { markCanvasReady } from '../../state/marks';
 import {
   canvasActivity,
@@ -22,8 +30,12 @@ import {
   type TabViewports,
   type ViewportPlan,
 } from '../../state/viewport';
+import { placeNodesCommand } from '../../view/edit-commands';
 import { buildView, type CanvasView } from '../../view/view';
+import { canEdit } from '../right/editable';
 import { useApp } from '../store-context';
+import { CanvasBridgeContext } from './bridge';
+import { dropPlace, withDrag, type Drag } from './drag';
 import { Legend } from './Legend';
 import { nodeTypes, type CanvasNode } from './nodes';
 import { RelationshipLayer } from './RelationshipLayer';
@@ -31,6 +43,9 @@ import { useTier } from './tier';
 import { ZoomButtons } from './ZoomButtons';
 
 const EMPTY: CanvasView = { tab: null, nodes: [], edges: [] };
+
+/** How far (px) a press moves before it is a drag (React Flow's default is 1). */
+const NODE_DRAG_THRESHOLD = 4;
 
 /** The open tab's view, as `__erd.view()` gives it (FR-18). */
 function useCanvasView(): CanvasView {
@@ -83,9 +98,12 @@ function Flow({
 }) {
   const view = useCanvasView();
   const names = useApp((state) => state.names);
+  const level = useApp((state) => state.level);
   const focus = useApp((state) => state.focus);
   const fitRequest = useApp((state) => state.fitRequest);
   const select = useApp((state) => state.select);
+  const execute = useApp((state) => state.execute);
+  const editable = useApp(canEdit);
   const setZoom = useApp((state) => state.setZoom);
   const tier = useTier();
   const rf = useReactFlow<CanvasNode>();
@@ -94,6 +112,19 @@ function Flow({
   const entered = useRef(false);
   const fitsSeen = useRef(fitRequest);
   const loaded = useApp((state) => state.loaded);
+  // "엔터티 추가" asks where the visible canvas's center is (FR-09).
+  const bridge = useContext(CanvasBridgeContext);
+  useEffect(() => {
+    if (bridge === null) return;
+    return bridge.serve(() => {
+      const rect = frame.current?.getBoundingClientRect();
+      return rf.screenToFlowPosition(
+        rect === undefined
+          ? { x: 0, y: 0 }
+          : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+      );
+    });
+  }, [bridge, rf]);
   // The ends of viewport moves still running: React Flow may never settle
   // them once this flow is unmounted, and the canvas would never be idle.
   const pending = useRef(new Set<() => void>());
@@ -104,7 +135,7 @@ function Flow({
     };
   }, []);
 
-  const nodes = useMemo(
+  const placed = useMemo(
     () =>
       view.nodes.map((node): CanvasNode => ({
         id: node.id,
@@ -115,13 +146,19 @@ function Flow({
         height: node.height,
         measured: { width: node.width, height: node.height },
         data: { node, names },
-        draggable: false,
+        // Only real entity boxes move (FR-11): ghosts and symbols stay put.
+        draggable: editable && node.kind === 'entity',
         connectable: false,
         selectable: node.kind !== 'subtype',
         focusable: node.kind !== 'subtype',
       })),
-    [view, names],
+    [view, names, editable],
   );
+
+  // The box being dragged is drawn at its drag place, on screen only; the
+  // lines wait for the drop (decision 22).
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const nodes = useMemo(() => withDrag(placed, drag), [placed, drag]);
 
   const record = useCallback(
     (viewport: Viewport) => {
@@ -215,8 +252,40 @@ function Flow({
           select({ entity: change.id });
         }
       }
+      // A drag's end comes as `dragging: false` and, unless it was aborted
+      // (multi-touch, the node gone), a drop right after (onNodeDragStop).
+      for (const change of changes.getByType('position')) {
+        if (change.dragging === true && change.position !== undefined) {
+          setDrag({ id: change.id, ...change.position });
+        } else if (change.dragging === false) {
+          setDrag(null);
+        }
+      }
     },
     [select],
+  );
+
+  // A drop gives one layout.placeNodes with the tab's grid pinned (FR-11,
+  // decision 6). It runs inside the pointerup, so a write permission still
+  // to be asked is asked in that user gesture; refused, the box goes back.
+  const onNodeDragStop = useCallback<OnNodeDrag<CanvasNode>>(
+    (_, node) => {
+      const dropped: Drag = { id: node.id, ...node.position };
+      setDrag(dropped);
+      const start = node.data.node;
+      const place = dropPlace(start, node.position);
+      const model = loaded?.model;
+      const done = () =>
+        setDrag((current) => (current === dropped ? null : current));
+      if (place === null || model === undefined || view.tab === null) {
+        done();
+        return;
+      }
+      void execute(
+        placeNodesCommand(model, view.tab, level, { [node.id]: place }),
+      ).then(done, done);
+    },
+    [execute, loaded, view.tab, level],
   );
 
   const zoomBy = useCallback(
@@ -232,17 +301,30 @@ function Flow({
   );
 
   return (
-    <div className="canvas" ref={frame} data-testid="canvas" data-tier={tier}>
+    <div
+      className="canvas"
+      ref={frame}
+      data-testid="canvas"
+      data-tier={tier}
+      // A press on the pane puts the focus here, so Delete reaches the
+      // canvas there too (FR-10); Tab does not stop on it. A press on a
+      // panel's body (the minimap) does as well: `shortcuts.ts` tells them
+      // apart by the press.
+      tabIndex={-1}
+    >
       <ReactFlow<CanvasNode>
         nodes={nodes}
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
+        onNodeDragStop={onNodeDragStop}
         onPaneClick={() => select(null)}
         onMoveEnd={(_, viewport) => record(viewport)}
         onlyRenderVisibleElements
         minZoom={MIN_ZOOM}
         maxZoom={MAX_ZOOM}
-        nodesDraggable={false}
+        nodesDraggable={editable}
+        // A press's jitter is a click, not a move that writes a layout.
+        nodeDragThreshold={NODE_DRAG_THRESHOLD}
         nodesConnectable={false}
         autoPanOnNodeFocus={false}
         selectionKeyCode={null}
@@ -250,7 +332,9 @@ function Flow({
         deleteKeyCode={null}
         zoomOnDoubleClick={false}
       >
-        <Background variant={BackgroundVariant.Dots} gap={20} color="#c9d2df" />
+        {/* The Design System's 16px dots of 1px radius; their color is
+            the stylesheet's (--canvas-dot). */}
+        <Background variant={BackgroundVariant.Dots} gap={16} size={2} />
         <RelationshipLayer edges={view.edges} />
         <ZoomButtons
           onZoomIn={() => zoomBy(rf.zoomIn)}
@@ -264,7 +348,7 @@ function Flow({
             position="bottom-right"
             ariaLabel="미니맵"
             nodeColor={(node) =>
-              node.type === 'subtype' ? 'transparent' : '#dde3ec'
+              node.type === 'subtype' ? 'transparent' : 'var(--canvas-dot)'
             }
           />
         </div>

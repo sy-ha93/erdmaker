@@ -3,6 +3,7 @@ import type { AppStore } from '../state/store';
 import { DropOverlay } from './DropOverlay';
 import { ErrorBoundary } from './screens/ErrorBoundary';
 import { Shell } from './Shell';
+import { useEditShortcuts } from './shortcuts';
 import { StartScreen } from './StartScreen';
 import { StoreContext, useApp } from './store-context';
 import { UnsupportedScreen } from './UnsupportedScreen';
@@ -19,6 +20,7 @@ export function App({ store }: { store: AppStore }) {
 
 function Screen() {
   const status = useApp((state) => state.status);
+  useEditShortcuts();
   if (status === 'unsupported') return <UnsupportedScreen />;
   return (
     <DropArea>{status === 'start' ? <StartScreen /> : <Shell />}</DropArea>

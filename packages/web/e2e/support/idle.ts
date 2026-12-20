@@ -9,6 +9,14 @@ export interface PageErd {
     revision: number;
     reloads: number;
     watch: string;
+    /** The edit session (F10 appendix F). */
+    edit: {
+      permission: string;
+      save: string;
+      pending: boolean;
+      canUndo: boolean;
+      canRedo: boolean;
+    };
     [key: string]: unknown;
   };
   whenIdle(): Promise<void>;

@@ -19,7 +19,9 @@ export function Loading() {
   if (!late) return null;
   return (
     <div className="state-screen overlay" data-testid="screen-loading">
-      <p>{folder} 읽는 중</p>
+      <div className="card state-card">
+        <p className="state-title">{folder} 읽는 중</p>
+      </div>
     </div>
   );
 }

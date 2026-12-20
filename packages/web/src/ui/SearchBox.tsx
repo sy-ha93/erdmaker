@@ -1,4 +1,5 @@
 import { normalizeQuery } from '../view/search';
+import { CloseIcon } from './icons';
 import { useApp } from './store-context';
 
 /** The search box (FR-11): `Escape` empties it. */
@@ -24,9 +25,10 @@ export function SearchBox() {
           className="button search-clear"
           data-testid="search-clear"
           aria-label="검색어 지우기"
+          title="검색어 지우기"
           onClick={() => setQuery('')}
         >
-          ×
+          <CloseIcon />
         </button>
       )}
     </div>

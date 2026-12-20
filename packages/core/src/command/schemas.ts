@@ -421,6 +421,36 @@ const AREA_FIELDS = {
   order: AREA_ORDER,
 };
 
+/** `layout` `/properties/nodes/additionalProperties/properties/x` and `y`. */
+const LAYOUT_COORDINATE: CommandSchema = { type: 'integer' };
+
+/** `layout` `/properties/display`. */
+const LAYOUT_DISPLAY: CommandSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [],
+  properties: {
+    level: { enum: ['entity', 'key', 'attribute'] },
+    names: { enum: ['logical', 'physical', 'both'] },
+  },
+};
+
+/**
+ * `nodes` of `layout.placeNodes` (F10 appendix A.1): the format's map, one
+ * node or more, each with the format's `x` and `y` only.
+ */
+const LAYOUT_NODES: CommandSchema = {
+  type: 'object',
+  minProperties: 1,
+  propertyNames: ID,
+  additionalProperties: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['x', 'y'],
+    properties: { x: LAYOUT_COORDINATE, y: LAYOUT_COORDINATE },
+  },
+};
+
 /** Deep-freezes `value`, walking with a stack. */
 function freeze<T>(value: T): T {
   const pending: unknown[] = [value];
@@ -716,6 +746,15 @@ export const commandSchemas: { readonly [T in CommandType]: CommandSchema } =
       ]),
     }),
     'domain.delete': command('domain.delete', ['id'], { id: ID }),
+    'layout.placeNodes': command('layout.placeNodes', ['nodes'], {
+      subjectArea: ID,
+      nodes: LAYOUT_NODES,
+    }),
+    'layout.update': command('layout.update', [], {
+      subjectArea: ID,
+      set: set({ display: LAYOUT_DISPLAY }),
+      unset: unset(['display', 'display.level', 'display.names']),
+    }),
     // The envelope only: each sub-command is checked against its own schema (spec FR-08).
     batch: command('batch', ['commands'], {
       commands: {

@@ -1,4 +1,5 @@
 import type { Notice } from '../state/notices';
+import { CloseIcon } from './icons';
 import { useApp } from './store-context';
 
 // With their particles, as appendix B writes the bands.
@@ -24,6 +25,7 @@ function NoticeBand({ notice }: { notice: Notice }) {
   const closeNotice = useApp((state) => state.closeNotice);
   const openFolder = useApp((state) => state.openFolder);
   const reopenLost = useApp((state) => state.reopenLost);
+  const retrySave = useApp((state) => state.retrySave);
   const id = `notice-${notice.kind}`;
   let text: string;
   let actions = null;
@@ -33,7 +35,7 @@ function NoticeBand({ notice }: { notice: Notice }) {
       actions = (
         <button
           type="button"
-          className="button"
+          className="button small"
           data-testid={`${id}-action`}
           // No await before it: the folder picker needs this click's activation.
           onClick={() => void openFolder()}
@@ -49,12 +51,12 @@ function NoticeBand({ notice }: { notice: Notice }) {
       text = `폴더를 다시 읽지 못했다: ${notice.reason}`;
       break;
     case 'folder-lost':
-      text = '폴더에 접근할 수 없다';
+      text = '폴더에 접근할 수 없습니다';
       actions = (
         <>
           <button
             type="button"
-            className="button"
+            className="button small"
             data-testid={`${id}-action`}
             // No await before it: the permission request needs this click's activation.
             onClick={() => void reopenLost()}
@@ -63,7 +65,7 @@ function NoticeBand({ notice }: { notice: Notice }) {
           </button>
           <button
             type="button"
-            className="button"
+            className="button small"
             onClick={() => void openFolder()}
           >
             폴더 열기
@@ -77,6 +79,45 @@ function NoticeBand({ notice }: { notice: Notice }) {
     case 'url':
       text = `주소가 가리키는 ${URL_TARGETS[notice.target]} 찾지 못했다`;
       break;
+    // F10 appendix E.2; their look is phase 4's.
+    case 'permission':
+    case 'drop-readonly':
+      text =
+        notice.kind === 'permission'
+          ? '이 폴더에 쓸 권한이 없어 편집하지 못했습니다.'
+          : "끌어놓은 폴더는 편집할 수 없습니다. '폴더 열기'로 다시 여세요.";
+      actions = (
+        <button
+          type="button"
+          className="button small"
+          data-testid={`${id}-action`}
+          onClick={() => void openFolder()}
+        >
+          폴더 열기
+        </button>
+      );
+      break;
+    case 'save-failed':
+      text = `파일에 쓰지 못했습니다: ${notice.reason}`;
+      actions = (
+        <button
+          type="button"
+          className="button small"
+          data-testid={`${id}-action`}
+          // No await before it: a lost write permission is asked within this click.
+          onClick={() => void retrySave()}
+        >
+          다시 시도
+        </button>
+      );
+      break;
+    case 'save-partial':
+      text = `파일을 쓰다 멈춰 폴더를 다시 읽었습니다. 저장되지 않은 편집이 있을 수 있습니다: ${notice.reason}`;
+      break;
+    case 'external-change':
+      text =
+        '폴더의 파일이 밖에서 바뀌어 다시 읽었습니다. 실행 취소 기록을 비웠습니다.';
+      break;
   }
   return (
     <div className="notice" data-testid={id}>
@@ -84,12 +125,13 @@ function NoticeBand({ notice }: { notice: Notice }) {
       {actions}
       <button
         type="button"
-        className="button notice-close"
+        className="icon-button notice-close"
         data-testid={`${id}-close`}
         aria-label="닫기"
+        title="닫기"
         onClick={() => closeNotice(notice.kind)}
       >
-        ×
+        <CloseIcon />
       </button>
     </div>
   );

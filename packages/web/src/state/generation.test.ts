@@ -161,7 +161,7 @@ describe('AC-29 세대', () => {
     await h.openPicked(a.root);
     const before = h.puts.length;
     // A change of A's view: its memory write waits 500 ms.
-    h.store.getState().setLevel('key');
+    h.store.getState().setRightPanelWidth(400);
     expect(h.clock.pending()).toBe(1);
     await h.clock.advance(100);
     // B is still being read when A's write would have been due.

@@ -1,5 +1,6 @@
 import {
   findModels,
+  listReservedFiles,
   loadModel,
   validateModel,
   type FileSystemAdapter,
@@ -22,9 +23,24 @@ import {
   type HostWindow,
   type ReadAccess,
 } from '../fs/open';
+import {
+  askWritePermission,
+  writePermission,
+  type WriteAccess,
+  type WritePlace,
+} from '../fs/permission';
 import { probeRoot, type RootState } from '../fs/probe';
 import { watchFolder, type WatchDeps } from '../fs/watch';
 import type { Clock, Listenable, VisibleDocument } from './clock';
+import { isOutsideChange, Reading, readingFileSystem } from './disk-record';
+import {
+  createEditing,
+  type Dialog,
+  type EditorSource,
+  type Editing,
+  type ResetReason,
+  type UnsavedChoice,
+} from './edit';
 import {
   createGenerations,
   type Generations,
@@ -47,7 +63,9 @@ import {
 } from './memory';
 import {
   closeNotice,
+  leftModelNotices,
   modelNotices,
+  noticeReason,
   showNotice,
   withModelNotices,
   type NoticeKind,
@@ -62,7 +80,14 @@ import {
   type AppState,
   type AppStore,
 } from './store';
-import { defaultTab, isTab, layoutDisplay, modelLabel } from './tabs';
+import {
+  ALL_TAB,
+  defaultTab,
+  isTab,
+  layoutDisplay,
+  modelLabel,
+  tabDisplay,
+} from './tabs';
 import { formatAddress, parseAddress, type Address } from './url';
 
 /** How long a failed read waits before its one more try (FR-07). */
@@ -91,6 +116,14 @@ export interface ControllerFiles {
     deps: WatchDeps,
   ): () => void;
   sameFolder(a: FileSystemHandle, b: FileSystemHandle): Promise<boolean>;
+  writePermission(
+    root: FileSystemDirectoryHandle,
+    place?: WritePlace,
+  ): Promise<WriteAccess>;
+  askWritePermission(
+    root: FileSystemDirectoryHandle,
+    place?: WritePlace,
+  ): Promise<WriteAccess>;
 }
 
 const defaultFiles: ControllerFiles = {
@@ -106,6 +139,8 @@ const defaultFiles: ControllerFiles = {
   fsFor: createHandleFileSystem,
   watch: watchFolder,
   sameFolder,
+  writePermission,
+  askWritePermission,
 };
 
 /** What the controller reads and writes of the address bar (FR-09). */
@@ -137,6 +172,8 @@ export interface Controller {
   openOpfsFolder(name: string): Promise<void>;
   /** Resolves when the current generation is idle (FR-18, appendix I.1). */
   whenIdle(): Promise<void>;
+  /** The command log of the opened folder, oldest first (F10 appendix F). */
+  commands(): ReturnType<Editing['commands']>;
   /** Stops watching, removes every listener and drops every timer. */
   dispose(): void;
 }
@@ -157,7 +194,9 @@ function browserFrames(): Promise<void> {
 }
 
 export const defaultControllerFrames = browserFrames;
-export const defaultFetchExample = fetchExampleJson;
+
+/** What a leave leaves (analysis 5.4): `stayHere` drops only a model switch. */
+type LeaveKind = 'model' | 'folder';
 
 /** Work dropped because a newer folder or model was chosen meanwhile. */
 class Stale extends Error {}
@@ -181,6 +220,13 @@ interface ModelRead {
   dir: string;
   model: ReadonlyModel;
   issues: Issue[];
+  /** The parts of `issues` an edit keeps around its own (F10 FR-04 "문제 목록"). */
+  loadIssues: Issue[];
+  projectIssues: Issue[];
+  /** What `loadModel` read: the disk text record of this read (F10 FR-07). */
+  reading: Reading;
+  /** `listReservedFiles`'s answer, `undefined` when it failed (F10 FR-04). */
+  reservedFiles?: string[];
 }
 
 /** The opened folder and what runs on it. */
@@ -189,9 +235,11 @@ interface Session {
   readonly root: FileSystemDirectoryHandle;
   readonly fs: FileSystemAdapter;
   readonly folder: RememberedFolder;
+  /** Where the folder lives, for its write permission (F10 FR-05). */
+  readonly place: WritePlace;
   memory: RememberedState;
   found?: FoundModels;
-  /** What the last read gave, to tell a reload that changed nothing (FR-07). */
+  /** The model list of a folder holding none, to tell a reload that changed nothing (FR-07). */
   lastRead?: string;
   stopWatch?: () => void;
   collector?: SignalCollector;
@@ -203,18 +251,10 @@ interface Task {
   held: Held;
 }
 
-/** The issues of a model read (FR-06): `loadModel`'s, `validateModel`'s, then `P02` in its folder. */
-function modelIssues(
-  loaded: Awaited<ReturnType<typeof loadModel>>,
-  found: FoundModels,
-  dir: string,
-): Issue[] {
+/** The `P02` issues of the folder that fall in the model folder `dir` (FR-06). */
+function projectIssuesOf(found: FoundModels, dir: string): Issue[] {
   const prefix = dir === '' ? '' : `${dir}/`;
-  return [
-    ...loaded.issues,
-    ...validateModel(loaded.model, loaded.positions),
-    ...found.issues.filter((issue) => issue.file.startsWith(prefix)),
-  ];
+  return found.issues.filter((issue) => issue.file.startsWith(prefix));
 }
 
 const countIssues = (issues: readonly Issue[]) => ({
@@ -222,8 +262,24 @@ const countIssues = (issues: readonly Issue[]) => ({
   warnings: issues.filter((issue) => issue.severity === 'warning').length,
 });
 
-const readKey = (read: ModelRead) =>
-  JSON.stringify([read.found.models, read.dir, read.model, read.issues]);
+/** The selection less an attribute an edit took away (F10 FR-04 4번). */
+function withoutGoneAttribute(
+  model: ReadonlyModel,
+  selection: AppState['selection'],
+): AppState['selection'] {
+  if (selection?.attribute === undefined) return selection;
+  const entity = model.entities.find(
+    (item) => item.data.id === selection.entity,
+  );
+  const there = entity?.data.attributes?.some(
+    (attribute) => attribute.id === selection.attribute,
+  );
+  return there === true ? selection : { entity: selection.entity };
+}
+
+/** Whether a list of issues says the same as another, for a reload that changed nothing (F10 FR-07 3번). */
+const sameIssues = (a: readonly Issue[], b: readonly Issue[]) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /** Whether the schema filter `filter` still picks something this model can show (FR-07). */
 function isFilter(model: ReadonlyModel, filter: string | null): boolean {
@@ -253,19 +309,13 @@ function restoreView(
     entry?.activeTab !== undefined && tabs.includes(entry.activeTab)
       ? entry.activeTab
       : tabs[0];
-  let display: Record<string, Required<TabDisplay>> = {};
-  for (const tab of tabs) {
-    display = withOwn(display, tab, {
-      ...layoutDisplay(model, tab),
-      ...own(entry?.display, tab),
-    });
-  }
-  const shown = own(display, activeTab)!;
+  // A remembered `display` of version 1 is read and left aside (F10 FR-12).
+  const shown = layoutDisplay(model, activeTab);
   const filter = entry?.schemaFilter;
   return {
     tabs,
     activeTab,
-    display,
+    display: {},
     names: shown.names,
     level: shown.level,
     schemaFilter:
@@ -298,19 +348,21 @@ function keepView(
     activeTab = left ?? defaultTab(model);
     if (!tabs.includes(activeTab)) tabs.push(activeTab);
   }
-  let display: Record<string, Required<TabDisplay>> = {};
+  // The overrides of the tabs still there; the rest comes from the layouts read now (F10 FR-12).
+  let display: Record<string, TabDisplay> = {};
   for (const tab of tabs) {
-    display = withOwn(
-      display,
-      tab,
-      own(state.display, tab) ?? layoutDisplay(model, tab),
-    );
+    const override = own(state.display, tab);
+    if (override !== undefined) display = withOwn(display, tab, override);
   }
   const schemaFilter =
     state.schemaFilter !== undefined && isFilter(model, state.schemaFilter)
       ? state.schemaFilter
       : undefined;
-  const { names, level } = own(display, activeTab)!;
+  const { names, level } = tabDisplay(
+    model,
+    activeTab,
+    own(display, activeTab),
+  );
   return {
     tabs,
     activeTab,
@@ -338,6 +390,8 @@ const clearedModel = (): Partial<AppState> => ({
   activeTab: null,
   display: {},
   selection: null,
+  newEntity: null,
+  deleting: null,
   focus: null,
   query: '',
   names: 'logical',
@@ -397,15 +451,28 @@ export function createController(deps: ControllerDeps): Controller {
   const store = createAppStore({
     win: deps.win,
     files,
-    onFolderGranted: (handle) => {
+    onFolderGranted: (handle, asked) => {
       if (disposed) return;
       void openRoot(
         handle,
         { kind: 'picked', name: handle.name, handle },
         'keep',
+        undefined,
+        asked,
       );
     },
+    // Taken when "다시 열기" is clicked (FR-06, 2.18); declared below, called later.
+    askLeave: () => askLeave(),
     onNoticeClosed: (kind) => session?.closed.add(kind),
+    saveDisplay: (tab, change) => {
+      const command = {
+        type: 'layout.update',
+        ...(tab === ALL_TAB ? {} : { subjectArea: tab }),
+        set: { display: change },
+      };
+      // Only when it needs no asking (decision 18): else the window's override.
+      return editing.runGranted(command)?.ok === true;
+    },
     // Called with `void` from the screen: none of them rejects.
     actions: {
       openFolder: settled(() => openFolder()),
@@ -419,8 +486,184 @@ export function createController(deps: ControllerDeps): Controller {
         session?.collector?.signal();
         return Promise.resolve();
       }),
+      // Not `settled`: they answer with the result, and never reject.
+      execute: (command: unknown, origin = 'ui') =>
+        editing.run('execute', command, origin),
+      undo: (origin = 'ui') => editing.run('undo', undefined, origin),
+      redo: (origin = 'ui') => editing.run('redo', undefined, origin),
+      retrySave: () => editing.retry(),
+      resolveConflict: (choice) => editing.resolveConflict(choice),
+      resolveUnsaved: (choice) => resolveUnsaved(choice),
+      closeToast: () => editing.closeToast(),
+      refuse: (message) => editing.refuse(message),
     },
   });
+
+  // A reload put off because edits were not yet written (F10 FR-07 "언제
+  // 읽나"): one signal once nothing is left to write.
+  let owed = false;
+  // The edits were dropped and the folder is to be read again as an outside
+  // change (F10 FR-06 save-partial, FR-07 "밖의 것 받기"), and how many times
+  // that was asked, to drop a reload begun before it.
+  let forcing: 'conflict' | 'partial-save' | null = null;
+  let forced = 0;
+
+  const editing: Editing = createEditing({
+    store,
+    clock,
+    open: () => {
+      const state = store.getState();
+      return (
+        session !== null &&
+        !disposed &&
+        state.status === 'ready' &&
+        state.switching === null &&
+        !state.folderLost
+      );
+    },
+    ask: () => {
+      const s = session;
+      if (s === null) return Promise.resolve('prompt');
+      return files.askWritePermission(s.root, s.place);
+    },
+    show: (model, issues) => {
+      const state = store.getState();
+      const view = keepView(state, model);
+      store.setState({
+        loaded: { model, issues },
+        issues: countIssues(issues),
+        revision: state.revision + 1,
+        ...view,
+        selection: withoutGoneAttribute(model, view.selection),
+      });
+    },
+    clean: () => {
+      if (!owed) return;
+      owed = false;
+      session?.collector?.signal();
+    },
+    force: (why) => {
+      forcing = why;
+      forced += 1;
+      session?.collector?.signal();
+    },
+    settled: notify,
+  });
+
+  // The leave asked last (analysis 5.4): a newer one drops one still waiting.
+  let leaves = 0;
+  // Leaves in the order they were asked (2.18): a picker's open is asked when
+  // clicked, though it reaches `beforeLeave` only once the handle is in hand.
+  // `entered` is the newest that reached it; an older one reaching it later is dropped.
+  let asks = 0;
+  let entered = 0;
+  const askLeave = () => ++asks;
+  // The leave waiting for the saves, and whether it leaves the model or the folder.
+  let waitingLeave: { ticket: number; kind: LeaveKind } | null = null;
+  // `dialog-unsaved` waiting for the user: the dialog it covers and the leave it holds.
+  let unsaved: {
+    ticket: number;
+    before: Dialog | null;
+    go: () => Promise<void>;
+    done: (work?: Promise<void>) => void;
+  } | null = null;
+
+  /**
+   * What every switch of model or folder does right before it raises a
+   * generation (F10 FR-06, analysis 5.4): edits stop, the write under way
+   * ends, and edits not written are dropped only when the user says so in
+   * `dialog-unsaved`. Then `go` runs, synchronously in the same tracked
+   * work, so `whenIdle()` never sees a gap; `go` raises the generation
+   * before its first await. A newer leave, or the model shown chosen
+   * again, drops this one.
+   */
+  function beforeLeave(
+    go: () => Promise<void>,
+    kind: LeaveKind,
+    asked: number = askLeave(),
+  ): Promise<void> {
+    // A leave asked before a newer one, whose handle came only now, is dropped (2.18).
+    if (asked < entered) return Promise.resolve();
+    entered = asked;
+    leaves += 1;
+    const ticket = leaves;
+    waitingLeave = null;
+    if (unsaved === null && !editing.busy() && !editing.pending()) {
+      editing.block(false);
+      return go();
+    }
+    // Stopped before the wait, so the line empties (analysis R1).
+    editing.block(true);
+    waitingLeave = { ticket, kind };
+    return new Promise<void>((done) => {
+      void track(gens.current(), async () => {
+        while (editing.busy()) await editing.idle();
+        if (ticket !== leaves || disposed) {
+          done();
+          return;
+        }
+        if (!editing.pending()) {
+          waitingLeave = null;
+          editing.block(false);
+          done(go());
+          return;
+        }
+        // A failed write or a halted line: the user decides; whenIdle does not wait (FR-18).
+        const before = unsaved?.before ?? store.getState().dialog;
+        unsaved?.done();
+        unsaved = { ticket, before, go, done };
+        store.setState({ dialog: { kind: 'unsaved' } });
+      });
+    });
+  }
+
+  function resolveUnsaved(choice: UnsavedChoice): void {
+    const asked = unsaved;
+    if (asked === null) return;
+    unsaved = null;
+    if (waitingLeave?.ticket === asked.ticket) waitingLeave = null;
+    // "취소" brings back the dialog it covered (a conflict).
+    store.setState({ dialog: choice === 'cancel' ? asked.before : null });
+    if (asked.ticket !== leaves || disposed) {
+      asked.done();
+      return;
+    }
+    // The edits go now, whatever becomes of the leave (a read that fails, a newer choice).
+    if (choice === 'discard') editing.discard();
+    editing.block(false);
+    // Within the user's click: the generation rises now.
+    asked.done(choice === 'discard' ? asked.go() : undefined);
+  }
+
+  /**
+   * The model shown was chosen again (decision 28): a model switch waiting
+   * for the saves is dropped. A folder waiting is another choice and stays.
+   */
+  function stayHere(): void {
+    if (waitingLeave === null || waitingLeave.ticket !== leaves) return;
+    if (waitingLeave.kind !== 'model') return;
+    waitingLeave = null;
+    leaves += 1;
+    if (unsaved !== null) resolveUnsaved('cancel');
+    editing.block(false);
+  }
+
+  /**
+   * A new editor left nothing to write (the edits were dropped and read
+   * again): `dialog-unsaved` asks about edits no longer there, and goes with
+   * the stop it put on editing (FR-06).
+   */
+  function dropMootUnsaved(): void {
+    const asked = unsaved;
+    if (asked === null || editing.pending()) return;
+    unsaved = null;
+    if (waitingLeave?.ticket === asked.ticket) waitingLeave = null;
+    if (store.getState().dialog?.kind === 'unsaved') {
+      store.setState({ dialog: null });
+    }
+    editing.block(false);
+    asked.done();
+  }
 
   const memoryWriter = createMemoryWriter({
     kv,
@@ -528,6 +771,7 @@ export function createController(deps: ControllerDeps): Controller {
       void settled(() => selectModel(shown.model, shown))();
       return;
     }
+    if (address !== undefined) stayHere();
     if (address !== undefined && state.switching !== null) {
       // The newer choice is the model shown: the switch under way is dropped (decision 28).
       gens.nextModel();
@@ -567,10 +811,8 @@ export function createController(deps: ControllerDeps): Controller {
     if (state.model !== null) {
       memory.lastModel = state.model;
       if (state.loaded !== null) {
-        const entry: RememberedModel = {
-          tabs: [...state.tabs],
-          display: structuredClone(state.display),
-        };
+        // The display is the layouts' and this window's: not remembered (F10 FR-12).
+        const entry: RememberedModel = { tabs: [...state.tabs] };
         const name = own(memory.models, state.model)?.name;
         if (name !== undefined) entry.name = name;
         if (state.activeTab !== null) entry.activeTab = state.activeTab;
@@ -672,13 +914,48 @@ export function createController(deps: ControllerDeps): Controller {
     found: FoundModels,
     dir: string,
   ): Promise<ModelRead> {
-    const loaded = await loadModel(s.fs, dir);
+    // Only the model's own read is recorded: the folder search reads other models (F10 FR-07).
+    const reading = new Reading();
+    const loaded = await loadModel(readingFileSystem(s.fs, reading), dir);
+    // The editor is made before the model shows (F10 FR-04); without the
+    // list it guards the paths it holds only.
+    const reservedFiles = await listReservedFiles(s.fs, dir).catch(
+      () => undefined,
+    );
+    const loadIssues = [...loaded.issues];
+    const projectIssues = projectIssuesOf(found, dir);
     return {
       found,
       dir,
       model: loaded.model,
-      issues: modelIssues(loaded, found, dir),
+      issues: [
+        ...loadIssues,
+        ...validateModel(loaded.model, loaded.positions),
+        ...projectIssues,
+      ],
+      loadIssues,
+      projectIssues,
+      reading,
+      reservedFiles,
     };
+  }
+
+  /** The editor of a model just read (F10 FR-04). */
+  function attachEditor(s: Session, read: ModelRead, reason: ResetReason) {
+    forcing = null;
+    const source: EditorSource = {
+      dir: read.dir,
+      model: read.model,
+      reading: read.reading,
+      fs: s.fs,
+      loadIssues: read.loadIssues,
+      projectIssues: read.projectIssues,
+    };
+    if (read.reservedFiles !== undefined) {
+      source.reservedFiles = read.reservedFiles;
+    }
+    editing.attach(source, reason);
+    dropMootUnsaved();
   }
 
   /** Stops what runs on the folder: watching, gathering, retries. */
@@ -736,6 +1013,8 @@ export function createController(deps: ControllerDeps): Controller {
   function lostOnOpen(s: Session, state: Exclude<RootState, 'alive'>): void {
     stopWatching(s);
     session = null;
+    editing.detach();
+    editing.setPermission('none');
     memoryWriter.discard();
     store.setState({
       ...clearedModel(),
@@ -781,11 +1060,13 @@ export function createController(deps: ControllerDeps): Controller {
   function showModel(
     s: Session,
     read: ModelRead,
+    reason: ResetReason,
     extra: Partial<AppState> = {},
   ) {
     learnName(s, read);
     s.found = read.found;
-    s.lastRead = readKey(read);
+    s.lastRead = undefined;
+    attachEditor(s, read, reason);
     const notices = withModelNotices(
       closeNotice(store.getState().notices, 'reload-error'),
       modelNotices(read.model, s.closed),
@@ -797,11 +1078,14 @@ export function createController(deps: ControllerDeps): Controller {
       switching: null,
       loaded: { model: read.model, issues: read.issues },
       selection: null,
+      newEntity: null,
+      deleting: null,
       focus: null,
       issues: countIssues(read.issues),
       ...restoreView(read.model, own(s.memory.models, read.dir)),
       ...extra,
-      notices: extra.notices ?? notices,
+      // Another model: the bands of the one left go (F10 FR-16).
+      notices: leftModelNotices(extra.notices ?? notices),
     });
     markShown();
   }
@@ -824,6 +1108,11 @@ export function createController(deps: ControllerDeps): Controller {
       else kept = null;
     }
     choice = null;
+    owed = false;
+    forcing = null;
+    editing.detach();
+    editing.setPermission('none');
+    editing.clearLog();
     if (session !== null) {
       stopWatching(session);
       // What it holds in memory, written or not: the same folder reopened keeps it (P-08).
@@ -876,11 +1165,20 @@ export function createController(deps: ControllerDeps): Controller {
     folder: RememberedFolder,
     memory: 'keep' | 'same' | 'reset',
     started?: Held,
+    asked?: number,
   ): Promise<void> {
-    const held = started ?? beginFolder(folder);
-    const left = outgoing;
-    outgoing = undefined;
-    return track(held, () => loadFolder(held, root, folder, memory, left));
+    const open = (held: Held) => {
+      const left = outgoing;
+      outgoing = undefined;
+      return track(held, () => loadFolder(held, root, folder, memory, left));
+    };
+    if (started !== undefined) return open(started);
+    // The handle is in hand; the folder is begun only once the edits are settled (F10 FR-06).
+    return beforeLeave(
+      () => (disposed ? Promise.resolve() : open(beginFolder(folder))),
+      'folder',
+      asked,
+    );
   }
 
   async function loadFolder(
@@ -909,16 +1207,24 @@ export function createController(deps: ControllerDeps): Controller {
           ? parseRememberedState(await readMemory(kv, STATE_KEY))
           : undefined;
       check(held);
+      const place: WritePlace = { opfs: folder.kind === 'opfs' };
+      // Known without asking (F10 FR-05); a failing query is `prompt`.
+      const access = await files
+        .writePermission(root, place)
+        .catch((): WriteAccess => 'prompt');
+      check(held);
       const s: Session = {
         held,
         root,
         fs: files.fsFor(root),
         folder,
+        place,
         memory: remembered ?? emptyState(),
         closed: new Set(),
       };
       const begun = commit(held, () => {
         session = s;
+        editing.setPermission(access);
         store.setState({
           rightPanelWidth: clampPanelWidth(
             s.memory.rightPanelWidth ?? RIGHT_PANEL_WIDTH,
@@ -942,7 +1248,7 @@ export function createController(deps: ControllerDeps): Controller {
           : {}),
         notices: showNotice(store.getState().notices, {
           kind: 'reload-error',
-          reason: reason(error),
+          reason: noticeReason(error),
         }),
       });
       if (store.getState().status === 'model-error') dropModelLoaded();
@@ -1033,7 +1339,7 @@ export function createController(deps: ControllerDeps): Controller {
     }
     const shown = read;
     commit(held, () => {
-      showModel(s, shown);
+      showModel(s, shown, 'open');
       if (!applyKeptAddress(shown.found)) applyAddress(address, missing);
       startWatching(s);
     });
@@ -1045,7 +1351,7 @@ export function createController(deps: ControllerDeps): Controller {
       status: 'model-error',
       notices: showNotice(store.getState().notices, {
         kind: 'reload-error',
-        reason: reason(error),
+        reason: noticeReason(error),
       }),
     });
     dropModelLoaded();
@@ -1054,12 +1360,16 @@ export function createController(deps: ControllerDeps): Controller {
   async function openFolder(): Promise<void> {
     // The picker is asked for before any await: it needs the click's activation.
     const picking = files.pickFolder(deps.win);
+    // Its place among the leaves is when it was asked, not when the picker answers (2.18).
+    const asked = askLeave();
     const handle = await picking.catch(() => null);
     if (handle === null || disposed) return;
     await openRoot(
       handle,
       { kind: 'picked', name: handle.name, handle },
       'same',
+      undefined,
+      asked,
     );
   }
 
@@ -1068,30 +1378,39 @@ export function createController(deps: ControllerDeps): Controller {
   ): Promise<void> {
     // Asked within the drop event: the items stop answering once it ends.
     const dropping = files.folderFromDrop(items);
-    const held = gens.current();
+    const asked = askLeave();
     const handle = await dropping.catch((): 'not-folder' => 'not-folder');
-    // Something opened meanwhile wins (decision 28).
-    if (disposed || !gens.isCurrent(held)) return;
+    if (disposed) return;
+    // The leaves are ordered by the ticket alone (FR-06, 2.18): a leave asked
+    // after this one wins, whichever handle came first; `beforeLeave` drops it.
     if (handle === 'not-folder') {
-      commit(held, () => {
-        if (store.getState().status === 'start') {
-          store.setState({ dropRefused: true });
-        }
-      });
+      if (asked === asks && store.getState().status === 'start') {
+        store.setState({ dropRefused: true });
+      }
       return;
     }
     await openRoot(
       handle,
       { kind: 'picked', name: handle.name, handle },
       'same',
+      undefined,
+      asked,
     );
   }
 
-  async function openExample(): Promise<void> {
+  function openExample(): Promise<void> {
+    // The copy replaces the OPFS folder: not before leaving is settled (F10 FR-06).
+    return beforeLeave(
+      () => (disposed ? Promise.resolve() : copyAndOpen()),
+      'folder',
+    );
+  }
+
+  function copyAndOpen(): Promise<void> {
     const folder: RememberedFolder = { kind: 'opfs', name: EXAMPLE_FOLDER };
     // The generation rises before copying (FR-08): the copy is this open's work.
     const held = beginFolder(folder);
-    await track(held, async () => {
+    return track(held, async () => {
       let root: FileSystemDirectoryHandle;
       try {
         const json = await fetchExample();
@@ -1117,24 +1436,28 @@ export function createController(deps: ControllerDeps): Controller {
   }
 
   async function openOpfsFolder(name: string): Promise<void> {
-    const held = gens.current();
+    const asked = askLeave();
     const root = await files.openOpfs(name);
-    // Something opened meanwhile wins (decision 28).
-    if (disposed || !gens.isCurrent(held)) return;
-    await openRoot(root, { kind: 'opfs', name }, 'same');
+    // Ordered by the ticket alone (FR-06, 2.18), as `openDropped`.
+    if (disposed) return;
+    await openRoot(root, { kind: 'opfs', name }, 'same', undefined, asked);
   }
 
   async function reopenLost(): Promise<void> {
     const s = session;
     if (s === null) return;
+    // Ordered by the ticket alone (FR-06, 2.18), as `openDropped`: an open
+    // asked earlier whose handle came first does not drop this one.
     if (s.folder.kind === 'picked') {
       // Asked before any await: it needs the click's activation (FR-03).
       const asking = files.requestReadAccess(s.folder.handle);
+      const asked = askLeave();
       const access = await asking.catch((): ReadAccess => 'denied');
-      if (access !== 'granted' || session !== s) return;
-      await openRoot(s.folder.handle, s.folder, 'keep');
+      if (access !== 'granted' || disposed) return;
+      await openRoot(s.folder.handle, s.folder, 'keep', undefined, asked);
       return;
     }
+    const asked = askLeave();
     let root: FileSystemDirectoryHandle;
     try {
       root = await files.openOpfs(s.folder.name);
@@ -1142,20 +1465,31 @@ export function createController(deps: ControllerDeps): Controller {
       // Still not there: the band stays (FR-07).
       return;
     }
-    if (session !== s) return;
-    await openRoot(root, s.folder, 'keep');
+    if (disposed) return;
+    await openRoot(root, s.folder, 'keep', undefined, asked);
   }
 
-  async function selectModel(dir: string, address?: Address): Promise<void> {
+  function selectModel(dir: string, address?: Address): Promise<void> {
     const s = session;
     if (s === null || s.found === undefined || !s.found.models.includes(dir)) {
-      return;
+      return Promise.resolve();
     }
+    return beforeLeave(() => switchModel(s, dir, address), 'model');
+  }
+
+  function switchModel(
+    s: Session,
+    dir: string,
+    address: Address | undefined,
+  ): Promise<void> {
     const found = s.found;
+    if (session !== s || disposed || !found?.models.includes(dir)) {
+      return Promise.resolve();
+    }
     const held = gens.nextModel();
     choice = { model: held.model, dir, address };
     store.setState({ switching: dir });
-    await track(held, async () => {
+    return track(held, async () => {
       let read: ModelRead;
       try {
         read = await attempt(held, s, () => readModel(s, found, dir));
@@ -1171,7 +1505,7 @@ export function createController(deps: ControllerDeps): Controller {
             switching: null,
             notices: showNotice(store.getState().notices, {
               kind: 'reload-error',
-              reason: reason(error),
+              reason: noticeReason(error),
             }),
           }),
         );
@@ -1179,7 +1513,7 @@ export function createController(deps: ControllerDeps): Controller {
       }
       commit(held, () => {
         choice = null;
-        showModel(s, read);
+        showModel(s, read, 'switch');
         if (address !== undefined) applyAddress(address, undefined);
       });
     });
@@ -1190,11 +1524,38 @@ export function createController(deps: ControllerDeps): Controller {
     const s = session;
     const held = gens.current();
     if (s === null || !gens.isCurrentFolder(s.held)) return Promise.resolve();
+    if (forcing === null && (editing.pending() || editing.busy())) {
+      // Edits not yet written: read once they are (F10 FR-07 "언제 읽나").
+      owed = true;
+      return Promise.resolve();
+    }
     return track(held, (task) => reloadFolder(s, task));
+  }
+
+  /**
+   * Whether a reload begun at `begun` is overtaken by the saves (F10 FR-07
+   * 1번): a write began since, or edits are not yet written. Then it owes one
+   * more once they are. One begun before the edits were dropped is dropped
+   * for the reload that was asked then.
+   */
+  function overtaken(begun: { writes: number; forced: number }): boolean {
+    if (forcing !== null) return begun.forced !== forced;
+    if (
+      editing.writes() !== begun.writes ||
+      editing.pending() ||
+      editing.busy()
+    ) {
+      if (editing.pending() || editing.busy()) owed = true;
+      // Written meanwhile and nothing left: the one more read is now.
+      else session?.collector?.signal();
+      return true;
+    }
+    return false;
   }
 
   async function reloadFolder(s: Session, task: Task): Promise<void> {
     const held = task.held;
+    const begun = { writes: editing.writes(), forced };
     let result:
       { found: FoundModels; read?: ModelRead; chosen?: string } | undefined;
     try {
@@ -1228,11 +1589,13 @@ export function createController(deps: ControllerDeps): Controller {
         commit(held, () => folderLost(s));
         return;
       }
+      // As on success: a read the saves overtook is no failure; the owed one reads again (FR-07).
+      if (gens.isCurrent(held) && overtaken(begun)) return;
       commit(held, () =>
         store.setState({
           notices: showNotice(store.getState().notices, {
             kind: 'reload-error',
-            reason: reason(error),
+            reason: noticeReason(error),
           }),
         }),
       );
@@ -1240,6 +1603,7 @@ export function createController(deps: ControllerDeps): Controller {
     }
     // Checked right before writing (FR-08): microtasks have run since the last check.
     if (dropped(s, held)) return;
+    if (gens.isCurrent(held) && overtaken(begun)) return;
     const read = result;
     commit(held, () => applyReload(s, task, read));
   }
@@ -1255,6 +1619,11 @@ export function createController(deps: ControllerDeps): Controller {
     return false;
   }
 
+  /**
+   * Applies a reload. Its three ways to raise the model generation need no
+   * `beforeLeave()` wait: a reload is applied only with nothing to write and
+   * no write under way (`overtaken`), which is what that wait ends in.
+   */
   function applyReload(
     s: Session,
     task: Task,
@@ -1279,6 +1648,8 @@ export function createController(deps: ControllerDeps): Controller {
       }
       s.found = found;
       s.lastRead = key;
+      forcing = null;
+      editing.detach();
       store.setState({
         ...clearedModel(),
         status: 'no-model',
@@ -1302,7 +1673,7 @@ export function createController(deps: ControllerDeps): Controller {
           : undefined;
       choice = null;
       task.held = gens.nextModel();
-      showModel(s, read, { reloads });
+      showModel(s, read, 'switch', { reloads });
       if (asked !== undefined) applyAddress(asked, undefined);
       return;
     }
@@ -1323,7 +1694,7 @@ export function createController(deps: ControllerDeps): Controller {
               }),
             })
           : notices;
-      showModel(s, read, {
+      showModel(s, read, state.loaded === null ? 'open' : 'switch', {
         revision: state.revision + 1,
         reloads,
         notices: withModelNotices(moved, modelNotices(read.model, s.closed)),
@@ -1332,14 +1703,41 @@ export function createController(deps: ControllerDeps): Controller {
       if (state.loaded === null) applyKeptAddress(found);
       return;
     }
-    const key = readKey(read);
-    if (key === s.lastRead) {
-      store.setState({ reloads, notices });
-      return;
-    }
     learnName(s, read);
     s.found = found;
-    s.lastRead = key;
+    const record = editing.record();
+    const kept = editing.model();
+    const why = forcing;
+    if (
+      why === null &&
+      record !== undefined &&
+      kept !== undefined &&
+      !isOutsideChange(record, read.reading, kept, read.model)
+    ) {
+      // What the screen wrote or read before (F10 FR-07 3번): the editor, its
+      // history and the model stay; the list and the issues may be newer.
+      record.replace(read.reading);
+      editing.reread(read.loadIssues, read.projectIssues);
+      const models = modelList(s, found);
+      const change: Partial<AppState> = { reloads, notices };
+      if (JSON.stringify(models) !== JSON.stringify(state.models)) {
+        change.models = models;
+      }
+      if (
+        state.loaded.model !== kept ||
+        !sameIssues(read.issues, state.loaded.issues)
+      ) {
+        change.loaded = { model: kept, issues: read.issues };
+        change.issues = countIssues(read.issues);
+      }
+      store.setState(change);
+      return;
+    }
+    // An outside change, or edits dropped (F10 FR-07 4번): a new editor over
+    // what was read, the view kept. The band says the history went (FR-16).
+    const cleared = why === 'conflict' || (why === null && editing.history());
+    attachEditor(s, read, why ?? 'external');
+    const shown = withModelNotices(notices, modelNotices(read.model, s.closed));
     store.setState({
       status: read.model.manifest === undefined ? 'model-error' : 'ready',
       models: modelList(s, found),
@@ -1348,7 +1746,7 @@ export function createController(deps: ControllerDeps): Controller {
       ...keepView(state, read.model),
       revision: state.revision + 1,
       reloads,
-      notices: withModelNotices(notices, modelNotices(read.model, s.closed)),
+      notices: cleared ? showNotice(shown, { kind: 'external-change' }) : shown,
     });
     markShown();
   }
@@ -1356,9 +1754,13 @@ export function createController(deps: ControllerDeps): Controller {
   async function start(): Promise<void> {
     if (store.getState().status !== 'start') return;
     const held = gens.current();
+    const asked = askLeave();
+    // Ordered by the ticket alone (FR-06, 2.18): only a leave asked later
+    // and already entered drops this one, not a generation raised meanwhile.
+    const dropped = () => disposed || asked < entered;
     await track(held, async () => {
       const folder = parseRememberedFolder(await readMemory(kv, FOLDER_KEY));
-      if (folder === undefined || !gens.isCurrent(held) || disposed) return;
+      if (folder === undefined || dropped()) return;
       if (folder.kind === 'opfs') {
         let root: FileSystemDirectoryHandle;
         try {
@@ -1366,8 +1768,8 @@ export function createController(deps: ControllerDeps): Controller {
         } catch {
           return;
         }
-        if (!gens.isCurrent(held) || disposed) return;
-        await openRoot(root, folder, 'keep');
+        if (dropped()) return;
+        await openRoot(root, folder, 'keep', undefined, asked);
         return;
       }
       let access: ReadAccess;
@@ -1376,7 +1778,7 @@ export function createController(deps: ControllerDeps): Controller {
       } catch {
         access = 'denied';
       }
-      if (!gens.isCurrent(held) || disposed) return;
+      if (dropped()) return;
       if (access === 'granted') {
         let state: RootState;
         try {
@@ -1384,9 +1786,9 @@ export function createController(deps: ControllerDeps): Controller {
         } catch {
           state = 'denied';
         }
-        if (!gens.isCurrent(held) || disposed) return;
+        if (dropped()) return;
         if (state === 'alive') {
-          await openRoot(folder.handle, folder, 'keep');
+          await openRoot(folder.handle, folder, 'keep', undefined, asked);
           return;
         }
         commit(held, () =>
@@ -1418,7 +1820,11 @@ export function createController(deps: ControllerDeps): Controller {
     return (
       (session?.collector?.pending() ?? false) ||
       [...retries.values()].some((retry) => gens.isCurrent(retry.held)) ||
-      memoryWriter.busy()
+      memoryWriter.busy() ||
+      // A write under way; a halted one waits for the user, not for work (F10 FR-18).
+      editing.busy() ||
+      // A write permission request: its answer may start a write (F10 FR-05).
+      editing.waiting()
     );
   }
 
@@ -1447,14 +1853,24 @@ export function createController(deps: ControllerDeps): Controller {
   function dispose(): void {
     if (disposed) return;
     disposed = true;
+    unsaved?.done();
+    unsaved = null;
     gens.close();
     if (session !== null) stopWatching(session);
     clearRetries();
     memoryWriter.stop();
+    editing.dispose();
     unsubscribe();
     deps.win.removeEventListener('hashchange', onHashChange);
     notify();
   }
 
-  return { store, start, openOpfsFolder, whenIdle, dispose };
+  return {
+    store,
+    start,
+    openOpfsFolder,
+    whenIdle,
+    commands: () => editing.commands(),
+    dispose,
+  };
 }

@@ -100,3 +100,17 @@ export async function removeOpfsFolder(
     }
   }, folder);
 }
+
+/** The `display` of the layout file `path` in the OPFS folder `folder`, as written (F10 FR-12). */
+export async function layoutDisplayIn(
+  page: Page,
+  folder: string,
+  path: string,
+): Promise<unknown> {
+  const bytes = (await readOpfsFiles(page, folder))[path];
+  if (bytes === undefined) throw new Error(`No ${path} in ${folder}`);
+  const layout = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
+    display?: unknown;
+  };
+  return layout.display;
+}

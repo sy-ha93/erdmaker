@@ -38,21 +38,25 @@ const projectFiles = () => ({
 });
 
 /** A new app (as after a reload of the page) over `kv`, opening the remembered folder. */
-async function startApp(kv: KeyValueStore) {
+async function startApp(
+  kv: KeyValueStore,
+  fs = createMemoryFileSystem(projectFiles()),
+) {
   const h = setUpController({ kv });
   harnesses.push(h);
-  h.adapters.set(root, createMemoryFileSystem(projectFiles()));
+  h.adapters.set(root, fs);
   await h.controller.start();
   await h.settle();
   return h;
 }
 
 describe('AC-02 기억', () => {
-  test('AC-02: each model’s tabs, open tab, filter and per-tab display come back after a restart', async () => {
+  test('AC-02: each model’s tabs, open tab and filter come back after a restart; the display from the layouts (F10 FR-12)', async () => {
     const kv = createMemoryKeyValueStore();
     const first = setUpController({ kv });
     harnesses.push(first);
-    first.adapters.set(root, createMemoryFileSystem(projectFiles()));
+    const fs = createMemoryFileSystem(projectFiles());
+    first.adapters.set(root, fs);
     await first.openPicked(root);
     expect(first.store.getState().model).toBe('a');
     await first.store.getState().selectModel('b');
@@ -70,7 +74,7 @@ describe('AC-02 기억', () => {
     app.setSchemaFilter(null);
     await first.settle();
 
-    const second = await startApp(kv);
+    const second = await startApp(kv, fs);
     let state = second.store.getState();
     expect(state.status).toBe('ready');
     expect(state.model).toBe('a');
@@ -84,10 +88,12 @@ describe('AC-02 기억', () => {
     expect(state.tabs).toEqual(['catalog', 'sales', 'party']);
     expect(state.activeTab).toBe('party');
     expect(state.level).toBe('key');
-    expect(state.display.sales).toEqual({
-      names: 'logical',
-      level: 'attribute',
-    });
+    expect(state.display).toEqual({});
+    const memory = (await kv.get(STATE_KEY)) as RememberedState;
+    expect(memory.models.a).not.toHaveProperty('display');
+    expect(JSON.parse(await fs.readText('b/layouts/party.json'))).toMatchObject(
+      { display: { level: 'key' } },
+    );
     expect(state.models).toEqual([
       { dir: 'a', name: '쇼핑몰' },
       { dir: 'b', name: '쇼핑몰' },
@@ -157,9 +163,10 @@ describe('AC-02 기억', () => {
     const state = h.store.getState();
     expect(state.tabs).toEqual(['sales', '*']);
     expect(state.activeTab).toBe('sales');
-    expect(state.names).toBe('physical');
+    // A remembered display is read and left aside (F10 FR-12).
+    expect(state.names).toBe('logical');
     expect(state.schemaFilter).toBeUndefined();
-    expect(state.display).not.toHaveProperty('nope');
+    expect(state.display).toEqual({});
   });
 
   test('AC-02: a remembered last model no longer there falls back to the first', async () => {
