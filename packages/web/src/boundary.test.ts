@@ -29,6 +29,12 @@ const FILE_LAYER = 'fs/';
 /** The one file that implements `FileSystemAdapter` (AC-12). */
 const ADAPTER_FILE = 'fs/handle-fs.ts';
 
+/**
+ * The adapters that wrap the folder's adapter to record what passes (F10
+ * FR-06·07): they hold no file API and pass every call on.
+ */
+const WRAPPER_FILES = ['state/disk-record.ts', 'state/save.ts'];
+
 /** The one file that may name the `.git` folder: the watcher leaves it out (FR-07). */
 const GIT_FOLDER_NAME_IN = 'fs/watch.ts';
 
@@ -329,6 +335,7 @@ function adapterProblems(file: string, text: string): string[] {
   const problems: string[] = [];
   if (
     file !== ADAPTER_FILE &&
+    !WRAPPER_FILES.includes(file) &&
     (adapterObjects(file, text) > 0 || adapterTypings(file, text) > 0)
   ) {
     problems.push(`${file}: another file system adapter`);
@@ -339,12 +346,40 @@ function adapterProblems(file: string, text: string): string[] {
   return problems;
 }
 
+/** The one product file that may name each of the core's edit and save entries (F10 FR-19). */
+const EDIT_ENTRIES = {
+  createEditor: 'state/edit.ts',
+  writeChanges: 'state/save.ts',
+} as const;
+
+/**
+ * `createEditor` or `writeChanges` named outside its one file (F10 FR-19,
+ * AC-04): as an identifier (an import, a call, a property) or as a string
+ * (a lookup by name). Comments are not code.
+ */
+function editEntryProblems(file: string, text: string): string[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false);
+  const named = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
+      named.add(node.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  for (const piece of textsOf(file, text)) named.add(piece);
+  return Object.entries(EDIT_ENTRIES)
+    .filter(([name, home]) => file !== home && named.has(name))
+    .map(([name, home]) => `${file}: ${name} is for ${home} only`);
+}
+
 /** Every check on one product file. */
 const problemsOf = (file: string, text: string) => [
   ...fileApiProblems(file, text),
   ...importProblems(file, text),
   ...gitProblems(file, text),
   ...adapterProblems(file, text),
+  ...editEntryProblems(file, text),
 ];
 
 describe('AC-26·AC-12 경계', () => {
@@ -405,7 +440,71 @@ describe('AC-26·AC-12 경계', () => {
     );
   });
 
+  test('AC-04: createEditor is only in state/edit.ts, writeChanges only in state/save.ts (F10 FR-19)', () => {
+    expect(
+      productFiles().flatMap((file) => editEntryProblems(file, read(file))),
+    ).toEqual([]);
+    expect(read(EDIT_ENTRIES.createEditor)).toMatch(/\bcreateEditor\(/);
+    expect(read(EDIT_ENTRIES.writeChanges)).toMatch(/\bwriteChanges\(/);
+  });
+
   describe('검사 함수', () => {
+    test('AC-04: writeChanges written into src/ui is caught, imported, renamed or looked up by name', () => {
+      expect(
+        problemsOf(
+          'ui/x.tsx',
+          [
+            "import { writeChanges } from '@erdmaker/core';",
+            'export const save = (fs, a, b) => writeChanges(fs, a, b);',
+          ].join('\n'),
+        ),
+      ).toEqual(['ui/x.tsx: writeChanges is for state/save.ts only']);
+      expect(
+        problemsOf(
+          'ui/y.tsx',
+          "import { writeChanges as keep } from '@erdmaker/core';",
+        ),
+      ).toEqual(['ui/y.tsx: writeChanges is for state/save.ts only']);
+      expect(
+        problemsOf(
+          'ui/z.tsx',
+          [
+            "import * as core from '@erdmaker/core';",
+            "export const save = core['writeChanges'];",
+          ].join('\n'),
+        ),
+      ).toEqual(['ui/z.tsx: writeChanges is for state/save.ts only']);
+    });
+
+    test('AC-04: createEditor outside state/edit.ts is caught; the two files themselves and comments pass', () => {
+      expect(
+        problemsOf(
+          'state/controller.ts',
+          "import { createEditor } from '@erdmaker/core';\nexport const e = createEditor;",
+        ),
+      ).toEqual([
+        'state/controller.ts: createEditor is for state/edit.ts only',
+      ]);
+      expect(
+        editEntryProblems(
+          'state/edit.ts',
+          "import { createEditor } from '@erdmaker/core';",
+        ),
+      ).toEqual([]);
+      expect(
+        editEntryProblems(
+          'state/save.ts',
+          "import { writeChanges } from '@erdmaker/core';",
+        ),
+      ).toEqual([]);
+      expect(
+        editEntryProblems(
+          'state/disk-record.ts',
+          '/** What `writeChanges` reads on its own. */\nexport const x = 1;',
+        ),
+      ).toEqual([]);
+    });
+
     test('AC-26: showDirectoryPicker in src/ui/x.tsx is caught', () => {
       expect(
         problemsOf(

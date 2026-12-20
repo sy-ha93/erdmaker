@@ -101,6 +101,11 @@ describe('AC-11·AC-24 다시 읽기', () => {
     app.openTab('*');
     app.select({ entity: 'order', attribute: 'ord_no' });
     await h.settle();
+    // The names went into sales's layout (F10 FR-12): one edit, written.
+    expect(JSON.parse(await fs.readText('layouts/sales.json')).display).toEqual(
+      { level: 'attribute', names: 'physical' },
+    );
+    expect(h.store.getState().revision).toBe(1);
     const text = await fs.readText('entities/tag.yaml');
     await fs.writeText(
       'entities/tag.yaml',
@@ -108,11 +113,13 @@ describe('AC-11·AC-24 다시 읽기', () => {
     );
     await change(h, root);
     const state = h.store.getState();
-    expect(state.revision).toBe(1);
+    expect(state.revision).toBe(2);
     expect(state.tabs).toEqual(['catalog', 'sales', '*']);
     expect(state.activeTab).toBe('*');
     expect(state.selection).toEqual({ entity: 'order', attribute: 'ord_no' });
-    expect(state.display.sales.names).toBe('physical');
+    // Read back from the layout after the outside change.
+    h.store.getState().openTab('sales');
+    expect(h.store.getState().names).toBe('physical');
   });
 
   test('AC-11: the tab of a removed area closes and the left neighbour opens', async () => {
@@ -268,15 +275,17 @@ describe('AC-11·AC-24 다시 읽기', () => {
 });
 
 describe('AC-11 다시 읽기 (단계 4 리뷰)', () => {
-  test('AC-11: only the issues changing is a change too: the revision rises', async () => {
+  test('AC-11: only the issues changing shows the new issues; the model and the revision stay (F10 FR-07 3번)', async () => {
     const h = setUp();
     const { root, fs } = addFolder(h, 'p', under('m', tinyModel('m')));
     await h.openPicked(root);
     const errors = h.store.getState().issues.errors;
+    const model = h.store.getState().loaded?.model;
     // A model.yaml inside the model folder is a P02 of the model (P-13).
     await fs.writeText('m/inner/model.yaml', tinyModel('inner')['model.yaml']);
     await change(h, root);
-    expect(h.store.getState().revision).toBe(1);
+    expect(h.store.getState().revision).toBe(0);
+    expect(h.store.getState().loaded?.model).toBe(model);
     expect(h.store.getState().issues.errors).toBe(errors + 1);
   });
 

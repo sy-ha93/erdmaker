@@ -83,7 +83,8 @@ describe('AC-16·AC-09 시작 화면', () => {
       await Promise.resolve();
     });
     expect(granted).toHaveBeenCalledTimes(1);
-    expect(granted).toHaveBeenCalledWith(folder.root);
+    // No leave ticket without a controller (`askLeave` not given).
+    expect(granted).toHaveBeenCalledWith(folder.root, undefined);
   });
 
   test('AC-09: when refused, the start screen stays, says so and opens nothing', async () => {
@@ -240,5 +241,48 @@ describe('AC-16·AC-09 시작 화면', () => {
       dataTransfer: { types: ['text/plain'] },
     });
     expect(screen.queryByTestId('drop-overlay')).toBeNull();
+  });
+});
+
+describe('단계 5 디자인 (F10 FR-17, 부록 J)', () => {
+  test('the start screen is a card: the screen title, the lead and the 40px buttons, primary first when a folder waits', () => {
+    setUp({ remembered: rememberedPrompt });
+    const card = screen.getByTestId('screen-start').querySelector('.card');
+    expect(card?.className).toBe('card start-card');
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(title.className).toBe('start-title');
+    expect(card?.contains(title)).toBe(true);
+    expect(
+      screen.getAllByRole('button').map((button) => button.className),
+    ).toEqual(['button primary', 'button', 'button']);
+    expect(card?.contains(screen.getByTestId('open-example'))).toBe(true);
+  });
+
+  test('with no folder waiting, 폴더 열기 is the primary button', () => {
+    setUp();
+    expect(
+      screen.getAllByRole('button').map((button) => button.className),
+    ).toEqual(['button primary', 'button']);
+  });
+
+  test('the unsupported notice is the same card; the drop overlay’s words are a card with the screen title', () => {
+    setUp({ win: { ...supported(), isSecureContext: false } });
+    const card = screen
+      .getByTestId('screen-unsupported')
+      .querySelector('.card');
+    expect(card?.className).toBe('card start-card');
+    expect(card?.querySelector('h1')?.className).toBe('start-title');
+  });
+
+  test('the drop overlay holds a card with the screen title', () => {
+    setUp();
+    fireEvent.dragEnter(screen.getByTestId('screen-start'), {
+      dataTransfer: { types: ['Files'] },
+    });
+    const card = screen.getByTestId('drop-overlay').querySelector('.card');
+    expect(card?.className).toBe('card drop-card');
+    expect(card?.querySelector('.drop-title')?.textContent).toBe(
+      '폴더를 놓으면 엽니다',
+    );
   });
 });

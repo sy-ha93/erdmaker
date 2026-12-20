@@ -1,5 +1,5 @@
 import type { Issue } from '@erdmaker/core';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
   change,
@@ -8,7 +8,7 @@ import {
   renderWith,
   tearDownApps,
 } from '../testing/app';
-import { replaceIn } from '../testing/model-text';
+import { replaceIn, tinyModel } from '../testing/model-text';
 import { IssuesTab } from './right/IssuesTab';
 
 afterEach(tearDownApps);
@@ -120,5 +120,35 @@ describe('검증 탭', () => {
     expect(h.store.getState().issues.errors).toBeGreaterThan(0);
     expect(rowText(0)[0]).toBe('오류');
     expect(rowText(0)[1]).toMatch(/^entities\/tag\.yaml(:[0-9]+){2}$/);
+  });
+
+  test('F10 FR-04: an issue with no place in its file shows <file> <path>', async () => {
+    const at = issue(1, 'error');
+    await withIssues([{ ...at, path: '/attributes/0/domain' }]);
+    expect(rowText(0)[1]).toBe('entities/e1.yaml /attributes/0/domain');
+  });
+
+  test('F10 FR-04: right after an edit the validator’s issues have no place: file and path', async () => {
+    const files = replaceIn(
+      tinyModel('m'),
+      'entities/thing.yaml',
+      '    type:\n      base: integer\n',
+      '    domain: nope\n',
+    );
+    const h = await openApp(files);
+    renderWith(h, <IssuesTab />);
+    expect(rowText(0)[1]).toMatch(/^entities\/thing\.yaml:[0-9]+:[0-9]+$/);
+    let ok = false;
+    await act(async () => {
+      const result = await h.store.getState().execute({
+        type: 'entity.update',
+        id: 'thing',
+        set: { definition: '물건' },
+      });
+      ok = result.ok;
+    });
+    expect(ok).toBe(true);
+    expect(rowText(0)[1]).toBe('entities/thing.yaml /attributes/0/domain');
+    expect(rowText(0)[3]).toBe('[R02]');
   });
 });

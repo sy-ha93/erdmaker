@@ -14,6 +14,7 @@ import {
 } from './handlers/dictionary.js';
 import { createEntity, deleteEntity, updateEntity } from './handlers/entity.js';
 import { createKey, deleteKey, moveKey, updateKey } from './handlers/key.js';
+import { placeNodes, updateLayout } from './handlers/layout.js';
 import {
   createRelationship,
   deleteRelationship,
@@ -49,6 +50,8 @@ import type {
   KeyDeleteCommand,
   KeyMoveCommand,
   KeyUpdateCommand,
+  LayoutPlaceNodesCommand,
+  LayoutUpdateCommand,
   RelationshipCreateCommand,
   RelationshipDeleteCommand,
   RelationshipUpdateCommand,
@@ -162,6 +165,8 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
     'domain.delete',
     (c, w) => deleteEntry('domain', c as DomainDeleteCommand, w),
   ],
+  ['layout.placeNodes', (c, w) => placeNodes(c as LayoutPlaceNodesCommand, w)],
+  ['layout.update', (c, w) => updateLayout(c as LayoutUpdateCommand, w)],
 ]);
 
 /** The handler of a kind, or `undefined` for a kind without one. */

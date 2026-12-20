@@ -18,12 +18,46 @@ import {
   InitialPaths,
   listReservedFiles,
   newItemFile,
+  newLayoutPath,
   pathKey,
   pathKeys,
   reservedPaths,
 } from './paths.js';
 import type { CommandResult } from './types.js';
 import { writeChanges } from './write-changes.js';
+
+describe('새 배치 파일의 경로 (F10 FR-02, appendix B)', () => {
+  test('layouts/<name>.json under the model folder, else the first free _2, _3, …', () => {
+    expect(newLayoutPath('', 'sales', () => false)).toBe('layouts/sales.json');
+    expect(newLayoutPath('billing', '_model', () => false)).toBe(
+      'billing/layouts/_model.json',
+    );
+    const asked: string[] = [];
+    const taken = new Set(['layouts/sales.json', 'layouts/sales_2.json']);
+    expect(
+      newLayoutPath('', 'sales', (path) => {
+        asked.push(path);
+        return taken.has(path);
+      }),
+    ).toBe('layouts/sales_3.json');
+    expect(asked).toEqual([
+      'layouts/sales.json',
+      'layouts/sales_2.json',
+      'layouts/sales_3.json',
+    ]);
+  });
+
+  test('with a memory, the suffixes of a name start after the last one chosen; the name itself is asked first', () => {
+    const memory = new Map<string, number>();
+    const taken = new Set(['layouts/p.json']);
+    const has = (path: string) => taken.has(path);
+    expect(newLayoutPath('', 'p', has, memory)).toBe('layouts/p_2.json');
+    expect(newLayoutPath('', 'p', has, memory)).toBe('layouts/p_3.json');
+    expect(newLayoutPath('', 'q', has, memory)).toBe('layouts/q.json');
+    taken.delete('layouts/p.json');
+    expect(newLayoutPath('', 'p', has, memory)).toBe('layouts/p.json');
+  });
+});
 
 describe('새 파일 경로: 비교 키', () => {
   test('letter case, NFC and NFD, full and half width give one key', () => {
@@ -428,7 +462,7 @@ describe('새 파일 경로', () => {
       return { fs: { ...fs, list }, list };
     };
 
-    test('everything directly under entities/, subject-areas/, relationships/ and subtypes/: model files, folders, broken files (F04 FR-01)', async () => {
+    test('everything directly under entities/, subject-areas/, relationships/, subtypes/ and layouts/: model files, folders, broken files (F04 FR-01, F10 FR-02)', async () => {
       const { fs, list } = counting(
         createMemoryFileSystem({
           'model.yaml': 'formatVersion: "0.1"\nid: m\nname: M\n',
@@ -446,17 +480,19 @@ describe('새 파일 경로', () => {
         'entities/a.yaml',
         'entities/b.yaml',
         'entities/c.yaml',
+        'layouts/main.json',
         'relationships/q.yaml',
         'relationships/r.yaml',
         'subject-areas/s.yaml',
         'subtypes/t.yaml',
       ]);
-      expect(list).toHaveBeenCalledTimes(4);
+      expect(list).toHaveBeenCalledTimes(5);
       expect(list.mock.calls).toEqual([
         ['entities'],
         ['subject-areas'],
         ['relationships'],
         ['subtypes'],
+        ['layouts'],
       ]);
     });
 
@@ -478,6 +514,7 @@ describe('새 파일 경로', () => {
         ['billing/subject-areas'],
         ['billing/relationships'],
         ['billing/subtypes'],
+        ['billing/layouts'],
       ]);
     });
 
@@ -499,6 +536,7 @@ describe('새 파일 경로', () => {
         'entities/B.yaml',
         'entities/a.yaml',
         'entities/b.yaml',
+        'layouts/z.yaml',
         'relationships/z.yaml',
         'subject-areas/z.yaml',
         'subtypes/z.yaml',

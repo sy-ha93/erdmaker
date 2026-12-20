@@ -109,7 +109,7 @@ interface RememberedState {
 }
 ```
 
-`display[tab].names`는 사용자의 전환과 드러내기(FR-14의 2번)가 똑같이 바꾼다. `version`이 다르거나 모양이 틀리면 버리고 처음부터다. IndexedDB를 못 쓰면(거부) 기억 없이 돈다(오류를 띄우지 않는다).
+`display[tab].names`는 사용자의 전환과 드러내기(FR-14의 2번)가 똑같이 바꾼다. **F10부터 `display`는 쓰지도 읽지도 않는다**(읽어도 무시한다. 버전 1 그대로이고 그 키는 없어도 맞는 모양이다). 탭의 표시 설정은 배치 파일의 `display`와 이 창의 덮어쓰기로 정한다([F10 스펙](./canvas-edit-entity.md) FR-12). `version`이 다르거나 모양이 틀리면 버리고 처음부터다. IndexedDB를 못 쓰면(거부) 기억 없이 돈다(오류를 띄우지 않는다).
 
 ## D. `data-testid` (FR-10~16, AC-25)
 
@@ -122,7 +122,7 @@ interface RememberedState {
 | 틀          | `app-shell`, `top-bar`, `left-panel`, `canvas-region`, `right-panel`, `right-panel-resizer`                                                                          | 구성요소                                                                                                                                                                       |                                                                                          |
 | 상단 바     | `model-select`, `model-name`, `folder-name`, `open-other-folder`                                                                                                     | 구성요소(`model-select`는 모델이 둘 이상, `model-name`은 하나일 때)                                                                                                            | F14: 브랜치 표시가 `folder-name` 뒤                                                      |
 | 상단 바     | `names-logical`, `names-physical`, `level-entity`, `level-key`, `level-attribute`                                                                                    | 구성요소                                                                                                                                                                       | F11: 표기법 전환이 그 뒤                                                                 |
-| 상단 바     | `focus-search`, `fit-view`, `issues-button`, `sync-status`                                                                                                           | 구성요소                                                                                                                                                                       | F12: 자동 배치가 `fit-view` 뒤. F14: 비교. F10: `sync-status`가 "파일에 저장됨"을 겸한다 |
+| 상단 바     | `focus-search`, `fit-view`, `issues-button`, `sync-status`                                                                                                           | 구성요소                                                                                                                                                                       | F12: 자동 배치가 `fit-view` 뒤. F14: 비교. F10: `sync-status`가 "파일에 저장됨"을 겸한다(F10이 했다) |
 | 알림        | `notice-<종류>`, `notice-<종류>-close`, `notice-<종류>-action`. 종류: `dictionary`, `notation`, `reload-error`, `folder-lost`, `model-moved`, `url`                  | 구성요소(종류마다 그 띠를 띄운 상태. `-action`은 버튼이 있는 `dictionary`와 `folder-lost`("다시 열기")에만. `folder-lost`의 "폴더 열기"에는 `data-testid`가 없다)              |                                                                                          |
 | 왼쪽        | `schema-filter`                                                                                                                                                      | 구성요소(스키마가 둘인 모델. 예제에서는 없음을 본다)                                                                                                                           | F13·F14: 패널 맨 위에 탭 줄                                                              |
 | 왼쪽        | `tree`, `tree-all`, `tree-group-<id>`, `tree-group-none`, `tree-area-<id>`, `tree-area-<id>-count`                                                                   | 구성요소(`tree-group-none`은 묶음 없는 주제영역이 있는 모델)                                                                                                                   |                                                                                          |
@@ -304,7 +304,7 @@ interface ErdDebug {
 
 서브타입 노드(`kind: 'subtype'`): `id`는 `subtype:<서브타입 id>`(엔터티와 같은 ID여도 겹치지 않는다. React Flow의 노드 ID도 같다), `x = cx − 14`, `y = cy − 14`, `width` 28, `height` 36(부록 E.6의 28 × 36), `title`은 판별 속성의 보이는 이름(판별 속성이 없으면 `''`, 그 속성을 찾지 못하면 그 ID), `rows`는 비어 있다. 서브타입 선의 엣지 `id`와 `data-testid`(`subtype-<id>`, `subtype-link-…`)는 접두 없이 그대로다.
 
-F10이 더할 것: `execute(command)`, `undo()`, `redo()`, `commands()`(실행한 명령의 기록). F14가 더할 것: 변경안과 비교의 상태. 이름과 뜻을 바꾸지 않고 더하기만 한다.
+F10이 더한 것: `execute(command)`, `undo()`, `redo()`, `commands()`(실행한 명령의 기록)와 `state().edit`([F10 스펙](./canvas-edit-entity.md) 부록 F). F14가 더할 것: 변경안과 비교의 상태. 이름과 뜻을 바꾸지 않고 더하기만 한다.
 
 ## G. E2E
 

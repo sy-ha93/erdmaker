@@ -1,7 +1,15 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { change, openApp, renderWith, tearDownApps } from '../testing/app';
+import type { Harness } from '../testing/controller';
+import { newEntityBatch } from '../view/edit-commands';
 import { Shell } from './Shell';
 import { TabBar } from './TabBar';
 
@@ -110,5 +118,175 @@ describe('탭 줄', () => {
     expect(tabIds()).toEqual(['tab-area-catalog']);
     change(() => h.store.getState().openTab('*'));
     expect(tabIds()).toEqual(['tab-area-catalog', 'tab-all']);
+  });
+});
+
+describe('엔터티 추가 (F10 FR-09, AC-20·22·23, 4.03)', () => {
+  const fields = { id: 'delivery', name: '배송', physicalName: 'DELIVERY' };
+  const add = () => screen.getByTestId('add-entity');
+
+  /** Clicks within act, letting the edit settle. */
+  async function clickIn(h: Harness, element: HTMLElement) {
+    await act(async () => {
+      fireEvent.click(element);
+      await Promise.resolve();
+    });
+    await act(() => h.settle());
+  }
+
+  test('add-entity ends the tab row, outside the tablist, named 엔터티 추가', async () => {
+    const h = await openApp();
+    renderWith(h, <TabBar />);
+    const list = screen.getByTestId('tab-bar');
+    expect(list.contains(add())).toBe(false);
+    expect(
+      list.compareDocumentPosition(add()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(add().tagName).toBe('BUTTON');
+    expect(add().textContent).toBe('엔터티 추가');
+    expect(add().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  test('aria-disabled while the model cannot be edited (decision 25); its click opens nothing', async () => {
+    const denied = await openApp(undefined, { writeAccess: 'denied' });
+    const asking = await openApp();
+    change(() => asking.store.setState({ dialog: { kind: 'unsaved' } }));
+    for (const h of [denied, asking]) {
+      const { unmount } = renderWith(h, <TabBar />);
+      expect(add().getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(add());
+      expect(h.store.getState().newEntity).toBeNull();
+      unmount();
+    }
+  });
+
+  test('a click opens the form on the attributes tab and keeps the chosen entity (FR-09)', async () => {
+    const h = await openApp();
+    renderWith(h, <Shell />);
+    change(() => {
+      h.store.getState().revealEntity('order');
+      h.store.getState().setRightTab('issues');
+    });
+    fireEvent.click(add());
+    expect(h.store.getState().rightTab).toBe('attributes');
+    expect(screen.getByTestId('new-entity-form')).toBeTruthy();
+    expect(h.store.getState().selection).toEqual({ entity: 'order' });
+  });
+
+  test("the form's command: the batch of the tab open at the click, its grid pinned at the tab's level", async () => {
+    const h = await openApp();
+    renderWith(h, <TabBar />);
+    change(() => {
+      h.store.getState().openTab('party');
+      h.store.getState().setLevel('entity');
+    });
+    fireEvent.click(add());
+    change(() => h.store.getState().openTab('sales'));
+    const model = h.store.getState().loaded!.model;
+    expect(h.store.getState().newEntity!.make(fields)).toEqual(
+      newEntityBatch(model, 'party', 'entity', null, fields),
+    );
+  });
+
+  test('만들기: the entity is in the tab, revealed past the filter and chosen; the focus goes to attr-add', async () => {
+    const h = await openApp();
+    renderWith(h, <Shell />);
+    change(() => {
+      h.store.getState().openTab('party');
+      h.store.getState().setSchemaFilter('crm');
+    });
+    fireEvent.click(add());
+    fireEvent.change(screen.getByTestId('new-entity-name'), {
+      target: { value: '배송' },
+    });
+    fireEvent.change(screen.getByTestId('new-entity-physical'), {
+      target: { value: 'DELIVERY' },
+    });
+    await clickIn(h, screen.getByTestId('new-entity-create'));
+    const state = h.store.getState();
+    const party = state.loaded!.model.subjectAreas.find(
+      (area) => area.data.id === 'party',
+    )!.data;
+    expect(party.entities).toContain('delivery');
+    expect(state.selection).toEqual({ entity: 'delivery' });
+    expect(state.schemaFilter).toBeUndefined();
+    expect(state.newEntity).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId('attr-add')),
+    );
+  });
+
+  test('단계 4 리뷰 1회차: a dialog that opens as the entity is made keeps the focus; attr-add never takes it (FR-16)', async () => {
+    const h = await openApp();
+    renderWith(h, <Shell />);
+    // The save behind the create meets a file changed outside: the conflict
+    // dialog opens before the form's delayed focus on attr-add runs.
+    const execute = h.store.getState().execute;
+    h.store.setState({
+      execute: async (command) => {
+        const result = await execute(command);
+        h.store.setState({
+          resolveConflict: vi.fn(),
+          dialog: { kind: 'conflict', paths: ['entities/delivery.yaml'] },
+        });
+        return result;
+      },
+    });
+    fireEvent.click(add());
+    fireEvent.change(screen.getByTestId('new-entity-name'), {
+      target: { value: '배송' },
+    });
+    fireEvent.change(screen.getByTestId('new-entity-physical'), {
+      target: { value: 'DELIVERY' },
+    });
+    let attrAddFocused = false;
+    const onFocusIn = (event: FocusEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.getAttribute('data-testid') === 'attr-add'
+      ) {
+        attrAddFocused = true;
+      }
+    };
+    document.addEventListener('focusin', onFocusIn);
+    try {
+      await clickIn(h, screen.getByTestId('new-entity-create'));
+      const dialog = screen.getByTestId('dialog-conflict');
+      // Two frames: the form's requestAnimationFrame has had its turn.
+      for (let frame = 0; frame < 2; frame += 1) {
+        await act(
+          () =>
+            new Promise<void>((done) => requestAnimationFrame(() => done())),
+        );
+      }
+      expect(screen.getByTestId('attr-add')).toBeTruthy();
+      expect(attrAddFocused).toBe(false);
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    } finally {
+      document.removeEventListener('focusin', onFocusIn);
+    }
+  });
+
+  test('a second click while the form is open keeps what was typed, takes the new tab, and puts the focus on the logical name', async () => {
+    const h = await openApp();
+    renderWith(h, <Shell />);
+    fireEvent.click(add());
+    const name = screen.getByTestId('new-entity-name') as HTMLInputElement;
+    fireEvent.change(name, { target: { value: '배송' } });
+    screen.getByTestId('new-entity-cancel').focus();
+    change(() => h.store.getState().openTab('party'));
+    fireEvent.click(add());
+    expect(
+      (screen.getByTestId('new-entity-name') as HTMLInputElement).value,
+    ).toBe('배송');
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByTestId('new-entity-name'),
+      ),
+    );
+    const model = h.store.getState().loaded!.model;
+    expect(h.store.getState().newEntity!.make(fields)).toEqual(
+      newEntityBatch(model, 'party', 'attribute', null, fields),
+    );
   });
 });

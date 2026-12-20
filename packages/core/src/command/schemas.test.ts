@@ -17,7 +17,7 @@ type Schema = Readonly<Record<string, unknown>>;
 
 const COMMON = 'urn:erdmaker:format:0.1:common#/$defs/';
 
-/** The 35 kinds and their fields, as spec appendix A lists them (F03, F04 and F05). */
+/** The 37 kinds and their fields, as spec appendix A lists them (F03, F04, F05 and F10). */
 const APPENDIX_A: Record<
   CommandType,
   { required: string[]; optional: string[]; set?: string[]; unset?: string[] }
@@ -334,6 +334,13 @@ const APPENDIX_A: Record<
     ],
   },
   'domain.delete': { required: ['id'], optional: [] },
+  'layout.placeNodes': { required: ['nodes'], optional: ['subjectArea'] },
+  'layout.update': {
+    required: [],
+    optional: ['subjectArea', 'set', 'unset'],
+    set: ['display'],
+    unset: ['display', 'display.level', 'display.names'],
+  },
   batch: { required: ['commands'], optional: [] },
 };
 
@@ -376,6 +383,8 @@ function formatPosition(
       return field === 'file'
         ? undefined
         : ['dictionary', `/properties/${target}s/items/properties/${name}`];
+    case 'layout':
+      return ['layout', `/properties/${name}`];
     default:
       return undefined;
   }
@@ -435,6 +444,28 @@ function membersSchema(): Schema {
   };
 }
 
+/**
+ * `nodes` of `layout.placeNodes` (F10 appendix A.1): the format's map, one
+ * node or more, a node holding the format's `x` and `y` only.
+ */
+function nodesSchema(): Schema {
+  const node = '/properties/nodes/additionalProperties';
+  return {
+    type: 'object',
+    minProperties: 1,
+    propertyNames: schemaAt('layout', '/properties/nodes/propertyNames'),
+    additionalProperties: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['x', 'y'],
+      properties: {
+        x: schemaAt('layout', `${node}/properties/x`),
+        y: schemaAt('layout', `${node}/properties/y`),
+      },
+    },
+  };
+}
+
 /** The format's rules copied into the command schemas (spec FR-03): every other field is a `$ref` or an ID list. */
 const TRANSCRIBED = new Set([
   'name',
@@ -459,6 +490,7 @@ const TRANSCRIBED = new Set([
   'forbiddenWords',
   'physicalName',
   'category',
+  'display',
 ]);
 
 /**
@@ -545,7 +577,7 @@ function refusal(input: unknown): string | undefined {
 }
 
 describe('명령 스키마', () => {
-  test('commandSchemas has the 35 kinds of appendix A', () => {
+  test('commandSchemas has the 37 kinds of appendix A', () => {
     expect(Object.keys(commandSchemas).sort()).toEqual([...TYPES].sort());
   });
 
@@ -648,6 +680,9 @@ describe('명령 스키마', () => {
           }
         } else if (field === 'members') {
           expect(schema, `${type} ${pointer}`).toEqual(membersSchema());
+        } else if (type === 'layout.placeNodes' && field === 'nodes') {
+          // One node or more, each with x and y only (F10 FR-03).
+          expect(schema, `${type} ${pointer}`).toEqual(nodesSchema());
         } else if (
           DICTIONARY_KINDS.has(type) &&
           (field === 'synonyms' || field === 'forbiddenWords')
@@ -815,6 +850,8 @@ describe('명령 스키마', () => {
         'key.kind',
         'key.name',
         'key.physical',
+        'layout.display',
+        'layout.nodes',
         'relationship.cardinality',
         'relationship.definition',
         'relationship.kind',
@@ -905,7 +942,7 @@ describe('명령 스키마', () => {
     ).toBe(true);
   });
 
-  test('the samples cover the 35 kinds and each passes its schema', () => {
+  test('the samples cover the 37 kinds and each passes its schema', () => {
     const kinds = new Set<string>(SAMPLE_COMMANDS.map((s) => s.command.type));
     expect([...kinds].sort()).toEqual([...TYPES].sort());
     const all: Command[] = [];

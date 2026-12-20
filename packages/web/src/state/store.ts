@@ -1,4 +1,4 @@
-import type { Issue, ReadonlyModel } from '@erdmaker/core';
+import type { Command, Issue, ReadonlyModel } from '@erdmaker/core';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   isSupported,
@@ -7,6 +7,16 @@ import {
   type ReadAccess,
 } from '../fs/open';
 import type { WatchKind } from '../fs/watch';
+import {
+  NOT_EDITABLE_MESSAGE,
+  type ConflictChoice,
+  type Dialog,
+  type UnsavedChoice,
+  type EditOrigin,
+  type EditResult,
+  type EditState,
+  type Toast,
+} from './edit';
 import type { Level, Names, TabDisplay } from './memory';
 import { closeNotice, type Notice, type NoticeKind } from './notices';
 import {
@@ -16,7 +26,7 @@ import {
   type RevealOptions,
 } from './reveal';
 import { own, withOwn } from './own';
-import { layoutDisplay } from './tabs';
+import { layoutDisplay, tabDisplay } from './tabs';
 
 /** Which screen the app is on (FR-08). */
 export type Status =
@@ -33,6 +43,31 @@ export const RIGHT_PANEL_MAX = 720;
 /** A right panel width kept within its bounds (P-44). */
 export const clampPanelWidth = (width: number): number =>
   Math.min(RIGHT_PANEL_MAX, Math.max(RIGHT_PANEL_MIN, Math.round(width)));
+
+/** The left panel's width (FR-10, Design System). */
+export const LEFT_PANEL_WIDTH = 300;
+/** The narrowest the canvas region gets beside the panels (F10 단계 4 리뷰 3회차). */
+export const CANVAS_MIN_WIDTH = 360;
+/** The right panel's left border, outside its width (`.right-panel`). */
+const RIGHT_PANEL_BORDER = 1;
+
+/**
+ * The widest the right panel is drawn in a window `windowWidth` wide: 720,
+ * or less so the canvas keeps `CANVAS_MIN_WIDTH` beside the left panel and
+ * the right one's border, but never under 320. The
+ * remembered width is not changed by it; it is cut when drawn (P-44).
+ */
+export const rightPanelMaxFor = (windowWidth: number): number =>
+  Math.max(
+    RIGHT_PANEL_MIN,
+    Math.min(
+      RIGHT_PANEL_MAX,
+      Math.floor(windowWidth) -
+        LEFT_PANEL_WIDTH -
+        CANVAS_MIN_WIDTH -
+        RIGHT_PANEL_BORDER,
+    ),
+  );
 
 /**
  * A remembered picked folder the start screen offers to open again (FR-03
@@ -64,10 +99,50 @@ export interface AppActions {
   reopenLost(): Promise<void>;
   /** Reads the opened folder again, as one watch signal (P-41 "다시 읽기"). */
   reread(): Promise<void>;
+  /**
+   * Runs a command on the model (F10 FR-04). Call it within the user's
+   * action: a write permission still to be asked leaves before any await.
+   * Settles once the command ran and the state changed, not the write.
+   */
+  execute(command: unknown, origin?: EditOrigin): Promise<EditResult>;
+  /** Undoes the last command, the same way (F10 FR-08). */
+  undo(origin?: EditOrigin): Promise<EditResult>;
+  /** Redoes the last undone command, the same way (F10 FR-08). */
+  redo(origin?: EditOrigin): Promise<EditResult>;
+  /** "다시 시도" after a failed write; asks for a lost write permission within the click (F10 FR-05). */
+  retrySave(): Promise<void>;
+  /** The conflict dialog's choice: "밖의 것 받기" or "내 편집으로 덮어쓰기" (F10 FR-07). */
+  resolveConflict(choice: ConflictChoice): void;
+  /** The `dialog-unsaved` choice of a switch: "버리고 옮기기" or "취소" (F10 FR-06). */
+  resolveUnsaved(choice: UnsavedChoice): void;
+  /** Closes the toast (F10 FR-16). */
+  closeToast(): void;
+  /**
+   * Shows a refusal the screen found itself as the toast (F10 FR-04: a
+   * draft whose target an outside change, an undo or MCP took away).
+   */
+  refuse(message: string): void;
 }
 
 /** The right panel's tabs (FR-15). */
 export type RightTab = 'attributes' | 'issues';
+
+/** What the new entity form gives the command maker (F10 FR-09, appendix C.1). */
+export interface NewEntityFields {
+  id: string;
+  name: string;
+  /** Blank: no physical name. */
+  physicalName: string;
+}
+
+/**
+ * The open new entity form (F10 FR-09): `make` turns its fields into the
+ * create command when 만들기 is pressed (the opener knows the tab, the
+ * place and the grid).
+ */
+export interface NewEntityRequest {
+  make(fields: NewEntityFields): Command;
+}
 
 /** The app's state: what appendix F's `state()` sums up, and the screens'. */
 export interface AppState extends AppActions {
@@ -80,8 +155,12 @@ export interface AppState extends AppActions {
   loaded: LoadedModel | null;
   tabs: string[];
   activeTab: string | null;
-  /** Each open tab's names and level (decision 17). */
-  display: Record<string, Required<TabDisplay>>;
+  /**
+   * This window's overrides of a tab's names and level, by tab (F10 FR-12):
+   * not remembered, gone when another model or folder opens. A tab shows
+   * its layout's `display` under its override (`tabDisplay`).
+   */
+  display: Record<string, TabDisplay>;
   selection: { entity: string; attribute?: string } | null;
   /** The entity the canvas is asked to center on (FR-14 4번), or `null`. */
   focus: Focus | null;
@@ -112,6 +191,19 @@ export interface AppState extends AppActions {
   exampleError: string | null;
   /** A drag with files is over the window. */
   dragging: boolean;
+  /** The edit session (F10 appendix F). */
+  edit: EditState;
+  /** The dialog asking the user, or `null` (F10 FR-16). */
+  dialog: Dialog | null;
+  /** The last refusal's toast, or `null` (F10 decision 24). */
+  toast: Toast | null;
+  /** The new entity form in the right panel, or `null` (F10 FR-09). */
+  newEntity: NewEntityRequest | null;
+  /**
+   * The entity the delete dialog asks about, or `null` (F10 FR-10). Not a
+   * `dialog`: those stop edits (decision 25), and this one's choice is one.
+   */
+  deleting: string | null;
 
   /**
    * Asks for read permission on the remembered folder and opens it when
@@ -139,6 +231,14 @@ export interface AppState extends AppActions {
   setZoom(zoom: number, tier: AppState['tier']): void;
   /** Sets the right panel's width, kept within 320~720 (FR-10). */
   setRightPanelWidth(width: number): void;
+  /** Opens the new entity form on the attributes tab; the selection stays (F10 FR-09). */
+  openNewEntity(make: NewEntityRequest['make']): void;
+  /** Closes the new entity form: the chosen entity shows again. */
+  closeNewEntity(): void;
+  /** Opens the delete dialog for an entity (the entity form's 지우기, the canvas's Delete; F10 FR-10). */
+  askDelete(entity: string): void;
+  /** Closes the delete dialog. */
+  closeDelete(): void;
 }
 
 export type AppStore = StoreApi<AppState>;
@@ -150,35 +250,86 @@ export interface AppStoreDeps {
     isSupported(win: HostWindow): boolean;
     requestReadAccess(handle: FileSystemHandle): Promise<ReadAccess>;
   };
-  /** Opens a folder whose read permission was just granted. */
-  onFolderGranted?: (handle: FileSystemDirectoryHandle) => void;
+  /**
+   * Opens a folder whose read permission was just granted; `asked` is its
+   * place among the leaves, taken when the user clicked (F10 FR-06).
+   */
+  onFolderGranted?: (handle: FileSystemDirectoryHandle, asked?: number) => void;
+  /** Takes a place among the leaves (F10 FR-06); by default none. */
+  askLeave?: () => number | undefined;
   /** The controller's work; by default nothing happens. */
   actions?: Partial<AppActions>;
   /** Told when the user closes a notice. */
   onNoticeClosed?: (kind: NoticeKind) => void;
+  /**
+   * Saves a tab's names or level into its layout (F10 FR-12): `true` when a
+   * command changed it. Not given, or `false`, keeps it in this window only.
+   */
+  saveDisplay?: (tab: string, change: TabDisplay) => boolean;
 }
 
 const nothing = () => Promise.resolve();
 
+const NOT_EDITABLE: EditResult = {
+  ok: false,
+  code: 'not-editable',
+  message: NOT_EDITABLE_MESSAGE,
+};
+const notEditable = () => Promise.resolve(NOT_EDITABLE);
+
+/** The edit state of an app with no folder open. */
+export const NO_EDIT: EditState = {
+  permission: 'none',
+  save: 'idle',
+  pending: false,
+  canUndo: false,
+  canRedo: false,
+};
+
 export function createAppStore(deps: AppStoreDeps): AppStore {
   const files = deps.files ?? { isSupported, requestReadAccess };
   const onFolderGranted = deps.onFolderGranted ?? (() => undefined);
+  const askLeave = deps.askLeave ?? (() => undefined);
   const actions = deps.actions ?? {};
   // A permission request under way; a second click waits for its answer.
   let reopening = false;
   return createStore<AppState>()((set, get) => {
-    const setDisplay = (change: TabDisplay) => {
-      const { activeTab, display } = get();
+    /**
+     * The segments (F10 FR-12): the value chosen again does nothing; one
+     * saved into the layout leaves the override of its axis only; else it
+     * is this window's override.
+     */
+    const setDisplay = (
+      change:
+        | Required<Pick<TabDisplay, 'names'>>
+        | Required<Pick<TabDisplay, 'level'>>,
+    ) => {
+      const { activeTab, display, loaded } = get();
       if (activeTab === null) return;
-      const next = {
-        ...(own(display, activeTab) ??
-          layoutDisplay(get().loaded?.model, activeTab)),
-        ...change,
-      };
+      const override = own(display, activeTab);
+      const axis = 'names' in change ? 'names' : 'level';
+      const value = 'names' in change ? change.names : change.level;
+      if (tabDisplay(loaded?.model, activeTab, override)[axis] === value)
+        return;
+      let next: TabDisplay = { ...override, ...change };
+      if (
+        layoutDisplay(loaded?.model, activeTab)[axis] === value ||
+        deps.saveDisplay?.(activeTab, change) === true
+      ) {
+        // The layout says it now: the override of that axis goes.
+        next = { ...override };
+        delete next[axis];
+      }
+      const kept = { ...get().display };
+      delete kept[activeTab];
+      const shown = tabDisplay(get().loaded?.model, activeTab, next);
       set({
-        display: withOwn(display, activeTab, next),
-        names: next.names,
-        level: next.level,
+        display:
+          Object.keys(next).length === 0
+            ? kept
+            : withOwn(kept, activeTab, next),
+        names: shown.names,
+        level: shown.level,
       });
       keepSelection();
     };
@@ -222,6 +373,11 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       dropRefused: false,
       exampleError: null,
       dragging: false,
+      edit: NO_EDIT,
+      dialog: null,
+      toast: null,
+      newEntity: null,
+      deleting: null,
 
       openFolder: actions.openFolder ?? nothing,
       openExample: actions.openExample ?? nothing,
@@ -229,32 +385,51 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       selectModel: actions.selectModel ?? nothing,
       reopenLost: actions.reopenLost ?? nothing,
       reread: actions.reread ?? nothing,
+      execute: actions.execute ?? notEditable,
+      undo: actions.undo ?? notEditable,
+      redo: actions.redo ?? notEditable,
+      retrySave: actions.retrySave ?? nothing,
+      resolveConflict: actions.resolveConflict ?? (() => undefined),
+      resolveUnsaved: actions.resolveUnsaved ?? (() => undefined),
+      closeToast:
+        actions.closeToast ??
+        (() => {
+          set({ toast: null });
+        }),
+      refuse: actions.refuse ?? (() => undefined),
 
       async reopenRemembered() {
         const remembered = get().remembered;
         if (remembered === null || reopening) return;
         const folder = get().generation.folder;
         reopening = true;
-        let access: ReadAccess;
+        let asking: Promise<ReadAccess>;
         try {
           // Asked before any await: the click's activation must still hold (AC-09).
-          access = await files.requestReadAccess(remembered.handle);
+          asking = files.requestReadAccess(remembered.handle);
+        } catch (error) {
+          asking = Promise.reject(error);
+        }
+        // Its place among the leaves is the click, not the answer (F10 FR-06).
+        const asked = askLeave();
+        let access: ReadAccess;
+        try {
+          access = await asking;
         } catch {
           // A request the browser refuses outright is a refusal (FR-03).
           access = 'denied';
         } finally {
           reopening = false;
         }
-        // A folder chosen meanwhile is the last choice (decision 28): the answer is dropped.
-        if (
-          get().remembered !== remembered ||
-          get().generation.folder !== folder
-        ) {
-          return;
-        }
         if (access === 'granted') {
-          onFolderGranted(remembered.handle);
-        } else if (access === 'denied') {
+          // Ordered by the ticket alone: a folder asked later wins, whichever came first.
+          onFolderGranted(remembered.handle, asked);
+        } else if (
+          access === 'denied' &&
+          get().remembered === remembered &&
+          get().generation.folder === folder
+        ) {
+          // A folder chosen meanwhile is the last choice (decision 28): the refusal is dropped.
           set({ remembered: { ...remembered, access: 'denied' } });
         }
       },
@@ -270,11 +445,10 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
 
       openTab(tab) {
         const { tabs, display, loaded } = get();
-        const shown = own(display, tab) ?? layoutDisplay(loaded?.model, tab);
+        const shown = tabDisplay(loaded?.model, tab, own(display, tab));
         set({
           tabs: tabs.includes(tab) ? tabs : [...tabs, tab],
           activeTab: tab,
-          display: withOwn(display, tab, shown),
           names: shown.names,
           level: shown.level,
         });
@@ -298,7 +472,8 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
         const model = state.loaded?.model;
         if (model === undefined) return;
         const next = reveal(model, state, entity, options);
-        if (next !== undefined) set(next);
+        // Another entity chosen drops the new entity form unasked (F10 FR-09).
+        if (next !== undefined) set({ ...next, newEntity: null });
       },
 
       setQuery(query) {
@@ -318,7 +493,10 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       },
 
       select(selection) {
-        set({ selection });
+        // Choosing an entity drops the new entity form unasked (F10 FR-09).
+        set(
+          selection === null ? { selection } : { selection, newEntity: null },
+        );
       },
 
       fitView() {
@@ -333,6 +511,22 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       setRightPanelWidth(width) {
         const rightPanelWidth = clampPanelWidth(width);
         if (get().rightPanelWidth !== rightPanelWidth) set({ rightPanelWidth });
+      },
+
+      openNewEntity(make) {
+        set({ newEntity: { make }, rightTab: 'attributes' });
+      },
+
+      closeNewEntity() {
+        if (get().newEntity !== null) set({ newEntity: null });
+      },
+
+      askDelete(deleting) {
+        set({ deleting });
+      },
+
+      closeDelete() {
+        if (get().deleting !== null) set({ deleting: null });
       },
     };
   });

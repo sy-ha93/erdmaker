@@ -22,17 +22,19 @@ export function EmptyTab() {
   if (shown === undefined) return null;
   return (
     <div className="state-screen overlay" data-testid="canvas-empty">
-      <p>이 주제영역에 보일 엔터티가 없다</p>
-      {shown.byFilter && (
-        <button
-          type="button"
-          className="button"
-          data-testid="clear-filter"
-          onClick={() => setSchemaFilter(undefined)}
-        >
-          필터 풀기
-        </button>
-      )}
+      <div className="card state-card">
+        <p className="state-title">이 주제영역에 보일 엔터티가 없다</p>
+        {shown.byFilter && (
+          <button
+            type="button"
+            className="button"
+            data-testid="clear-filter"
+            onClick={() => setSchemaFilter(undefined)}
+          >
+            필터 풀기
+          </button>
+        )}
+      </div>
     </div>
   );
 }

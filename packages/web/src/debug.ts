@@ -1,5 +1,6 @@
 import type { Issue, ReadonlyModel } from '@erdmaker/core';
 import type { Controller } from './state/controller';
+import type { CommandLogEntry, EditResult, EditState } from './state/edit';
 import type { AppState } from './state/store';
 import { buildView, publicView } from './view/view';
 
@@ -23,6 +24,8 @@ export interface ErdState {
   reloads: number;
   issues: { errors: number; warnings: number };
   notices: string[];
+  /** The edit session (F10 appendix F). */
+  edit: EditState;
 }
 
 /** Appendix F's `view()`: what the canvas was given for the open tab. */
@@ -62,11 +65,26 @@ export interface ErdDebug {
   view(): ErdView;
   whenIdle(): Promise<void>;
   openOpfsFolder(name: string): Promise<void>;
+  /** Runs a command as `debug` (F10 FR-18); settles once the state changed, not the write. */
+  execute(command: unknown): Promise<EditResult>;
+  undo(): Promise<EditResult>;
+  redo(): Promise<EditResult>;
+  /** The command log, oldest first, as a frozen copy. */
+  commands(): readonly CommandLogEntry[];
 }
 
-/** Freezes `value` and everything in it. */
+/**
+ * Freezes `value` and everything in it. A typed array with elements cannot
+ * be frozen (`Object.freeze` throws): one a logged command held is left as
+ * the copy it is (FR-18: a caller's change still never reaches the app).
+ */
 function deepFreeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    !ArrayBuffer.isView(value) &&
+    !Object.isFrozen(value)
+  ) {
     Object.freeze(value);
     for (const item of Object.values(value)) deepFreeze(item);
   }
@@ -97,6 +115,7 @@ export function summarize(state: AppState): ErdState {
     reloads: state.reloads,
     issues: state.issues,
     notices: state.notices.map((notice) => notice.kind),
+    edit: state.edit,
   };
 }
 
@@ -126,6 +145,10 @@ export function createDebug(controller: Controller): ErdDebug {
     view: () => frozenCopy(viewOf(store.getState())),
     whenIdle: () => controller.whenIdle(),
     openOpfsFolder: (name: string) => controller.openOpfsFolder(name),
+    execute: (command: unknown) => store.getState().execute(command, 'debug'),
+    undo: () => store.getState().undo('debug'),
+    redo: () => store.getState().redo('debug'),
+    commands: () => frozenCopy(controller.commands()),
   });
 }
 

@@ -1,4 +1,5 @@
 import { Panel } from '@xyflow/react';
+import { MinusIcon, PlusIcon } from '../icons';
 
 /** The two zoom buttons in the canvas's upper right, so the keyboard can zoom too (FR-14). */
 export function ZoomButtons({
@@ -18,7 +19,7 @@ export function ZoomButtons({
         title="확대"
         onClick={onZoomIn}
       >
-        +
+        <PlusIcon />
       </button>
       <button
         type="button"
@@ -28,7 +29,7 @@ export function ZoomButtons({
         title="축소"
         onClick={onZoomOut}
       >
-        −
+        <MinusIcon />
       </button>
     </Panel>
   );

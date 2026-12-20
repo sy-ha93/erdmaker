@@ -3,7 +3,7 @@ import { tabDraws, type SchemaFilter } from '../view/filter';
 import { areasInTreeOrder } from '../view/tree';
 import type { Names, TabDisplay } from './memory';
 import { own, withOwn } from './own';
-import { ALL_TAB, isTab, layoutDisplay } from './tabs';
+import { ALL_TAB, isTab, tabDisplay } from './tabs';
 
 /** What the canvas is asked to center on, and at which zoom (FR-14 4번; stage 7 takes it). */
 export interface Focus {
@@ -17,7 +17,8 @@ export interface Focus {
 export interface RevealView {
   tabs: string[];
   activeTab: string | null;
-  display: Record<string, Required<TabDisplay>>;
+  /** The window's overrides by tab (F10 FR-12). */
+  display: Record<string, TabDisplay>;
   names: Names;
   level: Required<TabDisplay>['level'];
   schemaFilter: SchemaFilter;
@@ -58,7 +59,7 @@ export function reveal(
   const tabNames = (tab: string) =>
     namesFor(
       target.scope,
-      (own(view.display, tab) ?? layoutDisplay(model, tab)).names,
+      tabDisplay(model, tab, own(view.display, tab)).names,
     );
   // "가진다": a box or a ghost of the tab, the filter aside, the names turned (1번).
   const has = (tab: string | null | undefined): tab is string =>
@@ -76,10 +77,14 @@ export function reveal(
   }
 
   const names = tabNames(tab);
-  const shown = {
-    ...(own(view.display, tab) ?? layoutDisplay(model, tab)),
-    names,
-  };
+  const override = own(view.display, tab);
+  const before = tabDisplay(model, tab, override);
+  const shown = { ...before, names };
+  // A turn of the names is this window's only: it is never saved (F10 FR-12).
+  const display =
+    names === before.names
+      ? view.display
+      : withOwn<TabDisplay>(view.display, tab, { ...override, names });
   const schemaFilter =
     view.schemaFilter !== undefined &&
     !tabDraws(model, tab, names, view.schemaFilter, entity)
@@ -92,7 +97,7 @@ export function reveal(
   return {
     tabs: view.tabs.includes(tab) ? view.tabs : [...view.tabs, tab],
     activeTab: tab,
-    display: withOwn(view.display, tab, shown),
+    display,
     names: shown.names,
     level: shown.level,
     schemaFilter,

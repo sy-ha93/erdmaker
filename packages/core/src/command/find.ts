@@ -51,6 +51,33 @@ export function findSubjectArea(working: Working, id: string): Found {
   );
 }
 
+/** How a layout command's refusals name its layout (F10 appendix A.3). */
+export const layoutTarget = (area: string | undefined): string =>
+  area === undefined ? 'the whole model' : `subject area "${area}"`;
+
+/** The one layout of a subject area or of the whole model, if any. */
+export type FoundLayout = { ok: true; position: number | undefined } | Refusal;
+
+/**
+ * The layout of the subject area `area`, or of the whole model when
+ * `undefined` (F10 FR-01, decision 2): none is no refusal, two or more are
+ * `ambiguous-target`. The subject area itself is looked up before.
+ */
+export function findLayout(
+  working: Working,
+  area: string | undefined,
+): FoundLayout {
+  const positions = working.layoutPositions(area);
+  if (positions.length > 1) {
+    return {
+      ok: false,
+      code: 'ambiguous-target',
+      message: `layout of ${layoutTarget(area)} is not unique in the model`,
+    };
+  }
+  return { ok: true, position: positions[0] };
+}
+
 /** The attribute or key with this id in the entity at `entity` (id `entityId`). */
 export function findMember(
   working: Working,

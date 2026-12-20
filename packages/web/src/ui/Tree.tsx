@@ -1,6 +1,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { ALL_TAB } from '../state/tabs';
 import { treeOf, type TreeGroup } from '../view/tree';
+import { ChevronDownIcon, ChevronRightIcon } from './icons';
 import { useApp } from './store-context';
 
 /** Enter and Space act as a click on a tree row. */
@@ -74,7 +75,7 @@ function Group({
     >
       <div className="tree-row tree-group-head" onClick={toggle}>
         <span className="tree-caret" aria-hidden="true">
-          {open ? '▾' : '▸'}
+          {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
         </span>
         <span className="tree-name">{group.name}</span>
       </div>

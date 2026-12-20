@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { change, openApp, renderWith, tearDownApps } from '../testing/app';
 import { App } from './App';
 import { Shell } from './Shell';
+import { DEFAULT_WINDOW_WIDTH, setWindowWidth } from '../testing/viewport';
 
 // Component tests do not draw the canvas (plan 2장 5).
 vi.mock('./canvas/Canvas', () => ({
@@ -10,6 +11,7 @@ vi.mock('./canvas/Canvas', () => ({
 }));
 
 afterEach(tearDownApps);
+afterEach(() => setWindowWidth(DEFAULT_WINDOW_WIDTH));
 
 describe('화면 틀', () => {
   test('an opened folder shows the four regions', async () => {
@@ -53,6 +55,9 @@ describe('화면 틀', () => {
   });
 
   test('the right panel is as wide as the state says (420 by default)', async () => {
+    // A window wide enough for 500 beside the left panel and a 360px canvas
+    // (happy-dom's 1024px draws at most 363: F10 단계 4 리뷰 3회차).
+    setWindowWidth(1440);
     const h = await openApp();
     renderWith(h, <Shell />);
     expect(screen.getByTestId('right-panel').style.width).toBe('420px');
@@ -71,7 +76,7 @@ describe('화면 틀', () => {
     change(() => h.store.setState({ status: 'model-error' }));
     expect(screen.queryByTestId('tab-bar')).toBeNull();
     expect(screen.queryByTestId('canvas-stub')).toBeNull();
-    expect(region.textContent).toBe('모델을 읽지 못했다');
+    expect(region.textContent).toBe('모델을 읽지 못했습니다');
   });
 
   test('the start screen has no frame', async () => {

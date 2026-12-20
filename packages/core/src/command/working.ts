@@ -8,6 +8,7 @@ import type {
   ReadonlyModel,
   SubjectAreaData,
 } from '../model/types.js';
+import { field as ownValue } from '../validate/plain.js';
 import {
   type DictionaryKind,
   editableList,
@@ -17,10 +18,12 @@ import {
 import type { IdSpace, Physical, SuffixMemory } from './ids.js';
 import {
   dictionaryFileProblem,
+  dictionaryFolderOf,
   fileSpace,
   type InitialPaths,
   newDictionaryPath,
   newItemFile,
+  newLayoutPath,
   type NewItemFolder,
   pathKey,
 } from './paths.js';
@@ -76,10 +79,90 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Whether `record` has no own enumerable key; looks at one key at most. */
+/** The layout data that belongs to no target: see `layoutArea`. */
+const NO_AREA: unique symbol = Symbol('no area');
+
+/**
+ * The `subjectArea` of layout data as the validator reads it (an own data
+ * property), `undefined` when it has none, or `NO_AREA` when the data is not
+ * an object or the property is an accessor, so no getter is ever run.
+ * Inherited properties are not own, so they count as none.
+ */
+function layoutArea(data: unknown): unknown {
+  if (!isRecord(data)) return NO_AREA;
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(data, 'subjectArea');
+    if (descriptor === undefined) return undefined;
+    return 'value' in descriptor ? descriptor.value : NO_AREA;
+  } catch {
+    return NO_AREA;
+  }
+}
+
+/**
+ * The own data property `key` of layout data, as the validator's `field`
+ * reads it, or `undefined` when the data is not an object (an array
+ * included: its keys other than the indexes are not written to the file),
+ * so the cascades pass over such a layout as `layoutArea` does.
+ */
+function layoutField(data: unknown, key: string): unknown {
+  return isRecord(data) ? ownValue(data, key) : undefined;
+}
+
+/**
+ * Sets the own data property `key` of `record` to `value`, also when it is
+ * an accessor (kept by `copyOwn`) or `__proto__`.
+ */
+export function setOwn(record: object, key: string, value: unknown): void {
+  Object.defineProperty(record, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/**
+ * A shallow copy of `record` that runs no getter and loses no own key: every
+ * own key (string or symbol, enumerable or not, as the validator's `field`
+ * reads a non-enumerable one too) keeps its enumerability; a data property
+ * becomes writable and configurable, an accessor stays an accessor
+ * (configurable, so the copy can drop or replace it). `{ ...record }` would
+ * run an enumerable getter and drop every non-enumerable key.
+ */
+export function copyOwn(record: object): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of Reflect.ownKeys(record)) {
+    const descriptor = Reflect.getOwnPropertyDescriptor(record, key)!;
+    Object.defineProperty(
+      out,
+      key,
+      'value' in descriptor
+        ? {
+            value: descriptor.value,
+            writable: true,
+            enumerable: descriptor.enumerable,
+            configurable: true,
+          }
+        : {
+            get: descriptor.get,
+            set: descriptor.set,
+            enumerable: descriptor.enumerable,
+            configurable: true,
+          },
+    );
+  }
+  return out;
+}
+
+/**
+ * Whether `record` has no own string key: an enumerable one ends the look
+ * at the first key; only a record with none looks for non-enumerable ones,
+ * which `copyOwn` keeps and the validator reads.
+ */
 function isEmpty(record: object): boolean {
   for (const key in record) if (Object.hasOwn(record, key)) return false;
-  return true;
+  return Object.getOwnPropertyNames(record).length === 0;
 }
 
 /** A copy of `value` when it is a record; anything else as it is. */
@@ -116,11 +199,17 @@ function copyData(list: ListName, data: unknown): unknown {
       return { ...area, entities: copyList(area.entities) };
     }
     case 'layouts': {
-      const layout = data as DeepReadonly<LayoutData>;
-      const nodes: unknown = layout.nodes;
-      if (!isRecord(nodes)) return { ...layout };
+      // No getter of hand-made data runs and no own key is lost, also when
+      // the data is an array: accessors are kept as they are.
+      if (typeof data !== 'object' || data === null) {
+        return { ...(data as object) };
+      }
+      const layout = copyOwn(data);
+      const nodes = ownValue(data, 'nodes');
+      if (!isRecord(nodes)) return layout;
       noteWork('copy', Object.keys(nodes).length);
-      return { ...layout, nodes: { ...nodes } };
+      layout.nodes = copyOwn(nodes);
+      return layout;
     }
     case 'relationships': {
       const made = { ...(data as object) } as Record<string, unknown>;
@@ -295,6 +384,10 @@ export type NewDictionaryFile =
       file: string;
       folder: string;
     };
+
+/** The file of a new layout (F10 FR-02), or the dictionary folder that would hold it. */
+export type NewLayoutFile =
+  { ok: true; file: string } | { ok: false; file: string; folder: string };
 
 /**
  * Where one link is: a relationship's position, or a subtype's position and
@@ -1503,16 +1596,17 @@ export class Working {
     const cells = this.cells('layouts');
     noteWork('scan', cells.length);
     for (let p = 0; p < cells.length; p += 1) {
-      const item = cells[p];
-      if (!item || (item.data as LayoutData).subjectArea !== area) continue;
+      const data = cells[p]?.data;
+      if (layoutArea(data) !== area) continue;
+      const nodes = layoutField(data, 'nodes');
+      // A layout whose nodes break the schema is kept as it is (as removeNodes does).
+      if (!isRecord(nodes)) continue;
       noteWork('scan', ids.length);
       let holds = false;
-      for (const id of ids) {
-        if (Object.hasOwn((item.data as LayoutData).nodes, id)) holds = true;
-      }
+      for (const id of ids) if (Object.hasOwn(nodes, id)) holds = true;
       if (!holds) continue;
-      const data = this.own<LayoutData>('layouts', p);
-      for (const id of ids) delete data.nodes[id];
+      const owned = this.own<LayoutData>('layouts', p);
+      for (const id of ids) delete owned.nodes[id];
     }
   }
 
@@ -1528,7 +1622,7 @@ export class Working {
     const cells = this.cells('layouts');
     noteWork('scan', cells.length);
     for (let p = 0; p < cells.length; p += 1) {
-      const edges = (cells[p]?.data as LayoutData | undefined)?.edges;
+      const edges = layoutField(cells[p]?.data, 'edges');
       if (!isRecord(edges)) continue;
       noteWork('scan', ids.length);
       let holds = false;
@@ -1538,7 +1632,7 @@ export class Working {
       let owned = data.edges!;
       if (!this.ownedEdges.has(owned)) {
         noteWork('copy', Object.keys(owned).length);
-        owned = { ...owned };
+        owned = copyOwn(owned) as typeof owned;
         data.edges = owned;
         this.ownedEdges.add(owned);
       }
@@ -1552,11 +1646,49 @@ export class Working {
     const cells = this.cells('layouts');
     noteWork('scan', cells.length);
     for (let p = 0; p < cells.length; p += 1) {
-      const item = cells[p];
-      if (item && (item.data as LayoutData).subjectArea === area) {
+      if (layoutArea(cells[p]?.data) === area) {
         this.remove('layouts', p);
       }
     }
+  }
+
+  /**
+   * The positions of the layouts whose `subjectArea` is `area`, or that
+   * have none when `area` is `undefined` (F10 FR-01). A layout whose data
+   * is not an object, or whose `subjectArea` is not an own data property
+   * (a getter, an inherited one), belongs to nothing.
+   */
+  layoutPositions(area: string | undefined): number[] {
+    const cells = this.cells('layouts');
+    noteWork('scan', cells.length);
+    const at: number[] = [];
+    for (let p = 0; p < cells.length; p += 1) {
+      const data = cells[p]?.data;
+      if (layoutArea(data) === area) at.push(p);
+    }
+    return at;
+  }
+
+  /**
+   * The file of a new layout of the subject area `area`, or of the whole
+   * model (F10 FR-02, appendix B): `layouts/<area>.json` or
+   * `layouts/_model.json` under the model folder, else the first free
+   * `_<n>`, whose suffix only grows within this `execute`; or the
+   * dictionary folder holding it, as the message names it.
+   */
+  newLayoutFile(area: string | undefined): NewLayoutFile {
+    const file = newLayoutPath(
+      this.start.dir,
+      area ?? '_model',
+      (path) =>
+        this.isUsedKey(pathKey(path)) ||
+        this.places.initial.otherCase(path) !== undefined,
+      this.suffixes('layouts'),
+    );
+    const folder = dictionaryFolderOf(file, this.places.dictionaryFolders);
+    return folder === undefined
+      ? { ok: true, file }
+      : { ok: false, file, folder };
   }
 
   /** The file of a new item with this id. */
@@ -1661,9 +1793,7 @@ export class Working {
     const cells = this.cells('layouts');
     noteWork('scan', cells.length);
     for (let p = 0; p < cells.length; p += 1) {
-      const item = cells[p];
-      if (!item) continue;
-      const nodes: unknown = (item.data as LayoutData).nodes;
+      const nodes = layoutField(cells[p]?.data, 'nodes');
       // A layout whose nodes break the schema is kept as it is (as D-09 keeps an odd attribute).
       if (!isRecord(nodes) || !Object.hasOwn(nodes, entity)) continue;
       const data = this.own<LayoutData>('layouts', p);

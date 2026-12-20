@@ -1,8 +1,11 @@
 import type { KeyboardEvent } from 'react';
 import type { RightTab } from '../../state/store';
+import { DeleteHost } from '../dialogs/Delete';
 import { useApp } from '../store-context';
+import { useRightPanelWidth } from '../window-width';
 import { AttributesTab } from './AttributesTab';
 import { IssuesTab } from './IssuesTab';
+import { NewEntityForm } from './NewEntityForm';
 import { Resizer } from './Resizer';
 
 const TABS: { tab: RightTab; label: string }[] = [
@@ -10,11 +13,21 @@ const TABS: { tab: RightTab; label: string }[] = [
   { tab: 'issues', label: '검증' },
 ];
 
-/** The right panel (FR-15): the attributes and issues tabs, and its resizer (FR-10). */
+/**
+ * The right panel (FR-15): the attributes and issues tabs, and its resizer
+ * (FR-10). The new entity form takes the attributes tab's place while open
+ * (F10 FR-09); under the issues tab it is hidden, not dropped, so its text,
+ * ID and error are there again on the way back.
+ */
 export function RightPanel() {
-  const width = useApp((state) => state.rightPanelWidth);
+  const { width } = useRightPanelWidth(
+    useApp((state) => state.rightPanelWidth),
+  );
   const rightTab = useApp((state) => state.rightTab);
   const setRightTab = useApp((state) => state.setRightTab);
+  const newEntity = useApp((state) => state.newEntity);
+  const model = useApp((state) => state.loaded?.model);
+  const formOpen = newEntity !== null && model !== undefined;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -59,9 +72,19 @@ export function RightPanel() {
           role="tabpanel"
           aria-labelledby={`panel-tab-${rightTab}`}
         >
-          {rightTab === 'attributes' ? <AttributesTab /> : <IssuesTab />}
+          {formOpen && (
+            <div hidden={rightTab === 'issues'}>
+              <NewEntityForm model={model} make={newEntity.make} />
+            </div>
+          )}
+          {rightTab === 'issues' ? (
+            <IssuesTab />
+          ) : (
+            !formOpen && <AttributesTab />
+          )}
         </div>
       </div>
+      <DeleteHost />
     </aside>
   );
 }

@@ -25,6 +25,7 @@ const useSelected = (id: string) =>
  */
 export const EntityNode = memo(function EntityNode({
   data,
+  dragging,
 }: NodeProps<CanvasNode>) {
   const { node, names } = data;
   const tier = useTier();
@@ -43,6 +44,7 @@ export const EntityNode = memo(function EntityNode({
       className="entity-box"
       data-testid={`node-${node.id}`}
       data-selected={selected}
+      data-dragging={dragging === true ? 'true' : undefined}
       style={style}
     >
       <div className={`entity-head${mono}`} title={node.title}>

@@ -101,6 +101,9 @@
 
 - 주제영역: `id`, `name`, `group`(`areaGroups`의 ID, 없으면 묶음 밖), `order`(묶음 안의 표시 순서, 없거나 같으면 ID 순), `entities`(ID 순 정렬). 엔터티 하나가 여러 주제영역에 들어갈 수 있다.
 - 배치: `subjectArea`(없으면 모델 전체 다이어그램), `display.level`(`entity`/`key`/`attribute`), `display.names`, `nodes`(엔터티 ID → `x`, `y`, `width`, `height`, `color`), `edges`(관계 ID → 붙는 변, 꺾임점). 좌표는 정수다. 노드가 없는 엔터티는 자동 배치한다. 확대 비율과 스크롤 위치는 개인 상태라 저장하지 않는다.
+  - 파일 이름: 로더는 배치 파일의 이름을 보지 않고 `subjectArea`로 배치를 고른다. 도구가 새로 만들 때는 주제영역 배치가 `layouts/<주제영역 ID>.json`, 모델 전체 배치가 `layouts/_model.json`이다(자리가 차 있으면 `_2`, `_3`…. F10 스펙 FR-02).
+  - `height`: 형식은 1 이상의 정수를 받는다. 도구는 쓰지 않고, 있으면 그대로 둔다(화면은 이 값을 보지 않고 표시 수준과 속성으로 높이를 정한다. F10 결정 4).
+  - `display.names`: 형식은 `logical`, `physical`, `both`를 받는다. 화면은 `both`를 `logical`로 보인다(F10 결정 4). 형식을 바꾼 것이 아니라 도구의 동작을 적은 것이다.
 
 ### 사전
 

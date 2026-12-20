@@ -1,9 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { bigModel } from './support/big';
 import { openArea, openExample } from './support/canvas';
-import { openOpfsText } from './support/example';
+import { EXAMPLE, openOpfsText } from './support/example';
 import { erdReady, idleState, whenIdle } from './support/idle';
-import { LOGICAL_ONLY, openLogicalCopy } from './support/logical-copy';
+import {
+  LOGICAL_COPY,
+  LOGICAL_ONLY,
+  openLogicalCopy,
+} from './support/logical-copy';
+import { layoutDisplayIn } from './support/opfs';
 
 /** The `data-testid`s of the search's rows, in order. */
 const resultIds = (page: Page) =>
@@ -38,7 +43,7 @@ async function expectRevealed(
   );
 }
 
-/** A new page with no address: the remembered folder, tab and names. */
+/** A new page with no address: the remembered folder and tab; the names are the layout's (F10 FR-12). */
 async function reopen(page: Page): Promise<void> {
   await page.goto('about:blank');
   await page.goto('/');
@@ -58,6 +63,10 @@ async function physicalCopy(page: Page): Promise<void> {
   await expect.poll(async () => (await idleState(page)).status).toBe('ready');
   await page.getByTestId('names-physical').click();
   await whenIdle(page);
+  // Saved into catalog's layout (F10 FR-12).
+  expect(
+    await layoutDisplayIn(page, LOGICAL_COPY, 'layouts/catalog.json'),
+  ).toEqual({ names: 'physical' });
 }
 
 test.describe('AC-21·AC-28 검색과 목록', () => {
@@ -134,7 +143,7 @@ test.describe('AC-21·AC-28 검색과 목록', () => {
     );
   });
 
-  test('AC-28 (1): the list row of product_tag in logical names turns catalog physical, and it is remembered', async ({
+  test('AC-28 (1): the list row of product_tag in logical names turns catalog physical in this window only (F10 FR-12)', async ({
     page,
   }) => {
     await openExample(page);
@@ -142,9 +151,12 @@ test.describe('AC-21·AC-28 검색과 목록', () => {
     await page.getByTestId('entity-row-product_tag').click();
     await expectRevealed(page, 'product_tag', 'catalog', 'physical');
     await whenIdle(page);
+    expect(await layoutDisplayIn(page, EXAMPLE, 'layouts/catalog.json')).toBe(
+      undefined,
+    );
     await reopen(page);
     expect((await idleState(page)).activeTab).toBe('catalog');
-    expect(await checkedNames(page)).toBe('physical');
+    expect(await checkedNames(page)).toBe('logical');
   });
 
   test('AC-28 (2): the search result of product_tag in logical names does the same', async ({
@@ -156,18 +168,22 @@ test.describe('AC-21·AC-28 검색과 목록', () => {
     await expectRevealed(page, 'product_tag', 'catalog', 'physical');
     await whenIdle(page);
     await reopen(page);
-    expect(await checkedNames(page)).toBe('physical');
+    expect(await checkedNames(page)).toBe('logical');
   });
 
-  test('AC-28 (3): in the copy, the list row of the logical-only entity turns a physical tab logical', async ({
+  test('AC-28 (3): in the copy, the list row of the logical-only entity turns a physical tab logical in this window only', async ({
     page,
   }) => {
     await physicalCopy(page);
     await page.getByTestId(`entity-row-${LOGICAL_ONLY}`).click();
     await expectRevealed(page, LOGICAL_ONLY, 'catalog', 'logical');
     await whenIdle(page);
+    // The turn was this window's; the layout still says physical.
+    expect(
+      await layoutDisplayIn(page, LOGICAL_COPY, 'layouts/catalog.json'),
+    ).toEqual({ names: 'physical' });
     await reopen(page);
-    expect(await checkedNames(page)).toBe('logical');
+    expect(await checkedNames(page)).toBe('physical');
   });
 
   test('AC-28 (4): in the copy, its search result does the same', async ({
@@ -178,8 +194,12 @@ test.describe('AC-21·AC-28 검색과 목록', () => {
     await page.getByTestId(`search-result-entity-${LOGICAL_ONLY}`).click();
     await expectRevealed(page, LOGICAL_ONLY, 'catalog', 'logical');
     await whenIdle(page);
+    // The turn was this window's; the layout still says physical.
+    expect(
+      await layoutDisplayIn(page, LOGICAL_COPY, 'layouts/catalog.json'),
+    ).toEqual({ names: 'physical' });
     await reopen(page);
-    expect(await checkedNames(page)).toBe('logical');
+    expect(await checkedNames(page)).toBe('physical');
   });
 
   test('AC-28 (5): order, of both scopes, keeps the names setting through the list and the search', async ({

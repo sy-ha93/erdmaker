@@ -83,6 +83,33 @@ describe('왼쪽 패널', () => {
     expect(h.store.getState().activeTab).toBe('party');
   });
 
+  test('단계 5 리뷰 1회차: a group’s caret is a Feather chevron (16px, stroke 2, hidden), down when open, right when folded; no ▾ ▸ characters', async () => {
+    const h = await openApp();
+    renderWith(h, <LeftPanel />);
+    const group = screen.getByTestId('tree-group-trade');
+    const caret = () => group.querySelector('.tree-caret')!;
+    const shape = () => {
+      const icon = caret().querySelector('svg.icon');
+      return {
+        text: caret().textContent,
+        hidden: caret().getAttribute('aria-hidden'),
+        width: icon?.getAttribute('width'),
+        stroke: icon?.getAttribute('stroke-width'),
+        points: icon?.querySelector('polyline')?.getAttribute('points'),
+      };
+    };
+    expect(shape()).toEqual({
+      text: '',
+      hidden: 'true',
+      width: '16',
+      stroke: '2',
+      points: '6 9 12 15 18 9',
+    });
+    fireEvent.click(group.querySelector('.tree-group-head')!);
+    expect(group.getAttribute('aria-expanded')).toBe('false');
+    expect(shape()).toMatchObject({ text: '', points: '9 18 15 12 9 6' });
+  });
+
   test('areas with no group sit under "묶음 없음"', async () => {
     const files = tinyModel('m');
     files['subject-areas/s.yaml'] = lines(

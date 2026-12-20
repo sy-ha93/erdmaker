@@ -70,7 +70,7 @@ describe('명령 직렬화: 공개 이름', () => {
       expect(typeof value).toBe('function');
     }
     expect(deeplyFrozen(commandSchemas)).toBe(true);
-    expect(Object.keys(commandSchemas)).toHaveLength(35);
+    expect(Object.keys(commandSchemas)).toHaveLength(37);
     for (const value of [
       createMemoryFileSystem,
       findModels,

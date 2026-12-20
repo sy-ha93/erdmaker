@@ -1,13 +1,42 @@
 /* Font files are not bundled (spec decision 20): the system's fonts are used. */
+/* The Design System's tokens (CLAUDE.md "Design System"); every rule below
+   takes its colors from these. `src/ui/theme.ts` holds the same values, the
+   oklch() and color-mix() ones as their ≈ hex, for the contrast test. */
 :root {
-  --font-sans: Pretendard, 'Noto Sans KR', system-ui, sans-serif;
-  --font-mono: ui-monospace, 'D2Coding', Consolas, monospace;
-  --color-canvas: #f6f8fb;
-  --color-text: #1c2433;
+  --primary: #1447e6;
+  --foreground: #0c0a09;
+  --muted-foreground: #79716b;
+  --muted: oklch(0.968 0.005 264);
+  --panel: oklch(0.955 0.006 264);
+  --hover: oklch(0.945 0.008 264);
+  --border: #e7e5e4;
+  --destructive: #e7000b;
+  --warning: #ea580c;
+  --success: #00a63e;
+  --white: #ffffff;
+  --selected: color-mix(in oklab, var(--primary) 8%, var(--white));
+  --focus-ring: color-mix(in oklab, var(--primary) 16%, transparent);
+  /* The secondary text on --muted, --panel, --hover and the selected
+     background, where #79716b is under 4.5:1. */
+  --secondary-on-muted: #57534e;
+  --danger-back: oklch(0.968 0.012 27);
+  --danger-text: #c10007;
+  --warning-back: #fff0e0;
+  --warning-text: #c2410c;
+  --success-back: #dcfce7;
+  --success-text: #008236;
+  --canvas-dot: oklch(0.84 0.01 264);
+  --card-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(16, 24, 40, 0.04);
+  --font-sans:
+    'SF Pro Display', 'SF UI Display', 'Pretendard', 'Apple SD Gothic Neo',
+    'Malgun Gothic', sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, monospace;
   font-family: var(--font-sans);
-  font-size: 13px;
-  color: var(--color-text);
-  background: var(--color-canvas);
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  background: var(--panel);
 }
 
 html,
@@ -21,26 +50,70 @@ button {
   font: inherit;
 }
 
+/* An input's placeholder: the secondary text on the input's white (4.6:1). */
+::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+/* The Design System's buttons: 40px (small 32px), radius 8, 14px · 500;
+   secondary by default (white, inset 1px --border), primary, destructive. */
 .button {
-  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
   padding: 0 16px;
-  border: 1px solid #c9d2df;
+  border: none;
   border-radius: 8px;
-  background: #ffffff;
-  color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--white);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 500;
   cursor: pointer;
 }
 
 .button.primary {
-  border-color: #2f5bd6;
-  background: #2f5bd6;
-  color: #ffffff;
+  box-shadow: none;
+  background: var(--primary);
+  color: var(--white);
+}
+
+.button.destructive {
+  box-shadow: none;
+  background: var(--destructive);
+  color: var(--white);
+}
+
+.button.small {
+  min-height: 32px;
+  padding: 0 12px;
 }
 
 .button:focus-visible {
-  outline: 2px solid #3868e9;
-  outline-offset: 2px;
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 0 0 3px var(--focus-ring);
+}
+
+.button.primary:focus-visible,
+.button.destructive:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.button.danger-text {
+  color: var(--danger-text);
+}
+
+.button[aria-disabled='true'],
+.button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .drop-area {
@@ -48,21 +121,42 @@ button {
   height: 100%;
 }
 
+/* The Design System's card: white, radius 16, 24px inside, the card shadow. */
+.card {
+  box-sizing: border-box;
+  padding: 24px;
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+  background: var(--white);
+  color: var(--foreground);
+}
+
 .start-screen {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
   height: 100%;
   padding: 0 16px;
+  box-sizing: border-box;
+}
+
+/* The start and unsupported screens: one card, the screen title on top. */
+.start-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 560px;
   text-align: center;
 }
 
 .start-title {
   margin: 0;
-  font-size: 22px;
+  font-size: 28px;
+  line-height: 36px;
   font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
 .start-lead,
@@ -71,17 +165,18 @@ button {
   margin: 0;
 }
 
+/* In the white card. */
 .start-hint {
-  color: #5a6577;
+  color: var(--muted-foreground);
   font-size: 12px;
+  line-height: 16px;
 }
 
 .start-problem {
   padding: 8px 12px;
-  border: 1px solid #e3c06a;
   border-radius: 8px;
-  background: #fff6e0;
-  color: #6b4500;
+  background: var(--warning-back);
+  color: var(--warning-text);
 }
 
 .start-actions {
@@ -97,12 +192,19 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px dashed #3868e9;
-  background: rgb(233 239 253 / 0.9);
-  color: #2f5bd6;
-  font-size: 22px;
-  font-weight: 700;
+  border: 2px dashed var(--primary);
+  background: color-mix(in oklab, var(--selected) 90%, transparent);
   pointer-events: none;
+}
+
+/* The words in a card, as the screen title. */
+.drop-title {
+  margin: 0;
+  color: var(--primary);
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
 /* The frame of an opened folder (FR-10, Design System). */
@@ -119,13 +221,61 @@ button {
   gap: 8px;
   height: 56px;
   padding: 0 12px;
-  border-bottom: 1px solid #dde3ec;
-  background: #ffffff;
+  border-bottom: 1px solid var(--border);
+  background: var(--white);
   box-sizing: border-box;
 }
 
 .product-name {
+  flex: none;
   font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+/* The supported narrowest window is 1024px (F10 단계 4 리뷰 2~4회차, 단계 5): the
+   buttons keep one line and their size; the model and folder names give way,
+   cut with … and whole in their title, the model's (its name or select) never
+   under 96px.
+   Under 1280px "다른 폴더 열기", "검색" and "화면 맞춤" are 32px icons, under
+   1200px the folder's name is hidden and in that button's name (`TopBar.tsx`). */
+.top-bar .button,
+.top-bar .radio {
+  flex: none;
+  white-space: nowrap;
+}
+
+.top-bar .radios {
+  flex: none;
+}
+
+.model-name,
+.folder-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The folder's name gives way before the model's. */
+.folder-name {
+  flex-shrink: 3;
+}
+
+.folder-name[hidden] {
+  display: none;
+}
+
+.model-name {
+  min-width: 96px;
+  font-weight: 600;
+}
+
+/* As narrow as the model's name (Design System: 96px), so two models take
+   no more of the bar than one (F10 단계 4 리뷰 4회차). */
+.top-bar .model-select {
+  flex: 0 1 auto;
+  min-width: 96px;
+  text-overflow: ellipsis;
 }
 
 .top-bar-gap {
@@ -134,91 +284,198 @@ button {
 
 .folder-name,
 .sync-status {
-  color: #5a6577;
+  color: var(--muted-foreground);
   font-size: 12px;
+  line-height: 16px;
 }
 
+/* 보조 글자 12/16 · 500 in monospace (단계 5 리뷰 2회차). */
 .folder-name {
   font-family: var(--font-mono);
+  font-weight: 500;
 }
 
+/* The Design System's input: 40px, radius 8, inset 1px --border, 12px sides. */
 .model-select,
 .schema-filter,
 .search-input {
-  min-height: 36px;
-  padding: 0 8px;
-  border: 1px solid #c9d2df;
-  border-radius: 8px;
-  background: #ffffff;
-  color: var(--color-text);
-  font: inherit;
   box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--white);
+  color: var(--foreground);
+  font: inherit;
 }
 
+.search-input:focus,
+.model-select:focus-visible,
+.schema-filter:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--primary),
+    0 0 0 3px var(--focus-ring);
+}
+
+/* The segment (the names and the level): --muted, 4px inside, radius 8; the
+   chosen radio white with the text color and a shadow. */
 .radios {
   display: flex;
+  gap: 0;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--muted);
 }
 
 .radio {
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid #c9d2df;
-  background: #ffffff;
-  color: var(--color-text);
+  min-height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--secondary-on-muted);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.radio + .radio {
-  border-left: none;
-}
-
-.radio:first-child {
-  border-radius: 8px 0 0 8px;
-}
-
-.radio:last-child {
-  border-radius: 0 8px 8px 0;
+/* Under 1280px the radios take 8px sides (12px from 1280px): with the three
+   icon buttons this leaves the 1024px bar about 40px beside a 96px model,
+   "오류 400 · 경고 11" and two models (단계 5). */
+@media (max-width: 1279px) {
+  .top-bar .radio {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
 }
 
 .radio[aria-checked='true'] {
-  background: #e9effd;
-  color: #2f5bd6;
-  font-weight: 700;
+  background: var(--white);
+  color: var(--foreground);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
-.radio:focus-visible,
+.radio:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.radio:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.radio[aria-checked='true']:focus-visible {
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.08),
+    0 0 0 3px var(--focus-ring);
+}
+
+/* A row of a list (the tree, the entity list): F09's 2px line, in --primary,
+   inside the row so the panel's scroll box does not cut it. A focused group
+   (its head and its areas) draws it on its head row, on the row's radius. */
 .tree-row:focus-visible,
-.tree-group:focus-visible,
-.entity-row:focus-visible,
-.search-input:focus-visible,
-.model-select:focus-visible,
-.schema-filter:focus-visible {
-  outline: 2px solid #3868e9;
+.tree-group:focus-visible > .tree-group-head,
+.entity-row:focus-visible {
+  outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
 
+.tree-group:focus-visible {
+  outline: none;
+}
+
+/* The problem count (appendix J): a badge in a borderless button. */
+.top-bar .issues-button {
+  padding: 0 4px;
+  box-shadow: none;
+  background: transparent;
+}
+
+.top-bar .issues-button:hover {
+  background: var(--hover);
+}
+
+.top-bar .issues-button:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* The Design System's badge: 24px, 8px sides, radius 4, 12px · 600, a 6px dot. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.badge[data-tone='danger'] {
+  background: var(--danger-back);
+  color: var(--danger-text);
+}
+
+.badge[data-tone='warning'] {
+  background: var(--warning-back);
+  color: var(--warning-text);
+}
+
+.badge[data-tone='success'] {
+  background: var(--success-back);
+  color: var(--success-text);
+}
+
+/* The bands (F09 FR-10, F10 appendix E.2): the warning badge's colors, radius
+   8, 8px apart on the app's background, each with a 32px close icon. */
 .notices {
   display: flex;
   flex: none;
   flex-direction: column;
+  gap: 8px;
+}
+
+.notices:not(:empty) {
+  padding: 8px 12px;
 }
 
 .notice {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 12px;
-  border-bottom: 1px solid #e3c06a;
-  background: #fff6e0;
-  color: #6b4500;
+  min-height: 48px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 8px;
+  background: var(--warning-back);
+  color: var(--warning-text);
+  box-sizing: border-box;
 }
 
 .notice-text {
   flex: 1;
 }
 
-.notice-close {
-  padding: 0 12px;
+.notice .button {
+  flex: none;
+}
+
+.notice .icon-button.notice-close:hover {
+  background: color-mix(in oklab, var(--warning-text) 12%, transparent);
 }
 
 .shell-body {
@@ -235,19 +492,23 @@ button {
   width: 300px;
   padding: 8px;
   overflow-y: auto;
-  border-right: 1px solid #dde3ec;
-  background: #ffffff;
+  border-right: 1px solid var(--border);
+  background: var(--white);
   box-sizing: border-box;
 }
 
 .canvas-region {
+  /* The toast's place (F10 FR-16). */
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  background-color: var(--color-canvas);
-  background-image: radial-gradient(#dde3ec 1px, transparent 1px);
-  background-size: 20px 20px;
+  /* The Design System's canvas: --panel with 16px dots (the same as React
+     Flow's <Background>, which covers this once the canvas is drawn). */
+  background-color: var(--panel);
+  background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
 .canvas-place,
@@ -269,7 +530,7 @@ button {
   gap: 12px;
   padding: 16px;
   overflow: auto;
-  color: #5a6577;
+  color: var(--secondary-on-muted);
   text-align: center;
 }
 
@@ -281,7 +542,7 @@ button {
   position: absolute;
   inset: 0;
   z-index: 10;
-  background: rgb(246 248 251 / 0.9);
+  background: color-mix(in oklab, var(--panel) 90%, transparent);
 }
 
 .state-screen .issue-list {
@@ -289,8 +550,48 @@ button {
   text-align: left;
 }
 
+/* The words and the buttons of a state screen in a card; the words are the
+   screen title (appendix J, Design System: 28/36 · 700), as the start screen's. */
+.state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 720px;
+}
+
+.state-screen .state-title {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  /* A Korean word does not break in its middle; a long path or ID still
+     breaks anywhere (단계 5 리뷰 2회차). */
+  word-break: keep-all;
+}
+
+/* The drawing error: its title, then the error's own words (up to 500
+   characters, made by the machine) as 14/20 body text under it, wrapping
+   anywhere (단계 5 리뷰 2회차). */
+.state-error .state-title,
+.state-error-text {
+  display: block;
+}
+
+.state-error-text {
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
 .state-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 
@@ -300,8 +601,8 @@ button {
   display: flex;
   flex: none;
   min-width: 0;
-  border-left: 1px solid #dde3ec;
-  background: #ffffff;
+  border-left: 1px solid var(--border);
+  background: var(--white);
 }
 
 .right-panel-resizer {
@@ -315,7 +616,7 @@ button {
 }
 
 .right-panel-resizer:focus-visible {
-  outline: 2px solid #3868e9;
+  outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
 
@@ -329,10 +630,12 @@ button {
 .panel-tabs {
   display: flex;
   flex: none;
-  border-bottom: 1px solid #dde3ec;
+  border-bottom: 1px solid var(--border);
 }
 
 .panel-content {
+  /* Holds what is positioned inside (the hidden column head) in its own scroll box. */
+  position: relative;
   flex: 1;
   padding: 12px;
   overflow: auto;
@@ -341,18 +644,38 @@ button {
 .panel-empty,
 .panel-more {
   margin: 0;
-  color: #5a6577;
+  color: var(--muted-foreground);
 }
 
 .panel-more {
   margin-top: 8px;
-  font-size: 12px;
 }
 
-.entity-header-name {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 700;
+/* The right panel's and the issue lists' secondary text: the Design
+   System's 보조, 12/16 · 500 (not the 20px line of :root). */
+.panel-more,
+.entity-facts dt,
+.entity-areas-label,
+.attr-type-physical,
+.attr-other-name,
+.key-kind,
+.relationship-role,
+.relationship-kind,
+.issue-place,
+.field-error {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+/* Form headings: the Design System's card title, above the 14px · 600 labels. */
+.entity-form .entity-header-name,
+.form-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
 }
 
 .entity-facts {
@@ -363,12 +686,12 @@ button {
 }
 
 .entity-facts dt {
-  color: #5a6577;
-  font-size: 12px;
+  color: var(--muted-foreground);
 }
 
 .entity-facts dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .entity-areas {
@@ -379,17 +702,16 @@ button {
 }
 
 .entity-areas-label {
-  color: #5a6577;
-  font-size: 12px;
+  color: var(--muted-foreground);
 }
 
 .link-button {
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 8px;
   border: none;
   border-radius: 8px;
   background: none;
-  color: #2f5bd6;
+  color: var(--primary);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -397,7 +719,7 @@ button {
 .link-button:focus-visible,
 .tab-button:focus-visible,
 a:focus-visible {
-  outline: 2px solid #3868e9;
+  outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
 
@@ -405,12 +727,41 @@ a:focus-visible {
   width: 100%;
   margin: 12px 0;
   border-collapse: collapse;
+  /*
+   * The key, NOT NULL and order columns keep 136px with their 8px sides
+   * (36 + 36 + 64: a check box, a check box, two 24px buttons); the name and
+   * type share the rest, 80px each at a 320px panel (F10 FR-13).
+   */
+  table-layout: fixed;
 }
 
+/* The heads are border-box (their 40px height): these widths hold the 8px sides. */
+.attr-table thead th:nth-child(1),
+.attr-table thead th:nth-child(4) {
+  width: 36px;
+}
+
+.attr-table thead th:nth-child(5) {
+  width: 64px;
+}
+
+/*
+ * Whole words first: a physical name breaks after its `_` (before it when
+ * `word_` does not fit), a type only after its `(` (<wbr>, `breakable` and
+ * `typeToken`). Only a piece wider than
+ * the column on its own breaks inside, rather than run over the next one.
+ */
+.attr-name,
+.attr-type {
+  overflow-wrap: break-word;
+}
+
+/* The Design System's table: a 40px head, 48px rows (8px around a 32px
+   cell), 8px cell sides, 1px --border between rows. */
 .attr-table th,
 .attr-table td {
-  padding: 4px 6px;
-  border-bottom: 1px solid #dde3ec;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
   /* Korean names break between words, not inside one (주문번/호). */
@@ -418,24 +769,50 @@ a:focus-visible {
 }
 
 .attr-table th {
-  color: #5a6577;
+  box-sizing: border-box;
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+  vertical-align: middle;
+  color: var(--muted-foreground);
   font-size: 12px;
+  line-height: 16px;
   font-weight: 500;
 }
 
-.attr-table tr[data-highlighted='true'] td {
-  background: #e9effd;
+.attr-table tr[data-highlighted='true'] td,
+.attr-table tr[data-highlighted='true'] + .attr-error-row td {
+  background: var(--selected);
 }
 
-.attr-key {
-  color: #5a6577;
-  font-size: 10px;
+/*
+ * The key column's FK and AK under the PK check: badges (appendix J), 12px ·
+ * 600, radius 4, the darker secondary on --muted, one a line. A badge is a
+ * 16px line, the name cell's second line (its other name), so it adds no
+ * height to the row (단계 5 리뷰 2회차): the check's 32px line, then the
+ * badge. Its left edge is the check's; about 24px wide, it reaches 4px into
+ * the column's right side and stays inside the 36px column.
+ */
+.key-marks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.key-badge {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--muted);
+  color: var(--secondary-on-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
   white-space: nowrap;
-}
-
-.attr-definition {
-  /* The other columns keep their own widths; past this the panel scrolls sideways. */
-  min-width: 160px;
 }
 
 .attr-type span {
@@ -443,14 +820,16 @@ a:focus-visible {
 }
 
 .attr-type-physical {
-  color: #5a6577;
-  font-size: 11px;
+  color: var(--secondary-on-muted);
 }
 
+/* The keys and the relationships: the Design System's card title. */
 .panel-section-title {
-  margin: 12px 0 4px;
-  font-size: 13px;
-  font-weight: 700;
+  margin: 24px 0 8px;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
 }
 
 .key-list,
@@ -467,7 +846,7 @@ a:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
+  min-height: 40px;
 }
 
 /* A list item with a link to press (Design System: 44px or more). */
@@ -478,34 +857,38 @@ a:focus-visible {
 .key-kind,
 .relationship-role,
 .relationship-kind {
-  color: #5a6577;
-  font-size: 12px;
+  color: var(--muted-foreground);
 }
 
 .issue-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px 0;
-  border-bottom: 1px solid #dde3ec;
+  gap: 4px 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .issue-severity {
-  font-weight: 700;
+  font-weight: 600;
 }
 
+/* The words say which (오류, 경고); the colors are the top bar badge's:
+   an error the danger text, a warning the warning text, both on white. */
 .issue-row.error .issue-severity {
-  color: #6b4500;
+  color: var(--danger-text);
+}
+
+.issue-row.warning .issue-severity {
+  color: var(--warning-text);
 }
 
 .issue-place {
-  color: #5a6577;
+  color: var(--muted-foreground);
   font-family: var(--font-mono);
-  font-size: 12px;
 }
 
 .issue-rule {
-  color: #5a6577;
+  color: var(--muted-foreground);
 }
 
 .tree,
@@ -516,44 +899,61 @@ a:focus-visible {
 }
 
 .tree ul .tree-row {
-  padding-left: 28px;
+  /* Under the group's name: 8 + the 16px chevron + 8. */
+  padding-left: 32px;
 }
 
 .tree-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 44px;
   padding: 0 8px;
   border-radius: 8px;
   cursor: pointer;
 }
 
+.tree-row:hover {
+  background: var(--hover);
+}
+
 .tree-row[aria-selected='true'] {
-  background: #e9effd;
-  font-weight: 700;
+  background: var(--selected);
+  font-weight: 600;
 }
 
 .tree-name {
   flex: 1;
 }
 
+.tree-caret {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  color: var(--secondary-on-muted);
+}
+
+/* On a white, hovered or selected row alike: the darker secondary. */
 .tree-count {
-  color: #5a6577;
+  color: var(--secondary-on-muted);
   font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
 }
 
 .search-box {
   display: flex;
-  gap: 4px;
+  gap: 8px;
 }
 
 .search-input {
   flex: 1;
+  min-width: 0;
 }
 
-.search-clear {
-  padding: 0 12px;
+.search-clear.button {
+  width: 40px;
+  padding: 0;
 }
 
 .entity-list,
@@ -565,36 +965,52 @@ a:focus-visible {
 .entity-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 44px;
   padding: 0 8px;
   border: none;
   border-radius: 8px;
   background: none;
-  color: var(--color-text);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 20px;
   text-align: left;
   cursor: pointer;
 }
 
+.entity-row:hover {
+  background: var(--hover);
+}
+
 .entity-row[data-selected='true'] {
-  background: #e9effd;
+  background: var(--selected);
 }
 
 .entity-row-other,
 .search-more,
 .search-empty {
-  color: #5a6577;
+  color: var(--secondary-on-muted);
   font-size: 12px;
+  line-height: 16px;
 }
 
+/* The other name (monospace when physical) is 보조 글자: 12/16 · 500
+   (단계 5 리뷰 2회차). */
+.entity-row-other {
+  font-weight: 500;
+}
+
+/* A tag (Design System): --muted, radius 4, 12px · 500. */
 .scope-mark {
   display: inline-block;
-  padding: 0 6px;
+  padding: 0 8px;
   white-space: nowrap;
-  border: 1px solid #c9d2df;
-  border-radius: 999px;
-  color: #5a6577;
+  border-radius: 4px;
+  background: var(--muted);
+  color: var(--secondary-on-muted);
   font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
 }
 
 .search-more,
@@ -602,28 +1018,32 @@ a:focus-visible {
   margin: 8px;
 }
 
-/* The tab bar above the canvas (FR-12). */
+/* The tab bar above the canvas (FR-12): 44px tabs, the chosen one with a 2px
+   --primary line under it and 600 text, each with a 16px close icon. */
 .tab-bar {
   display: flex;
   flex: none;
   overflow-x: auto;
-  border-bottom: 1px solid #dde3ec;
-  background: #ffffff;
+  border-bottom: 1px solid var(--border);
+  background: var(--white);
 }
 
 .tab {
   display: flex;
   align-items: stretch;
-  border-right: 1px solid #dde3ec;
 }
 
 .tab-button,
 .tab-close {
+  box-sizing: border-box;
   min-height: 44px;
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: #5a6577;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -633,73 +1053,109 @@ a:focus-visible {
 }
 
 .tab-close {
-  min-width: 36px;
-  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+
+.tab-close:hover,
+.tab-button:hover {
+  color: var(--foreground);
 }
 
 .tab-button[aria-selected='true'] {
-  border-bottom-color: #3868e9;
-  color: var(--color-text);
-  font-weight: 700;
+  border-bottom-color: var(--primary);
+  color: var(--foreground);
+  font-weight: 600;
 }
 
 .tab-button:focus-visible,
-.tab-close:focus-visible,
-.zoom-button:focus-visible,
-.legend-toggle:focus-visible,
-.react-flow__node:focus-visible {
-  outline: 2px solid #3868e9;
+.tab-close:focus-visible {
+  outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
 
-/* The canvas (FR-12~FR-14). */
+/* A canvas node reached by Tab: the box draws the chosen box's look (a
+   --primary edge and the 3px ring, below); a line on the node itself would
+   be covered by the box but for its corners. */
+.react-flow__node:focus-visible {
+  outline: none;
+}
+
+/* The canvas (FR-12~FR-14). A size container, so the legend can rise over
+   the minimap when the two would meet (below). */
 .canvas {
   position: relative;
   flex: 1;
   min-height: 0;
+  container: canvas / inline-size;
 }
 
+/* React Flow's background and dots (16px apart, 1px radius: `Canvas.tsx`)
+   and the minimap's card, in the tokens. */
 .canvas .react-flow {
-  --xy-background-color: var(--color-canvas);
+  --xy-background-color: var(--panel);
+  --xy-background-pattern-color: var(--canvas-dot);
+  --xy-minimap-background-color: var(--white);
 }
 
 /* React Flow's own link (Tab reaches it): opaque white under the secondary color, 4.5:1 or more. */
 .canvas .react-flow__attribution {
-  background: #ffffff;
+  background: var(--white);
 }
 
 .canvas .react-flow__attribution a {
-  color: #5a6577;
+  color: var(--muted-foreground);
 }
 
+/* The Design System's entity box: white, radius 8, 1px --border drawn inside
+   (outline-offset -1px) so the box is the view's width and height. */
 .entity-box {
-  --head-color: #ffffff;
+  --head-color: var(--white);
   position: relative;
   box-sizing: border-box;
   width: 100%;
   height: 100%;
   overflow: hidden;
   border-radius: 8px;
-  outline: 2px solid #dde3ec;
-  outline-offset: -2px;
-  background: #ffffff;
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+  background: var(--white);
+  color: var(--foreground);
   font-size: 12px;
+  line-height: 16px;
 }
 
+/* Chosen, or focused by Tab: a --primary edge and the 3px focus ring outside. */
 .entity-box[data-selected='true'],
-.ghost-box[data-selected='true'] {
-  outline-color: #3868e9;
-  /* The accent, see-through, so the ring shows on the canvas background. */
-  box-shadow: 0 0 0 3px rgba(56, 104, 233, 0.3);
+.ghost-box[data-selected='true'],
+.react-flow__node:focus-visible .entity-box,
+.react-flow__node:focus-visible .ghost-box {
+  outline-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* F10: the box being dragged lifts (the Design System's toast shadow); its size stays. */
+.entity-box[data-dragging='true'] {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.entity-box[data-selected='true'][data-dragging='true'],
+.react-flow__node:focus-visible .entity-box[data-dragging='true'] {
+  box-shadow:
+    0 0 0 3px var(--focus-ring),
+    0 8px 24px rgba(0, 0, 0, 0.18);
 }
 
 .entity-head {
   height: 32px;
-  padding: 0 10px;
+  padding: 0 12px;
   overflow: hidden;
   background: var(--head-color);
   color: var(--head-text, inherit);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 32px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -707,22 +1163,27 @@ a:focus-visible {
 
 .entity-divider {
   height: 1px;
-  background: #dde3ec;
+  background: var(--border);
 }
 
 .entity-row-line {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
   height: 24px;
-  padding: 0 10px;
+  padding: 0 12px;
 }
 
+/* "PK FK" at 10px · 600 is about 33px: the mark keeps one line in a 36px
+   slot, so a row stays 24px (단계 5 리뷰 2회차). The name gives way (its
+   ellipsis), the box stays 196px. */
 .entity-key {
   flex: none;
-  width: 30px;
-  color: #5a6577;
+  width: 36px;
+  white-space: nowrap;
+  color: var(--muted-foreground);
   font-size: 10px;
+  font-weight: 600;
 }
 
 .entity-name,
@@ -737,12 +1198,12 @@ a:focus-visible {
 }
 
 .entity-row-line.pk .entity-name {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .entity-type {
   max-width: 45%;
-  color: #5a6577;
+  color: var(--muted-foreground);
   font-family: var(--font-mono);
   font-size: 11px;
 }
@@ -751,24 +1212,27 @@ a:focus-visible {
   font-family: var(--font-mono);
 }
 
+/* An entity of another subject area: a grey dashed head, its name in the
+   secondary color. */
 .ghost-box {
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 0 10px;
+  padding: 0 12px;
   overflow: hidden;
-  border: 2px dashed #c9d2df;
+  border: 1px dashed var(--muted-foreground);
   border-radius: 8px;
-  background: #ffffff;
-  color: #5a6577;
+  background: var(--white);
+  color: var(--muted-foreground);
   font-size: 12px;
-  line-height: 28px;
+  line-height: 30px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ghost-box[data-selected='true'] {
-  border-color: #3868e9;
+.ghost-box[data-selected='true'],
+.react-flow__node:focus-visible .ghost-box {
+  border-color: var(--primary);
 }
 
 .subtype-symbol {
@@ -776,17 +1240,17 @@ a:focus-visible {
 }
 
 .subtype-symbol circle {
-  fill: var(--color-canvas);
+  fill: var(--panel);
 }
 
 .subtype-symbol circle,
 .subtype-symbol line {
-  stroke: #5a6577;
+  stroke: var(--muted-foreground);
   stroke-width: 2;
 }
 
 .subtype-symbol text {
-  fill: #5a6577;
+  fill: var(--secondary-on-muted);
   font-size: 11px;
 }
 
@@ -804,20 +1268,20 @@ a:focus-visible {
 
 .relationships .edge path {
   fill: none;
-  stroke: #5a6577;
+  stroke: var(--muted-foreground);
   stroke-width: 2;
 }
 
 .relationships .edge .edge-mark {
-  fill: var(--color-canvas);
+  fill: var(--panel);
 }
 
 .relationships .edge.highlighted path {
-  stroke: #3868e9;
+  stroke: var(--primary);
 }
 
 .edge-count {
-  fill: #5a6577;
+  fill: var(--secondary-on-muted);
   font-size: 10px;
 }
 
@@ -825,45 +1289,82 @@ a:focus-visible {
   display: contents;
 }
 
+/* The minimap, the legend and the zoom buttons are cards (Design System:
+   white, the card shadow), the minimap and the legend with radius 12. */
+.canvas .react-flow__minimap {
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: var(--card-shadow);
+}
+
 .zoom-buttons {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
 .zoom-button {
-  width: 36px;
-  height: 36px;
-  border: 1px solid #c9d2df;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
   border-radius: 8px;
-  background: #ffffff;
-  color: var(--color-text);
-  font-size: 18px;
+  box-shadow: var(--card-shadow);
+  background: var(--white);
+  color: var(--foreground);
   cursor: pointer;
+}
+
+.zoom-button:hover {
+  background: var(--hover);
 }
 
 .legend {
-  padding: 8px 12px;
-  border: 1px solid #dde3ec;
-  border-radius: 8px;
-  background: #ffffff;
+  padding: 4px 12px 12px;
+  border-radius: 12px;
+  box-shadow: var(--card-shadow);
+  background: var(--white);
   font-size: 12px;
+  line-height: 16px;
+}
+
+/* Folded, the card is the toggle's height. */
+.legend:not(:has(.legend-items)) {
+  padding-bottom: 4px;
 }
 
 .legend-toggle {
-  min-height: 36px;
+  min-height: 32px;
   padding: 0 4px;
   border: none;
+  border-radius: 4px;
   background: transparent;
-  color: var(--color-text);
-  font-weight: 500;
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.zoom-button:focus-visible {
+  outline: none;
+  box-shadow:
+    var(--card-shadow),
+    0 0 0 3px var(--focus-ring);
+}
+
+.legend-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .legend-items {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
@@ -871,24 +1372,644 @@ a:focus-visible {
 
 .legend-items li {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 
 .legend-line path {
   fill: none;
-  stroke: #5a6577;
+  stroke: var(--muted-foreground);
   stroke-width: 2;
 }
 
 .legend-ghost {
+  box-sizing: border-box;
   width: 28px;
   height: 12px;
-  border: 2px dashed #c9d2df;
+  border: 1px dashed var(--muted-foreground);
   border-radius: 4px;
 }
 
 .legend-key {
-  color: #5a6577;
+  color: var(--muted-foreground);
   font-size: 10px;
+  font-weight: 600;
+}
+
+/* A narrow canvas (F10 단계 4 리뷰 2회차, 단계 5): the legend (about 180px)
+   and the minimap (200 × 150, 15px from the edges) would meet under about
+   440px, so the legend stands 8px above the minimap instead. */
+@container canvas (max-width: 440px) {
+  .canvas .react-flow__panel.legend {
+    margin-bottom: calc(15px + 150px + 8px);
+  }
+}
+
+/* F10 편집 칸과 폼(단계 3, 단계 5에서 Design System의 값으로). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.editable {
+  display: block;
+  min-width: 0;
+}
+
+.editable-cell {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.editable-cell:hover:not([aria-disabled='true']) {
+  background: var(--hover);
+}
+
+.editable-cell[aria-disabled='true'] {
+  cursor: default;
+}
+
+.editable-placeholder {
+  color: var(--secondary-on-muted);
+}
+
+.input,
+.select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--white);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+/*
+ * In the narrow name and type columns a cell reaches 4px into the cell's 8px
+ * sides, so its text (closed or open) starts at the column's edge and a
+ * short physical name (ORD_NO) stays on one line at a 320px panel. The open
+ * input (40px) reaches 4px into the row's 8px top and bottom too: the row
+ * stays 48px while it is edited.
+ */
+.attr-table .editable-cell {
+  width: calc(100% + 8px);
+  margin: 0 -4px;
+  padding: 6px 4px;
+}
+
+.attr-table .input {
+  width: calc(100% + 8px);
+  margin: -4px;
+  padding: 0 4px;
+}
+
+/* "속성 추가": a 16px Feather plus 8px inside the input's start (the input
+   reaches 4px past the cell's text edge), the text 8px after it. */
+.attr-add-field {
+  position: relative;
+}
+
+.attr-add-icon {
+  position: absolute;
+  top: 8px;
+  left: 4px;
+  display: flex;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.attr-table .attr-add-field .input {
+  padding-left: 32px;
+}
+
+/* The domain list still opens on typing; its arrow would take half the open input. */
+.attr-table input::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+
+/* A cell's input error: a row of its own under the attribute's, the table's width. */
+.attr-table tr.attr-row:has(+ .attr-error-row) td {
+  border-bottom: none;
+}
+
+.attr-table .attr-error-row td {
+  padding-top: 0;
+  /* Korean words stay whole; a word longer than the row still breaks. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.attr-error-row .field-error {
+  margin-top: 0;
+}
+
+.attr-error-row .field-error + .field-error {
+  margin-top: 4px;
+}
+
+/* An example type in an error (decimal(12,2)) never splits. */
+.error-token {
+  white-space: nowrap;
+}
+
+textarea.input {
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+.input:focus,
+.select:focus {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--primary),
+    0 0 0 3px var(--focus-ring);
+}
+
+.input[data-editing='true'] {
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--destructive);
+}
+
+/* Editing or wrong, the focused input keeps its 3px focus ring. */
+.input[data-editing='true']:focus {
+  box-shadow:
+    inset 0 0 0 1px var(--primary),
+    0 0 0 3px var(--focus-ring);
+}
+
+.input[aria-invalid='true']:focus {
+  box-shadow:
+    inset 0 0 0 1px var(--destructive),
+    0 0 0 3px var(--focus-ring);
+}
+
+.input[aria-disabled='true'],
+.select[aria-disabled='true'] {
+  opacity: 0.4;
+}
+
+.field-error {
+  display: block;
+  margin-top: 4px;
+  color: var(--danger-text);
+}
+
+/*
+ * The Design System's check box: 20px, radius 4; on, --primary with a white
+ * check. Off, its edge is --muted-foreground (4.5:1 on white): --border
+ * (1.2:1) would leave the box all but unseen (WCAG 1.4.11's 3:1).
+ */
+.check {
+  flex: none;
+  justify-self: start;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--muted-foreground);
+  background: var(--white) center / 14px 14px no-repeat;
+  cursor: pointer;
+  appearance: none;
+}
+
+.check:checked {
+  box-shadow: none;
+  background-color: var(--primary);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+}
+
+/* A 32px line for the check in a 48px row (the row's 8px top and bottom). */
+.attr-table .check {
+  display: block;
+  margin: 6px 0;
+}
+
+.check[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.icon-button:hover:not([aria-disabled='true']) {
+  background: var(--hover);
+}
+
+.icon-button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.editable-cell:focus-visible,
+.icon-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* As an input's: the 1px --primary edge inside, the 3px ring outside, both on the radius. */
+.check:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--primary),
+    0 0 0 3px var(--focus-ring);
+}
+
+.attr-other-name {
+  display: block;
+  color: var(--secondary-on-muted);
+}
+
+.attr-order {
+  white-space: nowrap;
+}
+
+/* The two order buttons side by side in the 48px column. */
+.attr-order .icon-button {
+  min-width: 24px;
+  width: 24px;
+}
+
+.form-fields {
+  display: grid;
+  gap: 16px;
+  margin: 12px 0;
+}
+
+.form-field {
+  display: grid;
+  gap: 8px;
+}
+
+.field-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.entity-form .entity-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+
+/* A long name or ID (63 characters at most) wraps inside a 320px panel. */
+.entity-form .entity-header > *,
+.form-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* An ID in a form head (the entity's, the attribute's): secondary, 12/16 · 500. */
+.form-id {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+.entity-form .entity-areas {
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entity-area {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+}
+
+/* An area's name that labels its check sits where a link's text would. */
+.entity-area-name {
+  padding: 0 8px;
+}
+
+/* The forms under the table and in its place stand 24px apart, past a divider. */
+.attr-form,
+.new-entity-form {
+  margin: 24px 0 12px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.new-entity-form {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.new-entity-form .form-title {
+  margin-bottom: 16px;
+}
+
+.attr-facts .fact {
+  display: contents;
+}
+
+.form-actions {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+/*
+ * A focused row's ring: 1px --primary and the 3px focus ring inside it, drawn
+ * by its cells, whose own backgrounds (a selected row's) would cover a
+ * shadow of the row.
+ */
+.attr-table tbody tr.attr-row:focus-visible {
+  outline: none;
+}
+
+.attr-table tbody tr.attr-row:focus-visible > td {
+  box-shadow:
+    inset 0 1px 0 var(--primary),
+    inset 0 -1px 0 var(--primary),
+    inset 0 4px 0 var(--focus-ring),
+    inset 0 -4px 0 var(--focus-ring);
+}
+
+.attr-table tbody tr.attr-row:focus-visible > td:first-child {
+  box-shadow:
+    inset 0 1px 0 var(--primary),
+    inset 0 -1px 0 var(--primary),
+    inset 1px 0 0 var(--primary),
+    inset 0 4px 0 var(--focus-ring),
+    inset 0 -4px 0 var(--focus-ring),
+    inset 4px 0 0 var(--focus-ring);
+}
+
+.attr-table tbody tr.attr-row:focus-visible > td:last-child {
+  box-shadow:
+    inset 0 1px 0 var(--primary),
+    inset 0 -1px 0 var(--primary),
+    inset -1px 0 0 var(--primary),
+    inset 0 4px 0 var(--focus-ring),
+    inset 0 -4px 0 var(--focus-ring),
+    inset -4px 0 0 var(--focus-ring);
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(12, 10, 9, 0.32);
+}
+
+.dialog {
+  box-sizing: border-box;
+  width: min(480px, 100%);
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--white);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 1px 2px rgba(16, 24, 40, 0.04),
+    0 8px 24px rgba(0, 0, 0, 0.18);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Focusable only to keep a press inside (tabindex -1); Tab never stops here. */
+.dialog:focus {
+  outline: none;
+}
+
+.dialog-title {
+  margin: 0 0 16px;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+/* A path (63 characters with no place to break) breaks anywhere rather than
+   leave the card. */
+.dialog-text {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+/* Paths in the Design System's monospace font. */
+.dialog-path {
+  font-family: var(--font-mono);
+}
+
+.dialog-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+/* F10 FR-09: the tab row ends with "엔터티 추가", 8px from the tabs and the edge. */
+.tab-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--white);
+}
+
+.tab-row .tab-bar {
+  flex: 1;
+  min-width: 0;
+  border-bottom: none;
+}
+
+.add-entity {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* The canvas takes the focus only from a press on its pane (F10 FR-10). */
+.canvas:focus {
+  outline: none;
+}
+
+/* F10 FR-08·16: undo and redo, 32px icon buttons; the save state's dot (appendix E.1).
+   `.button.small` sets a 12px padding: the icon buttons have none, so the 16px icon fits. */
+.button.small.top-icon,
+.top-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+.top-icon .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.top-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* A fixed box, so a save's changing text does not move the buttons before it,
+   as wide as the longest line of appendix E.1 ("밖에서 바뀐 파일과 겹침", about
+   126px with the dot and its 8px gap 140px); no text is cut. Saved while polling
+   is two lines. Text: the Design System's 보조, 12/16 · 500. */
+.sync-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  width: 148px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sync-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sync-line {
+  display: block;
+}
+
+.sync-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--success);
+}
+
+.sync-dot[data-tone='warning'] {
+  background: var(--warning);
+}
+
+.sync-dot[data-tone='destructive'] {
+  background: var(--destructive);
+}
+
+/* F10 FR-16: the refusal toast (Design System: 56px, radius 12, --foreground, white 14px),
+   at the bottom centre of the canvas region, never wider than it; `Toast.tsx` lifts it
+   above the legend and the minimap. */
+.toast {
+  position: absolute;
+  right: 16px;
+  bottom: 24px;
+  left: 16px;
+  z-index: 90;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  /* A backstop for a narrow canvas region: never a one-letter column. */
+  min-width: min(280px, calc(100% - 32px));
+  max-width: 640px;
+  min-height: 56px;
+  margin: 0 auto;
+  /* 6px around the 44px close: 56px with one line of text. */
+  padding: 6px 6px 6px 16px;
+  border-radius: 12px;
+  background: var(--foreground);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  color: var(--white);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.toast-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The close: a 44px target (Design System: the least to press), a 16px x. */
+.toast-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--white);
+  cursor: pointer;
+}
+
+.toast-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.toast-close:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.4);
 }

@@ -590,7 +590,8 @@ describe('탭 닫기와 필터의 선택 (단계 5 리뷰)', () => {
       tabs: ['catalog', 'party'],
       activeTab: 'catalog',
     });
-    expect(Object.keys(state().display).sort()).toEqual(['catalog', 'party']);
+    // Only overrides are kept by tab, and none was made (F10 FR-12).
+    expect(state().display).toEqual({});
   });
 
   test('the last tab is not closed', async () => {
@@ -705,8 +706,9 @@ describe('마지막 Codex 리뷰', () => {
       names: 'logical',
       level: 'attribute',
     });
-    expect(Object.hasOwn(h.store.getState().display, 'constructor')).toBe(true);
+    // Saved into the layout of the area constructor (F10 FR-12), read back below.
     h.store.getState().setLevel('key');
+    expect(h.store.getState().display).toEqual({});
     h.store.getState().openTab('a');
     h.store.getState().revealEntity('constructor');
     expect(h.store.getState()).toMatchObject({
@@ -715,7 +717,7 @@ describe('마지막 Codex 리뷰', () => {
       selection: { entity: 'constructor' },
     });
     await h.settle();
-    // The memory was written and reads back the same tabs.
+    // The memory was written and reads back the same tabs; the level is the layout's.
     await h.openPicked(root);
     expect(h.store.getState()).toMatchObject({
       tabs: ['a', 'constructor'],

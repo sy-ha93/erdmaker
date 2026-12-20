@@ -179,12 +179,12 @@ describe('세대의 틈 (단계 3·4 고침 리뷰)', () => {
     const b = fakeHandle('B');
     h.adapters.set(b, createMemoryFileSystem(under('b', tinyModel('b'))));
     await h.openPicked(a);
-    h.store.getState().setLevel('key');
+    h.store.getState().setRightPanelWidth(400);
     hang = true;
     await h.clock.advance(500); // A's write starts and is held
     expect(hold).toBeDefined();
     await h.openPicked(b);
-    h.store.getState().setLevel('key');
+    h.store.getState().setRightPanelWidth(500);
     let idle = false;
     void h.controller.whenIdle().then(() => {
       idle = true;

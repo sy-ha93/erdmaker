@@ -421,6 +421,37 @@ export interface DomainDeleteCommand {
   id: string;
 }
 
+/** The coordinates of one node a `layout.placeNodes` puts (F10 appendix A.1). */
+export interface LayoutNodePlace {
+  x: number;
+  y: number;
+}
+
+/** The display fields of a layout (F10 appendix A.2). */
+interface LayoutDisplayFields {
+  level?: 'entity' | 'key' | 'attribute';
+  names?: 'logical' | 'physical' | 'both';
+}
+
+/**
+ * `layout.placeNodes` (F10 FR-01): the layout of `subjectArea`, or of the
+ * whole model without it; made when there is none.
+ */
+export interface LayoutPlaceNodesCommand {
+  type: 'layout.placeNodes';
+  subjectArea?: string;
+  /** Entity id → its place; one node or more. */
+  nodes: Readonly<Record<string, LayoutNodePlace>>;
+}
+
+/** `layout.update` (F10 FR-01): the display of a layout, found as `layout.placeNodes` finds it. */
+export interface LayoutUpdateCommand {
+  type: 'layout.update';
+  subjectArea?: string;
+  set?: { display?: LayoutDisplayFields };
+  unset?: readonly ('display' | 'display.level' | 'display.names')[];
+}
+
 /** Every command but `batch`: what a batch holds. */
 export type SubCommand =
   | EntityCreateCommand
@@ -456,7 +487,9 @@ export type SubCommand =
   | TermDeleteCommand
   | DomainCreateCommand
   | DomainUpdateCommand
-  | DomainDeleteCommand;
+  | DomainDeleteCommand
+  | LayoutPlaceNodesCommand
+  | LayoutUpdateCommand;
 
 /** Sub-commands applied in turn, all or none (spec FR-08). */
 export interface BatchCommand {

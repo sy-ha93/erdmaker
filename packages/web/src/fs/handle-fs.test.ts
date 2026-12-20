@@ -415,6 +415,47 @@ describe('AC-17 어댑터', () => {
       expect(fake.text('a.yaml')).toBe('old');
     });
 
+    describe('W7 변형: a new file whose writing fails is removed again (분석 5.2)', () => {
+      test.each(['createWritable', 'write', 'close'] as const)(
+        'a failed %s: the file this call made is gone, the first error rejects',
+        async (point) => {
+          const { fs, fake } = setup({ 'a.yaml': 'a' });
+          const failure = domError('QuotaExceededError');
+          fake.failNext(point, failure);
+          expect(await rejection(fs.writeText('e/new.yaml', 'new'))).toBe(
+            failure,
+          );
+          expect(fake.text('e/new.yaml')).toBeUndefined();
+          expect(removals(fake)).toEqual(['removeEntry e/new.yaml']);
+          expect(fake.files()).toEqual({ 'a.yaml': utf8('a') });
+        },
+      );
+
+      test('a failed removal still rejects with the first error', async () => {
+        const { fs, fake } = setup();
+        const failure = domError('QuotaExceededError');
+        fake.failNext('write', failure);
+        fake.failNext('removeEntry', domError('InvalidStateError'));
+        expect(await rejection(fs.writeText('new.yaml', 'new'))).toBe(failure);
+        expect(removals(fake)).toEqual(['removeEntry new.yaml']);
+      });
+
+      test('a file that was there is kept with its old text', async () => {
+        const { fs, fake } = setup({ 'a.yaml': 'old' });
+        fake.failNext('createWritable', domError('QuotaExceededError'));
+        await rejection(fs.writeText('a.yaml', 'new'));
+        expect(fake.text('a.yaml')).toBe('old');
+        expect(removals(fake)).toEqual([]);
+      });
+
+      test('a written new file is not removed', async () => {
+        const { fs, fake } = setup();
+        await fs.writeText('new.yaml', 'new');
+        expect(fake.text('new.yaml')).toBe('new');
+        expect(removals(fake)).toEqual([]);
+      });
+    });
+
     test('withdrawn access rejects with NotAllowedError, unchanged', async () => {
       const { fs, fake } = setup();
       fake.permission = 'prompt';

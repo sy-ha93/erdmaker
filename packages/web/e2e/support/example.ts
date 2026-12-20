@@ -12,6 +12,9 @@ export const exampleText = (): Record<string, string> =>
     ),
   );
 
+/** The OPFS folder "예제 모델 열기" copies the example into (F09 FR-04). */
+export const EXAMPLE = 'example-shop';
+
 /** `files` with every path put under `dir/`. */
 export const under = (dir: string, files: Record<string, string>) =>
   Object.fromEntries(

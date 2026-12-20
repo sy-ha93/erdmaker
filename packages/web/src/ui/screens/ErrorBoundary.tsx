@@ -40,17 +40,24 @@ export class ErrorBoundary extends Component<Props, State> {
     if (error === null) return this.props.children;
     return (
       <div className="state-screen" data-testid="screen-error" role="alert">
-        <p>화면을 그리다 오류가 났다: {error.text}</p>
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            this.setState({ error: null });
-            this.props.onReread();
-          }}
-        >
-          다시 읽기
-        </button>
+        <div className="card state-card">
+          {/* The title alone is the screen title; the error's own words
+              (up to 500 characters) are body text under it. */}
+          <p className="state-error">
+            <span className="state-title">화면을 그리다 오류가 났다:</span>{' '}
+            <span className="state-error-text">{error.text}</span>
+          </p>
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => {
+              this.setState({ error: null });
+              this.props.onReread();
+            }}
+          >
+            다시 읽기
+          </button>
+        </div>
       </div>
     );
   }

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import { describe, expect, test } from 'vitest';
 import type { HostWindow } from '../../fs/open';
@@ -9,6 +9,7 @@ import { createAppStore } from '../../state/store';
 import { symbolShape } from '../../view/subtype';
 import type { ViewNode } from '../../view/view';
 import { StoreContext } from '../store-context';
+import { colors } from '../theme';
 import { EntityNode, SubtypeNode, type CanvasNode } from './nodes';
 
 /** A subtype symbol whose discriminator label reads `title`. */
@@ -61,7 +62,7 @@ function contrast(a: string, b: string): number {
 }
 
 /** An entity box whose layout color is `color`; the head's text and background as rendered. */
-function drawEntity(color: string) {
+function drawEntity(color?: string, dragging?: boolean) {
   const node: ViewNode = {
     id: 'order',
     kind: 'entity',
@@ -71,10 +72,11 @@ function drawEntity(color: string) {
     height: 32,
     title: '주문',
     rows: [],
-    color,
+    ...(color === undefined ? {} : { color }),
   };
   const props = {
     data: { node, names: 'logical' },
+    ...(dragging === undefined ? {} : { dragging }),
   } as unknown as NodeProps<CanvasNode>;
   const store = createAppStore({
     win: {} as HostWindow,
@@ -92,23 +94,27 @@ function drawEntity(color: string) {
   );
   const box = screen.getByTestId('node-order');
   return {
+    box,
     back: box.style.getPropertyValue('--head-color'),
     text: box.style.getPropertyValue('--head-text'),
   };
 }
 
 describe('FR-16 레이아웃 색의 머리 글자 (4.5:1)', () => {
+  // The theme's text is --foreground (#0c0a09) since 단계 5.
   test.each([
-    ['dark', '#1c2433', '#ffffff'],
-    ['dark blue', '#2f5bd6', '#ffffff'],
-    ['light', '#fff6e0', '#1c2433'],
-    ['white', '#ffffff', '#1c2433'],
+    ['dark', '#0c0a09', '#ffffff'],
+    ['dark blue (--primary)', '#1447e6', '#ffffff'],
+    ['light (the warning badge)', '#fff0e0', '#0c0a09'],
+    ['white', '#ffffff', '#0c0a09'],
+    ['mid grey the darker text now reaches (4.99:1)', '#808080', '#0c0a09'],
     [
-      'mid grey, where neither the text color nor white reaches 4.5',
-      '#808080',
+      'mid grey, where neither the text color (4.41) nor white (4.48) reaches 4.5',
+      '#777777',
       '#000000',
     ],
-    ['mid green', '#4caf50', '#1c2433'],
+    ['a lighter mid grey, still neither (4.47 and 4.42)', '#787878', '#000000'],
+    ['mid green', '#4caf50', '#0c0a09'],
   ])('%s head %s gets %s, 4.5:1 or more', (_, color, expected) => {
     const { back, text } = drawEntity(color);
     expect(back).toBe(color);
@@ -127,5 +133,28 @@ describe('FR-16 레이아웃 색의 머리 글자 (4.5:1)', () => {
     const rule = /\.entity-head \{([^}]*)\}/.exec(styles)?.[1] ?? '';
     expect(rule).toContain('background: var(--head-color)');
     expect(rule).toContain('color: var(--head-text, inherit)');
+    // Without a layout color: the token white head under the token text,
+    // the Design System's pair, 4.5:1 or more.
+    const box = /\n\.entity-box \{([^}]*)\}/.exec(styles)?.[1] ?? '';
+    expect(box).toContain('--head-color: var(--white)');
+    expect(box).toContain('background: var(--white)');
+    expect(box).toContain('color: var(--foreground)');
+    expect(contrast(colors.foreground, colors.white)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  });
+});
+
+describe('F10 FR-11 끌리는 상자 (부록 D)', () => {
+  test('a box being dragged has data-dragging="true"', () => {
+    expect(drawEntity(undefined, true).box.dataset.dragging).toBe('true');
+  });
+
+  test('a box at rest has no data-dragging', () => {
+    expect(drawEntity(undefined, false).box.hasAttribute('data-dragging')).toBe(
+      false,
+    );
+    cleanup();
+    expect(drawEntity().box.hasAttribute('data-dragging')).toBe(false);
   });
 });

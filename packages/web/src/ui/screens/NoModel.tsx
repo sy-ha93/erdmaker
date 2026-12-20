@@ -7,27 +7,29 @@ export function NoModel() {
   const openExample = useApp((state) => state.openExample);
   return (
     <div className="state-screen" data-testid="screen-no-model">
-      <p>
-        {folder}에 <code>model.yaml</code>이 있는 폴더가 없다
-      </p>
-      <div className="state-actions">
-        <button
-          type="button"
-          className="button"
-          data-testid="open-folder"
-          // The picker is asked for within the click (FR-03).
-          onClick={() => void openFolder()}
-        >
-          폴더 열기
-        </button>
-        <button
-          type="button"
-          className="button"
-          data-testid="open-example"
-          onClick={() => void openExample()}
-        >
-          예제 모델 열기
-        </button>
+      <div className="card state-card">
+        <p className="state-title">
+          {folder}에 <code>model.yaml</code>이 있는 폴더가 없다
+        </p>
+        <div className="state-actions">
+          <button
+            type="button"
+            className="button primary"
+            data-testid="open-folder"
+            // The picker is asked for within the click (FR-03).
+            onClick={() => void openFolder()}
+          >
+            폴더 열기
+          </button>
+          <button
+            type="button"
+            className="button"
+            data-testid="open-example"
+            onClick={() => void openExample()}
+          >
+            예제 모델 열기
+          </button>
+        </div>
       </div>
     </div>
   );
