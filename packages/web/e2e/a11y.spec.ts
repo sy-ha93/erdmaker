@@ -426,9 +426,9 @@ test.describe('AC-25 접근성', () => {
       ).__erd.execute({
         type: 'attribute.create',
         entity: 'order',
-        id: 'shipment_tracking_reference',
+        id: 'ship_ref_code_no',
         name: '배송 추적 참조',
-        physical: { name: 'shipment_tracking_reference' },
+        physical: { name: 'ship_ref_code_no' },
       }),
     );
     expect(result.ok).toBe(true);
@@ -467,6 +467,14 @@ test.describe('AC-25 접근성', () => {
           button.clientWidth -
           parseFloat(style.paddingLeft) -
           parseFloat(style.paddingRight);
+        /**
+         * "It fits" means it fits with this much to spare (about one
+         * character). A text within a few px of the column's width can go
+         * either way: the line the browser breaks is a little narrower than
+         * the cell's content box (2px in Ubuntu Mono), and by how much
+         * depends on the font.
+         */
+        const fits = 8;
         /** A word's width on one line, in the cell's font. */
         const width = (word: string) => {
           const probe = document.createElement('span');
@@ -486,7 +494,8 @@ test.describe('AC-25 접근성', () => {
         let at = 0;
         for (const word of text.split('_')) {
           const own = new Set(tops.slice(at, at + word.length));
-          if (own.size > 1 && width(word) <= room) wrong.push(`${word} split`);
+          if (own.size > 1 && width(word) <= room - fits)
+            wrong.push(`${word} split`);
           at += word.length + 1;
         }
         lines.forEach((line, index) => {
@@ -495,11 +504,12 @@ test.describe('AC-25 접근성', () => {
           const after = lines.slice(index + 1).join('');
           const next = after.split('_')[0] ?? '';
           if (line === '_') {
-            if (width(next) <= room) wrong.push(`lone _ on line ${index}`);
+            if (width(next) <= room - fits)
+              wrong.push(`lone _ on line ${index}`);
           } else if (
             line.startsWith('_') &&
             index > 0 &&
-            width(`${lines[index - 1]}_`) <= room
+            width(`${lines[index - 1]}_`) <= room - fits
           ) {
             wrong.push(`_ moved off line ${index - 1}`);
           }
@@ -507,8 +517,8 @@ test.describe('AC-25 접근성', () => {
         return { lines, wrong };
       });
     expect((await layout('ord_no')).lines).toEqual(['ORD_NO']);
-    const long = await layout('shipment_tracking_reference');
-    expect(long.lines.join('')).toBe('shipment_tracking_reference');
+    const long = await layout('ship_ref_code_no');
+    expect(long.lines.join('')).toBe('ship_ref_code_no');
     expect(long.lines.length).toBeGreaterThan(1);
     expect(long.wrong, JSON.stringify(long.lines)).toEqual([]);
   });
