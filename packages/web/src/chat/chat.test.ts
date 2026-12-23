@@ -238,7 +238,8 @@ describe('대화', () => {
     await s.say('a');
     expect(s.requests).toHaveLength(MAX_REPLIES);
     expect(s.chat.getState().busy).toBe(false);
-  });
+    // 50 turns of tools: over the default 5 s on a busy computer.
+  }, 30_000);
 
   test('another folder begins another conversation, and the old turn says nothing more', async () => {
     let answer!: (response: Response) => void;

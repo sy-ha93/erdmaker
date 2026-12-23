@@ -1,6 +1,7 @@
 import { useContext, useRef, type KeyboardEvent } from 'react';
 import { tabDisplay } from '../state/tabs';
 import { newEntityBatch } from '../view/edit-commands';
+import { AutoLayout } from './AutoLayout';
 import { CanvasBridgeContext } from './canvas/bridge';
 import { CloseIcon } from './icons';
 import { tabLabel, tabTestId } from './labels';
@@ -10,12 +11,14 @@ import { useApp, useAppStore } from './store-context';
 /**
  * The open tabs above the canvas (FR-12 "탭 줄"): in the order opened,
  * each with a close button but the last one left. Left and right arrows go
- * to the neighbouring tab. "엔터티 추가" ends the row (F10 FR-09).
+ * to the neighbouring tab. "자동 배치" (F12) and "엔터티 추가" (F10 FR-09)
+ * end the row.
  */
 export function TabBar() {
   return (
     <div className="tab-row">
       <TabList />
+      <AutoLayout />
       <AddEntity />
     </div>
   );

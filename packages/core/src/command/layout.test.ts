@@ -161,6 +161,30 @@ describe('layout.placeNodes', () => {
     });
   });
 
+  test('F12: resetEdges drops the sides and waypoints, and undo brings them back', async () => {
+    const { fs, start, editor } = await savedExample();
+    const was = layoutAt(start, 'layouts/sales.json')!;
+    expect(was.edges).toBeDefined();
+    const command = {
+      type: 'layout.placeNodes',
+      subjectArea: 'sales',
+      nodes: { order: { x: 380, y: 40 } },
+      resetEdges: true,
+    };
+    const result = succeeded(editor.execute(command));
+    const now = layoutAt(result.model, 'layouts/sales.json')!;
+    expect(Object.hasOwn(now, 'edges')).toBe(false);
+    expect(now.nodes).toEqual(was.nodes);
+    expect(await writeChanges(fs, start, editor.model)).toEqual({
+      written: ['layouts/sales.json'],
+      removed: [],
+    });
+    // Nothing left to drop: no change.
+    expect(succeeded(editor.execute(command)).model).toBe(result.model);
+    succeeded(editor.undo());
+    expect(editor.model).toBe(start);
+  });
+
   test('the same places again change nothing: the model is the very same object', async () => {
     const { model } = await frozenExample();
     const editor = createEditor(model);

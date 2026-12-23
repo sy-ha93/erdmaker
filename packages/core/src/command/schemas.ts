@@ -749,6 +749,7 @@ export const commandSchemas: { readonly [T in CommandType]: CommandSchema } =
     'layout.placeNodes': command('layout.placeNodes', ['nodes'], {
       subjectArea: ID,
       nodes: LAYOUT_NODES,
+      resetEdges: { const: true },
     }),
     'layout.update': command('layout.update', [], {
       subjectArea: ID,

@@ -74,6 +74,8 @@ async function measure(
   browser: Browser,
   baseURL: string,
   files: ByteFiles,
+  /** More to do on the page once measured. */
+  after: (page: Page) => Promise<void> = () => Promise.resolve(),
 ): Promise<Run> {
   const context = await browser.newContext({ baseURL, viewport: VIEWPORT });
   try {
@@ -139,6 +141,7 @@ async function measure(
         ...inDom,
       };
     }
+    await after(page);
     return {
       firstScreenMs: Math.round(firstScreenMs),
       heapMB: Math.round((usedSize / 1024 / 1024) * 10) / 10,
@@ -376,6 +379,18 @@ async function reloadedPast(
   await whenIdle(page);
 }
 
+/** Drags the box along the pan's path, traced; the drop after it is not. */
+async function tracedDrag(browser: Browser, page: Page, entity: string) {
+  const start = await grabBox(page, entity);
+  await browser.startTracing(page, { categories: TRACE_CATEGORIES });
+  const moved = await dragMoves(page, entity, start);
+  const trace = JSON.parse((await browser.stopTracing()).toString()) as
+    TraceEvent[] | { traceEvents: TraceEvent[] };
+  await page.mouse.up();
+  expect(moved, 'the box followed the drag').toBe(true);
+  return summarize(Array.isArray(trace) ? trace : trace.traceEvents);
+}
+
 /**
  * One R9·R10 run in a new context: the 363-table model's whole tab, the box
  * nearest the middle at zoom 1 dragged along the pan's path (traced; the
@@ -415,14 +430,7 @@ async function measureDragRun(
     );
 
     const before = (await idleState(page)).reloads;
-    const start = await grabBox(page, entity);
-    await browser.startTracing(page, { categories: TRACE_CATEGORIES });
-    const moved = await dragMoves(page, entity, start);
-    const trace = JSON.parse((await browser.stopTracing()).toString()) as
-      TraceEvent[] | { traceEvents: TraceEvent[] };
-    await page.mouse.up();
-    expect(moved, 'the box followed the drag').toBe(true);
-    const summary = summarize(Array.isArray(trace) ? trace : trace.traceEvents);
+    const summary = await tracedDrag(browser, page, entity);
     await whenIdle(page);
     const placed = (await commandLog(page)).at(-1);
     expect(placed).toMatchObject({
@@ -515,5 +523,98 @@ test.describe('R9·R10 끌기와 연속 편집 (기록)', () => {
         ` the ${DRAG_REFERENCE_MS} ms reference (recorded, not a gate)`,
     );
     expect(medians.dragFrames).toBeGreaterThan(0);
+  });
+});
+
+/** The longest the page may stand still while 1,000 tables are arranged (F12). */
+const STILL_MS = 100;
+
+/** One arrangement of 1,000 tables and a drag after it. */
+interface LayoutTiming {
+  ms: number;
+  longestStillMs: number;
+  dragTask: number;
+  dragMainP95: number;
+}
+
+test.describe('F12 1,000 테이블', () => {
+  test('F12: 1,000 tables pan, zoom and drag within the budget, and 자동 배치 leaves the page running (median of 3 runs)', async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(900_000);
+    const files: ByteFiles = {};
+    for (const [path, text] of Object.entries(bigModel(1, 1000))) {
+      files[path] = toNumbers(text);
+    }
+    const runs: Run[] = [];
+    const layouts: LayoutTiming[] = [];
+    for (let k = 1; k <= RUNS; k += 1) {
+      const layout = { ms: 0, longestStillMs: 0, dragTask: 0, dragMainP95: 0 };
+      const run = await measure(browser, baseURL ?? '', files, async (page) => {
+        const button = page.getByTestId('auto-layout');
+        // The gaps between frames while the button counts.
+        const timed = page.evaluate(
+          () =>
+            new Promise<{ ms: number; longestStillMs: number }>((resolve) => {
+              const counts = () =>
+                document
+                  .querySelector('[data-testid="auto-layout"]')
+                  ?.textContent?.startsWith('멈추기') === true;
+              let began = 0;
+              let last = 0;
+              let longest = 0;
+              const frame = (now: number) => {
+                if (counts()) {
+                  if (began === 0) began = now;
+                  else longest = Math.max(longest, now - last);
+                  last = now;
+                } else if (began > 0) {
+                  resolve({ ms: last - began, longestStillMs: longest });
+                  return;
+                }
+                requestAnimationFrame(frame);
+              };
+              requestAnimationFrame(frame);
+            }),
+        );
+        await button.click();
+        Object.assign(layout, await timed);
+        await whenIdle(page);
+        expect((await commandLog(page)).at(-1)).toMatchObject({
+          ok: true,
+          command: { type: 'layout.placeNodes', resetEdges: true },
+        });
+        await toView(page, 'zoom1');
+        const { entity } = (await idleState(page)).selection as {
+          entity: string;
+        };
+        const drag = await tracedDrag(browser, page, entity);
+        layout.dragTask = drag.task;
+        layout.dragMainP95 = drag.mainP95;
+      });
+      console.log(`F12 run ${k} ${JSON.stringify({ run, layout })}`);
+      runs.push(run);
+      layouts.push(layout);
+    }
+    const { medians, over: overAll } = judge(runs);
+    // The heap grows with the model: its budget is the 363 tables'.
+    const over = overAll.filter((line) => !line.includes('heap'));
+    const pick = (key: keyof LayoutTiming) =>
+      median(layouts.map((layout) => layout[key]));
+    const layout = {
+      ms: pick('ms'),
+      longestStillMs: pick('longestStillMs'),
+      dragTask: pick('dragTask'),
+      dragMainP95: pick('dragMainP95'),
+    };
+    if (layout.dragTask > DRAG_REFERENCE_MS) {
+      over.push(`drag busy/frame ${layout.dragTask} ms`);
+    }
+    if (layout.longestStillMs > STILL_MS) {
+      over.push(`still for ${layout.longestStillMs} ms while arranging`);
+    }
+    console.log(`F12 medians ${JSON.stringify({ medians, layout, over })}`);
+    expect(over).toEqual([]);
   });
 });

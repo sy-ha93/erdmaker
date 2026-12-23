@@ -442,6 +442,11 @@ export interface LayoutPlaceNodesCommand {
   subjectArea?: string;
   /** Entity id → its place; one node or more. */
   nodes: Readonly<Record<string, LayoutNodePlace>>;
+  /**
+   * `true` drops the layout's `edges` (F12): sides and waypoints set for the
+   * old places do not fit boxes that were all arranged anew.
+   */
+  resetEdges?: true;
 }
 
 /** `layout.update` (F10 FR-01): the display of a layout, found as `layout.placeNodes` finds it. */

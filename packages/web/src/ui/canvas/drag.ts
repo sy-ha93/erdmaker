@@ -75,3 +75,28 @@ export function dropPlace(start: Point, end: Point): Point | null {
   const place = { x: Math.round(end.x), y: Math.round(end.y) };
   return place.x === start.x && place.y === start.y ? null : place;
 }
+
+/** How far an arrow key moves a box: the background's dots, or five with Shift (F12). */
+export const ARROW_STEP = 20;
+
+const ARROWS: Readonly<Record<string, Point>> = {
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+};
+
+/** The move an arrow key asks for, or `null` for any other key or chord. */
+export function arrowStep(event: {
+  key: string;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+}): Point | null {
+  if (event.ctrlKey || event.altKey || event.metaKey) return null;
+  if (!Object.hasOwn(ARROWS, event.key)) return null;
+  const by = ARROWS[event.key]!;
+  const step = event.shiftKey ? 5 * ARROW_STEP : ARROW_STEP;
+  return { x: by.x * step, y: by.y * step };
+}
