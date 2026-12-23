@@ -8,6 +8,7 @@ import {
   type AttributeField,
 } from '../../view/edit-commands';
 import type { Attribute, Entity } from '../../view/names';
+import { withNaming } from '../../view/naming';
 import { attributeEdits } from '../../view/relationship-edit';
 import { domainChoices, typeEditText } from '../../view/type-text';
 import { typeText } from '../../view/types';
@@ -17,6 +18,7 @@ import { Check } from './Check';
 import { canEdit } from './editable';
 import { EditableCell } from './EditableCell';
 import { ChoiceField, FormField } from './EntityForm';
+import { AttrNaming } from './NamingCheck';
 
 /** The attribute scope's choices (FR-14): an attribute's scope has no default. */
 const ATTRIBUTE_SCOPES = [
@@ -95,7 +97,12 @@ export function AttrForm({
           disabled={locked}
           title={locked ? lockTitle : undefined}
           toEdit={(next) =>
-            attributeFieldCommand(entity.id, attribute, field, next)
+            withNaming(
+              model,
+              entity,
+              attribute,
+              attributeFieldCommand(entity.id, attribute, field, next),
+            )
           }
           target={{ entity: entity.id, attribute: attribute.id }}
         />
@@ -180,6 +187,7 @@ export function AttrForm({
         {text('definition', '정의', attribute.definition ?? '', false)}
         {text('note', '메모', attribute.note ?? '', false)}
       </div>
+      <AttrNaming model={model} entity={entity.id} attribute={attribute.id} />
       <AttrFacts model={model} attribute={attribute} />
       <div className="form-actions">
         <button

@@ -2698,3 +2698,165 @@ textarea.input {
 .right-panel-body .attr-table .attr-add-field .input {
   padding-left: 24px;
 }
+
+/* The dictionary (F13): the left panel's tabs and list. */
+.left-panel-content,
+.dictionary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.left-tabs {
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.left-panel .radios {
+  padding: 2px;
+}
+
+.left-panel .radio {
+  flex: 1;
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* An item in the canvas's place, a card on the app's background. */
+.dictionary-pane {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  padding: 24px;
+  overflow-y: auto;
+  background: var(--panel);
+}
+
+.dictionary-card {
+  box-sizing: border-box;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.dictionary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dictionary-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.dictionary-pane .form-fields {
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.dictionary-pane .form-field {
+  gap: 8px;
+}
+
+.dictionary-uses .field-label {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.dictionary-chips,
+.word-chain,
+.word-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.word-chain {
+  margin: 0;
+}
+
+.word-tile {
+  display: inline-flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.word-tile > .mono {
+  color: var(--secondary-on-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dictionary-way {
+  justify-self: start;
+}
+
+/* The check of the names, under the issues and in the attribute's form. */
+.naming-check {
+  margin-top: 12px;
+}
+
+.naming-rate {
+  margin: 4px 0;
+}
+
+.naming-place {
+  font-weight: 600;
+}
+
+.naming-fixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* The buttons stand at the row's end; a long row takes them to its next line. */
+.naming-check .issue-row {
+  align-items: center;
+  gap: 0 4px;
+  padding: 2px 0;
+}
+
+.naming-check .issue-go {
+  flex: 1;
+  width: auto;
+  min-width: 160px;
+}
+
+.attr-naming {
+  margin: 8px 0;
+  padding: 8px;
+  border-radius: 4px;
+  background: var(--warning-back);
+  color: var(--warning-text);
+}
+
+.attr-naming .naming-fixes {
+  padding: 4px 0 0;
+}
+
+/* On a box's head: how many names do not follow the dictionary. */
+.naming-mark {
+  flex: none;
+  min-width: 14px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--warning-back);
+  color: var(--warning-text);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 600;
+  text-align: center;
+}

@@ -45,6 +45,7 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
       '.edge-count',
       '.edge-issue text',
       '.issue-mark',
+      '.naming-mark',
       '.legend-key',
       // The panels, as dense as the canvas's boxes.
       '.panel-more',

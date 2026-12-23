@@ -20,6 +20,7 @@ import {
   typeCommand,
 } from '../../view/edit-commands';
 import { scopeMark, type Attribute, type Entity } from '../../view/names';
+import { withNaming, withNewNaming } from '../../view/naming';
 import { keyMarks } from '../../view/panel';
 import { attributeEdits } from '../../view/relationship-edit';
 import { domainChoices, typeEditText } from '../../view/type-text';
@@ -182,7 +183,7 @@ export function AttrTable({
         <tfoot>
           <tr className="attr-add-row">
             <td colSpan={5}>
-              <AddRow input={add} entity={entity.id} names={names} />
+              <AddRow input={add} model={model} entity={entity} names={names} />
             </td>
           </tr>
         </tfoot>
@@ -214,11 +215,13 @@ interface Refocus {
  */
 function AddRow({
   input,
+  model,
   entity,
   names,
 }: {
   input: RefObject<HTMLInputElement | null>;
-  entity: string;
+  model: ReadonlyModel;
+  entity: Entity;
   names: Names;
 }) {
   const editable = useApp(canEdit);
@@ -235,7 +238,11 @@ function AddRow({
 
   const commit = () => {
     const sent = textRef.current;
-    const command = addAttributeCommand(entity, names, sent);
+    const command = withNewNaming(
+      model,
+      entity,
+      addAttributeCommand(entity.id, names, sent),
+    );
     if (command === null || pending.current || !editable) return;
     pending.current = true;
     // Called within the event: a write permission to ask leaves before any await (FR-05).
@@ -409,7 +416,8 @@ function AttrRow({
         <td className="attr-name">
           <NameCell
             testId={testId}
-            entity={entity.id}
+            model={model}
+            entity={entity}
             attribute={attribute}
             field={field}
             disabled={!edits.names}
@@ -518,6 +526,7 @@ function AttrRow({
  */
 function NameCell({
   testId,
+  model,
   entity,
   attribute,
   field,
@@ -528,7 +537,8 @@ function NameCell({
   onError,
 }: {
   testId: string;
-  entity: string;
+  model: ReadonlyModel;
+  entity: Entity;
   attribute: Attribute;
   field: Names;
   disabled: boolean;
@@ -549,8 +559,15 @@ function NameCell({
       disabled={disabled}
       title={title}
       describedBy={describedBy}
-      toEdit={(text) => attributeNameCommand(entity, attribute, field, text)}
-      target={{ entity, attribute: attribute.id }}
+      toEdit={(text) =>
+        withNaming(
+          model,
+          entity,
+          attribute,
+          attributeNameCommand(entity.id, attribute, field, text),
+        )
+      }
+      target={{ entity: entity.id, attribute: attribute.id }}
       onDraft={onDraft}
       onError={onError}
     />

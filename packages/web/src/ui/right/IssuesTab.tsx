@@ -8,6 +8,7 @@ import {
   severityText,
 } from '../../view/panel';
 import { useApp } from '../store-context';
+import { NamingCheck } from './NamingCheck';
 
 /**
  * One issue: severity, place, the core's message (English) and rule (FR-15).
@@ -59,6 +60,15 @@ export function IssueLine({
  * stays open, so the next one can be pressed.
  */
 export function IssuesTab() {
+  return (
+    <>
+      <Issues />
+      <NamingCheck />
+    </>
+  );
+}
+
+function Issues() {
   const loaded = useApp((state) => state.loaded);
   const revealEntity = useApp((state) => state.revealEntity);
   const revealRelationship = useApp((state) => state.revealRelationship);

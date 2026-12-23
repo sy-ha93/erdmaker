@@ -3,6 +3,7 @@ import { CanvasBridgeContext, createCanvasBridge } from './canvas/bridge';
 import { Canvas } from './canvas/Canvas';
 import { ConflictDialog } from './dialogs/Conflict';
 import { UnsavedDialog } from './dialogs/Unsaved';
+import { DictionaryPane, itemShown } from './dictionary/DictionaryPane';
 import { LeftPanel } from './LeftPanel';
 import { Notices } from './Notices';
 import { RightPanel } from './right/RightPanel';
@@ -25,6 +26,7 @@ export function Shell() {
         <LeftPanel />
         <main className="canvas-region" data-testid="canvas-region">
           <CanvasPlace />
+          <DictionaryPane />
           <Toast />
         </main>
         <RightPanel />
@@ -40,9 +42,11 @@ function CanvasPlace() {
   const status = useApp((state) => state.status);
   const switching = useApp((state) => state.switching !== null);
   const [bridge] = useState(createCanvasBridge);
+  const covered = useApp(itemShown);
   const reading = status === 'loading' || switching;
   return (
-    <div className="canvas-place">
+    // Under a dictionary item the canvas stays as it was, out of reach.
+    <div className="canvas-place" inert={covered}>
       {status === 'ready' && (
         <CanvasBridgeContext value={bridge}>
           <TabBar />

@@ -1,3 +1,4 @@
+import type { DictionaryKind } from '../view/dictionary';
 import type { Command, Issue, ReadonlyModel } from '@erdmaker/core';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
@@ -135,6 +136,18 @@ export interface AppActions {
 /** The right panel's tabs (FR-15). */
 export type RightTab = 'attributes' | 'issues' | 'chat';
 
+/** The left panel's tabs (F13). */
+export type LeftTab = 'model' | 'dictionary';
+
+/**
+ * The dictionary's list and what stands in the canvas's place: an item by its
+ * ID, a new one with the name it starts from, or nothing (F13).
+ */
+export interface DictionaryView {
+  kind: DictionaryKind;
+  item: { id: string } | { create: string } | null;
+}
+
 /** What the new entity form gives the command maker (F10 FR-09, appendix C.1). */
 export interface NewEntityFields {
   id: string;
@@ -190,6 +203,8 @@ export interface AppState extends AppActions {
   /** The search box's text (FR-11); not remembered. */
   query: string;
   rightTab: RightTab;
+  leftTab: LeftTab;
+  dictionary: DictionaryView;
   /** The active tab's names and level. */
   names: Names;
   level: Level;
@@ -252,6 +267,10 @@ export interface AppState extends AppActions {
   /** Turns the right panel to `tab`, opening it. */
   setRightTab(tab: RightTab): void;
   setRightPanelOpen(open: boolean): void;
+  /** Turns the left panel; the dictionary turns the right one to the checks (F13). */
+  setLeftTab(tab: LeftTab): void;
+  /** Shows a kind of the dictionary, and an item of it over the canvas. */
+  openDictionary(kind: DictionaryKind, item: DictionaryView['item']): void;
   setNames(names: Names): void;
   setLevel(level: Level): void;
   setSchemaFilter(filter: string | null | undefined): void;
@@ -383,6 +402,14 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       if (relationship !== state.relationship) set({ relationship });
     };
 
+    /** The dictionary's item let go: it stands in the canvas's place. */
+    const canvasShown = (): DictionaryView => {
+      const { dictionary } = get();
+      return dictionary.item === null
+        ? dictionary
+        : { ...dictionary, item: null };
+    };
+
     return {
       status: files.isSupported(deps.win) ? 'start' : 'unsupported',
       folder: null,
@@ -398,6 +425,8 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       focus: null,
       query: '',
       rightTab: 'attributes',
+      leftTab: 'model',
+      dictionary: { kind: 'word', item: null },
       names: 'logical',
       level: 'attribute',
       schemaFilter: undefined,
@@ -524,7 +553,9 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
         if (model === undefined) return;
         const next = reveal(model, state, entity, options);
         // Another entity chosen drops the new entity form unasked (F10 FR-09).
-        if (next !== undefined) set({ ...next, newEntity: null });
+        if (next !== undefined) {
+          set({ ...next, newEntity: null, dictionary: canvasShown() });
+        }
       },
 
       setQuery(query) {
@@ -537,6 +568,18 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
 
       setRightPanelOpen(rightPanelOpen) {
         set({ rightPanelOpen });
+      },
+
+      setLeftTab(leftTab) {
+        set(
+          leftTab === 'dictionary'
+            ? { leftTab, rightTab: 'issues' }
+            : { leftTab },
+        );
+      },
+
+      openDictionary(kind, item) {
+        set({ leftTab: 'dictionary', dictionary: { kind, item } });
       },
 
       setNames: (names) => setDisplay({ names }),
@@ -568,6 +611,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
         // No tab draws it (an end is missing): its form alone.
         if (next === undefined) state.selectRelationship(id);
         else set({ ...next, newEntity: null });
+        set({ dictionary: canvasShown() });
       },
 
       askRolenames(relating) {
@@ -594,6 +638,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
 
       openNewEntity(make) {
         set({
+          dictionary: canvasShown(),
           newEntity: { make },
           rightTab: 'attributes',
           rightPanelOpen: true,

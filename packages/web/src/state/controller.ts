@@ -405,6 +405,8 @@ const clearedModel = (): Partial<AppState> => ({
   newEntity: null,
   deleting: null,
   relating: null,
+  leftTab: 'model',
+  dictionary: { kind: 'word', item: null },
   focus: null,
   query: '',
   names: 'logical',
@@ -1099,6 +1101,8 @@ export function createController(deps: ControllerDeps): Controller {
       newEntity: null,
       deleting: null,
       relating: null,
+      // Another model has other words; the tab and the kind stay.
+      dictionary: { ...store.getState().dictionary, item: null },
       focus: null,
       issues: countIssues(read.issues),
       ...restoreView(read.model, own(s.memory.models, read.dir)),
