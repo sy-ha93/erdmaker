@@ -95,32 +95,32 @@ describe('새 엔터티의 자리 (FR-09, 부록 C.1)', () => {
       y: (point.y - 50) / 2,
     });
     expect(newEntityPlace({ x: 801, y: 451 }, toFlow, [])).toEqual({
-      // (350.5, 200.5) less (98, 16), each .5 rounded up.
-      x: 253,
-      y: 185,
+      // (350.5, 200.5) less (80, 13), each .5 rounded up.
+      x: 271,
+      y: 188,
     });
   });
 
   test('a place taken moves 24 right and down, as often as needed', () => {
     const taken = [
-      { x: 2, y: 4 },
-      { x: 26, y: 28 },
+      { x: 20, y: 7 },
+      { x: 44, y: 31 },
       { x: 300, y: 300 },
     ];
     expect(newEntityPlace({ x: 100, y: 20 }, identity, taken)).toEqual({
-      x: 2 + 2 * PLACE_STEP,
-      y: 4 + 2 * PLACE_STEP,
+      x: 20 + 2 * PLACE_STEP,
+      y: 7 + 2 * PLACE_STEP,
     });
   });
 
   test('at most 50 moves, then the place stays where it got', () => {
     const taken = Array.from({ length: 60 }, (_, i) => ({
-      x: 2 + i * PLACE_STEP,
-      y: 4 + i * PLACE_STEP,
+      x: 20 + i * PLACE_STEP,
+      y: 7 + i * PLACE_STEP,
     }));
     expect(newEntityPlace({ x: 100, y: 20 }, identity, taken)).toEqual({
-      x: 2 + 50 * PLACE_STEP,
-      y: 4 + 50 * PLACE_STEP,
+      x: 20 + 50 * PLACE_STEP,
+      y: 7 + 50 * PLACE_STEP,
     });
   });
 });

@@ -116,9 +116,14 @@ function endPath(
   return { d: parts.join(''), count: at(attach, u, COUNT_AT, v, COUNT_BESIDE) };
 }
 
-/** A relationship's end marks: one solid `<path>` (appendix E.5). */
+/**
+ * A relationship's end marks (appendix E.5): solid, one `<path>` an end, so
+ * that neither path's bounds span the whole line (filling and stroking such
+ * a path made a pan of 363 tables repaint ten times as slowly).
+ */
 export interface Markers {
-  d: string;
+  /** The parent's end, then the child's. */
+  ends: [string, string];
   /** The `exactly` count's text and where it stands (10px), when the child is `exactly`. */
   count?: { text: string; x: number; y: number };
 }
@@ -153,7 +158,7 @@ export function markerPath(
     inward(last, points[points.length - 2], sides.child),
     marks.child,
   );
-  const out: Markers = { d: parent.d + child.d };
+  const out: Markers = { ends: [parent.d, child.d] };
   if (
     relationship.kind !== 'many-to-many' &&
     relationship.cardinality?.child === 'exactly' &&

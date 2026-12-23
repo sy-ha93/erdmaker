@@ -2,10 +2,10 @@ import type { ReadonlyModel } from '@erdmaker/core';
 import type { Level, Names } from '../state/memory';
 import { ALL_TAB } from '../state/tabs';
 import {
-  BOX_WIDTH,
   boxHeight,
   boxRows,
   boxTitle,
+  fitWidth,
   layoutHeight,
   layoutOf,
   type BoxRow,
@@ -31,6 +31,13 @@ import {
   type SymbolShape,
 } from './subtype';
 
+/** A box somewhere else than the model says, while it is dragged. */
+export interface Moved {
+  id: string;
+  x: number;
+  y: number;
+}
+
 /** What a tab is drawn with (decision 17, FR-11). */
 export interface TabState {
   tab: string;
@@ -50,6 +57,8 @@ export interface ViewNode {
   height: number;
   title: string;
   rows: BoxRow[];
+  /** The entity's schema, shown in the head with physical names. */
+  schema?: string;
   /** The head's background from the layout (FR-12). */
   color?: string;
   /** The symbol of a subtype node. */
@@ -138,8 +147,14 @@ export function gridPlaces(
  * relationships with both ends drawn (not two ghosts) and the subtype
  * lines, routed. Nodes go boxes, ghosts, symbols, each in ID order; lines
  * go in ID order (P-22). References to missing objects are skipped.
+ * `moved` draws one box at another place, so the lines, ghosts and symbols
+ * follow it while it is dragged, as they will once it is dropped there.
  */
-export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
+export function buildView(
+  model: ReadonlyModel,
+  state: TabState,
+  moved?: Moved,
+): CanvasView {
   const { tab, names, level, filter } = state;
   const members = tabMembers(model, tab, names, filter);
   const layout = layoutOf(model, tab);
@@ -156,17 +171,20 @@ export function buildView(model: ReadonlyModel, state: TabState): CanvasView {
     const entity = entityById.get(id)!;
     const rows = boxRows(model, entity, names, level);
     const node = Object.hasOwn(layoutNodes, id) ? layoutNodes[id] : undefined;
-    const place = node ?? grid.get(id)!;
+    const place = moved?.id === id ? moved : (node ?? grid.get(id)!);
+    const title = boxTitle(entity, names);
+    const schema = names === 'physical' ? entity.physical?.schema : undefined;
     const box: ViewNode = {
       id,
       kind: 'entity',
       x: place.x,
       y: place.y,
-      width: node?.width ?? BOX_WIDTH,
+      width: node?.width ?? fitWidth(title, schema, rows),
       height: boxHeight(rows.length),
-      title: boxTitle(entity, names),
+      title,
       rows,
     };
+    if (schema !== undefined) box.schema = schema;
     if (node?.color !== undefined) box.color = node.color;
     nodes.push(box);
     rects.set(id, box);

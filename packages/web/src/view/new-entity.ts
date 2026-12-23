@@ -1,6 +1,6 @@
 import { slugify, type Command, type ReadonlyModel } from '@erdmaker/core';
 import { ALL_TAB } from '../state/tabs';
-import { BOX_WIDTH, HEAD_HEIGHT } from './boxes';
+import { HEAD_HEIGHT, MIN_BOX_WIDTH } from './boxes';
 import type { Point } from './routes';
 
 /** The new entity form's texts (appendix C.1). */
@@ -58,7 +58,7 @@ export function newEntityPlace(
   taken: Iterable<Point>,
 ): Point {
   const flow = toFlow(center);
-  let x = Math.round(flow.x - BOX_WIDTH / 2);
+  let x = Math.round(flow.x - MIN_BOX_WIDTH / 2);
   let y = Math.round(flow.y - HEAD_HEIGHT / 2);
   const places = new Set<string>();
   for (const place of taken) places.add(`${place.x},${place.y}`);

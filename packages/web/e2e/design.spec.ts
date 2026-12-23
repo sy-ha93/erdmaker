@@ -426,7 +426,7 @@ test.describe('F10 부록 J (FR-17·20, AC-21)', () => {
     ).toEqual(new Set(['16×16']));
   });
 
-  test('J6 canvas boxes: white; the head 12px · 600, rows 12px, a PK name 600, the type 11px monospace and the key 10px · 600', async ({
+  test('J6 canvas boxes: white; the head 12.5px · 700, rows 12px, the type 11px and the key 9.5px · 700', async ({
     page,
   }) => {
     await openOrder(page);
@@ -439,25 +439,17 @@ test.describe('F10 부록 J (FR-17·20, AC-21)', () => {
     );
     expect(
       await computed(box.locator('.entity-head'), ['font-size', 'font-weight']),
-    ).toEqual({ 'font-size': '12px', 'font-weight': '600' });
+    ).toEqual({ 'font-size': '12.5px', 'font-weight': '700' });
     const pk = box.locator('.entity-row-line.pk').first();
     expect(
       await computed(pk.locator('.entity-name'), ['font-size', 'font-weight']),
-    ).toEqual({ 'font-size': '12px', 'font-weight': '600' });
-    const type = await computed(pk.locator('.entity-type'), [
-      'font-size',
-      'font-family',
-    ]);
-    expect(type['font-size']).toBe('11px');
-    expect(fontNames(type['font-family']!)).toEqual([
-      'SF Mono',
-      'ui-monospace',
-      'Menlo',
-      'monospace',
-    ]);
+    ).toEqual({ 'font-size': '12px', 'font-weight': '400' });
+    expect(await computed(pk.locator('.entity-type'), ['font-size'])).toEqual({
+      'font-size': '11px',
+    });
     expect(
       await computed(pk.locator('.entity-key'), ['font-size', 'font-weight']),
-    ).toEqual({ 'font-size': '10px', 'font-weight': '600' });
+    ).toEqual({ 'font-size': '9.5px', 'font-weight': '700' });
     const plain = box.locator('.entity-row-line:not(.pk)').first();
     expect(
       await computed(plain.locator('.entity-name'), [

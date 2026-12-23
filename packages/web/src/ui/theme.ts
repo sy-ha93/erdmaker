@@ -27,8 +27,19 @@ export const colors = {
   warningText: '#c2410c',
   successBack: '#dcfce7',
   successText: '#008236',
-  /** The canvas's dots. */
-  canvasDot: '#c7cbd1',
+  /** The canvas and its dots. */
+  canvasBack: '#fbfcfe',
+  canvasDot: '#dde3ee',
+  /** The canvas's boxes and lines. */
+  erdText: '#1d2738',
+  erdMuted: '#5d6b82',
+  erdBorder: '#5a6a86',
+  erdHead: '#e9effb',
+  erdPk: '#b45309',
+  erdFk: '#2f5bd3',
+  erdLine: '#1f4fbf',
+  erdGhostHead: '#e6e8ec',
+  erdGhostLine: '#a8b0bd',
 } as const;
 
 export type ColorName = keyof typeof colors;
@@ -81,6 +92,13 @@ export const textPairs: readonly [ColorName, ColorName, string][] = [
     '칸 아래의 입력 오류, 검증 목록의 "오류", 지우기 버튼의 글자',
   ],
   ['warningText', 'white', '검증 목록의 "경고"(검증 탭, 모델 오류 화면)'],
+  ['erdText', 'white', '캔버스 상자의 속성 이름'],
+  ['erdText', 'erdHead', '캔버스 상자의 머리'],
+  ['erdMuted', 'white', '캔버스 상자의 타입'],
+  ['erdMuted', 'erdHead', '캔버스 상자 머리의 스키마'],
+  ['erdPk', 'white', '상자와 범례의 PK·PF 표시'],
+  ['erdFk', 'white', '상자와 범례의 FK 표시'],
+  ['secondaryOnMuted', 'erdGhostHead', '다른 주제영역의 상자'],
 ];
 
 /** WCAG 2's relative luminance of `#rrggbb`. */

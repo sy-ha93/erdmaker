@@ -133,13 +133,12 @@ describe('FR-16 레이아웃 색의 머리 글자 (4.5:1)', () => {
     const rule = /\.entity-head \{([^}]*)\}/.exec(styles)?.[1] ?? '';
     expect(rule).toContain('background: var(--head-color)');
     expect(rule).toContain('color: var(--head-text, inherit)');
-    // Without a layout color: the token white head under the token text,
-    // the Design System's pair, 4.5:1 or more.
+    // Without a layout color: the box's pale head under its text, 4.5:1 or more.
     const box = /\n\.entity-box \{([^}]*)\}/.exec(styles)?.[1] ?? '';
-    expect(box).toContain('--head-color: var(--white)');
+    expect(box).toContain('--head-color: var(--erd-head)');
     expect(box).toContain('background: var(--white)');
-    expect(box).toContain('color: var(--foreground)');
-    expect(contrast(colors.foreground, colors.white)).toBeGreaterThanOrEqual(
+    expect(box).toContain('color: var(--erd-text)');
+    expect(contrast(colors.erdText, colors.erdHead)).toBeGreaterThanOrEqual(
       4.5,
     );
   });

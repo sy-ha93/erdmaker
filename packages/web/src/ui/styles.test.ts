@@ -39,6 +39,7 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
   test('B: 10px and 11px are the canvas’s alone (its box, its line counts, the legend’s key mark)', () => {
     const canvas = new Set([
       '.entity-key',
+      '.entity-schema',
       '.entity-type',
       '.subtype-symbol text',
       '.edge-count',
@@ -78,12 +79,12 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
       if (declared(body, /font-size/) !== '12px') continue;
       const height = declared(body, /line-height/);
       // A tag (the scope mark) is a 20px line of its own, a ghost box the
-      // one line of its 32px head (the canvas).
+      // one line of its 26px head (the canvas).
       const want =
         selector === '.scope-mark'
           ? '20px'
           : selector === '.ghost-box'
-            ? '30px'
+            ? '24px'
             : '16px';
       if (height !== want) wrong.push(`${selector}: ${height ?? 'inherited'}`);
     }

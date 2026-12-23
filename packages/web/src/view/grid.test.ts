@@ -77,12 +77,12 @@ describe('격자 (부록 E.2)', () => {
       const found = view.nodes.find((node) => node.id === id)!;
       return { x: found.x, y: found.y };
     };
-    expect(at('order_item')).toEqual({ x: 40, y: 449 + 80 });
-    expect(at('product')).toEqual({ x: 380, y: 449 + 80 });
+    expect(at('order_item')).toEqual({ x: 40, y: 433 + 80 });
+    expect(at('product')).toEqual({ x: 380, y: 433 + 80 });
     expect(at('order')).toEqual({ x: 380, y: 40 });
   });
 
-  test('the level changes the row heights: party at level entity has y2 = 40 + 32 + 80', async () => {
+  test('the level changes the row heights: party at level entity has y2 = 40 + 26 + 80', async () => {
     const view = buildView(await read(example()), {
       tab: 'party',
       names: 'logical',
@@ -91,7 +91,7 @@ describe('격자 (부록 E.2)', () => {
     });
     expect(view.nodes.find((node) => node.id === 'customer')).toMatchObject({
       x: 40,
-      y: 152,
+      y: 146,
     });
   });
 
@@ -137,25 +137,25 @@ describe('격자 (부록 E.2)', () => {
 
     test('a grid row is as high as its tallest box with the rows of both scopes, under either names', async () => {
       // party: address has 4 rows of both scopes and 3 + 3 one-sided ones,
-      // so it draws 7 rows (201) and is laid out with 10 (32 + 240 + 1).
+      // so it draws 7 rows (167) and is laid out with 10 (26 + 180 + 15).
       const files = oneSided();
       for (const names of ['logical', 'physical'] as const) {
         const at = await place(files, 'party', names);
-        expect(at('address').height, names).toBe(201);
+        expect(at('address').height, names).toBe(167);
         expect(at('customer'), names).toMatchObject({
           x: 40,
-          y: 40 + 273 + 80,
+          y: 40 + 221 + 80,
         });
         expect(at('personal_customer'), names).toMatchObject({
           x: 380,
-          y: 40 + 273 + 80,
+          y: 40 + 221 + 80,
         });
       }
     });
 
     test('the bottom of the placed boxes is measured with the layout height too', async () => {
       // sales without order_item and product in its layout: the lowest placed
-      // box is address at 320, laid out 273 high though drawn 201.
+      // box is address at 320, laid out 221 high though drawn 167.
       const files = oneSided();
       const layout = JSON.parse(files['layouts/sales.json']) as {
         nodes: Record<string, unknown>;
@@ -165,10 +165,10 @@ describe('격자 (부록 E.2)', () => {
       files['layouts/sales.json'] = JSON.stringify(layout);
       for (const names of ['logical', 'physical'] as const) {
         const at = await place(files, 'sales', names);
-        expect(at('address'), names).toMatchObject({ y: 320, height: 201 });
+        expect(at('address'), names).toMatchObject({ y: 320, height: 167 });
         expect(at('order_item'), names).toMatchObject({
           x: 40,
-          y: 320 + 273 + 80,
+          y: 320 + 221 + 80,
         });
       }
     });
@@ -252,8 +252,8 @@ describe('gridPlaces: 그 탭의 격자 자리 (F10 FR-09·11, 결정 6, 4.01)',
     expect(
       Object.fromEntries(gridPlaces(await read(files), 'sales', 'attribute')),
     ).toEqual({
-      order_item: { x: 40, y: 449 + 80 },
-      product: { x: 380, y: 449 + 80 },
+      order_item: { x: 40, y: 433 + 80 },
+      product: { x: 380, y: 433 + 80 },
     });
   });
 
@@ -261,7 +261,7 @@ describe('gridPlaces: 그 탭의 격자 자리 (F10 FR-09·11, 결정 6, 4.01)',
     const model = await read(example());
     expect(gridPlaces(model, 'party', 'entity').get('customer')).toEqual({
       x: 40,
-      y: 152,
+      y: 146,
     });
     expect(gridPlaces(model, 'nowhere', 'attribute').size).toBe(0);
   });

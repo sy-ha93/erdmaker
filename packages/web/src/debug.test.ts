@@ -176,17 +176,17 @@ describe('window.__erd', () => {
       x: 380,
       y: 40,
       width: 240,
-      height: 177,
+      height: 149,
       title: '주문',
     });
     expect(
       view.edges.find((edge) => edge.id === 'order_ships_to')?.points[0],
-    ).toEqual({ x: 236, y: 406 });
+    ).toEqual({ x: 200, y: 395 });
     h.store.getState().setNames('physical');
     h.store.getState().setLevel('entity');
     expect(erd.view().nodes.find((node) => node.id === 'order')).toMatchObject({
       title: 'ORDERS',
-      height: 32,
+      height: 26,
       rows: [],
     });
     h.store.getState().openTab('*');

@@ -3,7 +3,7 @@ import type { Level, Names } from '../state/memory';
 import { ALL_TAB } from '../state/tabs';
 import type { Attribute, Entity } from './names';
 import { parseTypeText, TYPE_TEXT_ERROR, typeEditText } from './type-text';
-import { BOX_WIDTH, HEAD_HEIGHT, layoutOf } from './boxes';
+import { HEAD_HEIGHT, layoutOf, MIN_BOX_WIDTH } from './boxes';
 import { GRID_ORIGIN } from './grid';
 import { newEntityCommand, newEntityPlace } from './new-entity';
 import type { Point } from './routes';
@@ -420,7 +420,7 @@ export function placeNodesCommand(
 
 /** Where a new box goes with no canvas to ask: its top left at the grid's origin. */
 const NO_CANVAS_CENTER: Point = {
-  x: GRID_ORIGIN + BOX_WIDTH / 2,
+  x: GRID_ORIGIN + MIN_BOX_WIDTH / 2,
   y: GRID_ORIGIN + HEAD_HEIGHT / 2,
 };
 
