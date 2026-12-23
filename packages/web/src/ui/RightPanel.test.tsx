@@ -84,15 +84,16 @@ async function withOrder() {
 }
 
 describe('오른쪽 패널', () => {
-  test('two tabs in a tablist; the attributes tab first; nothing chosen says so', async () => {
+  test('three tabs in a tablist; the attributes tab first; nothing chosen says so', async () => {
     const h = await openApp();
     renderWith(h, <RightPanel />);
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab');
     expect(tabs.map((tab) => tab.getAttribute('data-testid'))).toEqual([
       'panel-tab-attributes',
       'panel-tab-issues',
+      'panel-tab-chat',
     ]);
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['속성', '검증']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['속성', '검증', 'AI']);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('entity-empty').textContent).toBe(
       '엔터티를 고르면 속성이 보인다',
@@ -558,6 +559,15 @@ describe('오른쪽 패널', () => {
     expect(document.activeElement).toBe(
       screen.getByTestId('panel-tab-attributes'),
     );
+    // Round the end to the last tab, and back to the first.
+    fireEvent.keyDown(screen.getByTestId('panel-tab-attributes'), {
+      key: 'ArrowLeft',
+    });
+    expect(h.store.getState().rightTab).toBe('chat');
+    fireEvent.keyDown(screen.getByTestId('panel-tab-chat'), {
+      key: 'ArrowRight',
+    });
+    expect(h.store.getState().rightTab).toBe('attributes');
   });
 });
 

@@ -125,7 +125,7 @@ export interface AppActions {
 }
 
 /** The right panel's tabs (FR-15). */
-export type RightTab = 'attributes' | 'issues';
+export type RightTab = 'attributes' | 'issues' | 'chat';
 
 /** What the new entity form gives the command maker (F10 FR-09, appendix C.1). */
 export interface NewEntityFields {

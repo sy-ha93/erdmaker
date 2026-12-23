@@ -35,6 +35,15 @@ const ADAPTER_FILE = 'fs/handle-fs.ts';
  */
 const WRAPPER_FILES = ['state/disk-record.ts', 'state/save.ts'];
 
+/** The one file whose adapter is a copy in memory: the chat's tools work there. */
+const MEMORY_COPY_IN = 'chat/workspace.ts';
+
+/** Packages for one place only: the MCP tools and the Claude SDK are the chat's. */
+const ONLY_UNDER: Readonly<Record<string, string>> = {
+  '@erdmaker/mcp/toolbox': '',
+  '@anthropic-ai/sdk': 'chat/claude.ts',
+};
+
 /** The one file that may name the `.git` folder: the watcher leaves it out (FR-07). */
 const GIT_FOLDER_NAME_IN = 'fs/watch.ts';
 
@@ -197,6 +206,10 @@ function importProblems(file: string, text: string): string[] {
       } else if (isTestOnly(target)) {
         problems.push(`${file}: ${specifier} is for tests only`);
       }
+    } else if (specifier in ONLY_UNDER) {
+      if (!file.startsWith(ONLY_UNDER[specifier]!)) {
+        problems.push(`${file}: ${specifier}; only ${ONLY_UNDER[specifier]}`);
+      }
     } else if (specifier.startsWith('@erdmaker/')) {
       if (specifier !== '@erdmaker/core') {
         problems.push(`${file}: ${specifier}; only @erdmaker/core`);
@@ -341,6 +354,7 @@ function adapterProblems(file: string, text: string): string[] {
     problems.push(`${file}: another file system adapter`);
   }
   for (const name of ['createMemoryFileSystem', 'createNodeFileSystem']) {
+    if (name === 'createMemoryFileSystem' && file === MEMORY_COPY_IN) continue;
     if (text.includes(name)) problems.push(`${file}: ${name}`);
   }
   return problems;

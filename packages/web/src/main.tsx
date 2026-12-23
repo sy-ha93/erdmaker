@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { createChat } from './chat/chat';
 import { installDebug } from './debug';
 import { createIdbKeyValueStore } from './fs/idb';
 import { registerServiceWorker } from './pwa';
@@ -13,8 +14,9 @@ const nextFrame = () =>
 
 const root = document.getElementById('root');
 if (root === null) throw new Error('index.html has no #root element');
+const kv = createIdbKeyValueStore();
 const controller = createController({
-  kv: createIdbKeyValueStore(),
+  kv,
   win: window,
   doc: document,
   clock: {
@@ -29,10 +31,15 @@ const controller = createController({
     await defaultControllerFrames();
   },
 });
+const chat = createChat({
+  app: controller.store,
+  kv,
+  fetch: (input, init) => window.fetch(input, init),
+});
 installDebug(window, controller);
 createRoot(root).render(
   <StrictMode>
-    <App store={controller.store} />
+    <App store={controller.store} chat={chat} />
   </StrictMode>,
 );
 void controller.start();

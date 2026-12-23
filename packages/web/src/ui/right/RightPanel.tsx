@@ -4,6 +4,7 @@ import { DeleteHost } from '../dialogs/Delete';
 import { useApp } from '../store-context';
 import { useRightPanelWidth } from '../window-width';
 import { AttributesTab } from './AttributesTab';
+import { ChatTab } from './ChatTab';
 import { IssuesTab } from './IssuesTab';
 import { NewEntityForm } from './NewEntityForm';
 import { Resizer } from './Resizer';
@@ -11,12 +12,13 @@ import { Resizer } from './Resizer';
 const TABS: { tab: RightTab; label: string }[] = [
   { tab: 'attributes', label: '속성' },
   { tab: 'issues', label: '검증' },
+  { tab: 'chat', label: 'AI' },
 ];
 
 /**
- * The right panel (FR-15): the attributes and issues tabs, and its resizer
+ * The right panel (FR-15): the attributes, issues and AI tabs, and its resizer
  * (FR-10). The new entity form takes the attributes tab's place while open
- * (F10 FR-09); under the issues tab it is hidden, not dropped, so its text,
+ * (F10 FR-09); under another tab it is hidden, not dropped, so its text,
  * ID and error are there again on the way back.
  */
 export function RightPanel() {
@@ -32,7 +34,9 @@ export function RightPanel() {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    const next = rightTab === 'attributes' ? 'issues' : 'attributes';
+    const step = event.key === 'ArrowRight' ? 1 : TABS.length - 1;
+    const at = TABS.findIndex(({ tab }) => tab === rightTab);
+    const next = TABS[(at + step) % TABS.length]!.tab;
     setRightTab(next);
     event.currentTarget
       .querySelector<HTMLButtonElement>(`[data-testid="panel-tab-${next}"]`)
@@ -73,15 +77,13 @@ export function RightPanel() {
           aria-labelledby={`panel-tab-${rightTab}`}
         >
           {formOpen && (
-            <div hidden={rightTab === 'issues'}>
+            <div hidden={rightTab !== 'attributes'}>
               <NewEntityForm model={model} make={newEntity.make} />
             </div>
           )}
-          {rightTab === 'issues' ? (
-            <IssuesTab />
-          ) : (
-            !formOpen && <AttributesTab />
-          )}
+          {rightTab === 'issues' && <IssuesTab />}
+          {rightTab === 'chat' && <ChatTab />}
+          {rightTab === 'attributes' && !formOpen && <AttributesTab />}
         </div>
       </div>
       <DeleteHost />

@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./toolbox": {
+      "types": "./dist/toolbox.d.ts",
+      "default": "./dist/toolbox.js"
     }
   },
   "scripts": {
