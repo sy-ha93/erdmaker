@@ -54,15 +54,15 @@ test.describe('AC-01 예제 열기', () => {
     expect(boxes.find((node) => node.id === 'order')?.width).toBe(240);
     const edge = (id: string) => sales.edges.find((item) => item.id === id);
     expect(edge('order_bills_to')?.points).toEqual([
-      { x: 236, y: 380 },
+      { x: 200, y: 380 },
       { x: 520, y: 380 },
-      { x: 520, y: 217 },
+      { x: 520, y: 189 },
     ]);
     expect(edge('order_ships_to')?.points).toEqual([
-      { x: 236, y: 406 },
-      { x: 308, y: 406 },
-      { x: 308, y: 158 },
-      { x: 380, y: 158 },
+      { x: 200, y: 395 },
+      { x: 290, y: 395 },
+      { x: 290, y: 139 },
+      { x: 380, y: 139 },
     ]);
     // What the canvas draws is that view.
     await expect(page.getByTestId('node-order')).toBeVisible();

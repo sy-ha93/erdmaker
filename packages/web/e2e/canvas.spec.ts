@@ -98,8 +98,8 @@ test.describe('AC-18·AC-19·AC-20·AC-25 캔버스', () => {
       expect(path.dash).toBe('6 4');
       expect(oneSegment(path.d)).toBe(true);
     }
-    // And one solid path of end marks.
-    expect(ships.filter((path) => path.dash === null)).toHaveLength(1);
+    // And one solid path of marks at each end.
+    expect(ships.filter((path) => path.dash === null)).toHaveLength(2);
     const contains = await paths(page, 'edge-order_contains_item');
     expect(contains.length).toBeGreaterThan(0);
     expect(contains.every((path) => path.dash === null)).toBe(true);
@@ -399,8 +399,8 @@ test.describe('AC-18·AC-19·AC-20·AC-25 캔버스', () => {
   }) => {
     await openArea(page, 'sales');
     const full = await idleView(page);
-    expect(await pathCount(page, 'edge-order_ships_to')).toBe(4);
-    expect(await pathCount(page, 'edge-order_contains_item')).toBe(2);
+    expect(await pathCount(page, 'edge-order_ships_to')).toBe(5);
+    expect(await pathCount(page, 'edge-order_contains_item')).toBe(3);
 
     await zoomOutTo(page, 'head');
     await expect(page.getByTestId('canvas')).toHaveAttribute(
@@ -728,7 +728,7 @@ test.describe('단계 5: 캔버스의 카드와 상자 (Design System)', () => {
     );
   });
 
-  test('단계 5 (5.08): the canvas is --panel with 16px dots of 1px radius at any zoom, in --canvas-dot', async ({
+  test('단계 5 (5.08): the canvas is --canvas-back with 20px dots of 1px radius at any zoom, in --canvas-dot', async ({
     page,
   }) => {
     await openExample(page);
@@ -762,7 +762,7 @@ test.describe('단계 5: 캔버스의 카드와 상자 (Design System)', () => {
             computed('color', 'var(--canvas-dot)'),
           back:
             getComputedStyle(canvas.querySelector('.react-flow')!)
-              .backgroundColor === computed('color', 'var(--panel)'),
+              .backgroundColor === computed('color', 'var(--canvas-back)'),
         };
       });
     const near = (found: Awaited<ReturnType<typeof dots>>) => ({
@@ -772,12 +772,12 @@ test.describe('단계 5: 캔버스의 카드와 상자 (Design System)', () => {
       fill: found.fill,
       back: found.back,
     });
-    const want = { gap: 16, gapY: 16, radius: 1, fill: true, back: true };
+    const want = { gap: 20, gapY: 20, radius: 1, fill: true, back: true };
     expect(near(await dots())).toEqual(want);
     await page.getByTestId('zoom-in').click();
     await whenIdle(page);
     expect(near(await dots())).toEqual(want);
-    // The canvas region behind it (before the canvas is drawn): the same 16px dots on --panel.
+    // The canvas region behind it (before the canvas is drawn): the same 20px dots.
     expect(
       await page.getByTestId('canvas-region').evaluate((region) => {
         const style = getComputedStyle(region);
@@ -786,10 +786,10 @@ test.describe('단계 5: 캔버스의 카드와 상자 (Design System)', () => {
           style.backgroundImage.startsWith('radial-gradient('),
         ];
       }),
-    ).toEqual(['16px 16px', true]);
+    ).toEqual(['20px 20px', true]);
   });
 
-  test('단계 5: an entity box has radius 8 and a 1px --border line inside it; chosen, a --primary line and the 3px ring', async ({
+  test('단계 5: an entity box has radius 3 and a 1px slate line inside it; chosen, a 2px --primary line and the 3px ring', async ({
     page,
   }) => {
     await openExample(page);
@@ -807,17 +807,17 @@ test.describe('단계 5: 캔버스의 카드와 상자 (Design System)', () => {
         };
       });
     expect(await look()).toEqual({
-      radius: '8px',
-      outline: '1px solid rgb(231, 229, 228)',
+      radius: '3px',
+      outline: '1px solid rgb(90, 106, 134)',
       offset: '-1px',
       ring: false,
     });
     await node.click();
     await expect(node).toHaveAttribute('data-selected', 'true');
     expect(await look()).toEqual({
-      radius: '8px',
-      outline: '1px solid rgb(20, 71, 230)',
-      offset: '-1px',
+      radius: '3px',
+      outline: '2px solid rgb(20, 71, 230)',
+      offset: '-2px',
       ring: true,
     });
   });
@@ -864,18 +864,18 @@ test.describe('단계 5: 캔버스의 카드와 상자 (Design System)', () => {
       edge: 'rgb(20, 71, 230)',
       ring: true,
     });
-    expect(seen.get('entity')!.size[0]).toBe(196);
+    expect(seen.get('entity')!.size[0]).toBe(160);
     expect(seen.get('ghost')).toMatchObject({
       selected: false,
       visible: true,
       nodeOutline: 'none',
       edge: 'rgb(20, 71, 230)',
       ring: true,
-      size: [196, 32],
+      size: [196, 26],
     });
   });
 
-  test('단계 5 리뷰 2회차: a row’s key mark (PK FK, PK, FK or none) is one line inside its 24px row, and key, name and type do not meet, in either names', async ({
+  test('단계 5 리뷰 2회차: a row’s key mark (PK FK, PK, FK or none) is one line inside its 18px row, and key, name and type do not meet, in either names', async ({
     page,
   }) => {
     // At 1920×1080 the fitted sales tab is at tier full (the box's own
@@ -937,7 +937,7 @@ test.describe('단계 5: 캔버스의 카드와 상자 (Design System)', () => {
         ),
         names,
       ).toMatchObject({
-        'node-order_item-attr-ord_no': 'PK FK',
+        'node-order_item-attr-ord_no': 'PF',
         'node-order_item-attr-line_no': 'PK',
         'node-order_item-attr-prod_no': 'FK',
         'node-order_item-attr-qty': '',
@@ -947,7 +947,7 @@ test.describe('단계 5: 캔버스의 카드와 상자 (Design System)', () => {
         expect(line.keyHeight, `${names} ${line.id}`).toBeLessThanOrEqual(16);
         expect(line, `${names} ${line.id}`).toMatchObject({
           box: true,
-          row: 24,
+          row: 18,
           keyWrap: 'nowrap',
           keyFits: true,
           keyInside: true,

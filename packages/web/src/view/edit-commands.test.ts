@@ -753,7 +753,7 @@ describe('끌어 놓기의 명령과 격자 고정 (FR-11, 결정 6, 부록 C.2,
 describe('새 엔터티의 묶음 (FR-09, 결정 6·7, 부록 C.1, 4.03)', () => {
   const fields = { id: 'delivery', name: '배송', physicalName: 'DELIVERY' };
 
-  test('an area tab with a layout: entity.create in the area, then the box at the flow center less (98, 16)', async () => {
+  test('an area tab with a layout: entity.create in the area, then the box at the flow center less (80, 13)', async () => {
     const model = await read(example());
     expect(
       newEntityBatch(model, 'sales', 'attribute', { x: 710, y: 300 }, fields),
@@ -770,7 +770,7 @@ describe('새 엔터티의 묶음 (FR-09, 결정 6·7, 부록 C.1, 4.03)', () =>
         {
           type: 'layout.placeNodes',
           subjectArea: 'sales',
-          nodes: { delivery: { x: 612, y: 284 } },
+          nodes: { delivery: { x: 630, y: 287 } },
         },
       ],
     });
@@ -784,7 +784,7 @@ describe('새 엔터티의 묶음 (FR-09, 결정 6·7, 부록 C.1, 4.03)', () =>
       model,
       'party',
       'attribute',
-      { x: 40 + 98, y: 40 + 16 },
+      { x: 40 + 80, y: 40 + 13 },
       { id: 'delivery', name: '배송', physicalName: '' },
     ) as { commands: readonly unknown[] };
     expect(command.commands[0]).toEqual({
@@ -807,7 +807,7 @@ describe('새 엔터티의 묶음 (FR-09, 결정 6·7, 부록 C.1, 4.03)', () =>
       model,
       'sales',
       'attribute',
-      { x: 380 + 98, y: 40 + 16 },
+      { x: 380 + 80, y: 40 + 13 },
       fields,
     ) as { commands: readonly { nodes?: Record<string, unknown> }[] };
     expect(sales.commands[1].nodes!.delivery).toEqual({ x: 404, y: 64 });
@@ -879,8 +879,8 @@ describe('새 엔터티의 묶음 (FR-09, 결정 6·7, 부록 C.1, 4.03)', () =>
       });
     }
     expect(after.find((each) => each.id === 'delivery')).toMatchObject({
-      x: 802,
-      y: 884,
+      x: 820,
+      y: 887,
     });
   });
 });

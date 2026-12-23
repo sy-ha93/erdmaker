@@ -87,9 +87,9 @@ describe('관계선의 길 (부록 E.4)', () => {
     });
     const first = (id: string) =>
       view.edges.find((edge) => edge.id === id)!.points[0];
-    // customer (40, 40, 196 × 129): its bottom at x 105 and 171.
-    expect(first('customer_has_address')).toEqual(p(105, 169));
-    expect(first('customer_type:super')).toEqual(p(171, 169));
+    // customer (40, 40, 184 × 113): its bottom at x 101 and 163.
+    expect(first('customer_has_address')).toEqual(p(101, 153));
+    expect(first('customer_type:super')).toEqual(p(163, 153));
   });
 
   test('2번 a line with waypoints keeps its place empty and attaches where its waypoint drops', () => {

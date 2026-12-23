@@ -1,7 +1,7 @@
 import type { Node, NodeProps } from '@xyflow/react';
 import { memo, type CSSProperties } from 'react';
 import type { Names } from '../../state/memory';
-import { ROW_HEIGHT } from '../../view/boxes';
+import { bodyHeight, keyMark } from '../../view/boxes';
 import type { ViewNode } from '../../view/view';
 import { headTextColor } from '../theme';
 import { useApp } from '../store-context';
@@ -27,10 +27,9 @@ export const EntityNode = memo(function EntityNode({
   data,
   dragging,
 }: NodeProps<CanvasNode>) {
-  const { node, names } = data;
+  const { node } = data;
   const tier = useTier();
   const selected = useSelected(node.id);
-  const mono = names === 'physical' ? ' mono' : '';
   const pkRows = node.rows.filter((row) => row.key.startsWith('PK')).length;
   const style =
     node.color === undefined
@@ -47,27 +46,37 @@ export const EntityNode = memo(function EntityNode({
       data-dragging={dragging === true ? 'true' : undefined}
       style={style}
     >
-      <div className={`entity-head${mono}`} title={node.title}>
-        {tier === 'box' ? null : node.title}
+      <div className="entity-head" title={node.title}>
+        {tier === 'box' ? null : (
+          <>
+            <span className="entity-title">{node.title}</span>
+            {node.schema !== undefined && (
+              <span className="entity-schema">{node.schema}</span>
+            )}
+          </>
+        )}
       </div>
-      {tier === 'full' ? (
-        <>
-          {node.rows.slice(0, pkRows).map((row) => (
-            <Row key={row.id} entity={node.id} row={row} mono={mono} />
-          ))}
-          {node.rows.length > 0 && <div className="entity-divider" />}
-          {node.rows.slice(pkRows).map((row) => (
-            <Row key={row.id} entity={node.id} row={row} mono={mono} />
-          ))}
-        </>
-      ) : (
-        node.rows.length > 0 && (
+      {node.rows.length > 0 &&
+        (tier === 'full' ? (
+          <div className="entity-rows">
+            {node.rows.slice(0, pkRows).map((row) => (
+              <Row key={row.id} entity={node.id} row={row} />
+            ))}
+            <div
+              className={
+                pkRows > 0 ? 'entity-divider' : 'entity-divider no-key'
+              }
+            />
+            {node.rows.slice(pkRows).map((row) => (
+              <Row key={row.id} entity={node.id} row={row} />
+            ))}
+          </div>
+        ) : (
           <div
             className="entity-body"
-            style={{ height: node.rows.length * ROW_HEIGHT + 1 }}
+            style={{ height: bodyHeight(node.rows.length) }}
           />
-        )
-      )}
+        ))}
     </div>
   );
 });
@@ -75,11 +84,9 @@ export const EntityNode = memo(function EntityNode({
 function Row({
   entity,
   row,
-  mono,
 }: {
   entity: string;
   row: ViewNode['rows'][number];
-  mono: string;
 }) {
   const pk = row.key.startsWith('PK');
   return (
@@ -87,8 +94,8 @@ function Row({
       className={pk ? 'entity-row-line pk' : 'entity-row-line'}
       data-testid={`node-${entity}-attr-${row.id}`}
     >
-      <span className="entity-key">{row.key}</span>
-      <span className={`entity-name${mono}`} title={row.name}>
+      <span className="entity-key">{keyMark(row.key)}</span>
+      <span className="entity-name" title={row.name}>
         {row.name}
       </span>
       <span className="entity-type" title={row.type}>

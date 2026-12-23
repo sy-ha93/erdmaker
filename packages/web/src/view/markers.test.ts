@@ -17,9 +17,15 @@ const parts = (d: string) =>
     .filter(Boolean)
     .map((s) => `M${s}`);
 
+/** Both ends' paths as one `d`, with the count. */
+const joined = (...args: Parameters<typeof markerPath>) => {
+  const { ends, count } = markerPath(...args);
+  return { d: ends.join(''), count };
+};
+
 describe('끝 기호 (부록 E.5)', () => {
   test('the defaults: parent one = a bar 10 in; child zero-or-more = crow’s foot and a circle 22 in', () => {
-    const { d, count } = markerPath(across, sides, { kind: 'identifying' });
+    const { d, count } = joined(across, sides, { kind: 'identifying' });
     expect(parts(d)).toEqual([
       'M10 -6L10 6',
       'M88 0L100 6',
@@ -31,7 +37,7 @@ describe('끝 기호 (부록 E.5)', () => {
   });
 
   test('parent zero-or-one: a circle 18 in and a bar 10 in', () => {
-    const { d } = markerPath(across, sides, {
+    const { d } = joined(across, sides, {
       kind: 'non-identifying',
       cardinality: { parent: 'zero-or-one', child: 'zero-or-one' },
     });
@@ -44,7 +50,7 @@ describe('끝 기호 (부록 E.5)', () => {
   });
 
   test('child one-or-more: crow’s foot with the bar moved to 16', () => {
-    const { d } = markerPath(across, sides, {
+    const { d } = joined(across, sides, {
       kind: 'identifying',
       cardinality: { child: 'one-or-more' },
     });
@@ -57,7 +63,7 @@ describe('끝 기호 (부록 E.5)', () => {
   });
 
   test('child exactly: bar and crow’s foot, the count 26 in beside the line', () => {
-    const { d, count } = markerPath(across, sides, {
+    const { d, count } = joined(across, sides, {
       kind: 'identifying',
       cardinality: { child: 'exactly', count: 3 },
     });
@@ -66,7 +72,7 @@ describe('끝 기호 (부록 E.5)', () => {
   });
 
   test('many-to-many: a crow’s foot at both ends and nothing else', () => {
-    const { d } = markerPath(across, sides, { kind: 'many-to-many' });
+    const { d } = joined(across, sides, { kind: 'many-to-many' });
     expect(parts(d)).toEqual([
       'M12 0L0 -6',
       'M12 0L0 0',
@@ -78,7 +84,7 @@ describe('끝 기호 (부록 E.5)', () => {
   });
 
   test('the marks follow the last segment: a line going down from the parent', () => {
-    const { d } = markerPath(
+    const { d } = joined(
       [
         { x: 0, y: 0 },
         { x: 0, y: 50 },
@@ -92,7 +98,7 @@ describe('끝 기호 (부록 E.5)', () => {
   });
 
   test('a line of one point takes the sides’ directions', () => {
-    const { d } = markerPath([{ x: 5, y: 5 }], sides, { kind: 'identifying' });
+    const { d } = joined([{ x: 5, y: 5 }], sides, { kind: 'identifying' });
     expect(parts(d)[0]).toBe('M15 -1L15 11');
   });
 
@@ -133,14 +139,14 @@ describe('끝 기호 (부록 E.5)', () => {
       filter: undefined,
     });
     const edge = view.edges.find((item) => item.id === 'order_contains_item')!;
-    // order’s right (620, 129) → order_item’s left (720, 117).
-    expect(edge.points[0]).toEqual({ x: 620, y: 129 });
-    expect(parts(edge.markers!.d)).toEqual([
-      'M630 123L630 135',
-      'M708 117L720 123',
-      'M708 117L720 117',
-      'M708 117L720 111',
-      'M704 123L704 111',
+    // order’s right (620, 115) → order_item’s left (720, 106).
+    expect(edge.points[0]).toEqual({ x: 620, y: 115 });
+    expect(edge.markers!.ends.flatMap(parts)).toEqual([
+      'M630 109L630 121',
+      'M708 106L720 112',
+      'M708 106L720 106',
+      'M708 106L720 100',
+      'M704 112L704 100',
     ]);
     expect(
       view.edges
@@ -152,7 +158,7 @@ describe('끝 기호 (부록 E.5)', () => {
 
 describe('단계 6 리뷰의 사례 (끝 기호)', () => {
   test('E.5: a mark follows the end segment, not the side', () => {
-    const mark = markerPath(
+    const mark = joined(
       [
         { x: 0, y: 0 },
         { x: 0, y: 100 },

@@ -35,9 +35,9 @@ export function Legend() {
             다른 주제영역의 엔터티
           </li>
           <li>
-            <span className="legend-key">PK</span>
+            <span className="legend-key pk">PK</span>
             기본 키<span className="legend-key">FK</span>
-            외래 키
+            외래 키<span className="legend-key pk">PF</span>둘 다
           </li>
         </ul>
       )}

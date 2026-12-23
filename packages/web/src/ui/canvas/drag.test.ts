@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import type { ViewNode } from '../../view/view';
-import { dropPlace, withDrag } from './drag';
+import type { ViewEdge, ViewNode } from '../../view/view';
+import { dropPlace, reuseEdges, withDrag } from './drag';
 import type { CanvasNode } from './nodes';
 
 const node = (id: string, x: number, y: number): CanvasNode => ({
@@ -52,6 +52,40 @@ describe('끄는 동안의 임시 자리 (F10 FR-11, 결정 22, AC-13·14)', () 
 
   test('a drag of a node no longer drawn changes nothing', () => {
     expect(withDrag(nodes, { id: 'gone', x: 1, y: 1 })).toEqual(nodes);
+  });
+});
+
+describe('끄는 동안 따라 움직이는 것', () => {
+  test('a ghost or symbol the live view moved gets its new place and data; the rest keep their object', () => {
+    const nodes = [node('a', 0, 0), node('s', 10, 10), node('b', 5, 5)];
+    const live = [
+      { id: 'a', x: 1, y: 2 },
+      { id: 's', x: 30, y: 40 },
+      { id: 'b', x: 5, y: 5 },
+    ] as ViewNode[];
+    const [a, s, b] = withDrag(nodes, { id: 'a', x: 1.5, y: 2 }, live);
+    expect(a.position).toEqual({ x: 1.5, y: 2 });
+    expect(a.zIndex).toBe(1000);
+    expect(s.position).toEqual({ x: 30, y: 40 });
+    expect(s.data.node).toBe(live[1]);
+    expect(b).toBe(nodes[2]);
+  });
+
+  test('a line that did not move stays the same object, a rerouted one is the new one', () => {
+    const line = (key: string, x: number) =>
+      ({
+        key,
+        points: [
+          { x: 0, y: 0 },
+          { x, y: 0 },
+        ],
+      }) as ViewEdge;
+    const before = [line('one', 10), line('two', 20)];
+    const after = [line('one', 10), line('two', 25)];
+    const out = reuseEdges(before, after);
+    expect(out[0]).toBe(before[0]);
+    expect(out[1]).toBe(after[1]);
+    expect(reuseEdges(before, before)).toBe(before);
   });
 });
 

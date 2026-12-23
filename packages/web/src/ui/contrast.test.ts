@@ -297,7 +297,7 @@ describe('AC-25 명암 (F10 FR-17·AC-21: Design System 토큰)', () => {
       '--warning-text': '#c2410c',
       '--success-back': '#dcfce7',
       '--success-text': '#008236',
-      '--canvas-dot': 'oklch(0.84 0.01 264)',
+      '--canvas-dot': '#dde3ee',
     });
     expect(resolve('var(--selected)')).toBe(
       'color-mix(in oklab, #1447e6 8%, #ffffff)',

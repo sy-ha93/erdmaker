@@ -50,8 +50,8 @@ describe('서브타입 기호 (부록 E.6)', () => {
       const node = view.nodes.find((item) => item.id === id)!;
       return p(node.x, node.y);
     };
-    expect(at('subtype:customer_a')).toEqual(p(124, 418));
-    expect(at('subtype:customer_type')).toEqual(p(168, 418));
+    expect(at('subtype:customer_a')).toEqual(p(118, 386));
+    expect(at('subtype:customer_type')).toEqual(p(162, 386));
   });
 
   test('underlines 4 and 8 under the circle: two when complete, one when incomplete or unset (schema default incomplete)', () => {
@@ -84,24 +84,24 @@ describe('서브타입 기호 (부록 E.6)', () => {
     const points = (id: string) =>
       view.edges.find((edge) => edge.id === id)!.points;
     expect(points('customer_type:super')).toEqual([
-      p(138, 378),
-      p(138, 398),
-      p(138, 418),
+      p(132, 346),
+      p(132, 366),
+      p(132, 386),
     ]);
-    // Both members' left sides: in from 24 outside them (x 356), off the bus at y 478.
+    // Both members' left sides: in from 24 outside them (x 356), off the bus at y 446.
     expect(points('customer_type:personal_customer')).toEqual([
-      p(138, 454),
-      p(138, 478),
-      p(356, 478),
-      p(356, 290),
-      p(380, 290),
+      p(132, 422),
+      p(132, 446),
+      p(356, 446),
+      p(356, 272),
+      p(380, 272),
     ]);
     expect(points('customer_type:corporate_customer')).toEqual([
-      p(138, 454),
-      p(138, 478),
-      p(356, 478),
-      p(356, 81),
-      p(380, 81),
+      p(132, 422),
+      p(132, 446),
+      p(356, 446),
+      p(356, 79),
+      p(380, 79),
     ]);
   });
 
@@ -110,18 +110,18 @@ describe('서브타입 기호 (부록 E.6)', () => {
     const member = view.edges.find(
       (edge) => edge.id === 'customer_type:corporate_customer',
     )!.points;
-    // Nothing of it at x 138 above the symbol's bottom (y 454): the symbol
-    // (418–454), customer (249–378) and the dashed customer_has_address.
+    // Nothing of it at x 132 above the symbol's bottom (y 422): the symbol
+    // (386–422), customer (233–346) and the dashed customer_has_address.
     for (let k = 1; k < member.length; k += 1) {
       const [a, b] = [member[k - 1], member[k]];
-      if (a.x === 138 && b.x === 138) {
-        expect(Math.min(a.y, b.y)).toBeGreaterThanOrEqual(454);
+      if (a.x === 132 && b.x === 132) {
+        expect(Math.min(a.y, b.y)).toBeGreaterThanOrEqual(422);
       }
     }
-    // It leaves straight down, and climbs only right of customer (x 236).
-    expect(member[1]).toEqual(p(138, 478));
-    const up = member.find((point, k) => k > 0 && point.y < 454)!;
-    expect(up.x).toBeGreaterThan(236);
+    // It leaves straight down, and climbs only right of customer (x 224).
+    expect(member[1]).toEqual(p(132, 446));
+    const up = member.find((point, k) => k > 0 && point.y < 422)!;
+    expect(up.x).toBeGreaterThan(224);
   });
 
   test('the filter: only the members left are drawn; none left, or no supertype, no symbol', async () => {
@@ -214,7 +214,7 @@ describe('단계 6 리뷰의 사례 (서브타입)', () => {
       view.nodes
         .filter((item) => item.kind === 'subtype')
         .map((item) => [item.id, item.x]),
-    ).toEqual([['subtype:b2', 124]]);
+    ).toEqual([['subtype:b2', 106]]);
   });
 
   test('P-31: a supertype ghost and a member ghost draw no subtype', async () => {

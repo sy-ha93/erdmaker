@@ -31,11 +31,12 @@ import {
   type ViewportPlan,
 } from '../../state/viewport';
 import { placeNodesCommand } from '../../view/edit-commands';
+import { neighbors } from '../../view/focus';
 import { buildView, type CanvasView } from '../../view/view';
 import { canEdit } from '../right/editable';
 import { useApp } from '../store-context';
 import { CanvasBridgeContext } from './bridge';
-import { dropPlace, withDrag, type Drag } from './drag';
+import { dropPlace, reuseEdges, withDrag, type Drag } from './drag';
 import { Legend } from './Legend';
 import { nodeTypes, type CanvasNode } from './nodes';
 import { RelationshipLayer } from './RelationshipLayer';
@@ -155,10 +156,42 @@ function Flow({
     [view, names, editable],
   );
 
-  // The box being dragged is drawn at its drag place, on screen only; the
-  // lines wait for the drop (decision 22).
+  // The box being dragged is drawn at its drag place, on screen only, and
+  // the lines, ghosts and symbols are routed again around it each frame.
   const [drag, setDrag] = useState<Drag | null>(null);
-  const nodes = useMemo(() => withDrag(placed, drag), [placed, drag]);
+  const tab = view.tab;
+  const filter = useApp((state) => state.schemaFilter);
+  const live = useMemo(() => {
+    const model = loaded?.model;
+    if (drag === null || model === undefined || tab === null) return view;
+    const moved = { id: drag.id, x: Math.round(drag.x), y: Math.round(drag.y) };
+    return buildView(model, { tab, names, level, filter }, moved);
+  }, [drag, loaded, view, tab, names, level, filter]);
+  const edges = useMemo(
+    () => reuseEdges(view.edges, live.edges),
+    [view.edges, live.edges],
+  );
+
+  // A chosen entity keeps what it is tied to bright and dims the rest.
+  const selected = useApp((state) => state.selection?.entity ?? null);
+  const near = useMemo(
+    () => neighbors(view.nodes, view.edges, selected),
+    [view, selected],
+  );
+  const toned = useMemo(
+    () =>
+      near === null
+        ? placed
+        : placed.map((node) => {
+            if (node.id === selected) return { ...node, zIndex: 1 };
+            return near.has(node.id) ? node : { ...node, className: 'dimmed' };
+          }),
+    [placed, near, selected],
+  );
+  const nodes = useMemo(
+    () => withDrag(toned, drag, live.nodes),
+    [toned, drag, live.nodes],
+  );
 
   const record = useCallback(
     (viewport: Viewport) => {
@@ -334,8 +367,8 @@ function Flow({
       >
         {/* The Design System's 16px dots of 1px radius; their color is
             the stylesheet's (--canvas-dot). */}
-        <Background variant={BackgroundVariant.Dots} gap={16} size={2} />
-        <RelationshipLayer edges={view.edges} />
+        <Background variant={BackgroundVariant.Dots} gap={20} size={2} />
+        <RelationshipLayer edges={edges} near={near} />
         <ZoomButtons
           onZoomIn={() => zoomBy(rf.zoomIn)}
           onZoomOut={() => zoomBy(rf.zoomOut)}
@@ -348,7 +381,7 @@ function Flow({
             position="bottom-right"
             ariaLabel="미니맵"
             nodeColor={(node) =>
-              node.type === 'subtype' ? 'transparent' : 'var(--canvas-dot)'
+              node.type === 'subtype' ? 'transparent' : 'var(--erd-ghost-line)'
             }
           />
         </div>

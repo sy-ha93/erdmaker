@@ -1,6 +1,7 @@
 import { useViewportStore, ViewportPortal } from '@xyflow/react';
 import { memo, useMemo } from 'react';
 import type { Tier } from '../../state/viewport';
+import { nearLine } from '../../view/focus';
 import {
   lineBounds,
   overlaps,
@@ -48,19 +49,25 @@ export const lineTestId = (edge: ViewEdge): string =>
 /**
  * One line (FR-13): at tier `full` a non-identifying line is one dashed
  * `<path>` per segment, its dashes carried on by `stroke-dashoffset`, any
- * other one `<path>`, and the end marks one more `<path>`; at `head` and
+ * other one `<path>`, and each end's marks one more `<path>`; at `head` and
  * `box` one solid `<path>` and no marks (FR-14).
  */
 const Line = memo(function Line({
   edge,
   tier,
   highlighted,
+  dimmed,
 }: {
   edge: ViewEdge;
   tier: Tier;
   highlighted: boolean;
+  dimmed: boolean;
 }) {
-  const className = highlighted ? 'edge highlighted' : 'edge';
+  const className = highlighted
+    ? 'edge highlighted'
+    : dimmed
+      ? 'edge dimmed'
+      : 'edge';
   if (tier !== 'full') {
     return (
       <g data-testid={lineTestId(edge)} className={className}>
@@ -84,8 +91,8 @@ const Line = memo(function Line({
   return (
     <g data-testid={lineTestId(edge)} className={className}>
       {segments}
-      {markers !== undefined && markers.d !== '' && (
-        <path className="edge-mark" d={markers.d} />
+      {markers?.ends.map(
+        (d, end) => d !== '' && <path key={end} className="edge-mark" d={d} />,
       )}
       {markers?.count !== undefined && (
         <text
@@ -109,7 +116,14 @@ const Line = memo(function Line({
  * the tile lines, so lines whose ends are both off screen are still drawn.
  * The layer follows the viewport only through the tile key and the tier.
  */
-export function RelationshipLayer({ edges }: { edges: readonly ViewEdge[] }) {
+export function RelationshipLayer({
+  edges,
+  near = null,
+}: {
+  edges: readonly ViewEdge[];
+  /** What stays bright around the chosen entity; `null` dims nothing. */
+  near?: ReadonlySet<string> | null;
+}) {
   const key = useViewportStore(tileKeyOf);
   const tier = useTier();
   const selected = useApp((state) => state.selection?.entity ?? null);
@@ -134,6 +148,11 @@ export function RelationshipLayer({ edges }: { edges: readonly ViewEdge[] }) {
             highlighted={
               selected !== null &&
               (edge.parent === selected || edge.child === selected)
+            }
+            dimmed={
+              near !== null &&
+              selected !== null &&
+              !nearLine(edge, near, selected)
             }
           />
         ))}

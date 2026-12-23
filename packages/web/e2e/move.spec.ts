@@ -158,3 +158,34 @@ test.describe('F10 엔터티 옮기기 (FR-11·20, AC-02)', () => {
     for (const id of pinned) expect(at(drawn, id), id).toEqual(at(view, id));
   });
 });
+
+test('while a box is dragged its lines follow it, and dropping leaves them there', async ({
+  page,
+}) => {
+  await openExample(page);
+  await openArea(page, 'sales');
+  await whenIdle(page);
+  const line = page.getByTestId('edge-customer_places_order');
+  const other = page.getByTestId('edge-product_ordered_as_item');
+  const paths = (of: typeof line) =>
+    of
+      .locator('path')
+      .evaluateAll((all) =>
+        all.map((path) => path.getAttribute('d')).join(' '),
+      );
+  const before = await paths(line);
+  const still = await paths(other);
+  const mark = await logMark(page);
+  let during = '';
+
+  await dragNode(page, 'node-customer', BY, async () => {
+    await expect.poll(() => paths(line)).not.toBe(before);
+    during = await paths(line);
+    expect(await paths(other)).toBe(still);
+    // Nothing is written before the button goes up.
+    expect(await logSince(page, mark)).toEqual([]);
+  });
+  await whenIdle(page);
+
+  expect(await paths(line)).toBe(during);
+});

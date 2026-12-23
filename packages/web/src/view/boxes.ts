@@ -10,12 +10,25 @@ import {
 } from './names';
 import { typeText } from './types';
 
-/** A box's width when the layout gives none (FR-12). */
+/** A ghost's width, and the width new boxes are centered by. */
 export const BOX_WIDTH = 196;
-/** The head of a box (FR-12). */
-export const HEAD_HEIGHT = 32;
-/** One attribute row (FR-12). */
-export const ROW_HEIGHT = 24;
+/** A box fits its texts between these when the layout gives no width. */
+export const MIN_BOX_WIDTH = 160;
+/** Under the grid's column spacing (340), so fitted boxes never meet. */
+export const MAX_BOX_WIDTH = 280;
+/** The head of a box, its line under it included. */
+export const HEAD_HEIGHT = 26;
+/** One attribute row. */
+export const ROW_HEIGHT = 18;
+/** The space above the first row and under the last one. */
+export const BODY_PAD = 4;
+/** The band between the primary key's rows and the rest, with its line. */
+export const DIVIDER_HEIGHT = 7;
+/** A box's side padding, and the slot of a row's key mark. */
+export const BOX_PAD = 8;
+export const KEY_WIDTH = 22;
+/** Between a row's name and its type, and the head's title and schema. */
+export const TEXT_GAP = 12;
 
 export type RowKey = '' | 'PK' | 'FK' | 'PK FK';
 
@@ -100,9 +113,55 @@ export function boxRows(
   });
 }
 
-/** A box's height: the head, the rows, and the 1 of the PK line when there are rows (FR-12). */
+/** A box's body under the head: the padding, the rows and the PK divider. */
+export const bodyHeight = (rows: number): number =>
+  rows > 0 ? rows * ROW_HEIGHT + 2 * BODY_PAD + DIVIDER_HEIGHT : 0;
+
+/** A box's height: the head and the body. */
 export const boxHeight = (rows: number): number =>
-  HEAD_HEIGHT + rows * ROW_HEIGHT + (rows > 0 ? 1 : 0);
+  HEAD_HEIGHT + bodyHeight(rows);
+
+/**
+ * About how wide a text is at `size` px in the box's font. An estimate, so
+ * the view needs no DOM and is the same everywhere; a text it undershoots
+ * ends in an ellipsis.
+ */
+export function textWidth(text: string, size: number): number {
+  let ems = 0;
+  for (const char of text) {
+    if (char.codePointAt(0)! >= 0x1100) ems += 0.96;
+    else if (/[ilIjtfr.,:;'|!()[\] ]/.test(char)) ems += 0.42;
+    else if (/[MWmw@%]/.test(char)) ems += 0.98;
+    else if (/[A-Z_]/.test(char)) ems += 0.74;
+    else ems += 0.64;
+  }
+  return ems * size;
+}
+
+/** The key mark a row shows: `PF` for a primary key that is a foreign key. */
+export const keyMark = (key: RowKey): string => (key === 'PK FK' ? 'PF' : key);
+
+/** A box's width from its head and rows, between the bounds above. */
+export function fitWidth(
+  title: string,
+  schema: string | undefined,
+  rows: readonly BoxRow[],
+): number {
+  // The title is bold (about 5% wider).
+  let width = textWidth(title, 12.5) * 1.05 + 2 * BOX_PAD;
+  if (schema !== undefined) width += textWidth(schema, 11) + TEXT_GAP;
+  for (const row of rows) {
+    const type = row.type === '' ? 0 : TEXT_GAP + textWidth(row.type, 11);
+    width = Math.max(
+      width,
+      2 * BOX_PAD + KEY_WIDTH + textWidth(row.name, 12) + type,
+    );
+  }
+  return Math.min(
+    MAX_BOX_WIDTH,
+    Math.max(MIN_BOX_WIDTH, Math.ceil(width / 4) * 4),
+  );
+}
 
 /** A box's head text under the names setting (FR-12 "머리"). */
 export const boxTitle = (entity: Entity, names: Names): string =>

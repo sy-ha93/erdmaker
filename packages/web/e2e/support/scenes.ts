@@ -23,7 +23,7 @@ interface Line {
 
 const text = (...rows: string[]) => `${rows.join('\n')}\n`;
 
-/** The box width with none in the layout (appendix E.1). */
+/** The width the scenes' layouts give their boxes. */
 const WIDTH = 196;
 
 function sceneFiles(boxes: Box[], lines: Line[]): Record<string, string> {
@@ -86,7 +86,7 @@ function sceneFiles(boxes: Box[], lines: Line[]): Record<string, string> {
       formatVersion: '0.1',
       subjectArea: 's',
       nodes: Object.fromEntries(
-        boxes.map((box) => [box.id, { x: box.x, y: box.y }]),
+        boxes.map((box) => [box.id, { x: box.x, y: box.y, width: WIDTH }]),
       ),
       edges,
     },

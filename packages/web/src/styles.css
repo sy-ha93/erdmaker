@@ -25,7 +25,18 @@
   --warning-text: #c2410c;
   --success-back: #dcfce7;
   --success-text: #008236;
-  --canvas-dot: oklch(0.84 0.01 264);
+  /* The canvas's boxes and lines (CLAUDE.md "Design System", 캔버스). */
+  --canvas-back: #fbfcfe;
+  --canvas-dot: #dde3ee;
+  --erd-text: #1d2738;
+  --erd-muted: #5d6b82;
+  --erd-border: #5a6a86;
+  --erd-head: #e9effb;
+  --erd-pk: #b45309;
+  --erd-fk: #2f5bd3;
+  --erd-line: #1f4fbf;
+  --erd-ghost-head: #e6e8ec;
+  --erd-ghost-line: #a8b0bd;
   --card-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(16, 24, 40, 0.04);
   --font-sans:
     'SF Pro Display', 'SF UI Display', 'Pretendard', 'Apple SD Gothic Neo',
@@ -504,11 +515,11 @@ button {
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  /* The Design System's canvas: --panel with 16px dots (the same as React
-     Flow's <Background>, which covers this once the canvas is drawn). */
-  background-color: var(--panel);
+  /* The canvas: --canvas-back with 20px dots (the same as React Flow's
+     <Background>, which covers this once the canvas is drawn). */
+  background-color: var(--canvas-back);
   background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
-  background-size: 16px 16px;
+  background-size: 20px 20px;
 }
 
 .canvas-place,
@@ -1096,7 +1107,7 @@ a:focus-visible {
 /* React Flow's background and dots (16px apart, 1px radius: `Canvas.tsx`)
    and the minimap's card, in the tokens. */
 .canvas .react-flow {
-  --xy-background-color: var(--panel);
+  --xy-background-color: var(--canvas-back);
   --xy-background-pattern-color: var(--canvas-dot);
   --xy-minimap-background-color: var(--white);
 }
@@ -1110,22 +1121,28 @@ a:focus-visible {
   color: var(--muted-foreground);
 }
 
-/* The Design System's entity box: white, radius 8, 1px --border drawn inside
-   (outline-offset -1px) so the box is the view's width and height. */
+/* The entity box: white, a 1px slate edge drawn inside (outline-offset
+   -1px) so the box is the view's width and height, radius 3. */
 .entity-box {
-  --head-color: var(--white);
+  --head-color: var(--erd-head);
   position: relative;
   box-sizing: border-box;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border-radius: 8px;
-  outline: 1px solid var(--border);
+  border-radius: 3px;
+  outline: 1px solid var(--erd-border);
   outline-offset: -1px;
   background: var(--white);
-  color: var(--foreground);
+  color: var(--erd-text);
   font-size: 12px;
   line-height: 16px;
+  cursor: move;
+}
+
+/* Out of the chosen entity's reach. */
+.react-flow__node.dimmed {
+  opacity: 0.35;
 }
 
 /* Chosen, or focused by Tab: a --primary edge and the 3px focus ring outside. */
@@ -1135,6 +1152,11 @@ a:focus-visible {
 .react-flow__node:focus-visible .ghost-box {
   outline-color: var(--primary);
   box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.entity-box[data-selected='true'] {
+  outline-width: 2px;
+  outline-offset: -2px;
 }
 
 /* F10: the box being dragged lifts (the Design System's toast shadow); its size stays. */
@@ -1150,40 +1172,68 @@ a:focus-visible {
 }
 
 .entity-head {
-  height: 32px;
-  padding: 0 12px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 8px;
   overflow: hidden;
+  border-bottom: 1px solid var(--erd-border);
   background: var(--head-color);
   color: var(--head-text, inherit);
-  font-weight: 600;
-  line-height: 32px;
-  text-overflow: ellipsis;
+  font-size: 12.5px;
+  font-weight: 700;
   white-space: nowrap;
 }
 
+.entity-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entity-schema {
+  flex: none;
+  color: var(--head-text, var(--erd-muted));
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.entity-rows {
+  padding: 4px 0;
+}
+
+/* The 7px between the primary key's rows and the rest, its line in the middle. */
 .entity-divider {
   height: 1px;
-  background: var(--border);
+  padding: 3px 0;
+  background: var(--erd-border);
+  background-clip: content-box;
+}
+
+.entity-divider.no-key {
+  background: none;
 }
 
 .entity-row-line {
   display: flex;
-  gap: 8px;
   align-items: center;
-  height: 24px;
-  padding: 0 12px;
+  height: 18px;
+  padding: 0 8px;
 }
 
-/* "PK FK" at 10px · 600 is about 33px: the mark keeps one line in a 36px
-   slot, so a row stays 24px (단계 5 리뷰 2회차). The name gives way (its
-   ellipsis), the box stays 196px. */
 .entity-key {
   flex: none;
-  width: 36px;
+  width: 22px;
   white-space: nowrap;
-  color: var(--muted-foreground);
-  font-size: 10px;
-  font-weight: 600;
+  color: var(--erd-fk);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.entity-row-line.pk .entity-key {
+  color: var(--erd-pk);
 }
 
 .entity-name,
@@ -1197,14 +1247,10 @@ a:focus-visible {
   flex: 1;
 }
 
-.entity-row-line.pk .entity-name {
-  font-weight: 600;
-}
-
 .entity-type {
-  max-width: 45%;
-  color: var(--muted-foreground);
-  font-family: var(--font-mono);
+  max-width: 55%;
+  margin-left: 12px;
+  color: var(--erd-muted);
   font-size: 11px;
 }
 
@@ -1212,20 +1258,19 @@ a:focus-visible {
   font-family: var(--font-mono);
 }
 
-/* An entity of another subject area: a grey dashed head, its name in the
-   secondary color. */
+/* An entity of another subject area: a grey dashed head. */
 .ghost-box {
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 0 12px;
+  padding: 0 8px;
   overflow: hidden;
-  border: 1px dashed var(--muted-foreground);
-  border-radius: 8px;
-  background: var(--white);
-  color: var(--muted-foreground);
+  border: 1px dashed var(--erd-ghost-line);
+  border-radius: 3px;
+  background: var(--erd-ghost-head);
+  color: var(--secondary-on-muted);
   font-size: 12px;
-  line-height: 30px;
+  line-height: 24px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1240,13 +1285,13 @@ a:focus-visible {
 }
 
 .subtype-symbol circle {
-  fill: var(--panel);
+  fill: var(--white);
 }
 
 .subtype-symbol circle,
 .subtype-symbol line {
-  stroke: var(--muted-foreground);
-  stroke-width: 2;
+  stroke: var(--erd-line);
+  stroke-width: 1.4;
 }
 
 .subtype-symbol text {
@@ -1268,16 +1313,20 @@ a:focus-visible {
 
 .relationships .edge path {
   fill: none;
-  stroke: var(--muted-foreground);
-  stroke-width: 2;
+  stroke: var(--erd-line);
+  stroke-width: 1.4;
 }
 
 .relationships .edge .edge-mark {
-  fill: var(--panel);
+  fill: var(--white);
 }
 
 .relationships .edge.highlighted path {
-  stroke: var(--primary);
+  stroke-width: 3;
+}
+
+.relationships .edge.dimmed {
+  opacity: 0.15;
 }
 
 .edge-count {
@@ -1378,7 +1427,7 @@ a:focus-visible {
 
 .legend-line path {
   fill: none;
-  stroke: var(--muted-foreground);
+  stroke: var(--erd-line);
   stroke-width: 2;
 }
 
@@ -1386,12 +1435,17 @@ a:focus-visible {
   box-sizing: border-box;
   width: 28px;
   height: 12px;
-  border: 1px dashed var(--muted-foreground);
-  border-radius: 4px;
+  border: 1px dashed var(--erd-ghost-line);
+  border-radius: 3px;
+  background: var(--erd-ghost-head);
+}
+
+.legend-key.pk {
+  color: var(--erd-pk);
 }
 
 .legend-key {
-  color: var(--muted-foreground);
+  color: var(--erd-fk);
   font-size: 10px;
   font-weight: 600;
 }

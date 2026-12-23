@@ -31,16 +31,16 @@ async function ghosts(
     .map(({ id, x, y, width, height }) => ({ id, x, y, width, height }));
 }
 
-const at = (id: string, y: number, x = 1060) => ({
+const at = (id: string, y: number, x = 1024) => ({
   id,
   x,
   y,
   width: 196,
-  height: 32,
+  height: 26,
 });
 
 describe('`AC-20` 바깥 상자', () => {
-  test('AC-20 sales, logical: category, corporate_customer, personal_customer, tag at x 1060, y 40, 120, 200, 280', async () => {
+  test('AC-20 sales, logical: category, corporate_customer, personal_customer, tag at x 1024, y 40, 120, 200, 280', async () => {
     expect(await ghosts('sales')).toEqual([
       at('category', 40),
       at('corporate_customer', 120),
@@ -51,10 +51,10 @@ describe('`AC-20` 바깥 상자', () => {
 
   test('AC-20 sales, physical: product_tag instead of tag (only drawn relationships count, P-17)', async () => {
     expect(await ghosts('sales', 'physical')).toEqual([
-      at('category', 40),
-      at('corporate_customer', 120),
-      at('personal_customer', 200),
-      at('product_tag', 280),
+      at('category', 40, 1080),
+      at('corporate_customer', 120, 1080),
+      at('personal_customer', 200, 1080),
+      at('product_tag', 280, 1080),
     ]);
   });
 
@@ -90,8 +90,8 @@ describe('`AC-20` 바깥 상자', () => {
     });
   });
 
-  test('AC-20 party: order is a ghost right of corporate_customer (576 + 144)', async () => {
-    expect(await ghosts('party')).toEqual([at('order', 40, 720)]);
+  test('AC-20 party: order is a ghost right of corporate_customer (572 + 144)', async () => {
+    expect(await ghosts('party')).toEqual([at('order', 40, 716)]);
   });
 
   test('AC-20 the column starts at the boxes’ top and steps 80 (a gap of 48)', () => {

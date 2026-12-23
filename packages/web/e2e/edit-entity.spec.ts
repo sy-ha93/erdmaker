@@ -299,13 +299,13 @@ test.describe('F10 엔터티 폼 (FR-10·14·16·20, AC-10)', () => {
     await openArea(page, 'catalog');
     const view = await idleView(page);
     // product_tag (physical only) is not drawn under logical names; its
-    // two-row box (40 + 81) ends above product's, the lowest of the layout.
+    // two-row box (40 + 77) ends above product's, the lowest of the layout.
     const placed = view.nodes.filter((node) =>
       ['category', 'product', 'tag'].includes(node.id),
     );
     expect(placed).toHaveLength(3);
     const bottom = Math.max(...placed.map((node) => node.y + node.height));
-    expect(bottom).toBe(40 + 153);
+    expect(bottom).toBe(40 + 131);
     const order = view.nodes.find((node) => node.id === 'order');
     expect(order?.kind).toBe('entity');
     expect({ x: order?.x, y: order?.y }).toEqual({ x: 40, y: bottom + 80 });
@@ -591,8 +591,8 @@ const centerPlace = (page: Page) =>
       y: canvas.top + canvas.height / 2,
     };
     return {
-      x: Math.round((center.x - flow.left - viewport.e) / viewport.a - 98),
-      y: Math.round((center.y - flow.top - viewport.f) / viewport.d - 16),
+      x: Math.round((center.x - flow.left - viewport.e) / viewport.a - 80),
+      y: Math.round((center.y - flow.top - viewport.f) / viewport.d - 13),
     };
   });
 
