@@ -22,6 +22,38 @@ export const DESCRIPTIONS: Readonly<Record<ToolName, string>> = Object.freeze({
     'Relates a parent entity to a child entity (identifying, non-identifying or many-to-many); the key of the parent migrates to the child. A refusal that needs rolenames says which. With auto-apply off it does not change the model files: it adds a core command to the open pending changeset. Call apply_changeset to write it.',
   rename:
     'Changes the logical name, the physical name, or both, of an entity, attribute, key, relationship or subject area (a subject area has no physical name). Ids and file names never change. With auto-apply off it does not change the model files: it adds a core command to the open pending changeset. Call apply_changeset to write it.',
+  update_entity:
+    'Changes fields of an entity with set and clears optional ones with unset: names, definition, note, scope, table name and schema. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  update_attribute:
+    'Changes an attribute with set and unset (type, domain, nullable, default, names, definition and so on), puts it in or takes it out of the primary key, or moves it before another. A key change is carried to the children. An attribute migrated from a parent takes its name and type from there: change the parent, or the rolename with update_relationship. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  update_relationship:
+    'Changes a relationship: kind, cardinality, the parent key it refers to, referential actions, names and rolenames. The migrated attributes of the child follow. To change its parent or child, delete it and create another. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  create_key:
+    'Adds a primary key, an alternate (unique) key or an inversion entry (index) to an entity, on attributes it has. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  update_key:
+    'Changes a key or index: its kind, attributes and their order, and names. A change of a key that relationships refer to is carried to the children. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  create_subject_area:
+    'Makes a subject area (a tab of the diagram), with entities of the model in it. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  update_subject_area:
+    'Changes the name, definition, group or order of a subject area, and puts entities in it or takes them out. No entity is deleted. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  create_subtype:
+    'Makes a subtype cluster: a supertype entity and its subtype entities, to which its primary key migrates. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  update_subtype:
+    'Changes a subtype cluster (discriminator, completeness, exclusivity), and adds or removes member entities. Removing a member takes the migrated key out of its entity, and removing the last one deletes the cluster. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  create_word:
+    'Adds a word with its abbreviation to the standard dictionary. The dictionary may be shared by several models. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  update_word:
+    'Changes a word of the standard dictionary. Attributes already named keep their names. The dictionary may be shared by several models. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  create_term:
+    'Adds a term, made of dictionary words, with its physical name and domain to the standard dictionary. The dictionary may be shared by several models. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  update_term:
+    'Changes a term of the standard dictionary. Attributes that follow it keep the names they have. The dictionary may be shared by several models. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  create_domain:
+    'Adds a domain (a named data type) to the standard dictionary. The dictionary may be shared by several models. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  update_domain:
+    'Changes a domain of the standard dictionary; the type of every attribute on it follows. The dictionary may be shared by several models. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+  delete_object:
+    'Deletes an entity, attribute, key, relationship, subject area, subtype cluster, or a word, term or domain of the dictionary. What depends on it goes too: deleting an entity deletes its relationships and the attributes that migrated from it. Deleting a subject area keeps its entities. Refused when it would leave the model invalid, such as a domain in use. Look at pending in the result for what else changes. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
   apply_changeset:
     'Writes a pending changeset to the model files: runs its commands on the files as they are now and, when they still apply, writes the files that change and removes the changeset file. Without changeset it applies the open changeset of the model. Call validate_model next.',
   validate_model:

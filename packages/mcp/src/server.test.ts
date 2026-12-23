@@ -8,7 +8,7 @@ import { createServer } from './index.js';
 import { createQueue } from './queue.js';
 import { toolInputSchemas } from './schemas/tools.js';
 
-/** Appendix A's thirteen tools, in its order. */
+/** Appendix A's tools, in its order. */
 const NAMES = [
   'list_entities',
   'get_entity',
@@ -19,6 +19,22 @@ const NAMES = [
   'add_attribute',
   'create_relationship',
   'rename',
+  'update_entity',
+  'update_attribute',
+  'update_relationship',
+  'create_key',
+  'update_key',
+  'create_subject_area',
+  'update_subject_area',
+  'create_subtype',
+  'update_subtype',
+  'create_word',
+  'update_word',
+  'create_term',
+  'update_term',
+  'create_domain',
+  'update_domain',
+  'delete_object',
   'apply_changeset',
   'validate_model',
   'check_naming',
@@ -48,6 +64,22 @@ const ANNOTATIONS: Record<string, object> = {
   add_attribute: EDIT,
   create_relationship: EDIT,
   rename: EDIT,
+  update_entity: EDIT,
+  update_attribute: EDIT,
+  update_relationship: EDIT,
+  create_key: EDIT,
+  update_key: EDIT,
+  create_subject_area: EDIT,
+  update_subject_area: EDIT,
+  create_subtype: EDIT,
+  update_subtype: EDIT,
+  create_word: EDIT,
+  update_word: EDIT,
+  create_term: EDIT,
+  update_term: EDIT,
+  create_domain: EDIT,
+  update_domain: EDIT,
+  delete_object: EDIT,
   apply_changeset: APPLY,
   validate_model: READ_ONLY,
   check_naming: READ_ONLY,
@@ -58,7 +90,7 @@ const ANNOTATIONS: Record<string, object> = {
 const INSTRUCTIONS_OFF = [
   'erdmaker serves the data models (logical and physical) stored as files in one folder.',
   'Read with list_entities, get_entity, search_model, get_subject_area and lookup_term.',
-  'Edit with create_entity, add_attribute, create_relationship and rename: these do not change',
+  'Edit with the create_, add_ and update_ tools, rename and delete_object: these do not change',
   'the model files. They append core commands to a pending changeset under',
   '<model>/.erdmaker/changesets/ and return its id. Later edits in this session go to the same',
   'changeset and see the earlier ones. Call apply_changeset to write the changeset to the model',
@@ -72,7 +104,7 @@ const INSTRUCTIONS_OFF = [
 const INSTRUCTIONS_ON = [
   'erdmaker serves the data models (logical and physical) stored as files in one folder.',
   'Read with list_entities, get_entity, search_model, get_subject_area and lookup_term.',
-  'Edit with create_entity, add_attribute, create_relationship and rename: these write the model',
+  'Edit with the create_, add_ and update_ tools, rename and delete_object: these write the model',
   'files at once (auto-apply is on). Call validate_model after editing.',
   'Pass "changeset" to a read tool to see the model with a pending',
   'changeset applied. Ids never change: rename changes names only. When the folder holds several',
@@ -91,7 +123,7 @@ describe('서버', () => {
     open = [];
   });
 
-  test('tools/list gives the thirteen tools of appendix A in its order', async () => {
+  test('tools/list gives the tools of appendix A in its order', async () => {
     const c = keep(await serve(exampleCopy()));
     const { tools } = await c.client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual(NAMES);
@@ -105,19 +137,20 @@ describe('서버', () => {
     ).toEqual(ANNOTATIONS);
   });
 
-  test('with auto-apply on the four edit tools are destructive', async () => {
+  test('with auto-apply on the edit tools are destructive', async () => {
     const c = keep(await serve(exampleCopy(), { autoApply: true }));
     const { tools } = await c.client.listTools();
     const on = { ...EDIT, destructiveHint: true };
     expect(
       Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations])),
-    ).toEqual({
-      ...ANNOTATIONS,
-      create_entity: on,
-      add_attribute: on,
-      create_relationship: on,
-      rename: on,
-    });
+    ).toEqual(
+      Object.fromEntries(
+        Object.entries(ANNOTATIONS).map(([name, value]) => [
+          name,
+          value === EDIT ? on : value,
+        ]),
+      ),
+    );
   });
 
   test('the input schemas are the expanded ones, with no $ref or $defs', async () => {
@@ -138,7 +171,7 @@ describe('서버', () => {
     const c = keep(await serve(exampleCopy()));
     const { tools } = await c.client.listTools();
     const texts = tools.map((tool) => tool.description ?? '');
-    expect(new Set(texts).size).toBe(13);
+    expect(new Set(texts).size).toBe(29);
     for (const text of texts) expect(text).toMatch(/^[\x20-\x7e]{40,}$/);
   });
 

@@ -17,6 +17,34 @@ const TOOLS: readonly [string, Record<string, unknown>][] = [
     { kind: 'non-identifying', parent: 'tag', child: 'product' },
   ],
   ['rename', { kind: 'entity', id: 'tag', name: '태그2' }],
+  ['update_entity', { id: 'tag', set: { definition: 'x' } }],
+  [
+    'update_attribute',
+    { entity: 'tag', id: 'tag_nm', set: { nullable: true } },
+  ],
+  ['update_relationship', { id: 'product_has_tag', set: { name: '태깅' } }],
+  ['create_key', { entity: 'tag', kind: 'alternate', attributes: ['tag_nm'] }],
+  [
+    'update_key',
+    { entity: 'tag', id: 'pk', set: { physical: { name: 'PK_T' } } },
+  ],
+  ['create_subject_area', { name: '배송', entities: ['order'] }],
+  ['update_subject_area', { id: 'sales', addEntities: ['tag'] }],
+  [
+    'create_subtype',
+    { supertype: 'product', members: [{ entity: 'address' }] },
+  ],
+  [
+    'update_subtype',
+    { id: 'customer_type', set: { exclusivity: 'inclusive' } },
+  ],
+  ['create_word', { name: '배송', abbreviation: 'DLVR' }],
+  ['update_word', { id: 'cust', set: { definition: 'x' } }],
+  ['create_term', { name: '주문명', words: ['ord', 'nm'] }],
+  ['update_term', { id: 'cust_no', set: { definition: 'x' } }],
+  ['create_domain', { name: '여부', dataType: { base: 'boolean' } }],
+  ['update_domain', { id: 'code', set: { definition: 'x' } }],
+  ['delete_object', { kind: 'entity', id: 'tag' }],
   ['apply_changeset', {}],
   ['validate_model', {}],
   ['check_naming', {}],
@@ -30,8 +58,8 @@ describe('AC-26 다시 실행의 거부', () => {
     open = [];
   });
 
-  test('the table names all thirteen tools once', () => {
-    expect(new Set(TOOLS.map(([tool]) => tool)).size).toBe(13);
+  test('the table names every tool once', () => {
+    expect(new Set(TOOLS.map(([tool]) => tool)).size).toBe(29);
   });
 
   test.each(TOOLS)(

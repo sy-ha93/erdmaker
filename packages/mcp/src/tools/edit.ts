@@ -34,16 +34,43 @@ import type { ToolName } from '../schemas/tools.js';
 import { DESCRIPTIONS } from './descriptions.js';
 import type { ToolContext, ToolDefinition } from './define.js';
 
-// FR-04 to FR-06: the four edit tools. They make core commands from their
+// FR-04 to FR-06 and appendix A.5: the edit tools. They make core commands from their
 // input, run them after the changeset they join, and write the changeset
 // (auto-apply off) or the model (auto-apply on).
 
 type Command = Record<string, unknown>;
 type Json = Record<string, unknown>;
-type EditTool = Extract<
+type EditTool = Exclude<
   ToolName,
-  'create_entity' | 'add_attribute' | 'create_relationship' | 'rename'
+  | 'list_entities'
+  | 'get_entity'
+  | 'search_model'
+  | 'get_subject_area'
+  | 'lookup_term'
+  | 'apply_changeset'
+  | 'validate_model'
+  | 'check_naming'
+  | 'generate_ddl'
 >;
+
+/** The tools that make one core command of their input as it is. */
+const DIRECT = {
+  create_relationship: 'relationship.create',
+  update_entity: 'entity.update',
+  update_relationship: 'relationship.update',
+  create_key: 'key.create',
+  update_key: 'key.update',
+  create_subject_area: 'subjectArea.create',
+  create_word: 'word.create',
+  update_word: 'word.update',
+  create_term: 'term.create',
+  update_term: 'term.update',
+  create_domain: 'domain.create',
+  update_domain: 'domain.update',
+} as const;
+
+const isDirect = (tool: EditTool): tool is keyof typeof DIRECT =>
+  Object.hasOwn(DIRECT, tool);
 
 /** The fields every edit tool takes for the changeset, never put in a command (FR-06). */
 const ENVELOPE = ['model', 'changeset', 'newChangeset', 'title', 'description'];
@@ -114,6 +141,63 @@ function primaryKeyOf(
   return found?.data.keys?.find((key) => key.kind === 'primary');
 }
 
+/** The update command of `input`'s `set` and `unset`, or none when it has neither. */
+function setCommand(type: string, input: Json, target: Json): Command[] {
+  if (input.set === undefined && input.unset === undefined) return [];
+  return [
+    {
+      type,
+      ...target,
+      ...(input.set === undefined ? {} : { set: input.set }),
+      ...(input.unset === undefined ? {} : { unset: input.unset }),
+    },
+  ];
+}
+
+/** The commands of an `update_attribute`: its fields, the primary key, its place. */
+function attributeChanges(input: Json, view: ReadonlyModel): Command[] {
+  const { entity, id } = input;
+  const commands = setCommand('attribute.update', input, { entity, id });
+  const key = primaryKeyOf(view, entity);
+  if (input.primaryKey === true && key === undefined) {
+    commands.push({
+      type: 'key.create',
+      entity,
+      kind: 'primary',
+      attributes: [id],
+    });
+  } else if (
+    input.primaryKey !== undefined &&
+    key !== undefined &&
+    key.attributes.includes(id as string) !== input.primaryKey
+  ) {
+    const attributes =
+      input.primaryKey === true
+        ? [...key.attributes, id]
+        : key.attributes.filter((item) => item !== id);
+    commands.push(
+      attributes.length === 0
+        ? { type: 'key.delete', entity, id: key.id }
+        : { type: 'key.update', entity, id: key.id, set: { attributes } },
+    );
+  }
+  if (input.before !== undefined) {
+    commands.push({ type: 'attribute.move', entity, id, before: input.before });
+  }
+  if (commands.length === 0) {
+    const found = view.entities
+      .find((item) => item.data.id === entity)
+      ?.data.attributes?.some((item) => item.id === id);
+    // An update of nothing: the core says what is not there.
+    if (found !== true) return [{ type: 'attribute.update', entity, id }];
+    throw new ToolFailure({
+      code: 'invalid-input',
+      message: `attribute "${id as string}" is ${input.primaryKey === true ? 'already' : 'not'} in the primary key of "${entity as string}"`,
+    });
+  }
+  return commands;
+}
+
 /** The `set` of a `rename` (appendix A.2). */
 function renameSet(input: Json): Command {
   const set: Command = {};
@@ -135,6 +219,9 @@ function newCommands(
   view: ReadonlyModel,
   run: Run,
 ): Final {
+  if (isDirect(tool)) {
+    return finish([{ type: DIRECT[tool], ...fieldsOf(input) }], run);
+  }
   switch (tool) {
     case 'create_entity': {
       const entity: Command = {
@@ -197,8 +284,65 @@ function newCommands(
         run,
       );
     }
-    case 'create_relationship':
-      return finish([{ type: 'relationship.create', ...fieldsOf(input) }], run);
+    case 'update_attribute':
+      return finish(attributeChanges(input, view), run);
+    case 'update_subject_area': {
+      const { id } = input;
+      const commands = setCommand('subjectArea.update', input, { id });
+      for (const [field, type] of [
+        ['addEntities', 'subjectArea.addEntities'],
+        ['removeEntities', 'subjectArea.removeEntities'],
+      ] as const) {
+        const entities = input[field];
+        if (entities !== undefined) commands.push({ type, id, entities });
+      }
+      return finish(commands, run);
+    }
+    case 'create_subtype': {
+      // `ids` has no member ids (FR-04): read them from the model made, so
+      // that a later removeMembers names the same members when applied.
+      const command = { type: 'subtype.create', ...fieldsOf(input) };
+      const ran = run([command]);
+      const named = withId(command, ran.ids[0]);
+      const made = ran.model.subtypes.find((item) => item.data.id === named.id);
+      const members = (input.members as Json[]).map((member, i) =>
+        withId(member, made?.data.members[i]?.id),
+      );
+      return finish([{ ...named, members }], run);
+    }
+    case 'update_subtype': {
+      const { id } = input;
+      const add = (input.addMembers ?? []) as Json[];
+      const leaving = (input.removeMembers ?? []) as string[];
+      // Added first: a cluster whose last member goes is deleted.
+      return finish(
+        [
+          ...setCommand('subtype.update', input, { id }),
+          ...add.map((member) => ({
+            type: 'subtype.addMember',
+            subtype: id,
+            ...member,
+          })),
+          ...leaving.map((member) => ({
+            type: 'subtype.removeMember',
+            subtype: id,
+            id: member,
+          })),
+        ],
+        run,
+      );
+    }
+    case 'delete_object':
+      return finish(
+        [
+          {
+            type: `${input.kind as string}.delete`,
+            ...(input.entity === undefined ? {} : { entity: input.entity }),
+            id: input.id,
+          },
+        ],
+        run,
+      );
     case 'rename': {
       const inEntity = input.kind === 'attribute' || input.kind === 'key';
       return finish(
@@ -227,12 +371,51 @@ function resultOf(
     model.entities.find((item) => item.data.id === id)?.data;
   const relationship = (id: unknown) =>
     model.relationships.find((item) => item.data.id === id)?.data;
+  const subjectArea = (id: unknown) =>
+    model.subjectAreas.find((item) => item.data.id === id)?.data;
+  const subtype = (id: unknown) =>
+    model.subtypes.find((item) => item.data.id === id)?.data;
+  const inDictionary = (list: 'words' | 'terms' | 'domains', id: unknown) =>
+    model.dictionaries
+      .flatMap((item): readonly { id: string }[] => item.data[list] ?? [])
+      .find((item) => item.id === id);
   switch (tool) {
     case 'create_entity':
       return { entity: entity(added[0]!.id) };
+    case 'update_entity':
+      return { entity: entity(input.id) };
     case 'add_attribute':
+    case 'update_attribute':
+    case 'create_key':
+    case 'update_key':
       return { entity: entity(input.entity) };
-    case 'create_relationship': {
+    case 'create_subject_area':
+    case 'update_subject_area':
+      return { subjectArea: subjectArea(added[0]!.id) };
+    case 'create_subtype':
+      return { subtype: subtype(added[0]!.id) };
+    case 'update_subtype':
+      return { subtype: subtype(input.id) };
+    case 'create_word':
+    case 'update_word':
+      return { word: inDictionary('words', added[0]!.id) };
+    case 'create_term':
+    case 'update_term':
+      return { term: inDictionary('terms', added[0]!.id) };
+    case 'create_domain':
+    case 'update_domain':
+      return { domain: inDictionary('domains', added[0]!.id) };
+    case 'delete_object':
+      return {
+        deleted: {
+          kind: input.kind,
+          id: input.id,
+          ...(input.entity === undefined ? {} : { entity: input.entity }),
+        },
+        ...(input.entity === undefined ? {} : { entity: entity(input.entity) }),
+      };
+    case 'create_relationship':
+    case 'update_relationship': {
       const made = relationship(added[0]!.id);
       return made === undefined || made.kind === 'many-to-many'
         ? { relationship: made }
@@ -245,11 +428,7 @@ function resultOf(
         case 'relationship':
           return { relationship: relationship(input.id) };
         case 'subjectArea':
-          return {
-            subjectArea: model.subjectAreas.find(
-              (item) => item.data.id === input.id,
-            )?.data,
-          };
+          return { subjectArea: subjectArea(input.id) };
         default:
           return { entity: entity(input.entity) };
       }
@@ -419,10 +598,26 @@ const editTool = (name: EditTool): Omit<ToolDefinition, 'annotations'> => ({
   run: (input, ctx) => edit(name, input, ctx),
 });
 
-/** The four edit tools, in the order of appendix A; the server adds their annotations. */
+/** The edit tools, in the order of appendix A; the server adds their annotations. */
 export const editTools: readonly Omit<ToolDefinition, 'annotations'>[] = [
   editTool('create_entity'),
   editTool('add_attribute'),
   editTool('create_relationship'),
   editTool('rename'),
+  editTool('update_entity'),
+  editTool('update_attribute'),
+  editTool('update_relationship'),
+  editTool('create_key'),
+  editTool('update_key'),
+  editTool('create_subject_area'),
+  editTool('update_subject_area'),
+  editTool('create_subtype'),
+  editTool('update_subtype'),
+  editTool('create_word'),
+  editTool('update_word'),
+  editTool('create_term'),
+  editTool('update_term'),
+  editTool('create_domain'),
+  editTool('update_domain'),
+  editTool('delete_object'),
 ];

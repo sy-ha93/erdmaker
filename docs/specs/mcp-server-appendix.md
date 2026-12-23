@@ -112,6 +112,28 @@
 
 `search_model.kinds`와 `check_naming.kinds`의 스키마는 `{ type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: [...] } }`다. 항목에 `type: 'string'`이 있어야 한다: 없으면 Ajv의 `uniqueItems`가 모든 쌍을 깊이 견주어 긴 배열에서 제곱 시간이 걸리고(대기열을 막는다) 아주 깊은 배열에서 `RangeError`를 던진다. 받은 문구(Ajv 8.20.0 자신의 것): 겹친 항목은 `/kinds must NOT have duplicate items (items ## 1 and 0 are identical)`(Ajv가 배열을 뒤에서부터 보아 먼저 본 색인을 앞에 적는다), 글이 아닌 항목은 `/kinds/0 must be equal to one of the allowed values`(`type`과 `enum`의 두 오류 가운데 코드 단위 순의 첫 것).
 
+### A.5 고치고 지우는 도구 (2026-12-23)
+
+편집 도구이고 봉투(A.0), 변경안에 잇기, 자동 적용, 결과의 모양(B.2)이 A.2의 넷과 같다. 필드는 `commandSchemas`의 그 명령에서 `type`만 뺀 것이다(결정 2). `unset`의 항목에는 `type: string`을 더한다(Ajv가 겹침을 해시로 보게. 뜻은 같다).
+
+| 도구 | 명령 | 덧필드 |
+| --- | --- | --- |
+| `update_entity` | `entity.update` | |
+| `update_attribute` | `attribute.update`(`set`이나 `unset`이 있을 때) | `primaryKey`: PK의 끝에 넣거나(`true`. PK가 없으면 `key.create`) 뺀다(`false`. 비면 `key.delete`). `before`: `attribute.move`. 이 차례로 만든다 |
+| `update_relationship` | `relationship.update` | |
+| `create_key`, `update_key` | `key.create`, `key.update` | |
+| `create_subject_area` | `subjectArea.create` | |
+| `update_subject_area` | `subjectArea.update` | `addEntities`, `removeEntities`: `subjectArea.addEntities`·`removeEntities` |
+| `create_subtype` | `subtype.create`. 코어가 만든 멤버 ID도 명령의 `members`에 적는다 | |
+| `update_subtype` | `subtype.update` | `addMembers`(항목은 `subtype.create`의 `members`와 같다), `removeMembers`(멤버 ID). 더하기가 먼저다(마지막 멤버가 빠지면 묶음이 지워진다) |
+| `create_word`·`update_word`, `create_term`·`update_term`, `create_domain`·`update_domain` | `word.*`, `term.*`, `domain.*` | |
+| `delete_object` | `<kind>.delete` | `kind`(필수): `entity`, `attribute`, `key`, `relationship`, `subjectArea`, `subtype`, `word`, `term`, `domain`. `id`(필수). `entity`: `attribute`와 `key`일 때만, 그때는 필수 |
+
+- `result`: 바뀐 객체를 A.2의 넷처럼 싣는다(`entity`, `relationship`과 `child`, `subjectArea`, `subtype`, `word`, `term`, `domain`). `delete_object`는 `deleted: { kind, id, entity? }`이고, 속성이나 키를 지웠으면 남은 `entity`도 싣는다. 함께 지워지거나 바뀌는 파일은 `pending`에 있다.
+- `invalid-input`(스키마 밖의 규칙): 고칠 것이 하나도 없는 `update_*`는 `<도구> needs one of <필드들>`, `delete_object`의 `entity`는 `rename`과 같은 두 문구, `update_attribute`가 `primaryKey`만 받았는데 이미 그대로면 `attribute "<id>" is already in the primary key of "<entity>"`(또는 `not in`).
+- 지우기의 연쇄와 거부는 코어의 것이다(F03 FR-07, F04 FR-06, F05 FR-02): 엔터티를 지우면 그 관계와 이주된 속성이 함께 없어지고, 쓰이는 도메인·단어·용어는 `validation`으로 거부된다.
+- 한계: 변경안 안에서 생겼다가 뒤 명령으로 사라진 이주 속성은 기록(FR-04)에 없다. 그 사이의 명령이 그 속성을 고쳤고 적용 전에 밖에서 같은 ID의 속성이 생기면, 적용은 거부되거나 그 속성을 고칠 수 있다.
+
 ## B. 결과
 
 성공한 호출의 `structuredContent`다. 모든 결과의 첫 키는 `model: { dir, id, name }`이다. 다른 것은 `changeset` 없는 `validate_model` 하나다(FR-02의 예외): `model`을 주지 않았으면 `model` 키가 없고, 주었으면 `model: { dir }`뿐이다(`id`와 `name`이 없다). 값이 없는 선택 키는 싣지 않는다. 키는 `model` 다음에 아래 표에 적은 차례로 놓인다(행과 항목 객체의 키도 적은 차례다).

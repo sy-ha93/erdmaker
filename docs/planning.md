@@ -183,7 +183,7 @@ AI 기능의 전제는 하나다: 사람이 UI로 하는 모든 편집을 같은
 | 분류 | 도구 예시 |
 | --- | --- |
 | 읽기 | `list_entities`, `get_entity`, `search_model`, `get_subject_area`, `lookup_term` |
-| 편집 | `create_entity`, `add_attribute`, `create_relationship`, `rename`, `apply_changeset` |
+| 편집 | `create_entity`, `add_attribute`, `create_relationship`, `rename`, `update_*`, `delete_object`, `apply_changeset` |
 | 검증 | `validate_model`, `check_naming`, `lint` |
 | 생성 | `generate_ddl`, `generate_migration`, `export` (DBML, Mermaid, 이미지) |
 | DB | `introspect_database`, `compare_with_database` |

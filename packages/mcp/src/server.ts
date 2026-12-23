@@ -41,7 +41,7 @@ export interface ServerOptions {
 
 /** A server object: the state that outlives a call, and a way to make `McpServer`s over it. */
 export interface ErdmakerServer {
-  /** A new `McpServer` with the thirteen tools, sharing this object's state (FR-01). */
+  /** A new `McpServer` with every tool, sharing this object's state (FR-01). */
   newMcpServer(): McpServer;
 }
 
@@ -66,7 +66,7 @@ const PASS_ALL: jsonSchemaValidator = {
   }),
 };
 
-/** The thirteen tools in the order of appendix A. */
+/** The tools in the order of appendix A. */
 function definitions(autoApply: boolean): ToolDefinition[] {
   const edit = editAnnotations(autoApply);
   return [
