@@ -85,6 +85,8 @@ export const textPairs: readonly [ColorName, ColorName, string][] = [
   ['white', 'foreground', '토스트의 글자'],
   ['dangerText', 'dangerBack', '위험 뱃지(문제 수의 오류)'],
   ['warningText', 'warningBack', '주의 뱃지, 알림 띠, 시작 화면의 문제'],
+  ['white', 'dangerText', '캔버스의 오류 표시(!)'],
+  ['white', 'warningText', '캔버스의 경고 표시(!)'],
   ['successText', 'successBack', '정상 뱃지'],
   [
     'dangerText',

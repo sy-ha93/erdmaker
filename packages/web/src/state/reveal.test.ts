@@ -60,6 +60,7 @@ function view(change: Partial<RevealView> = {}): RevealView {
     level: 'attribute',
     schemaFilter: undefined,
     selection: null,
+    relationship: null,
     zoom: 1,
     focus: null,
     ...change,

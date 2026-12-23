@@ -317,18 +317,21 @@ describe('오른쪽 패널', () => {
       '비식별',
       '고객',
       '주문된다',
+      '편집',
     ]);
     expect(text('order_ships_to')).toEqual([
       '자식',
       '비식별',
       '주소',
       '배송된다',
+      '편집',
     ]);
     expect(text('order_contains_item')).toEqual([
       '부모',
       '식별',
       '주문항목',
       '포함한다',
+      '편집',
     ]);
   });
 
@@ -339,13 +342,13 @@ describe('오른쪽 패널', () => {
     const row = screen.getByTestId('relationship-row-category_has_subcategory');
     expect(
       [...row.querySelectorAll('span, button')].map((p) => p.textContent),
-    ).toEqual(['재귀', '비식별', '카테고리', '하위로 둔다']);
+    ).toEqual(['재귀', '비식별', '카테고리', '하위로 둔다', '편집']);
   });
 
   test('the other entity of a relationship row reveals it (FR-14)', async () => {
     const h = await withOrder();
     const row = screen.getByTestId('relationship-row-order_contains_item');
-    fireEvent.click(within(row).getByRole('button'));
+    fireEvent.click(within(row).getByRole('button', { name: '주문항목' }));
     const state = h.store.getState();
     expect(state.selection).toEqual({ entity: 'order_item' });
     expect(state.activeTab).toBe('sales');
@@ -1012,17 +1015,28 @@ describe('속성 표의 칸 (F10 FR-13, AC-08·09·22·23)', () => {
     expect(attributeNow(h, 'order', 'ord_dtm').nullable).toBeUndefined();
   });
 
-  test('AC-23: a migrated attribute locks its name, type, NOT NULL and PK with the title', async () => {
-    await withOrder();
-    for (const part of ['name', 'type', 'notnull', 'pk']) {
-      const cell = screen.getByTestId(`attr-row-cust_no-${part}`);
+  test('AC-23: an identifying relationship’s attribute locks its type, NOT NULL and PK with the title; its name opens (F11)', async () => {
+    const h = await withOrder();
+    change(() => h.store.getState().select({ entity: 'order_item' }));
+    for (const part of ['type', 'notnull', 'pk']) {
+      const cell = screen.getByTestId(`attr-row-ord_no-${part}`);
       expect(cell.getAttribute('aria-disabled'), part).toBe('true');
       expect(cell.getAttribute('title'), part).toBe(
         '관계에서 이주된 속성이라 여기서 고치지 못합니다',
       );
     }
-    fireEvent.click(screen.getByTestId('attr-row-cust_no-name'));
-    expect(screen.getByTestId('attr-row-cust_no-name').tagName).toBe('BUTTON');
+    fireEvent.click(screen.getByTestId('attr-row-ord_no-type'));
+    expect(screen.getByTestId('attr-row-ord_no-type').tagName).toBe('BUTTON');
+    expect(
+      screen.getByTestId('attr-row-ord_no-name').hasAttribute('aria-disabled'),
+    ).toBe(false);
+    change(() => h.store.getState().select({ entity: 'order' }));
+    // A non-identifying one's NOT NULL is that relationship's cardinality.
+    expect(
+      screen
+        .getByTestId('attr-row-cust_no-notnull')
+        .hasAttribute('aria-disabled'),
+    ).toBe(false);
     for (const part of ['name', 'type', 'notnull', 'pk']) {
       expect(
         screen
@@ -1388,16 +1402,22 @@ describe('속성 폼 (F10 FR-14, AC-22)', () => {
     expect(attributeNow(h, 'order', 'total_amt').note).toBe('메모');
   });
 
-  test('decision 10: a migrated attribute’s names, scope, type and NOT NULL are read only; definition and note are not', async () => {
+  test('a migrated attribute’s scope and type are read only; its names, NOT NULL (non-identifying), definition and note are not (F11)', async () => {
     const h = await withOrder();
     choose(h, 'cust_no');
-    for (const field of ['name', 'physical-name', 'scope', 'type', 'notnull']) {
+    for (const field of ['scope', 'type']) {
       expect(
         screen.getByTestId(`attr-field-${field}`).getAttribute('aria-disabled'),
         field,
       ).toBe('true');
     }
-    for (const field of ['definition', 'note']) {
+    for (const field of [
+      'name',
+      'physical-name',
+      'notnull',
+      'definition',
+      'note',
+    ]) {
       expect(
         screen.getByTestId(`attr-field-${field}`).hasAttribute('aria-disabled'),
         field,
@@ -2748,8 +2768,9 @@ describe('단계 5 디자인 (F10 FR-16·17, AC-21·22)', () => {
 
   test('a locked check box or choice is aria-disabled only, like the cells and buttons: it stays in the tab order and a press runs nothing', async () => {
     const h = await withOrder();
+    change(() => h.store.getState().select({ entity: 'order_item' }));
     // A migrated attribute's PK and NOT NULL (decision 10).
-    for (const id of ['attr-row-cust_no-pk', 'attr-row-cust_no-notnull']) {
+    for (const id of ['attr-row-ord_no-pk', 'attr-row-ord_no-notnull']) {
       const box = screen.getByTestId(id) as HTMLInputElement;
       expect(box.disabled, id).toBe(false);
       expect(box.hasAttribute('disabled'), id).toBe(false);
@@ -2760,7 +2781,9 @@ describe('단계 5 디자인 (F10 FR-16·17, AC-21·22)', () => {
         before,
       );
     }
-    choose(h, 'cust_no');
+    change(() =>
+      h.store.getState().select({ entity: 'order_item', attribute: 'ord_no' }),
+    );
     for (const id of ['attr-field-scope', 'attr-field-notnull']) {
       const control = screen.getByTestId(id) as
         HTMLInputElement | HTMLSelectElement;

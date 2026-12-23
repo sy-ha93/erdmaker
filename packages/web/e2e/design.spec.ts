@@ -324,7 +324,7 @@ test.describe('F10 부록 J (FR-17·20, AC-21)', () => {
     });
   });
 
-  test('J4 left panel: white; a hovered row --hover, the chosen row the selected background, the chosen tree row 600; counts in tabular figures; the schema select 40px', async ({
+  test('J4 left panel: white; a hovered row --hover, the chosen row the selected background, the chosen tree row 600; counts in tabular figures; the schema select 28px', async ({
     page,
   }) => {
     const files = exampleText();
@@ -377,9 +377,9 @@ test.describe('F10 부록 J (FR-17·20, AC-21)', () => {
       ),
     ).toEqual(new Set(['tabular-nums']));
     const schema = page.getByTestId('schema-filter');
-    expect((await schema.boundingBox())!.height).toBe(40);
+    expect((await schema.boundingBox())!.height).toBe(28);
     expect(await computed(schema, ['border-radius'])).toEqual({
-      'border-radius': '8px',
+      'border-radius': '4px',
     });
   });
 

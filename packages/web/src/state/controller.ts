@@ -71,7 +71,7 @@ import {
   type NoticeKind,
 } from './notices';
 import { own, withOwn } from './own';
-import { keptSelection } from './reveal';
+import { keptRelationship, keptSelection } from './reveal';
 import { createSignalCollector, type SignalCollector } from './signals';
 import {
   createAppStore,
@@ -336,6 +336,7 @@ function keepView(
   | 'level'
   | 'schemaFilter'
   | 'selection'
+  | 'relationship'
 > {
   const tabs = state.tabs.filter((tab) => isTab(model, tab));
   let activeTab = state.activeTab;
@@ -377,6 +378,12 @@ function keepView(
       schemaFilter,
       selection: state.selection,
     }),
+    relationship: keptRelationship(model, {
+      activeTab,
+      names,
+      schemaFilter,
+      relationship: state.relationship,
+    }),
   };
 }
 
@@ -390,8 +397,10 @@ const clearedModel = (): Partial<AppState> => ({
   activeTab: null,
   display: {},
   selection: null,
+  relationship: null,
   newEntity: null,
   deleting: null,
+  relating: null,
   focus: null,
   query: '',
   names: 'logical',
@@ -722,7 +731,7 @@ export function createController(deps: ControllerDeps): Controller {
         if (given !== undefined) state.openTab(given);
         // An address naming no entity there selects none (appendix B).
         if (store.getState().selection !== null) {
-          store.setState({ selection: null });
+          store.setState({ selection: null, relationship: null });
         }
       }
     }
@@ -823,6 +832,8 @@ export function createController(deps: ControllerDeps): Controller {
       }
     }
     memory.rightPanelWidth = state.rightPanelWidth;
+    if (state.rightPanelOpen) delete memory.rightPanelOpen;
+    else memory.rightPanelOpen = false;
     const key = JSON.stringify([s.folder.kind, s.folder.name, memory]);
     if (key === lastMemoryKey) return;
     lastMemoryKey = key;
@@ -1078,8 +1089,10 @@ export function createController(deps: ControllerDeps): Controller {
       switching: null,
       loaded: { model: read.model, issues: read.issues },
       selection: null,
+      relationship: null,
       newEntity: null,
       deleting: null,
+      relating: null,
       focus: null,
       issues: countIssues(read.issues),
       ...restoreView(read.model, own(s.memory.models, read.dir)),
@@ -1229,6 +1242,7 @@ export function createController(deps: ControllerDeps): Controller {
           rightPanelWidth: clampPanelWidth(
             s.memory.rightPanelWidth ?? RIGHT_PANEL_WIDTH,
           ),
+          rightPanelOpen: s.memory.rightPanelOpen ?? true,
         });
       });
       if (begun) await openModels(held, s);

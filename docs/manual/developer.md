@@ -1,0 +1,88 @@
+# 개발자 매뉴얼 (명령줄과 CI)
+
+모델을 명령줄과 CI에서 쓰는 사람을 위한 문서다. erdmaker 자체를 고치는 사람은 [기여자 매뉴얼](./contributor.md)을 본다.
+
+## 1. 설치
+
+아직 npm에 올리지 않았다. 저장소에서 빌드한다. Node 22.13 이상의 22 버전이 필요하다.
+
+```bash
+corepack enable pnpm
+pnpm install && pnpm build
+alias erdmaker="node $PWD/packages/cli/dist/bin.js"
+```
+
+아래의 `erdmaker`는 이 별칭이다.
+
+## 2. 새 모델 만들기
+
+**빈 모델**: 폴더에 `model.yaml` 하나면 된다.
+
+```yaml
+formatVersion: "0.1"
+id: mydb
+name: My DB
+targets:
+  - dbms: postgresql
+```
+
+**있는 DB에서**: 구조만 덤프해 가져온다.
+
+```bash
+pg_dump --schema-only mydb > schema.sql        # PostgreSQL
+mysqldump --no-data mydb > schema.sql          # MySQL
+erdmaker import ddl schema.sql --dialect postgresql --out ./mydb
+```
+
+- `--out`은 없거나 빈 폴더여야 한다.
+- 컬럼 주석이 논리명이 된다.
+- 읽지 못한 문장은 줄·칸과 함께 경고로 나온다. 버려진 것이 없는지 경고를 읽는다.
+- 주제영역 초안이 싫으면 `--no-subject-areas`를 붙인다.
+
+## 3. 검증
+
+```bash
+erdmaker validate ./mydb
+```
+
+문제가 있으면 `파일:줄:칸: 문구 [규칙]`으로 나온다. 규칙 번호의 뜻은 [데이터 설계서](../design/data.md)에 있다.
+
+## 4. DDL 만들기
+
+```bash
+erdmaker export ddl ./mydb --dialect mysql > schema.sql
+```
+
+- 전체 DDL이다. 있는 DB를 고치는 `ALTER`는 만들지 않는다.
+- 경고는 표준 오류로 나온다. 타입을 비슷한 것으로 바꾼 자리를 확인한다.
+- 같은 모델이면 결과가 바이트까지 같다. 저장소에 함께 두고 차이를 볼 수 있다.
+
+## 5. CI에 붙이기
+
+종료 코드는 0 성공, 1 모델의 오류, 2 실행하지 못함이다. 두 저장소를 받아 검사하는 GitHub Actions 예다(npm에 올리기 전의 방법이고, 이 예를 실제로 돌려 보지는 않았다).
+
+```yaml
+steps:
+  - uses: actions/checkout@v4
+  - uses: actions/checkout@v4
+    with:
+      repository: sy-ha93/erdmaker
+      path: .erdmaker-src
+  - uses: actions/setup-node@v4
+    with:
+      node-version: 22
+  - run: corepack enable pnpm && pnpm install --frozen-lockfile && pnpm build
+    working-directory: .erdmaker-src
+  - run: node .erdmaker-src/packages/cli/dist/bin.js validate ./model
+```
+
+## 6. Git으로 함께 쓰기
+
+- 엔터티 하나가 파일 하나라 서로 다른 엔터티를 고치면 충돌이 나지 않는다.
+- 병합 뒤에는 꼭 `validate`를 돌린다. Git이 충돌 없이 합쳐도 모델이 깨질 수 있다(한쪽이 지운 키를 다른 쪽이 참조하는 경우).
+- 파일을 손으로 고쳐도 된다. YAML 주석은 다음 저장 때 사라지므로 설명은 `definition`이나 `note`에 적는다.
+- `.erdmaker/`는 AI의 변경안이고 스스로 Git에서 빠진다.
+
+## 7. 코드에서 쓰기
+
+[API 설명서](../design/api.md)의 1절과 2절을 본다. 모델을 고칠 때는 파일을 직접 쓰지 말고 `createEditor`의 명령을 쓴다. 키 이주와 검증이 함께 된다.

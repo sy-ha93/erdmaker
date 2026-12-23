@@ -8,6 +8,7 @@ import {
   type AttributeField,
 } from '../../view/edit-commands';
 import type { Attribute, Entity } from '../../view/names';
+import { attributeEdits } from '../../view/relationship-edit';
 import { domainChoices, typeEditText } from '../../view/type-text';
 import { typeText } from '../../view/types';
 import { useApp } from '../store-context';
@@ -58,8 +59,8 @@ function migratedText(
  * The chosen attribute's form under the table (FR-14): its ID, names,
  * scope, type, NOT NULL, definition and note, and what is only read: the
  * default, the valid values, the term, the physical type and where a
- * migrated attribute comes from. A migrated attribute's names, scope, type
- * and NOT NULL are locked (decision 10).
+ * migrated attribute comes from. A migrated attribute's scope and type are
+ * locked, and its names and NOT NULL as `attributeEdits` says (F11).
  */
 export function AttrForm({
   model,
@@ -75,6 +76,7 @@ export function AttrForm({
   const domains = useId();
   const migrated = isMigrated(attribute);
   const lockTitle = migrated ? MIGRATED_TITLE : undefined;
+  const edits = attributeEdits(model, attribute);
   const text = (
     field: AttributeField,
     label: string,
@@ -100,7 +102,7 @@ export function AttrForm({
       )}
     </FormField>
   );
-  const notNullLocked = migrated || !editable;
+  const notNullLocked = !edits.notNull || !editable;
   return (
     <section className="attr-form" data-testid="attr-form">
       <h3 className="form-title">
@@ -110,12 +112,12 @@ export function AttrForm({
         </span>
       </h3>
       <div className="form-fields">
-        {text('name', '논리명', attribute.name, migrated)}
+        {text('name', '논리명', attribute.name, !edits.names)}
         {text(
           'physical-name',
           '물리명',
           attribute.physical?.name ?? '',
-          migrated,
+          !edits.names,
         )}
         <FormField label="범위">
           {(id) => (
@@ -167,7 +169,7 @@ export function AttrForm({
               data-testid="attr-field-notnull"
               checked={attribute.nullable === false}
               locked={notNullLocked}
-              title={lockTitle}
+              title={edits.notNull ? undefined : lockTitle}
               onToggle={(checked) => {
                 const command = notNullCommand(entity.id, attribute, checked);
                 if (command !== null) void execute(command);

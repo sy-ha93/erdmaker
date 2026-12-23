@@ -356,6 +356,8 @@ describe('AC-25 명암 (F10 FR-17·AC-21: Design System 토큰)', () => {
       'foreground on selected',
       'white on primary',
       'white on destructive',
+      'white on dangerText',
+      'white on warningText',
       'dangerText on dangerBack',
       'warningText on warningBack',
       'successText on successBack',

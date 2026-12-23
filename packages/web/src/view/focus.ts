@@ -33,6 +33,18 @@ export function neighbors(
   return near;
 }
 
+/** What stays bright when a relationship is chosen: its two ends (F11). */
+export function lineEnds(
+  edges: readonly ViewEdge[],
+  relationship: string | null,
+): ReadonlySet<string> | null {
+  if (relationship === null) return null;
+  const edge = edges.find(
+    ({ id, kind }) => id === relationship && kind !== 'subtype',
+  );
+  return edge === undefined ? null : new Set([edge.parent, edge.child]);
+}
+
 /** Whether a line stays bright: one of the chosen entity's, or of its subtype. */
 export const nearLine = (
   edge: ViewEdge,

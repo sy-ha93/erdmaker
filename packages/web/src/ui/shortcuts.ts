@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { deleteRelationshipCommand } from '../view/relationship-edit';
 import { canEdit } from './right/editable';
 import { useAppStore } from './store-context';
 
@@ -71,7 +72,7 @@ export function editShortcut(
  * The window's edit keys (F10 FR-08, FR-10): undo and redo unless the
  * focus is in a field or a dialog is open; Delete and Backspace on the
  * canvas ask to delete the chosen entity (the same dialog as the entity
- * form's 지우기). React Flow's own delete key is off (`deleteKeyCode`).
+ * form's 지우기), or delete the chosen relationship (F11). React Flow's own delete key is off (`deleteKeyCode`).
  */
 export function useEditShortcuts(): void {
   const store = useAppStore();
@@ -90,11 +91,14 @@ export function useEditShortcuts(): void {
       const state = store.getState();
       if (shortcut === 'delete') {
         const entity = state.selection?.entity;
-        if (!onCanvas(event.target, pressedPanel) || entity === undefined)
-          return;
+        const { relationship } = state;
+        if (!onCanvas(event.target, pressedPanel)) return;
+        if (entity === undefined && relationship === null) return;
         if (!canEdit(state)) return;
         event.preventDefault();
-        state.askDelete(entity);
+        if (entity !== undefined) state.askDelete(entity);
+        // No question, as for an attribute: one undo brings it all back (F11).
+        else void state.execute(deleteRelationshipCommand(relationship!));
         return;
       }
       event.preventDefault();

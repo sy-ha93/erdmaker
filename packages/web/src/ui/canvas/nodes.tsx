@@ -2,9 +2,11 @@ import type { Node, NodeProps } from '@xyflow/react';
 import { memo, type CSSProperties } from 'react';
 import type { Names } from '../../state/memory';
 import { bodyHeight, keyMark } from '../../view/boxes';
+import { issueMarks } from '../../view/issue-target';
 import type { ViewNode } from '../../view/view';
 import { headTextColor } from '../theme';
 import { useApp } from '../store-context';
+import { Connector } from './Connector';
 import { useTier } from './tier';
 
 /** What a canvas node carries: the view's node and the names it was built with. */
@@ -17,6 +19,31 @@ const subtypeIdOf = (node: ViewNode): string =>
 
 const useSelected = (id: string) =>
   useApp((state) => state.selection?.entity === id);
+
+/** The entity's issues in words, or `undefined` with none (F11); a string, so a box draws again only when they change. */
+const useIssueText = (id: string) =>
+  useApp((state) =>
+    state.loaded === null
+      ? undefined
+      : issueMarks(state.loaded).entities.get(id)?.text,
+  );
+
+/** The mark of a box with issues (F11): `!` in the severity's badge colors, the counts its title. */
+function IssueBadge({ entity }: { entity: string }) {
+  const text = useIssueText(entity);
+  if (text === undefined) return null;
+  return (
+    <span
+      className={text.startsWith('오류') ? 'issue-mark error' : 'issue-mark'}
+      data-testid={`node-${entity}-issues`}
+      role="img"
+      aria-label={text}
+      title={text}
+    >
+      !
+    </span>
+  );
+}
 
 /**
  * An entity box (FR-12): the head, then the rows with the PK line after the
@@ -38,7 +65,7 @@ export const EntityNode = memo(function EntityNode({
           '--head-color': node.color,
           '--head-text': headTextColor(node.color),
         } as CSSProperties);
-  return (
+  const box = (
     <div
       className="entity-box"
       data-testid={`node-${node.id}`}
@@ -53,6 +80,7 @@ export const EntityNode = memo(function EntityNode({
             {node.schema !== undefined && (
               <span className="entity-schema">{node.schema}</span>
             )}
+            <IssueBadge entity={node.id} />
           </>
         )}
       </div>
@@ -78,6 +106,12 @@ export const EntityNode = memo(function EntityNode({
           />
         ))}
     </div>
+  );
+  return (
+    <>
+      {box}
+      {selected && dragging !== true && <Connector entity={node.id} />}
+    </>
   );
 });
 
@@ -113,14 +147,17 @@ export const GhostNode = memo(function GhostNode({
   const tier = useTier();
   const selected = useSelected(node.id);
   return (
-    <div
-      className={names === 'physical' ? 'ghost-box mono' : 'ghost-box'}
-      data-testid={`ghost-${node.id}`}
-      data-selected={selected}
-      title={node.title}
-    >
-      {tier === 'box' ? null : node.title}
-    </div>
+    <>
+      <div
+        className={names === 'physical' ? 'ghost-box mono' : 'ghost-box'}
+        data-testid={`ghost-${node.id}`}
+        data-selected={selected}
+        title={node.title}
+      >
+        {tier === 'box' ? null : node.title}
+      </div>
+      {selected && <Connector entity={node.id} />}
+    </>
   );
 });
 

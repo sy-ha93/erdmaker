@@ -372,8 +372,8 @@ describe('AC-25 data-testid', () => {
     expect(missing(['entity-area-link-catalog'])).toEqual([
       'entity-area-link-catalog',
     ]);
-    // The migrated cust_no: its name, type, NOT NULL and PK are off.
-    for (const cell of ['pk', 'name', 'type', 'notnull']) {
+    // The migrated cust_no: its type and PK are off (its name and NOT NULL open: F11).
+    for (const cell of ['pk', 'type']) {
       expect(
         screen
           .getByTestId(`attr-row-cust_no-${cell}`)

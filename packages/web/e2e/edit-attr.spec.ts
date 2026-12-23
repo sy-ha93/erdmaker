@@ -227,29 +227,29 @@ test.describe('F10 속성 표의 칸 (FR-13·20, AC-08)', () => {
     ).toBeUndefined();
   });
 
-  test('AC-08: a migrated attribute’s name, type, NOT NULL and PK are locked and give no command', async ({
+  test('AC-08: an identifying relationship’s attribute has its type, NOT NULL and PK locked, giving no command (its name opens: F11)', async ({
     page,
   }) => {
-    await openEntity(page, 'sales', 'order');
+    await openEntity(page, 'sales', 'order_item');
     const before = await opfsTexts(page, EXAMPLE);
     const mark = await logMark(page);
-    for (const cell of ['name', 'type', 'notnull', 'pk']) {
-      const control = page.getByTestId(`attr-row-cust_no-${cell}`);
+    for (const cell of ['type', 'notnull', 'pk']) {
+      const control = page.getByTestId(`attr-row-ord_no-${cell}`);
       await expect(control, cell).toHaveAttribute('aria-disabled', 'true');
       await expect(control, cell).toHaveAttribute('title', MIGRATED);
     }
     // Playwright waits for an enabled control: `force` presses the locked ones as a user can.
-    for (const cell of ['name', 'type']) {
-      await page.getByTestId(`attr-row-cust_no-${cell}`).click({ force: true });
+    for (const cell of ['type']) {
+      await page.getByTestId(`attr-row-ord_no-${cell}`).click({ force: true });
       await expect(
-        page.getByTestId(`attr-row-cust_no-${cell}`),
+        page.getByTestId(`attr-row-ord_no-${cell}`),
         cell,
       ).toHaveJSProperty('tagName', 'BUTTON');
     }
-    await page.getByTestId('attr-row-cust_no-notnull').click({ force: true });
-    await expect(page.getByTestId('attr-row-cust_no-notnull')).toBeChecked();
-    await page.getByTestId('attr-row-cust_no-pk').click({ force: true });
-    await expect(page.getByTestId('attr-row-cust_no-pk')).not.toBeChecked();
+    await page.getByTestId('attr-row-ord_no-notnull').click({ force: true });
+    await expect(page.getByTestId('attr-row-ord_no-notnull')).toBeChecked();
+    await page.getByTestId('attr-row-ord_no-pk').click({ force: true });
+    await expect(page.getByTestId('attr-row-ord_no-pk')).toBeChecked();
     await whenIdle(page);
     expect(await logSince(page, mark)).toEqual([]);
     expect(await opfsTexts(page, EXAMPLE)).toEqual(before);

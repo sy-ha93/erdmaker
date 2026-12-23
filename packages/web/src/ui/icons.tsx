@@ -42,6 +42,16 @@ export function CloseIcon() {
   );
 }
 
+/** Feather's chevrons-right (`mirrored`: chevrons-left): the right panel's close and open. */
+export function ChevronsIcon({ mirrored = false }: { mirrored?: boolean }) {
+  return (
+    <Icon transform={mirrored ? 'scale(-1 1)' : undefined}>
+      <polyline points="13 17 18 12 13 7" />
+      <polyline points="6 17 11 12 6 7" />
+    </Icon>
+  );
+}
+
 /** Feather's folder. */
 export function FolderIcon() {
   return (

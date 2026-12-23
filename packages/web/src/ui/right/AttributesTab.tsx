@@ -1,13 +1,16 @@
+import { relationshipOf } from '../../view/relationship-edit';
 import { useApp } from '../store-context';
 import { AttrForm } from './AttrForm';
 import { AttrTable } from './AttrTable';
 import { EntityForm } from './EntityForm';
 import { KeyList } from './KeyList';
+import { RelationshipForm } from './RelationshipForm';
 import { RelationshipList } from './RelationshipList';
 
 /**
  * The attributes tab (FR-15, F10 FR-13·14): the chosen entity's form, its
- * attribute table, the chosen attribute's form, its keys and relationships.
+ * attribute table, the chosen attribute's form, its keys and relationships;
+ * or the chosen relationship's form (F11).
  */
 export function AttributesTab() {
   const model = useApp((state) => state.loaded?.model);
@@ -15,6 +18,21 @@ export function AttributesTab() {
   const entity = model?.entities.find(
     (item) => item.data.id === chosen?.entity,
   )?.data;
+  const relationship = relationshipOf(
+    model,
+    useApp((state) => state.relationship),
+  );
+  if (model !== undefined && relationship !== undefined) {
+    return (
+      <div className="entity-detail">
+        <RelationshipForm
+          key={relationship.id}
+          model={model}
+          relationship={relationship}
+        />
+      </div>
+    );
+  }
   if (model === undefined || entity === undefined) {
     return (
       <p className="panel-empty" data-testid="entity-empty">

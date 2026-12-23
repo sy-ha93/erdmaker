@@ -6,6 +6,7 @@ import {
   ReactFlowProvider,
   useNodesInitialized,
   useReactFlow,
+  ViewportPortal,
   type NodeChangeset,
   type OnNodeDrag,
   type Viewport,
@@ -31,11 +32,18 @@ import {
   type ViewportPlan,
 } from '../../state/viewport';
 import { placeNodesCommand } from '../../view/edit-commands';
-import { neighbors } from '../../view/focus';
+import { lineEnds, neighbors } from '../../view/focus';
+import { boxAt, LINE_REACH, lineAt } from '../../view/hit';
 import { buildView, type CanvasView } from '../../view/view';
 import { canEdit } from '../right/editable';
-import { useApp } from '../store-context';
+import { relate } from '../relate';
+import { useApp, useAppStore } from '../store-context';
 import { CanvasBridgeContext } from './bridge';
+import {
+  ConnectContext,
+  type ConnectActions,
+  type Connecting,
+} from './Connector';
 import { dropPlace, reuseEdges, withDrag, type Drag } from './drag';
 import { Legend } from './Legend';
 import { nodeTypes, type CanvasNode } from './nodes';
@@ -84,6 +92,38 @@ export function Canvas() {
   );
 }
 
+/** The line being drawn, from the parent's box to the pointer, and the box it would end at. */
+function ConnectLine({
+  nodes,
+  connecting: { from, to },
+}: {
+  nodes: CanvasView['nodes'];
+  connecting: Connecting;
+}) {
+  const start = nodes.find((node) => node.id === from);
+  if (start === undefined) return null;
+  const target = boxAt(nodes, to, from);
+  return (
+    <ViewportPortal>
+      <svg className="connecting" data-testid="connecting">
+        <path
+          d={`M${start.x + start.width} ${start.y + start.height / 2}L${to.x} ${to.y}`}
+        />
+        {target !== null && (
+          <rect
+            data-testid={`connect-target-${target.id}`}
+            x={target.x}
+            y={target.y}
+            width={target.width}
+            height={target.height}
+            rx={3}
+          />
+        )}
+      </svg>
+    </ViewportPortal>
+  );
+}
+
 /**
  * How "화면 맞춤" fits the drawing: a 10% margin. React Flow reads a bare
  * number as pixels, so the ratio is written with its unit.
@@ -102,7 +142,9 @@ function Flow({
   const level = useApp((state) => state.level);
   const focus = useApp((state) => state.focus);
   const fitRequest = useApp((state) => state.fitRequest);
+  const store = useAppStore();
   const select = useApp((state) => state.select);
+  const selectRelationship = useApp((state) => state.selectRelationship);
   const execute = useApp((state) => state.execute);
   const editable = useApp(canEdit);
   const setZoom = useApp((state) => state.setZoom);
@@ -174,9 +216,13 @@ function Flow({
 
   // A chosen entity keeps what it is tied to bright and dims the rest.
   const selected = useApp((state) => state.selection?.entity ?? null);
+  const relationship = useApp((state) => state.relationship);
   const near = useMemo(
-    () => neighbors(view.nodes, view.edges, selected),
-    [view, selected],
+    () =>
+      relationship === null
+        ? neighbors(view.nodes, view.edges, selected)
+        : lineEnds(view.edges, relationship),
+    [view, selected, relationship],
   );
   const toned = useMemo(
     () =>
@@ -321,6 +367,28 @@ function Flow({
     [execute, loaded, view.tab, level],
   );
 
+  // A relationship drawn from the chosen box's knob (F11).
+  const [connecting, setConnecting] = useState<Connecting | null>(null);
+  const connect = useMemo<ConnectActions>(
+    () => ({
+      move: setConnecting,
+      drop({ from, to }) {
+        const target = boxAt(view.nodes, to, from);
+        // Within the pointerup: a write permission to ask leaves before any await.
+        if (target !== null) relate(store.getState(), from, target.id);
+      },
+    }),
+    [view.nodes, store],
+  );
+
+  /** The line under a pointer on the pane, if one is near enough (F11). */
+  const lineUnder = (event: { clientX: number; clientY: number }) =>
+    lineAt(
+      edges,
+      rf.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
+      LINE_REACH / rf.getZoom(),
+    );
+
   const zoomBy = useCallback(
     (zoom: (options?: { duration?: number }) => Promise<boolean>) => {
       const end = begin();
@@ -345,47 +413,65 @@ function Flow({
       // apart by the press.
       tabIndex={-1}
     >
-      <ReactFlow<CanvasNode>
-        nodes={nodes}
-        nodeTypes={nodeTypes}
-        onNodesChange={onNodesChange}
-        onNodeDragStop={onNodeDragStop}
-        onPaneClick={() => select(null)}
-        onMoveEnd={(_, viewport) => record(viewport)}
-        onlyRenderVisibleElements
-        minZoom={MIN_ZOOM}
-        maxZoom={MAX_ZOOM}
-        nodesDraggable={editable}
-        // A press's jitter is a click, not a move that writes a layout.
-        nodeDragThreshold={NODE_DRAG_THRESHOLD}
-        nodesConnectable={false}
-        autoPanOnNodeFocus={false}
-        selectionKeyCode={null}
-        multiSelectionKeyCode={null}
-        deleteKeyCode={null}
-        zoomOnDoubleClick={false}
-      >
-        {/* The Design System's 16px dots of 1px radius; their color is
+      <ConnectContext value={connect}>
+        <ReactFlow<CanvasNode>
+          nodes={nodes}
+          nodeTypes={nodeTypes}
+          onNodesChange={onNodesChange}
+          onNodeDragStop={onNodeDragStop}
+          onPaneClick={(event) => {
+            const line = lineUnder(event);
+            if (line === null) select(null);
+            else selectRelationship(line);
+          }}
+          onPaneMouseMove={(event) => {
+            if (event.buttons !== 0) return;
+            frame.current?.toggleAttribute(
+              'data-over-line',
+              lineUnder(event) !== null,
+            );
+          }}
+          onMoveEnd={(_, viewport) => record(viewport)}
+          onlyRenderVisibleElements
+          minZoom={MIN_ZOOM}
+          maxZoom={MAX_ZOOM}
+          nodesDraggable={editable}
+          // A press's jitter is a click, not a move that writes a layout.
+          nodeDragThreshold={NODE_DRAG_THRESHOLD}
+          nodesConnectable={false}
+          autoPanOnNodeFocus={false}
+          selectionKeyCode={null}
+          multiSelectionKeyCode={null}
+          deleteKeyCode={null}
+          zoomOnDoubleClick={false}
+        >
+          {/* The Design System's 16px dots of 1px radius; their color is
             the stylesheet's (--canvas-dot). */}
-        <Background variant={BackgroundVariant.Dots} gap={20} size={2} />
-        <RelationshipLayer edges={edges} near={near} />
-        <ZoomButtons
-          onZoomIn={() => zoomBy(rf.zoomIn)}
-          onZoomOut={() => zoomBy(rf.zoomOut)}
-        />
-        <Legend />
-        {/* React Flow sets the minimap's own data-testid; ours is around it. */}
-        <div className="minimap-place" data-testid="minimap">
-          <MiniMap
-            pannable
-            position="bottom-right"
-            ariaLabel="미니맵"
-            nodeColor={(node) =>
-              node.type === 'subtype' ? 'transparent' : 'var(--erd-ghost-line)'
-            }
+          <Background variant={BackgroundVariant.Dots} gap={20} size={2} />
+          <RelationshipLayer edges={edges} near={near} />
+          {connecting !== null && (
+            <ConnectLine nodes={view.nodes} connecting={connecting} />
+          )}
+          <ZoomButtons
+            onZoomIn={() => zoomBy(rf.zoomIn)}
+            onZoomOut={() => zoomBy(rf.zoomOut)}
           />
-        </div>
-      </ReactFlow>
+          <Legend />
+          {/* React Flow sets the minimap's own data-testid; ours is around it. */}
+          <div className="minimap-place" data-testid="minimap">
+            <MiniMap
+              pannable
+              position="bottom-right"
+              ariaLabel="미니맵"
+              nodeColor={(node) =>
+                node.type === 'subtype'
+                  ? 'transparent'
+                  : 'var(--erd-ghost-line)'
+              }
+            />
+          </div>
+        </ReactFlow>
+      </ConnectContext>
     </div>
   );
 }
