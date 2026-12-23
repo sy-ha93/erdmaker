@@ -36,14 +36,34 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
     );
   });
 
-  test('B: 10px and 11px are the canvas’s alone (its box, its line counts, the legend’s key mark)', () => {
+  test('B: 10px and 11px are the canvas’s and the side panels’ secondary text alone', () => {
     const canvas = new Set([
       '.entity-key',
       '.entity-schema',
       '.entity-type',
       '.subtype-symbol text',
       '.edge-count',
+      '.edge-issue text',
+      '.issue-mark',
       '.legend-key',
+      // The panels, as dense as the canvas's boxes.
+      '.panel-more',
+      '.entity-facts dt',
+      '.entity-areas-label',
+      '.attr-type-physical',
+      '.attr-other-name',
+      '.attr-table th',
+      '.key-kind',
+      '.key-badge',
+      '.relationship-role',
+      '.relationship-kind',
+      '.issue-place',
+      '.tree-count',
+      '.entity-row-other',
+      '.search-more',
+      '.search-empty',
+      '.scope-mark',
+      '.form-id',
     ]);
     const outside: string[] = [];
     for (const [selector, body] of rules) {
@@ -56,7 +76,7 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
     expect(outside).toEqual([]);
   });
 
-  test('B: the attribute table’s key marks are badges (12px · 600, radius 4, --muted, the darker secondary); its physical type is 12px', () => {
+  test('B: the attribute table’s key marks are badges (10px · 600, radius 4, --muted, the darker secondary); its physical type is 11px', () => {
     expect([
       valueOf('.key-badge', /font-size/),
       valueOf('.key-badge', /font-weight/),
@@ -64,13 +84,13 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
       valueOf('.key-badge', /background/),
       valueOf('.key-badge', /color/),
     ]).toEqual([
-      '12px',
+      '10px',
       '600',
       '4px',
       'var(--muted)',
       'var(--secondary-on-muted)',
     ]);
-    expect(valueOf('.attr-type-physical', /font-size/)).toBe('12px');
+    expect(valueOf('.attr-type-physical', /font-size/)).toBe('11px');
   });
 
   test('C: a 12px text is 12/16 (the Design System’s 보조), but a 20px tag', () => {
@@ -78,20 +98,14 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
     for (const [selector, body] of rules) {
       if (declared(body, /font-size/) !== '12px') continue;
       const height = declared(body, /line-height/);
-      // A tag (the scope mark) is a 20px line of its own, a ghost box the
-      // one line of its 26px head (the canvas).
-      const want =
-        selector === '.scope-mark'
-          ? '20px'
-          : selector === '.ghost-box'
-            ? '24px'
-            : '16px';
+      // A ghost box is the one line of its 26px head (the canvas).
+      const want = selector === '.ghost-box' ? '24px' : '16px';
       if (height !== want) wrong.push(`${selector}: ${height ?? 'inherited'}`);
     }
     expect(wrong).toEqual([]);
   });
 
-  test('C: the right panel’s and the issue lists’ secondary texts are 12/16 · 500', () => {
+  test('C: the right panel’s and the issue lists’ secondary texts are 11/14 · 400, as a box’s type', () => {
     for (const selector of [
       '.panel-more',
       '.entity-facts dt',
@@ -102,7 +116,7 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
       '.relationship-role',
       '.relationship-kind',
       '.issue-place',
-      '.field-error',
+      '.entity-row-other',
     ]) {
       expect(
         [
@@ -111,7 +125,7 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
           valueOf(selector, /font-weight/),
         ],
         selector,
-      ).toEqual(['12px', '16px', '500']);
+      ).toEqual(['11px', '14px', '400']);
     }
   });
 
@@ -159,7 +173,7 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
     expect(
       valueOf('.tree-group:focus-visible > .tree-group-head', /outline/),
     ).toBe('2px solid var(--primary)');
-    expect(valueOf('.tree-row', /border-radius/)).toBe('8px');
+    expect(valueOf('.tree-row', /border-radius/)).toBe('4px');
   });
 
   test('단계 5 리뷰 2회차 D: a rule inside @media or @container comes with its own selector, the first one too; no at-rule head is a selector', () => {
@@ -195,8 +209,8 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
     );
   });
 
-  test('단계 5 리뷰 2회차 H: the left panel’s other name and the top bar’s folder name, monospace or not, are 12/16 · 500 (보조)', () => {
-    for (const selector of ['.entity-row-other', '.folder-name']) {
+  test('단계 5 리뷰 2회차 H: the top bar’s folder name is 12/16 · 500 (보조)', () => {
+    for (const selector of ['.folder-name']) {
       expect(
         [
           valueOf(selector, /font-size/),

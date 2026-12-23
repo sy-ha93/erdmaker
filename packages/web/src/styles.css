@@ -499,13 +499,16 @@ button {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   width: 300px;
-  padding: 8px;
+  padding: 4px;
   overflow-y: auto;
   border-right: 1px solid var(--border);
   background: var(--white);
   box-sizing: border-box;
+  color: var(--erd-text);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .canvas-region {
@@ -636,19 +639,47 @@ button {
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  color: var(--erd-text);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .panel-tabs {
   display: flex;
+  flex: 1;
+}
+
+.right-panel-body[hidden] {
+  display: none;
+}
+
+/* The tabs and, at the right end, the button that closes the panel. */
+.panel-head {
+  display: flex;
   flex: none;
+  align-items: center;
+  padding-right: 4px;
   border-bottom: 1px solid var(--border);
+}
+
+.panel-toggle.icon-button {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+/* The closed panel: a strip with the button that opens it. */
+.right-panel[data-open='false'] {
+  box-sizing: border-box;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 4px;
 }
 
 .panel-content {
   /* Holds what is positioned inside (the hidden column head) in its own scroll box. */
   position: relative;
   flex: 1;
-  padding: 12px;
+  padding: 8px;
   overflow: auto;
 }
 
@@ -662,8 +693,8 @@ button {
   margin-top: 8px;
 }
 
-/* The right panel's and the issue lists' secondary text: the Design
-   System's 보조, 12/16 · 500 (not the 20px line of :root). */
+/* The right panel's and the issue lists' secondary text: as the type in a
+   canvas box, 11px · 400. */
 .panel-more,
 .entity-facts dt,
 .entity-areas-label,
@@ -672,28 +703,32 @@ button {
 .key-kind,
 .relationship-role,
 .relationship-kind,
-.issue-place,
+.issue-place {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 400;
+}
+
 .field-error {
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
 }
 
-/* Form headings: the Design System's card title, above the 14px · 600 labels. */
+/* Form headings: 13px · 600, above the 12px · 600 labels. */
 .entity-form .entity-header-name,
 .form-title {
   margin: 0;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 13px;
+  line-height: 18px;
   font-weight: 600;
-  letter-spacing: -0.03em;
 }
 
 .entity-facts {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 4px 12px;
-  margin: 0 0 8px;
+  gap: 2px 8px;
+  margin: 0 0 4px;
 }
 
 .entity-facts dt {
@@ -717,10 +752,10 @@ button {
 }
 
 .link-button {
-  min-height: 40px;
-  padding: 0 8px;
+  min-height: 24px;
+  padding: 0 4px;
   border: none;
-  border-radius: 8px;
+  border-radius: 4px;
   background: none;
   color: var(--primary);
   text-decoration: underline;
@@ -736,7 +771,7 @@ a:focus-visible {
 
 .attr-table {
   width: 100%;
-  margin: 12px 0;
+  margin: 4px 0;
   border-collapse: collapse;
   /*
    * The key, NOT NULL and order columns keep 136px with their 8px sides
@@ -746,7 +781,7 @@ a:focus-visible {
   table-layout: fixed;
 }
 
-/* The heads are border-box (their 40px height): these widths hold the 8px sides. */
+/* The heads are border-box (their 24px height): these widths hold the 8px sides. */
 .attr-table thead th:nth-child(1),
 .attr-table thead th:nth-child(4) {
   width: 36px;
@@ -767,11 +802,11 @@ a:focus-visible {
   overflow-wrap: break-word;
 }
 
-/* The Design System's table: a 40px head, 48px rows (8px around a 32px
-   cell), 8px cell sides, 1px --border between rows. */
+/* The panels' table: a 24px head, 28px rows (2px around a 24px cell), 8px
+   cell sides, 1px --border between rows. */
 .attr-table th,
 .attr-table td {
-  padding: 8px;
+  padding: 2px 8px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
@@ -781,13 +816,13 @@ a:focus-visible {
 
 .attr-table th {
   box-sizing: border-box;
-  height: 40px;
+  height: 24px;
   padding-top: 0;
   padding-bottom: 0;
   vertical-align: middle;
   color: var(--muted-foreground);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 11px;
+  line-height: 14px;
   font-weight: 500;
 }
 
@@ -797,10 +832,10 @@ a:focus-visible {
 }
 
 /*
- * The key column's FK and AK under the PK check: badges (appendix J), 12px ·
+ * The key column's FK and AK under the PK check: badges (appendix J), 10px ·
  * 600, radius 4, the darker secondary on --muted, one a line. A badge is a
- * 16px line, the name cell's second line (its other name), so it adds no
- * height to the row (단계 5 리뷰 2회차): the check's 32px line, then the
+ * 14px line, the name cell's second line (its other name), so it adds no
+ * height to the row (단계 5 리뷰 2회차): the check's 24px line, then the
  * badge. Its left edge is the check's; about 24px wide, it reaches 4px into
  * the column's right side and stays inside the 36px column.
  */
@@ -808,20 +843,20 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 2px;
 }
 
 .key-badge {
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  height: 16px;
+  height: 14px;
   padding: 0 4px;
   border-radius: 4px;
   background: var(--muted);
   color: var(--secondary-on-muted);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 10px;
+  line-height: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -834,13 +869,12 @@ a:focus-visible {
   color: var(--secondary-on-muted);
 }
 
-/* The keys and the relationships: the Design System's card title. */
+/* The keys and the relationships: 13px · 600, as the form headings. */
 .panel-section-title {
-  margin: 24px 0 8px;
-  font-size: 16px;
-  line-height: 24px;
+  margin: 12px 0 4px;
+  font-size: 13px;
+  line-height: 18px;
   font-weight: 600;
-  letter-spacing: -0.03em;
 }
 
 .key-list,
@@ -856,13 +890,13 @@ a:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  min-height: 40px;
+  gap: 4px;
+  min-height: 24px;
 }
 
-/* A list item with a link to press (Design System: 44px or more). */
+/* A list item with a link to press: 28px, as the panels' rows. */
 .relationship-row {
-  min-height: 44px;
+  min-height: 28px;
 }
 
 .key-kind,
@@ -874,8 +908,8 @@ a:focus-visible {
 .issue-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
-  padding: 8px 0;
+  gap: 0 8px;
+  padding: 4px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -911,16 +945,16 @@ a:focus-visible {
 
 .tree ul .tree-row {
   /* Under the group's name: 8 + the 16px chevron + 8. */
-  padding-left: 32px;
+  padding-left: 28px;
 }
 
 .tree-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
+  gap: 4px;
+  min-height: 28px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: 4px;
   cursor: pointer;
 }
 
@@ -947,14 +981,14 @@ a:focus-visible {
 /* On a white, hovered or selected row alike: the darker secondary. */
 .tree-count {
   color: var(--secondary-on-muted);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 400;
 }
 
 .search-box {
   display: flex;
-  gap: 8px;
+  gap: 4px;
 }
 
 .search-input {
@@ -963,7 +997,7 @@ a:focus-visible {
 }
 
 .search-clear.button {
-  width: 40px;
+  width: 28px;
   padding: 0;
 }
 
@@ -977,14 +1011,14 @@ a:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 28px;
   padding: 0 8px;
   border: none;
-  border-radius: 8px;
+  border-radius: 4px;
   background: none;
-  color: var(--foreground);
-  font-size: 14px;
-  line-height: 20px;
+  color: var(--erd-text);
+  font-size: 12px;
+  line-height: 16px;
   text-align: left;
   cursor: pointer;
 }
@@ -1001,32 +1035,32 @@ a:focus-visible {
 .search-more,
 .search-empty {
   color: var(--secondary-on-muted);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 11px;
+  line-height: 14px;
 }
 
 /* The other name (monospace when physical) is 보조 글자: 12/16 · 500
    (단계 5 리뷰 2회차). */
 .entity-row-other {
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* A tag (Design System): --muted, radius 4, 12px · 500. */
 .scope-mark {
   display: inline-block;
-  padding: 0 8px;
+  padding: 0 4px;
   white-space: nowrap;
   border-radius: 4px;
   background: var(--muted);
   color: var(--secondary-on-muted);
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 11px;
+  line-height: 16px;
   font-weight: 500;
 }
 
 .search-more,
 .search-empty {
-  margin: 8px;
+  margin: 4px 8px;
 }
 
 /* The tab bar above the canvas (FR-12): 44px tabs, the chosen one with a 2px
@@ -1523,19 +1557,19 @@ a:focus-visible {
  * In the narrow name and type columns a cell reaches 4px into the cell's 8px
  * sides, so its text (closed or open) starts at the column's edge and a
  * short physical name (ORD_NO) stays on one line at a 320px panel. The open
- * input (40px) reaches 4px into the row's 8px top and bottom too: the row
- * stays 48px while it is edited.
+ * input is as high as the closed cell (24px): the row keeps its height.
  */
 .attr-table .editable-cell {
   width: calc(100% + 8px);
   margin: 0 -4px;
-  padding: 6px 4px;
+  padding: 4px;
 }
 
 .attr-table .input {
   width: calc(100% + 8px);
-  margin: -4px;
+  margin: 0 -4px;
   padding: 0 4px;
+  min-height: 24px;
 }
 
 /* "속성 추가": a 16px Feather plus 8px inside the input's start (the input
@@ -1546,7 +1580,7 @@ a:focus-visible {
 
 .attr-add-icon {
   position: absolute;
-  top: 8px;
+  top: 4px;
   left: 4px;
   display: flex;
   color: var(--muted-foreground);
@@ -1554,7 +1588,7 @@ a:focus-visible {
 }
 
 .attr-table .attr-add-field .input {
-  padding-left: 32px;
+  padding-left: 24px;
 }
 
 /* The domain list still opens on typing; its arrow would take half the open input. */
@@ -1657,10 +1691,10 @@ textarea.input {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
 }
 
-/* A 32px line for the check in a 48px row (the row's 8px top and bottom). */
+/* A 24px line for the 16px check, as the name cell's. */
 .attr-table .check {
   display: block;
-  margin: 6px 0;
+  margin: 4px 0;
 }
 
 .check[aria-disabled='true'] {
@@ -1718,17 +1752,18 @@ textarea.input {
 .attr-order .icon-button {
   min-width: 24px;
   width: 24px;
+  min-height: 24px;
 }
 
 .form-fields {
   display: grid;
-  gap: 16px;
-  margin: 12px 0;
+  gap: 8px;
+  margin: 8px 0;
 }
 
 .form-field {
   display: grid;
-  gap: 8px;
+  gap: 2px;
 }
 
 .field-label {
@@ -1753,9 +1788,9 @@ textarea.input {
 /* An ID in a form head (the entity's, the attribute's): secondary, 12/16 · 500. */
 .form-id {
   color: var(--muted-foreground);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 400;
   letter-spacing: normal;
 }
 
@@ -1771,19 +1806,19 @@ textarea.input {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 44px;
+  min-height: 24px;
 }
 
 /* An area's name that labels its check sits where a link's text would. */
 .entity-area-name {
-  padding: 0 8px;
+  padding: 0 4px;
 }
 
-/* The forms under the table and in its place stand 24px apart, past a divider. */
+/* The forms under the table and in its place stand 12px apart, past a divider. */
 .attr-form,
 .new-entity-form {
-  margin: 24px 0 12px;
-  padding-top: 24px;
+  margin: 12px 0 8px;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
 }
 
@@ -1794,7 +1829,7 @@ textarea.input {
 }
 
 .new-entity-form .form-title {
-  margin-bottom: 16px;
+  margin-bottom: 8px;
 }
 
 .attr-facts .fact {
@@ -1803,8 +1838,8 @@ textarea.input {
 
 .form-actions {
   display: flex;
-  gap: 8px;
-  margin: 12px 0;
+  gap: 4px;
+  margin: 8px 0;
 }
 
 /*
@@ -2079,7 +2114,7 @@ textarea.input {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
 }
@@ -2110,7 +2145,7 @@ textarea.input {
   flex: 1;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 4px;
   min-height: 96px;
   overflow-y: auto;
 }
@@ -2130,7 +2165,7 @@ textarea.input {
 .chat-message.user {
   align-self: flex-end;
   max-width: 85%;
-  padding: 8px 12px;
+  padding: 4px 8px;
   border-radius: 8px;
   background: var(--muted);
 }
@@ -2156,18 +2191,18 @@ textarea.input {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   max-height: 45%;
   box-sizing: border-box;
-  padding: 12px;
+  padding: 8px;
   border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .chat-proposal-title {
   margin: 0;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 600;
 }
 
@@ -2188,7 +2223,7 @@ textarea.input {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  line-height: 24px;
+  line-height: 18px;
 }
 
 .chat-change-name {
@@ -2247,19 +2282,19 @@ textarea.input {
   display: flex;
   flex: none;
   align-items: flex-end;
-  gap: 8px;
+  gap: 4px;
 }
 
 .chat-composer .input {
   flex: 1;
   min-width: 0;
-  padding: 8px 12px;
-  line-height: 20px;
+  padding: 4px 8px;
+  line-height: 16px;
   resize: none;
 }
 
 .chat-settings .form-title {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .chat-settings .radios {
@@ -2270,4 +2305,306 @@ textarea.input {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* F11: relationships. The knob beside the chosen box, at its screen size. */
+.connector {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 6px);
+  width: 24px;
+  height: 24px;
+  transform-origin: left center;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.connector svg {
+  display: block;
+}
+
+.connector circle {
+  fill: var(--primary);
+}
+
+.connector path {
+  fill: none;
+  stroke: var(--white);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The line being drawn, over the boxes. */
+.connecting {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1001;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.connecting path,
+.connecting rect {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.connecting path {
+  stroke-dasharray: 6 4;
+}
+
+.canvas[data-over-line] .react-flow__pane {
+  cursor: pointer;
+}
+
+/* Issues on the canvas: `!` with the badges' text colors, never color alone. */
+.issue-mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--warning-text);
+  color: var(--white);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.issue-mark.error {
+  background: var(--danger-text);
+}
+
+.relationships .edge.has-warning path {
+  stroke: var(--warning-text);
+}
+
+.relationships .edge.has-error path {
+  stroke: var(--danger-text);
+}
+
+.edge-issue circle {
+  fill: var(--warning-text);
+}
+
+.has-error .edge-issue circle {
+  fill: var(--danger-text);
+}
+
+.edge-issue text {
+  fill: var(--white);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* An issue that goes to its object: the whole row is the button. */
+.issue-row.goes {
+  padding: 0;
+}
+
+.issue-go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.issue-go:hover {
+  background: var(--hover);
+}
+
+/* On the hovered row too: the darker secondary. */
+.issue-go .issue-place,
+.issue-go .issue-rule {
+  color: var(--secondary-on-muted);
+}
+
+.issue-go:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* The relationship form and the rolenames. */
+.relationship-ends {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 4px;
+}
+
+.rolename-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rolename-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.rolename-from {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.rolename-list .editable {
+  flex: 1;
+  min-width: 120px;
+}
+
+.relationship-row .relationship-verb {
+  flex: 1;
+}
+
+.relationship-new {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.relationship-new-row {
+  display: flex;
+  gap: 4px;
+}
+
+.relationship-new-row .select {
+  flex: 1;
+  min-width: 0;
+}
+
+.rolename-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: none;
+}
+
+.rolename-row .field-label {
+  padding: 0;
+}
+
+.rolename-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+}
+
+/*
+ * The two side panels hold a lot in a little room: their text is the canvas
+ * box's (12px · 400, --erd-text, no monospace), and the shared controls are
+ * smaller here than in the top bar and the dialogs: 28px, the small ones and
+ * what stands in a row 24px (the least to press), the check box 16px.
+ */
+.left-panel .search-input,
+.left-panel .schema-filter,
+.right-panel-body .input,
+.right-panel-body .select {
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.right-panel-body textarea.input {
+  padding: 4px 8px;
+}
+
+.left-panel .button,
+.right-panel-body .button {
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.left-panel .search-clear.button {
+  padding: 0;
+}
+
+.right-panel-body .button.small {
+  min-height: 24px;
+}
+
+.right-panel-body .radio {
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.right-panel-body .radios {
+  padding: 2px;
+}
+
+.panel-tabs .tab-button {
+  min-height: 32px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.right-panel-body .editable-cell {
+  min-height: 24px;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.right-panel-body .field-label {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.right-panel-body .check {
+  width: 16px;
+  height: 16px;
+  background-size: 12px 12px;
+}
+
+.left-panel .mono,
+.right-panel-body .mono,
+.right-panel-body .issue-place {
+  font-family: inherit;
+}
+
+/* In the attribute table's cells: 4px past the text, as high as the row's line. */
+.right-panel-body .attr-table .editable-cell {
+  padding: 4px;
+}
+
+.right-panel-body .attr-table .input {
+  min-height: 24px;
+  padding: 0 4px;
+}
+
+.right-panel-body .attr-table .attr-add-field .input {
+  padding-left: 24px;
 }

@@ -55,7 +55,7 @@ test.describe('AC-22 깨진 모델', () => {
     await expect(line).toContainText('[schema]');
     await expect(line).toContainText('오류');
     // The issues tab lists as many error rows as the button counts.
-    const rows = page.locator('[data-testid^="issue-row-"]');
+    const rows = page.locator('li[data-testid^="issue-row-"]');
     await expect(
       rows.filter({
         has: page.locator('.issue-severity', { hasText: /^오류$/ }),

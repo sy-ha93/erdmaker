@@ -20,8 +20,10 @@ import {
 import type { Level, Names, TabDisplay } from './memory';
 import { closeNotice, type Notice, type NoticeKind } from './notices';
 import {
+  keptRelationship,
   keptSelection,
   reveal,
+  revealRelationship,
   type Focus,
   type RevealOptions,
 } from './reveal';
@@ -144,6 +146,19 @@ export interface NewEntityRequest {
   make(fields: NewEntityFields): Command;
 }
 
+/**
+ * A relationship to make, or one to change to `kind` (`id` given), that
+ * needs rolenames first (F11).
+ */
+export interface Relating {
+  parent: string;
+  child: string;
+  kind: 'identifying' | 'non-identifying';
+  id?: string;
+  /** The parent attribute of `id` whose merged child attribute gets one of its own. */
+  split?: string;
+}
+
 /** The app's state: what appendix F's `state()` sums up, and the screens'. */
 export interface AppState extends AppActions {
   status: Status;
@@ -162,6 +177,8 @@ export interface AppState extends AppActions {
    */
   display: Record<string, TabDisplay>;
   selection: { entity: string; attribute?: string } | null;
+  /** The chosen relationship, or `null` (F11); choosing one lets go of the entity, and the other way. */
+  relationship: string | null;
   /** The entity the canvas is asked to center on (FR-14 4번), or `null`. */
   focus: Focus | null;
   /** The search box's text (FR-11); not remembered. */
@@ -182,6 +199,8 @@ export interface AppState extends AppActions {
   issues: { errors: number; warnings: number };
   notices: Notice[];
   rightPanelWidth: number;
+  /** Closed, the right panel is a strip with the button that opens it. */
+  rightPanelOpen: boolean;
   remembered: RememberedPicked | null;
   /** The opened folder was lost: watching stopped until it is opened again (FR-07). */
   folderLost: boolean;
@@ -204,6 +223,8 @@ export interface AppState extends AppActions {
    * `dialog`: those stop edits (decision 25), and this one's choice is one.
    */
   deleting: string | null;
+  /** The relationship whose rolenames the dialog asks for, or `null` (F11). */
+  relating: Relating | null;
 
   /**
    * Asks for read permission on the remembered folder and opens it when
@@ -220,11 +241,20 @@ export interface AppState extends AppActions {
   /** Reveals an entity: tab, names, filter, selection, centering (FR-14). */
   revealEntity(entity: string, options?: RevealOptions): void;
   setQuery(query: string): void;
+  /** Turns the right panel to `tab`, opening it. */
   setRightTab(tab: RightTab): void;
+  setRightPanelOpen(open: boolean): void;
   setNames(names: Names): void;
   setLevel(level: Level): void;
   setSchemaFilter(filter: string | null | undefined): void;
   select(selection: { entity: string; attribute?: string } | null): void;
+  /** Chooses a relationship (its line, or its row in the list; F11). */
+  selectRelationship(id: string): void;
+  /** Reveals a relationship: tab, names, filter, chosen, one end centered (F11). */
+  revealRelationship(id: string): void;
+  /** Opens the rolename dialog (F11). */
+  askRolenames(relating: Relating): void;
+  closeRolenames(): void;
   /** Asks the canvas to fit the open tab (the top bar's "화면 맞춤"). */
   fitView(): void;
   /** What the canvas's viewport is at (FR-14 "단계"). */
@@ -339,6 +369,8 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       const state = get();
       const selection = keptSelection(state.loaded?.model, state);
       if (selection !== state.selection) set({ selection });
+      const relationship = keptRelationship(state.loaded?.model, state);
+      if (relationship !== state.relationship) set({ relationship });
     };
 
     return {
@@ -352,6 +384,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       activeTab: null,
       display: {},
       selection: null,
+      relationship: null,
       focus: null,
       query: '',
       rightTab: 'attributes',
@@ -368,6 +401,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       issues: { errors: 0, warnings: 0 },
       notices: [],
       rightPanelWidth: RIGHT_PANEL_WIDTH,
+      rightPanelOpen: true,
       remembered: null,
       folderLost: false,
       dropRefused: false,
@@ -378,6 +412,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       toast: null,
       newEntity: null,
       deleting: null,
+      relating: null,
 
       openFolder: actions.openFolder ?? nothing,
       openExample: actions.openExample ?? nothing,
@@ -481,7 +516,11 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       },
 
       setRightTab(rightTab) {
-        set({ rightTab });
+        set({ rightTab, rightPanelOpen: true });
+      },
+
+      setRightPanelOpen(rightPanelOpen) {
+        set({ rightPanelOpen });
       },
 
       setNames: (names) => setDisplay({ names }),
@@ -495,8 +534,32 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       select(selection) {
         // Choosing an entity drops the new entity form unasked (F10 FR-09).
         set(
-          selection === null ? { selection } : { selection, newEntity: null },
+          selection === null
+            ? { selection, relationship: null }
+            : { selection, relationship: null, newEntity: null },
         );
+      },
+
+      selectRelationship(relationship) {
+        set({ selection: null, relationship, newEntity: null });
+      },
+
+      revealRelationship(id) {
+        const state = get();
+        const model = state.loaded?.model;
+        if (model === undefined) return;
+        const next = revealRelationship(model, state, id);
+        // No tab draws it (an end is missing): its form alone.
+        if (next === undefined) state.selectRelationship(id);
+        else set({ ...next, newEntity: null });
+      },
+
+      askRolenames(relating) {
+        set({ relating });
+      },
+
+      closeRolenames() {
+        if (get().relating !== null) set({ relating: null });
       },
 
       fitView() {
@@ -514,7 +577,11 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       },
 
       openNewEntity(make) {
-        set({ newEntity: { make }, rightTab: 'attributes' });
+        set({
+          newEntity: { make },
+          rightTab: 'attributes',
+          rightPanelOpen: true,
+        });
       },
 
       closeNewEntity() {

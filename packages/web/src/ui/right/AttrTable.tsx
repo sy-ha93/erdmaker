@@ -21,6 +21,7 @@ import {
 } from '../../view/edit-commands';
 import { scopeMark, type Attribute, type Entity } from '../../view/names';
 import { keyMarks } from '../../view/panel';
+import { attributeEdits } from '../../view/relationship-edit';
 import { domainChoices, typeEditText } from '../../view/type-text';
 import { physicalTypeText, typeText } from '../../view/types';
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon } from '../icons';
@@ -95,15 +96,15 @@ export function errorText(text: string): ReactNode {
   );
 }
 
-/** Whether a relationship migrated the attribute in: its cells are locked (decision 10). */
+/** Whether a relationship migrated the attribute in: some of its cells are locked (`attributeEdits`). */
 export const isMigrated = (attribute: Attribute): boolean =>
   (attribute.migratedFrom?.length ?? 0) > 0;
 
 /**
  * The attribute table (FR-13): every attribute in file order, whatever the
  * level, with its key, name, type and NOT NULL cells and its order buttons.
- * The name is the names setting's; a migrated attribute's cells are locked
- * (decision 10). Clicking a row chooses its attribute.
+ * The name is the names setting's; of a migrated attribute only the name and
+ * NOT NULL may open (`attributeEdits`, F11). Clicking a row chooses its attribute.
  */
 export function AttrTable({
   model,
@@ -326,6 +327,7 @@ function AttrRow({
   const mark = scopeMark(scope);
   const migrated = isMigrated(attribute);
   const lockTitle = migrated ? MIGRATED_TITLE : undefined;
+  const edits = attributeEdits(model, attribute);
   const physical = attribute.physical?.name;
   // A name draft keeps the name it was opened for (decision 9); the second
   // line is the other name of that one, not of the setting, till it ends.
@@ -410,8 +412,8 @@ function AttrRow({
             entity={entity.id}
             attribute={attribute}
             field={field}
-            disabled={migrated}
-            title={lockTitle}
+            disabled={!edits.names}
+            title={edits.names ? undefined : lockTitle}
             describedBy={nameError !== null ? nameErrorId : undefined}
             onDraft={(active) => setBound(active ? field : null)}
             onError={setNameError}
@@ -450,8 +452,8 @@ function AttrRow({
             data-testid={`${testId}-notnull`}
             aria-label="NOT NULL"
             checked={attribute.nullable === false}
-            locked={migrated || !editable}
-            title={lockTitle}
+            locked={!edits.notNull || !editable}
+            title={edits.notNull ? undefined : lockTitle}
             onToggle={(checked) =>
               run(notNullCommand(entity.id, attribute, checked))
             }

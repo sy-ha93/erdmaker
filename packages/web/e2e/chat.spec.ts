@@ -196,9 +196,9 @@ test.describe('AI 대화', () => {
     ).toEqual([0, 0]);
     const height = async (id: string) =>
       (await page.getByTestId(id).boundingBox())!.height;
-    expect(await height('chat-send')).toBe(40);
-    expect(await height('chat-apply')).toBe(32);
-    expect(await height('panel-tab-chat')).toBeGreaterThanOrEqual(44);
+    expect(await height('chat-send')).toBe(28);
+    expect(await height('chat-apply')).toBe(24);
+    expect(await height('panel-tab-chat')).toBeGreaterThanOrEqual(32);
     if (process.env.CHAT_SHOTS) {
       await page.screenshot({ path: `${process.env.CHAT_SHOTS}/chat-320.png` });
     }

@@ -17,6 +17,9 @@ interface Open {
 /** The open dialogs, in the order they opened: the last is on top. */
 const stack: Open[] = [];
 
+/** What the Tab key goes round in a dialog. */
+const STOPS = 'button, input';
+
 /** What can take the focus in the right panel (its first one is the fallback). */
 const FOCUSABLE =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
@@ -54,7 +57,7 @@ function closed(before: Element | null): void {
  * A modal dialog (F10 appendix E.3): `role="dialog"` and `aria-modal`, so the
  * global shortcuts stand aside (`ui/shortcuts.ts`). The focus goes in at
  * `initial` (the box itself without one, where Enter chooses nothing), Tab
- * and Shift+Tab go round its buttons, focus moved out while it is open comes
+ * and Shift+Tab go round its buttons and inputs, focus moved out while it is open comes
  * back in, and it goes back where it was on close (`closed`).
  * Escape calls `onEscape`; without one it does nothing (a choice is needed).
  * Dialogs stack (a conflict over the delete dialog): only the topmost one
@@ -120,7 +123,7 @@ export function Modal({
     }
     if (event.key !== 'Tab') return;
     const stops = [
-      ...(box.current?.querySelectorAll<HTMLElement>('button') ?? []),
+      ...(box.current?.querySelectorAll<HTMLElement>(STOPS) ?? []),
     ];
     if (stops.length === 0) return;
     const at = stops.indexOf(document.activeElement as HTMLElement);
@@ -140,7 +143,7 @@ export function Modal({
       onMouseDown={(event) => {
         if (
           !(event.target instanceof Element) ||
-          event.target.closest('button') === null
+          event.target.closest(`${STOPS}, label`) === null
         ) {
           event.preventDefault();
         }

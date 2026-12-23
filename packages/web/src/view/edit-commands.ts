@@ -6,6 +6,7 @@ import { parseTypeText, TYPE_TEXT_ERROR, typeEditText } from './type-text';
 import { HEAD_HEIGHT, layoutOf, MIN_BOX_WIDTH } from './boxes';
 import { GRID_ORIGIN } from './grid';
 import { newEntityCommand, newEntityPlace } from './new-entity';
+import { relationshipOf } from './relationship-edit';
 import type { Point } from './routes';
 import { gridPlaces } from './view';
 
@@ -450,11 +451,10 @@ export function newEntityBatch(
   return newEntityCommand({ ...fields, tab, place, pinned });
 }
 
-/** What a cell or field edits: an entity, or an attribute of one. */
-export interface EditTarget {
-  entity: string;
-  attribute?: string;
-}
+/** What a cell or field edits: an entity, an attribute of one, or a relationship. */
+export type EditTarget =
+  | { entity: string; attribute?: string; relationship?: never }
+  | { relationship: string; entity?: never; attribute?: never };
 
 /** How much of a lost draft its toast quotes (appendix E.4). */
 export const LOST_TEXT_LIMIT = 30;
@@ -475,7 +475,10 @@ export function lostDraftMessage(
     (item) => item.data.id === target.entity,
   )?.data;
   let missing: string;
-  if (entity === undefined) {
+  if (target.relationship !== undefined) {
+    if (relationshipOf(model, target.relationship) !== undefined) return null;
+    missing = `relationship "${target.relationship}" does not exist`;
+  } else if (entity === undefined) {
     missing = `entity "${target.entity}" does not exist`;
   } else if (
     target.attribute !== undefined &&

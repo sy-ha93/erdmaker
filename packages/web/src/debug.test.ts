@@ -64,6 +64,7 @@ describe('window.__erd', () => {
         'models',
         'names',
         'notices',
+        'relationship',
         'reloads',
         'revision',
         'schemaFilter',

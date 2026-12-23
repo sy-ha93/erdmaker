@@ -1,0 +1,116 @@
+import type { Issue, ReadonlyModel } from '@erdmaker/core';
+import { ALL_TAB } from '../state/tabs';
+
+/** What an issue is about, for the screen to go to (F11). */
+export type IssueTarget =
+  | { kind: 'entity'; id: string; attribute?: string }
+  | { kind: 'relationship'; id: string }
+  | { kind: 'tab'; id: string };
+
+/** `/attributes/3/domain` → 3. */
+const ATTRIBUTE_PATH = /^\/attributes\/([0-9]+)(?:\/|$)/;
+
+type Targets = ReadonlyMap<string, (issue: Issue) => IssueTarget>;
+
+/** Each file's target, so a long list of issues reads the model once. */
+function targetsOf(model: ReadonlyModel): Targets {
+  const targets = new Map<string, (issue: Issue) => IssueTarget>();
+  const areas = new Set(model.subjectAreas.map((item) => item.data.id));
+  for (const { file, data } of model.layouts) {
+    const tab = data.subjectArea ?? ALL_TAB;
+    if (tab === ALL_TAB || areas.has(tab)) {
+      targets.set(file, () => ({ kind: 'tab', id: tab }));
+    }
+  }
+  for (const { file, data } of model.subjectAreas) {
+    targets.set(file, () => ({ kind: 'tab', id: data.id }));
+  }
+  const entities = new Set(model.entities.map((item) => item.data.id));
+  for (const { file, data } of model.subtypes) {
+    // A subtype has no form: its supertype, which its symbol hangs from.
+    if (entities.has(data.supertype)) {
+      targets.set(file, () => ({ kind: 'entity', id: data.supertype }));
+    }
+  }
+  for (const { file, data } of model.relationships) {
+    targets.set(file, () => ({ kind: 'relationship', id: data.id }));
+  }
+  for (const { file, data } of model.entities) {
+    targets.set(file, (issue) => {
+      const at = ATTRIBUTE_PATH.exec(issue.path)?.[1];
+      const attribute =
+        at === undefined ? undefined : data.attributes[Number(at)]?.id;
+      return attribute === undefined
+        ? { kind: 'entity', id: data.id }
+        : { kind: 'entity', id: data.id, attribute };
+    });
+  }
+  return targets;
+}
+
+const targetsByModel = new WeakMap<ReadonlyModel, Targets>();
+
+/** The issue's target, or `null` (the manifest, a dictionary, a file not read into the model). */
+export function issueTarget(
+  model: ReadonlyModel,
+  issue: Issue,
+): IssueTarget | null {
+  let targets = targetsByModel.get(model);
+  if (targets === undefined) {
+    targets = targetsOf(model);
+    targetsByModel.set(model, targets);
+  }
+  return targets.get(issue.file)?.(issue) ?? null;
+}
+
+/** An object's issues in words, and the worse kind of them. */
+export interface IssueMark {
+  severity: 'error' | 'warning';
+  text: string;
+}
+
+export interface IssueMarks {
+  entities: ReadonlyMap<string, IssueMark>;
+  relationships: ReadonlyMap<string, IssueMark>;
+}
+
+const marksByLoaded = new WeakMap<object, IssueMarks>();
+
+/** The marks of the canvas's boxes and lines, made once for each loaded model. */
+export function issueMarks(loaded: {
+  model: ReadonlyModel;
+  issues: readonly Issue[];
+}): IssueMarks {
+  const known = marksByLoaded.get(loaded);
+  if (known !== undefined) return known;
+  const counts = {
+    entity: new Map<string, [number, number]>(),
+    relationship: new Map<string, [number, number]>(),
+  };
+  for (const issue of loaded.issues) {
+    const target = issueTarget(loaded.model, issue);
+    if (target === null || target.kind === 'tab') continue;
+    const count = counts[target.kind].get(target.id) ?? [0, 0];
+    count[issue.severity === 'error' ? 0 : 1] += 1;
+    counts[target.kind].set(target.id, count);
+  }
+  const marks = (from: Map<string, [number, number]>) =>
+    new Map(
+      [...from].map(([id, [errors, warnings]]): [string, IssueMark] => [
+        id,
+        {
+          severity: errors > 0 ? 'error' : 'warning',
+          text: [
+            ...(errors > 0 ? [`오류 ${errors}`] : []),
+            ...(warnings > 0 ? [`경고 ${warnings}`] : []),
+          ].join(' · '),
+        },
+      ]),
+    );
+  const made = {
+    entities: marks(counts.entity),
+    relationships: marks(counts.relationship),
+  };
+  marksByLoaded.set(loaded, made);
+  return made;
+}

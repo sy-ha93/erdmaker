@@ -35,6 +35,8 @@ export interface RememberedState {
   version: 1;
   lastModel?: string;
   rightPanelWidth?: number;
+  /** Only `false` is written: the panel is open unless closed. */
+  rightPanelOpen?: boolean;
   models: Record<string, RememberedModel>;
 }
 
@@ -87,6 +89,7 @@ export function parseRememberedState(
       value.rightPanelWidth,
       (v) => typeof v === 'number' && Number.isFinite(v),
     ) ||
+    !isOptional(value.rightPanelOpen, (v) => typeof v === 'boolean') ||
     !isRecord(value.models) ||
     !Object.values(value.models).every(isRememberedModel)
   ) {

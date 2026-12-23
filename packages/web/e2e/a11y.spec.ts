@@ -104,31 +104,31 @@ test.describe('AC-25 접근성', () => {
     await whenIdle(page);
   });
 
-  test('AC-25: list rows, tabs and tree rows are 44px or more; buttons and inputs 40px, the small ones and the segments’ radios 32px (단계 5)', async ({
+  test('AC-25: the canvas tabs are 44px, the panels’ rows and tabs 28px or more; buttons 40px, small 32px, in the panels 28px and 24px (단계 5)', async ({
     page,
   }) => {
-    for (const selector of [
-      '[data-testid^="entity-row-"]',
-      '[data-testid="tab-bar"] [role="tab"]',
-      '[data-testid^="panel-tab-"]',
-      '[role="treeitem"] > .tree-row',
-      '[data-testid^="relationship-row-"]',
-    ]) {
+    for (const [selector, least] of [
+      ['[data-testid^="entity-row-"]', 28],
+      ['[data-testid="tab-bar"] [role="tab"]', 44],
+      ['[data-testid^="panel-tab-"]', 32],
+      ['[role="treeitem"] > .tree-row', 28],
+      ['[data-testid^="relationship-row-"]', 28],
+    ] as const) {
       const found = await heights(page, selector);
       expect(found.length, selector).toBeGreaterThan(0);
       for (const height of found)
-        expect(height, selector).toBeGreaterThanOrEqual(44);
+        expect(height, selector).toBeGreaterThanOrEqual(least);
     }
     // 1280px wide (Playwright's window): the top bar's text buttons, not the icons under 1280px.
     for (const selector of [
       '[data-testid="top-bar"] button:not([data-testid="undo"], [data-testid="redo"], [role="radio"])',
-      '[data-testid="search-input"]',
     ]) {
       const found = await heights(page, selector);
       expect(found.length, selector).toBeGreaterThan(0);
       expect(new Set(found), selector).toEqual(new Set([40]));
     }
-    // Every Design System button on the page: 32px small, else 40px.
+    expect(await heights(page, '[data-testid="search-input"]')).toEqual([28]);
+    // Every Design System button on the page: 32px small, else 40px; in the panels 24px and 28px.
     const buttons = await page.locator('.button').evaluateAll((elements) =>
       elements.map((element) => ({
         id:
@@ -136,12 +136,14 @@ test.describe('AC-25 접근성', () => {
           element.textContent ??
           element.className,
         small: element.classList.contains('small'),
+        panel: element.closest('.left-panel, .right-panel-body') !== null,
         height: element.getBoundingClientRect().height,
       })),
     );
     expect(buttons.length).toBeGreaterThan(5);
     for (const button of buttons) {
-      expect(button.height, button.id).toBe(button.small ? 32 : 40);
+      const [small, full] = button.panel ? [24, 28] : [32, 40];
+      expect(button.height, button.id).toBe(button.small ? small : full);
     }
     const small = await heights(
       page,
@@ -747,16 +749,16 @@ test.describe('AC-25 접근성', () => {
     }
   });
 
-  test('단계 5: the right panel in the Design System: a 40px table head, 48px rows with 8px cells, 20px check boxes, card titles, the danger 지우기, a 16px dialog card, a 56px toast with a 44px close', async ({
+  test('단계 5: the right panel in the Design System: a 24px table head, 28px rows with 8px sides, 16px check boxes, 13px titles, the danger 지우기, a 16px dialog card, a 56px toast with a 44px close', async ({
     page,
   }) => {
     const table = page.getByTestId('attr-table');
     expect(
       new Set(await heights(page, '[data-testid="attr-table"] th')),
-    ).toEqual(new Set([40]));
+    ).toEqual(new Set([24]));
     const rows = await heights(page, '[data-testid="attr-table"] tr.attr-row');
     expect(rows.length).toBe(7);
-    for (const height of rows) expect(height).toBeGreaterThanOrEqual(48);
+    for (const height of rows) expect(height).toBeGreaterThanOrEqual(28);
     expect(
       await table.evaluate((element) => [
         ...new Set(
@@ -790,14 +792,14 @@ test.describe('AC-25 접근성', () => {
         };
       }),
     ).toEqual({ widths: [36, 36, 64], inside: [true, true, true] });
-    // The add row is a 40px input in a 48px row too, and an open cell keeps its row's height.
-    expect(await heights(page, '[data-testid="attr-add"]')).toEqual([40]);
+    // The add row is a 24px input in a 28px row too, and an open cell keeps its row's height.
+    expect(await heights(page, '[data-testid="attr-add"]')).toEqual([24]);
     // Its cell inside its 1px line (clientHeight leaves the line out).
     expect(
       await page
         .locator('[data-testid="attr-table"] tfoot td')
         .evaluate((cell) => cell.clientHeight),
-    ).toBe(48);
+    ).toBe(28);
     const before = await heights(page, '[data-testid="attr-row-total_amt"]');
     await page.getByTestId('attr-row-total_amt-type').click();
     await expect(page.getByTestId('attr-row-total_amt-type')).toBeFocused();
@@ -821,14 +823,14 @@ test.describe('AC-25 접근성', () => {
       });
     const on = await check('attr-row-ord_no-pk');
     expect(on).toMatchObject({
-      size: [20, 20],
+      size: [16, 16],
       radius: '4px',
       background: 'rgb(20, 71, 230)',
       image: true,
     });
     const off = await check('attr-row-ord_dtm-pk');
     expect(off).toMatchObject({
-      size: [20, 20],
+      size: [16, 16],
       radius: '4px',
       background: 'rgb(255, 255, 255)',
       image: false,
@@ -843,16 +845,16 @@ test.describe('AC-25 접근성', () => {
     const focused = (await check('attr-row-ord_dtm-pk')).shadow;
     expect(focused).toContain('rgb(20, 71, 230) 0px 0px 0px 1px inset');
     expect(focused).toMatch(/oklab\([^)]*\) 0px 0px 0px 3px/);
-    // The order buttons: 24 × 32 with a 16px Feather arrow.
+    // The order buttons: 24 × 24 with a 16px Feather arrow.
     expect(
       await page.getByTestId('attr-row-ord_dtm-up').evaluate((button) => {
         const box = button.getBoundingClientRect();
         const icon = button.querySelector('svg')!.getBoundingClientRect();
         return [box.width, box.height, icon.width, icon.height];
       }),
-    ).toEqual([24, 32, 16, 16]);
+    ).toEqual([24, 24, 16, 16]);
 
-    // 단계 5 리뷰 1회차: a key mark is a badge (12px · 600, radius 4, --muted,
+    // 단계 5 리뷰 1회차: a key mark is a badge (10px · 600, radius 4, --muted,
     // the darker secondary) inside its 36px column.
     const badge = await page
       .getByTestId('attr-row-cust_no')
@@ -880,14 +882,14 @@ test.describe('AC-25 접근성', () => {
       });
     expect(badge).toEqual({
       text: 'FK',
-      font: '12px/16px 600',
+      font: '10px/14px 600',
       radius: '4px',
       muted: true,
       color: 'rgb(87, 83, 78)',
       inside: true,
     });
-    // Every text of the right panel is 12px or more, and a 12px one is
-    // 12/16 at 500 or 600 (the scope tag a 20px line).
+    // Every text of the right panel is one of these: the body as a canvas
+    // box's column, the secondary as its type, the titles, the marks.
     expect(
       await page.getByTestId('right-panel').evaluate((panel) => {
         const wrong: string[] = [];
@@ -895,16 +897,13 @@ test.describe('AC-25 접근성', () => {
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
           const element = node.parentElement!;
           if ((node.textContent ?? '').trim() === '') continue;
-          if (element.closest('.visually-hidden, [hidden]')) continue;
+          // An option's line height is the browser's own.
+          if (element.closest('.visually-hidden, [hidden], option')) continue;
           const style = getComputedStyle(element);
-          const size = parseFloat(style.fontSize);
-          const line =
-            element.closest('.scope-mark') === null ? '16px' : '20px';
-          if (
-            size < 12 ||
-            (size === 12 &&
-              (style.lineHeight !== line || Number(style.fontWeight) < 500))
-          ) {
+          const known = ['12px/16px', '11px/14px', '13px/18px'];
+          if (element.closest('.key-badge') !== null) known.push('10px/14px');
+          if (element.closest('.scope-mark') !== null) known.push('11px/16px');
+          if (!known.includes(`${style.fontSize}/${style.lineHeight}`)) {
             wrong.push(
               `${element.className} ${style.fontSize}/${style.lineHeight} ${style.fontWeight}`,
             );
@@ -924,18 +923,18 @@ test.describe('AC-25 접근성', () => {
           return `${style.fontSize}/${style.lineHeight} ${style.fontWeight}`;
         });
     expect(await font('[data-testid="entity-header"] h2')).toBe(
-      '16px/24px 600',
+      '13px/18px 600',
     );
-    expect(await font('[data-testid="entity-id"]')).toBe('12px/16px 500');
-    expect(await font('.panel-section-title')).toBe('16px/24px 600');
+    expect(await font('[data-testid="entity-id"]')).toBe('11px/14px 400');
+    expect(await font('.panel-section-title')).toBe('13px/18px 600');
     await page
       .getByTestId('attr-row-ord_dtm')
       .click({ position: { x: 2, y: 2 } });
-    expect(await font('[data-testid="attr-id"]')).toBe('12px/16px 500');
+    expect(await font('[data-testid="attr-id"]')).toBe('11px/14px 400');
     expect(await font('[data-testid="attr-form"] .form-title')).toBe(
-      '16px/24px 600',
+      '13px/18px 600',
     );
-    expect(await font('.field-label')).toBe('14px/20px 600');
+    expect(await font('.field-label')).toBe('12px/16px 600');
     for (const id of ['entity-delete', 'attr-delete']) {
       expect(
         await page
@@ -1022,8 +1021,8 @@ test.describe('AC-25 접근성', () => {
                 at === undefined
                   ? null
                   : {
-                      // Right under the check's 32px line (its 20px box and
-                      // 6px below), where the name cell's second line is.
+                      // Right under the check's 24px line (its 16px box and
+                      // 4px below), where the name cell's second line is.
                       under: Math.round(at.top - check.bottom),
                       second: Math.abs(at.top - other.top) <= 0.5,
                       within: at.bottom <= bottom + 0.5,
@@ -1040,7 +1039,7 @@ test.describe('AC-25 접근성', () => {
       expect(marked.length, `${width}`).toBeGreaterThanOrEqual(2);
       for (const row of marked) {
         expect(row.badge, `${width} ${row.id}`).toMatchObject({
-          under: 6,
+          under: 4,
           within: true,
           left: 0,
           inside: true,

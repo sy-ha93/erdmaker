@@ -1,5 +1,7 @@
 import type { ReadonlyModel } from '@erdmaker/core';
-import { tabDraws, type SchemaFilter } from '../view/filter';
+import { tabDraws, tabMembers, type SchemaFilter } from '../view/filter';
+import { fitsNames } from '../view/names';
+import { relationshipOf } from '../view/relationship-edit';
 import { areasInTreeOrder } from '../view/tree';
 import type { Names, TabDisplay } from './memory';
 import { own, withOwn } from './own';
@@ -23,6 +25,8 @@ export interface RevealView {
   level: Required<TabDisplay>['level'];
   schemaFilter: SchemaFilter;
   selection: { entity: string; attribute?: string } | null;
+  /** The chosen relationship (F11): never with a chosen entity. */
+  relationship: string | null;
   zoom: number;
   focus: Focus | null;
 }
@@ -77,38 +81,132 @@ export function reveal(
   }
 
   const names = tabNames(tab);
-  const override = own(view.display, tab);
-  const before = tabDisplay(model, tab, override);
-  const shown = { ...before, names };
-  // A turn of the names is this window's only: it is never saved (F10 FR-12).
-  const display =
-    names === before.names
-      ? view.display
-      : withOwn<TabDisplay>(view.display, tab, { ...override, names });
-  const schemaFilter =
-    view.schemaFilter !== undefined &&
-    !tabDraws(model, tab, names, view.schemaFilter, entity)
-      ? undefined
-      : view.schemaFilter;
   const selection: RevealView['selection'] =
     options.attribute === undefined
       ? { entity }
       : { entity, attribute: options.attribute };
   return {
+    ...shownIn(model, view, tab, names, (filter) =>
+      tabDraws(model, tab, names, filter, entity),
+    ),
+    selection,
+    relationship: null,
+    zoom: view.zoom,
+    focus: focusOn(view, entity, options.fromAddress === true),
+  };
+}
+
+/** The view with `tab` open under `names`, and no filter when it hides what is shown. */
+function shownIn(
+  model: ReadonlyModel,
+  view: RevealView,
+  tab: string,
+  names: Names,
+  draws: (filter: SchemaFilter) => boolean,
+) {
+  const override = own(view.display, tab);
+  const before = tabDisplay(model, tab, override);
+  return {
     tabs: view.tabs.includes(tab) ? view.tabs : [...view.tabs, tab],
     activeTab: tab,
-    display,
-    names: shown.names,
-    level: shown.level,
-    schemaFilter,
-    selection,
-    zoom: view.zoom,
-    focus: {
-      entity,
-      zoom: options.fromAddress === true ? 1 : Math.max(view.zoom, 0.5),
-      seq: (view.focus?.seq ?? 0) + 1,
-    },
+    // A turn of the names is this window's only: it is never saved (F10 FR-12).
+    display:
+      names === before.names
+        ? view.display
+        : withOwn<TabDisplay>(view.display, tab, { ...override, names }),
+    names,
+    level: before.level,
+    schemaFilter: draws(view.schemaFilter) ? view.schemaFilter : undefined,
   };
+}
+
+const focusOn = (
+  view: RevealView,
+  entity: string,
+  fromAddress = false,
+): Focus => ({
+  entity,
+  zoom: fromAddress ? 1 : Math.max(view.zoom, 0.5),
+  seq: (view.focus?.seq ?? 0) + 1,
+});
+
+/**
+ * Whether the tab draws the relationship's line: both ends drawn, not both
+ * outside boxes (as `buildView`).
+ */
+export function drawsLine(
+  model: ReadonlyModel,
+  tab: string,
+  names: Names,
+  filter: SchemaFilter,
+  id: string,
+): boolean {
+  const data = relationshipOf(model, id);
+  if (data === undefined || !fitsNames(data.scope, names)) return false;
+  const { boxes, ghosts } = tabMembers(model, tab, names, filter);
+  const drawn = (entity: string) => boxes.has(entity) || ghosts.has(entity);
+  return (
+    drawn(data.parent) &&
+    drawn(data.child) &&
+    (boxes.has(data.parent) || boxes.has(data.child))
+  );
+}
+
+/**
+ * Reveals a relationship (F11): the open tab if it can draw its line, else
+ * the first area that does, else the whole model; names turned and filter
+ * let go as for an entity; chosen, and one of its ends centered.
+ * `undefined` when no tab can draw it (an end is missing).
+ */
+export function revealRelationship(
+  model: ReadonlyModel,
+  view: RevealView,
+  id: string,
+): RevealView | undefined {
+  const data = relationshipOf(model, id);
+  if (data === undefined) return undefined;
+  const tabs = [
+    ...(view.activeTab === null ? [] : [view.activeTab]),
+    ...areasInTreeOrder(model).map((area) => area.id),
+    ALL_TAB,
+  ];
+  for (const tab of tabs) {
+    if (!isTab(model, tab)) continue;
+    const now = tabDisplay(model, tab, own(view.display, tab)).names;
+    const other: Names = now === 'logical' ? 'physical' : 'logical';
+    const names = [now, other].find((each) =>
+      drawsLine(model, tab, each, undefined, id),
+    );
+    if (names === undefined) continue;
+    const { boxes } = tabMembers(model, tab, names, undefined);
+    return {
+      ...shownIn(model, view, tab, names, (filter) =>
+        drawsLine(model, tab, names, filter, id),
+      ),
+      selection: null,
+      relationship: id,
+      zoom: view.zoom,
+      focus: focusOn(view, boxes.has(data.child) ? data.child : data.parent),
+    };
+  }
+  return undefined;
+}
+
+/** The chosen relationship kept while the open tab still draws its line. */
+export function keptRelationship(
+  model: ReadonlyModel | undefined,
+  view: Pick<
+    RevealView,
+    'activeTab' | 'names' | 'schemaFilter' | 'relationship'
+  >,
+): string | null {
+  const { relationship, activeTab, names, schemaFilter } = view;
+  return relationship !== null &&
+    model !== undefined &&
+    activeTab !== null &&
+    drawsLine(model, activeTab, names, schemaFilter, relationship)
+    ? relationship
+    : null;
 }
 
 /**

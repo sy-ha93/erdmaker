@@ -205,6 +205,21 @@ describe('AC-02 기억', () => {
     expect(second.store.getState().rightPanelWidth).toBe(512);
   });
 
+  test('the closed right panel is remembered with the folder; open, nothing is written', async () => {
+    const kv = createMemoryKeyValueStore();
+    const first = setUpController({ kv });
+    harnesses.push(first);
+    first.adapters.set(root, createMemoryFileSystem(projectFiles()));
+    await first.openPicked(root);
+    first.store.getState().setRightPanelOpen(false);
+    await first.settle();
+    const second = await startApp(kv);
+    expect(second.store.getState().rightPanelOpen).toBe(false);
+    second.store.getState().setRightPanelOpen(true);
+    await second.settle();
+    expect(await kv.get(STATE_KEY)).not.toHaveProperty('rightPanelOpen');
+  });
+
   test('AC-02: the names of models read are remembered for the model list', async () => {
     const kv = createMemoryKeyValueStore();
     const first = setUpController({ kv });
@@ -258,6 +273,7 @@ describe('기억의 모양', () => {
       { version: 1, models: [] },
       { version: 1, lastModel: 3, models: {} },
       { version: 1, rightPanelWidth: 'wide', models: {} },
+      { version: 1, rightPanelOpen: 'no', models: {} },
       { version: 1, models: { a: { tabs: [1] } } },
       { version: 1, models: { a: { tabs: [], schemaFilter: 3 } } },
       {

@@ -13,6 +13,8 @@ export interface ErdState {
   tabs: string[];
   activeTab: string | null;
   selection: { entity: string; attribute?: string } | null;
+  /** The chosen relationship (F11). */
+  relationship: string | null;
   names: 'logical' | 'physical';
   level: 'entity' | 'key' | 'attribute';
   schemaFilter: string | null | undefined;
@@ -104,6 +106,7 @@ export function summarize(state: AppState): ErdState {
     tabs: state.tabs,
     activeTab: state.activeTab,
     selection: state.selection,
+    relationship: state.relationship,
     names: state.names,
     level: state.level,
     schemaFilter: state.schemaFilter,
