@@ -334,7 +334,10 @@ const APPENDIX_A: Record<
     ],
   },
   'domain.delete': { required: ['id'], optional: [] },
-  'layout.placeNodes': { required: ['nodes'], optional: ['subjectArea'] },
+  'layout.placeNodes': {
+    required: ['nodes'],
+    optional: ['subjectArea', 'resetEdges'],
+  },
   'layout.update': {
     required: [],
     optional: ['subjectArea', 'set', 'unset'],
@@ -717,7 +720,7 @@ describe('명령 스키마', () => {
           expect(schema, `${type} ${pointer}`).toEqual(
             rolenamesSchema(type === 'relationship.create'),
           );
-        } else if (field === 'resync') {
+        } else if (field === 'resync' || field === 'resetEdges') {
           expect(schema, `${type} ${pointer}`).toEqual({ const: true });
         } else if (DICTIONARY_KINDS.has(type) && field === 'file') {
           expect(at, pointer).toBeUndefined();
@@ -852,6 +855,7 @@ describe('명령 스키마', () => {
         'key.physical',
         'layout.display',
         'layout.nodes',
+        'layout.resetEdges',
         'relationship.cardinality',
         'relationship.definition',
         'relationship.kind',

@@ -341,6 +341,7 @@
 | --- | --- | --- |
 | `subjectArea` |  | id |
 | `nodes` | 필수 | object |
+| `resetEdges` |  | true |
 
 ### `layout.update`
 

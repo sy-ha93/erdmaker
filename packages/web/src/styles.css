@@ -1129,6 +1129,13 @@ a:focus-visible {
   outline: none;
 }
 
+/* While the canvas is panned React Flow's own cover of the pane goes over the
+   boxes: the browser then does not look for the box under the pointer at
+   every frame (F12: about 4 ms a frame with 1,000 boxes in view). */
+.react-flow__pane.dragging::before {
+  z-index: 10;
+}
+
 /* The canvas (FR-12~FR-14). A size container, so the legend can rise over
    the minimap when the two would meet (below). */
 .canvas {
@@ -1970,6 +1977,13 @@ textarea.input {
   align-items: center;
   gap: 8px;
   white-space: nowrap;
+}
+
+/* As wide while it counts ("멈추기 100%"), so the tabs do not move. */
+[data-testid='auto-layout'] {
+  justify-content: center;
+  min-width: 112px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* The canvas takes the focus only from a press on its pane (F10 FR-10). */

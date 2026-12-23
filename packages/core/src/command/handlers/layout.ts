@@ -97,7 +97,7 @@ function addLayout(
  * `height` and `color` kept; a node the layout lacks is added as `{ x, y }`.
  * A node already there is not touched, so the same places change nothing.
  * Every changed node is a new object: the old one may be the start
- * model's.
+ * model's. `resetEdges` drops the layout's `edges` with it (F12).
  */
 export function placeNodes(
   command: LayoutPlaceNodesCommand,
@@ -139,6 +139,10 @@ export function placeNodes(
     setOwn(made, 'x', x);
     setOwn(made, 'y', y);
     setOwn(data.nodes, id, made);
+  }
+  if (command.resetEdges === true && Object.hasOwn(item.data, 'edges')) {
+    data ??= working.own<LayoutData>('layouts', position);
+    delete data.edges;
   }
   return { ok: true };
 }

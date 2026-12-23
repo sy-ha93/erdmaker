@@ -38,10 +38,12 @@ const WRAPPER_FILES = ['state/disk-record.ts', 'state/save.ts'];
 /** The one file whose adapter is a copy in memory: the chat's tools work there. */
 const MEMORY_COPY_IN = 'chat/workspace.ts';
 
-/** Packages for one place only: the MCP tools and the Claude SDK are the chat's. */
+/** Packages for one place only: the MCP tools and the Claude SDK are the chat's, ELK the arranger's. */
 const ONLY_UNDER: Readonly<Record<string, string>> = {
   '@erdmaker/mcp/toolbox': '',
   '@anthropic-ai/sdk': 'chat/claude.ts',
+  'elkjs/lib/elk-api.js': 'layout/',
+  'elkjs/lib/elk-worker.min.js?url': 'layout/',
 };
 
 /** The one file that may name the `.git` folder: the watcher leaves it out (FR-07). */

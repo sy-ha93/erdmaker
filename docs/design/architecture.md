@@ -1,6 +1,6 @@
 # 전체 설계서
 
-2026-12-23 기준(F11과 AI 대화까지). erdmaker가 무엇으로 이루어져 있고 왜 그렇게 나뉘었는지를 한 번에 읽는 문서다. 기능마다의 자세한 규칙은 `docs/specs/`에 있고, 여기서는 그 위치를 가리킨다.
+2026-12-23 기준(F12와 AI 대화까지). erdmaker가 무엇으로 이루어져 있고 왜 그렇게 나뉘었는지를 한 번에 읽는 문서다. 기능마다의 자세한 규칙은 `docs/specs/`에 있고, 여기서는 그 위치를 가리킨다.
 
 ## 1. 무엇을 만드는가
 
@@ -57,7 +57,7 @@ flowchart LR
 | `packages/core` | 모델 읽기·쓰기, 검증, 명령과 실행 취소, 사전 조회와 준수 검사, DDL 내보내기·가져오기 | `@erdmaker/core`(브라우저·Node), `@erdmaker/core/node`(Node 어댑터) | Ajv, YAML 파서 |
 | `packages/cli` | `validate`, `check-naming`, `export ddl`, `import ddl` | 실행 파일 `erdmaker` | core |
 | `packages/mcp` | 도구 29개의 stdio 서버, 변경안 파일, 브라우저용 도구 상자 | 실행 파일 `erdmaker-mcp`, `@erdmaker/mcp`, `@erdmaker/mcp/toolbox` | core, `@modelcontextprotocol/server` |
-| `packages/web` | 뷰어, 편집, 저장, AI 대화 | 브라우저 | core, mcp/toolbox, React, React Flow, zustand, `@anthropic-ai/sdk` |
+| `packages/web` | 뷰어, 편집, 저장, AI 대화 | 브라우저 | core, mcp/toolbox, React, React Flow, zustand, elkjs, `@anthropic-ai/sdk` |
 
 의존 방향은 `core ← cli`, `core ← mcp ← web`이고 거꾸로 가지 않는다. 경계는 시험이 지킨다(`packages/mcp/src/boundary.test.ts`, `packages/web/src/boundary.test.ts`).
 
@@ -103,6 +103,7 @@ flowchart TB
 | `src/state/` | 상태는 저장소 하나다. 비동기 일은 폴더·모델 세대 번호로 묶어 늦게 온 결과를 버린다 |
 | `src/view/` | 모델과 설정을 받아 그릴 것과 명령을 돌려주는 순수 함수다. DOM을 모른다 |
 | `src/ui/` | 그리기와 입력. 모델을 직접 고치지 않는다 |
+| `src/layout/` | 자동 배치. 작업 스레드에서 돌고 화면은 자리만 받는다 |
 | `src/chat/` | 제공자 둘을 한 인터페이스로 감싸고, 제안을 메모리 사본에 쌓는다 |
 
 캔버스의 상자는 React Flow 노드(보이는 것만)이고, 관계선은 우리 SVG 층 하나다. 선 고르기는 좌표로 계산한다. 테이블 363개에서도 움직임이 한 프레임 안에 들게 하려는 선택이다(잰 값은 [CLAUDE.md](../../CLAUDE.md)의 "명령" 절).
@@ -139,6 +140,7 @@ flowchart TB
 
 - 폴더를 편집하려면 Chrome이나 Edge가 필요하다.
 - 화면에서 DDL을 가져오거나 내보내지 못한다(CLI와 MCP로만 된다).
-- 자동 배치, 단어사전 화면, 버전 비교, 엑셀·이미지 내보내기는 아직 없다(F12~F16).
+- 단어사전 화면, 버전 비교, 엑셀·이미지 내보내기는 아직 없다(F13~F16).
+- 관계선이 상자 뒤로 지날 수 있다.
 - 모델 사이의 관계는 두지 않는다.
 - YAML 주석은 저장하면 사라진다. 설명은 `definition`과 `note`에 적는다.

@@ -113,7 +113,7 @@ else console.error(result.code, result.message);
 | `subtype.update`, `subtype.updateMember` | 구분 속성, 완전성, 배타성, 구분 값을 고친다 | |
 | `subtype.removeMember`, `subtype.delete` | 멤버를 빼거나 묶음을 지운다 | 이주했던 PK. 마지막 멤버를 빼면 묶음도 없어진다 |
 | `word.*`, `term.*`, `domain.*` | 사전 항목을 만들고 고치고 지운다 | 엔터티 파일에 옮겨 적지 않는다. 쓰이는 항목을 지우면 거부된다 |
-| `layout.placeNodes` | 상자의 `x`, `y`를 적는다 | 그 주제영역의 배치가 없으면 만든다 |
+| `layout.placeNodes` | 상자의 `x`, `y`를 적는다 | 그 주제영역의 배치가 없으면 만든다. `resetEdges: true`면 선의 꺾임점과 붙는 변을 없앤다 |
 | `layout.update` | 표시 수준과 이름 설정을 적는다 | 위와 같다 |
 | `batch` | 명령 여럿을 하나로 실행한다 | 하나라도 거부되면 모두 없던 일. 실행 취소도 한 번. 묶음 안에 묶음은 두지 못한다 |
 

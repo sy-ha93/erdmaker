@@ -19,6 +19,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
 } from 'react';
 import { markCanvasReady } from '../../state/marks';
 import {
@@ -44,7 +45,7 @@ import {
   type ConnectActions,
   type Connecting,
 } from './Connector';
-import { dropPlace, reuseEdges, withDrag, type Drag } from './drag';
+import { arrowStep, dropPlace, reuseEdges, withDrag, type Drag } from './drag';
 import { Legend } from './Legend';
 import { nodeTypes, type CanvasNode } from './nodes';
 import { RelationshipLayer } from './RelationshipLayer';
@@ -216,6 +217,10 @@ function Flow({
 
   // A chosen entity keeps what it is tied to bright and dims the rest.
   const selected = useApp((state) => state.selection?.entity ?? null);
+  // The last chosen box stays above the others once let go, so one dropped
+  // on another does not go under it (F12).
+  const [raised, setRaised] = useState<string | null>(null);
+  if (selected !== null && selected !== raised) setRaised(selected);
   const relationship = useApp((state) => state.relationship);
   const near = useMemo(
     () =>
@@ -226,13 +231,19 @@ function Flow({
   );
   const toned = useMemo(
     () =>
-      near === null
+      near === null && raised === null
         ? placed
         : placed.map((node) => {
-            if (node.id === selected) return { ...node, zIndex: 1 };
-            return near.has(node.id) ? node : { ...node, className: 'dimmed' };
+            if (node.id === raised) {
+              return near === null || near.has(raised) || raised === selected
+                ? { ...node, zIndex: 1 }
+                : { ...node, zIndex: 1, className: 'dimmed' };
+            }
+            return near === null || near.has(node.id)
+              ? node
+              : { ...node, className: 'dimmed' };
           }),
-    [placed, near, selected],
+    [placed, near, selected, raised],
   );
   const nodes = useMemo(
     () => withDrag(toned, drag, live.nodes),
@@ -347,12 +358,10 @@ function Flow({
   // A drop gives one layout.placeNodes with the tab's grid pinned (FR-11,
   // decision 6). It runs inside the pointerup, so a write permission still
   // to be asked is asked in that user gesture; refused, the box goes back.
-  const onNodeDragStop = useCallback<OnNodeDrag<CanvasNode>>(
-    (_, node) => {
-      const dropped: Drag = { id: node.id, ...node.position };
+  const drop = useCallback(
+    (dropped: Drag, start: { x: number; y: number }) => {
       setDrag(dropped);
-      const start = node.data.node;
-      const place = dropPlace(start, node.position);
+      const place = dropPlace(start, dropped);
       const model = loaded?.model;
       const done = () =>
         setDrag((current) => (current === dropped ? null : current));
@@ -361,11 +370,46 @@ function Flow({
         return;
       }
       void execute(
-        placeNodesCommand(model, view.tab, level, { [node.id]: place }),
+        placeNodesCommand(model, view.tab, level, { [dropped.id]: place }),
       ).then(done, done);
     },
     [execute, loaded, view.tab, level],
   );
+  const onNodeDragStop = useCallback<OnNodeDrag<CanvasNode>>(
+    (_, node) => drop({ id: node.id, ...node.position }, node.data.node),
+    [drop],
+  );
+
+  // Arrow keys move the focused box, or the chosen one (F12): on screen
+  // while a key is down, then one command as a drop gives.
+  const nudge = useRef<Drag | null>(null);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = arrowStep(event);
+    if (step === null || !editable) return;
+    const target = event.target as Element;
+    const focused = target.closest<HTMLElement>('.react-flow__node');
+    if (focused === null && target !== frame.current) return;
+    const id = focused?.dataset.id ?? selected;
+    const box = view.nodes.find(
+      (node) => node.id === id && node.kind === 'entity',
+    );
+    if (box === undefined) return;
+    event.preventDefault();
+    // A move still being applied is where the box is on screen.
+    const shown = nudge.current ?? drag;
+    const from = shown?.id === box.id ? shown : box;
+    const next = { id: box.id, x: from.x + step.x, y: from.y + step.y };
+    nudge.current = next;
+    setDrag(next);
+  };
+  const endNudge = () => {
+    const moved = nudge.current;
+    if (moved === null) return;
+    nudge.current = null;
+    const box = view.nodes.find((node) => node.id === moved.id);
+    if (box === undefined) setDrag(null);
+    else drop(moved, box);
+  };
 
   // A relationship drawn from the chosen box's knob (F11).
   const [connecting, setConnecting] = useState<Connecting | null>(null);
@@ -412,6 +456,11 @@ function Flow({
       // panel's body (the minimap) does as well: `shortcuts.ts` tells them
       // apart by the press.
       tabIndex={-1}
+      onKeyDown={onKeyDown}
+      onKeyUp={(event) => {
+        if (event.key.startsWith('Arrow')) endNudge();
+      }}
+      onBlur={endNudge}
     >
       <ConnectContext value={connect}>
         <ReactFlow<CanvasNode>

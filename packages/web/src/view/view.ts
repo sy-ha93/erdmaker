@@ -94,7 +94,7 @@ export interface CanvasView {
 const byCodeUnits = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The entities of a tab as written: its area's (that exist), or all for the whole model. */
-function tabEntities(model: ReadonlyModel, tab: string): Entity[] {
+export function tabEntities(model: ReadonlyModel, tab: string): Entity[] {
   const byId = new Map(model.entities.map((item) => [item.data.id, item.data]));
   if (tab === ALL_TAB) return [...byId.values()];
   const area = model.subjectAreas.find((item) => item.data.id === tab)?.data;
