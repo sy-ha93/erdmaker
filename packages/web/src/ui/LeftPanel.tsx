@@ -1,19 +1,76 @@
-import { useMemo } from 'react';
+import { useMemo, type KeyboardEvent } from 'react';
+import type { LeftTab } from '../state/store';
 import { entityList, search, type Hit } from '../view/search';
+import { DictionaryList } from './dictionary/DictionaryList';
 import { EntityList, EntityRow } from './EntityList';
 import { SchemaFilter } from './SchemaFilter';
 import { SearchBox } from './SearchBox';
 import { useApp } from './store-context';
 import { Tree } from './Tree';
 
-/** The left panel (FR-11): schema filter, tree, search box, then the list or the results. */
+const TABS: { tab: LeftTab; label: string }[] = [
+  { tab: 'model', label: '모델' },
+  { tab: 'dictionary', label: '단어사전' },
+];
+
+/**
+ * The left panel (FR-11, F13): the model's tab with the schema filter, tree,
+ * search box, then the list or the results; and the dictionary's.
+ */
 export function LeftPanel() {
+  const leftTab = useApp((state) => state.leftTab);
+  const setLeftTab = useApp((state) => state.setLeftTab);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const next = leftTab === 'model' ? 'dictionary' : 'model';
+    setLeftTab(next);
+    event.currentTarget
+      .querySelector<HTMLButtonElement>(`[data-testid="left-tab-${next}"]`)
+      ?.focus();
+  };
   return (
     <aside className="left-panel" data-testid="left-panel">
-      <SchemaFilter />
-      <Tree />
-      <SearchBox />
-      <Entities />
+      <div
+        className="panel-tabs left-tabs"
+        role="tablist"
+        aria-label="왼쪽 패널"
+        onKeyDown={onKeyDown}
+      >
+        {TABS.map(({ tab, label }) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            id={`left-tab-${tab}`}
+            className="tab-button"
+            data-testid={`left-tab-${tab}`}
+            aria-selected={leftTab === tab}
+            aria-controls="left-panel-content"
+            tabIndex={leftTab === tab ? 0 : -1}
+            onClick={() => setLeftTab(tab)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        className="left-panel-content"
+        id="left-panel-content"
+        role="tabpanel"
+        aria-labelledby={`left-tab-${leftTab}`}
+      >
+        {leftTab === 'model' ? (
+          <>
+            <SchemaFilter />
+            <Tree />
+            <SearchBox />
+            <Entities />
+          </>
+        ) : (
+          <DictionaryList />
+        )}
+      </div>
     </aside>
   );
 }

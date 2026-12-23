@@ -1,4 +1,5 @@
 import { Fragment, useEffect, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { Level, Names } from '../state/memory';
 import type { AppState } from '../state/store';
 import { CodeIcon, FitIcon, FolderIcon, SearchIcon, TurnIcon } from './icons';
@@ -9,8 +10,9 @@ import { modalOpen, typing } from './shortcuts';
 import { useApp } from './store-context';
 import { useWindowWidth } from './window-width';
 
-/** Puts the focus in the left panel's search box (FR-10 "검색으로 가기"). */
-export function focusSearch(): void {
+/** Puts the focus in the left panel's search box (FR-10 "검색으로 가기"), its tab open first. */
+function focusSearch(setLeftTab: AppState['setLeftTab']): void {
+  flushSync(() => setLeftTab('model'));
   document
     .querySelector<HTMLInputElement>('[data-testid="search-input"]')
     ?.focus();
@@ -20,6 +22,7 @@ export function focusSearch(): void {
 export function TopBar() {
   const fitView = useApp((state) => state.fitView);
   const setDdl = useApp((state) => state.setDdl);
+  const setLeftTab = useApp((state) => state.setLeftTab);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const ctrlK =
@@ -37,11 +40,11 @@ export function TopBar() {
         return;
       }
       event.preventDefault();
-      focusSearch();
+      focusSearch(setLeftTab);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [setLeftTab]);
 
   return (
     <header className="top-bar" data-testid="top-bar">
@@ -55,7 +58,7 @@ export function TopBar() {
         label="검색"
         title="검색 (Ctrl+K, /)"
         icon={<SearchIcon />}
-        onClick={focusSearch}
+        onClick={() => focusSearch(setLeftTab)}
       />
       <BarButton
         id="fit-view"

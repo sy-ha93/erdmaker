@@ -3,6 +3,7 @@ import { memo, type CSSProperties } from 'react';
 import type { Names } from '../../state/memory';
 import { bodyHeight, keyMark } from '../../view/boxes';
 import { issueMarks } from '../../view/issue-target';
+import { violationCount } from '../../view/naming';
 import type { ViewNode } from '../../view/view';
 import { headTextColor } from '../theme';
 import { useApp } from '../store-context';
@@ -46,6 +47,31 @@ function IssueBadge({ entity }: { entity: string }) {
 }
 
 /**
+ * The names of a box that do not follow the dictionary, marked while the
+ * dictionary's tab is open (F13): always on, they would hide the issues' marks.
+ */
+function NamingBadge({ entity }: { entity: string }) {
+  const count = useApp((state) =>
+    state.leftTab !== 'dictionary' || state.loaded === null
+      ? 0
+      : violationCount(state.loaded.model, entity),
+  );
+  if (count === 0) return null;
+  const text = `사전과 다른 이름 ${count}`;
+  return (
+    <span
+      className="naming-mark"
+      data-testid={`node-${entity}-naming`}
+      role="img"
+      aria-label={text}
+      title={text}
+    >
+      {count}
+    </span>
+  );
+}
+
+/**
  * An entity box (FR-12): the head, then the rows with the PK line after the
  * primary key's. At tier `head` only the head's name over an empty body of
  * the same height, at `box` no text at all (FR-14).
@@ -80,6 +106,7 @@ export const EntityNode = memo(function EntityNode({
             {node.schema !== undefined && (
               <span className="entity-schema">{node.schema}</span>
             )}
+            <NamingBadge entity={node.id} />
             <IssueBadge entity={node.id} />
           </>
         )}
