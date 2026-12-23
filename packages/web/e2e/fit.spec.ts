@@ -67,6 +67,7 @@ const NARROW_ICONS = [
   'open-other-folder',
   'focus-search',
   'fit-view',
+  'open-ddl',
 ];
 
 /** Appendix E.1's one-line texts, longest last. */

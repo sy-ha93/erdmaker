@@ -49,6 +49,8 @@ erdmaker validate ./mydb
 
 ## 4. DDL 만들기
 
+화면에서도 된다([모델러 매뉴얼](./modeler.md)의 5절).
+
 ```bash
 erdmaker export ddl ./mydb --dialect mysql > schema.sql
 ```

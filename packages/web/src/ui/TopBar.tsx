@@ -1,7 +1,7 @@
 import { Fragment, useEffect, type ReactNode } from 'react';
 import type { Level, Names } from '../state/memory';
 import type { AppState } from '../state/store';
-import { FitIcon, FolderIcon, SearchIcon, TurnIcon } from './icons';
+import { CodeIcon, FitIcon, FolderIcon, SearchIcon, TurnIcon } from './icons';
 import { currentModelLabel, modelLabel } from './labels';
 import { dropDrafts } from './right/drafts';
 import { canEdit } from './right/editable';
@@ -19,6 +19,7 @@ export function focusSearch(): void {
 /** The bar on top (FR-10, appendix D), left to right. */
 export function TopBar() {
   const fitView = useApp((state) => state.fitView);
+  const setDdl = useApp((state) => state.setDdl);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const ctrlK =
@@ -61,6 +62,13 @@ export function TopBar() {
         label="화면 맞춤"
         icon={<FitIcon />}
         onClick={fitView}
+      />
+      <BarButton
+        id="open-ddl"
+        label="DDL"
+        title="DDL 내보내기·가져오기"
+        icon={<CodeIcon />}
+        onClick={() => setDdl('export')}
       />
       <UndoRedo />
       <IssuesButton />

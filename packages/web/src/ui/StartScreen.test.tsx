@@ -40,7 +40,7 @@ function setUp(
 const rememberedPrompt = () => ({ name: 'shop', access: 'prompt' as const });
 
 describe('AC-16·AC-09 시작 화면', () => {
-  test('AC-16: shows the product name, the two buttons and the drop hint', () => {
+  test('AC-16: shows the product name, the three buttons and the drop hint', () => {
     setUp();
     expect(screen.getByTestId('screen-start')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
@@ -51,7 +51,8 @@ describe('AC-16·AC-09 시작 화면', () => {
       '예제 모델 열기',
     );
     expect(screen.getByText('폴더를 이 창에 끌어놓아도 됩니다')).toBeTruthy();
-    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(screen.getByTestId('open-ddl').textContent).toBe('DDL에서 만들기');
+    expect(screen.getAllByRole('button')).toHaveLength(3);
   });
 
   test('AC-09: no reopen button without a remembered folder', () => {
@@ -254,7 +255,7 @@ describe('단계 5 디자인 (F10 FR-17, 부록 J)', () => {
     expect(card?.contains(title)).toBe(true);
     expect(
       screen.getAllByRole('button').map((button) => button.className),
-    ).toEqual(['button primary', 'button', 'button']);
+    ).toEqual(['button primary', 'button', 'button', 'button']);
     expect(card?.contains(screen.getByTestId('open-example'))).toBe(true);
   });
 
@@ -262,7 +263,7 @@ describe('단계 5 디자인 (F10 FR-17, 부록 J)', () => {
     setUp();
     expect(
       screen.getAllByRole('button').map((button) => button.className),
-    ).toEqual(['button primary', 'button']);
+    ).toEqual(['button primary', 'button', 'button']);
   });
 
   test('the unsupported notice is the same card; the drop overlay’s words are a card with the screen title', () => {

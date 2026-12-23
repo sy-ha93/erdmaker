@@ -18,7 +18,8 @@ interface Open {
 const stack: Open[] = [];
 
 /** What the Tab key goes round in a dialog. */
-const STOPS = 'button, input';
+const STOPS =
+  'button:not(:disabled), input:not([hidden]), textarea, ul[tabindex]';
 
 /** What can take the focus in the right panel (its first one is the fallback). */
 const FOCUSABLE =
@@ -68,12 +69,15 @@ export function Modal({
   title,
   initial,
   onEscape,
+  wide = false,
   children,
 }: {
   testId: string;
   title: ReactNode;
   initial?: RefObject<HTMLElement | null>;
   onEscape?: () => void;
+  /** 720px instead of 480 (the DDL). */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -151,7 +155,7 @@ export function Modal({
     >
       <div
         ref={box}
-        className="dialog card"
+        className={wide ? 'dialog card wide' : 'dialog card'}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

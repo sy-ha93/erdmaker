@@ -88,6 +88,7 @@ import {
   modelLabel,
   tabDisplay,
 } from './tabs';
+import { createModelFolder, type CreateResult } from './create';
 import { formatAddress, parseAddress, type Address } from './url';
 
 /** How long a failed read waits before its one more try (FR-07). */
@@ -96,7 +97,10 @@ export const RETRY_DELAY = 300;
 /** The file layer the controller calls; `src/fs/` by default (plan 2장 2). */
 export interface ControllerFiles {
   isSupported(win: HostWindow): boolean;
-  pickFolder(win: HostWindow): Promise<FileSystemDirectoryHandle | null>;
+  pickFolder(
+    win: HostWindow,
+    mode?: 'read' | 'readwrite',
+  ): Promise<FileSystemDirectoryHandle | null>;
   folderFromDrop(
     items: ArrayLike<DataTransferItem>,
   ): Promise<FileSystemDirectoryHandle | 'not-folder'>;
@@ -486,6 +490,8 @@ export function createController(deps: ControllerDeps): Controller {
     actions: {
       openFolder: settled(() => openFolder()),
       openExample: settled(() => openExample()),
+      // Not `settled`: it answers with the result, and never rejects.
+      createModel: (model) => createModel(model),
       openDropped: settled((items: ArrayLike<DataTransferItem>) =>
         openDropped(items),
       ),
@@ -1385,6 +1391,28 @@ export function createController(deps: ControllerDeps): Controller {
       undefined,
       asked,
     );
+  }
+
+  async function createModel(model: ReadonlyModel): Promise<CreateResult> {
+    // As `openFolder`: the picker first, and its place among the leaves.
+    const picking = files.pickFolder(deps.win, 'readwrite');
+    const asked = askLeave();
+    const handle = await picking.catch(() => null);
+    if (handle === null || disposed) {
+      return { ok: false, reason: 'cancelled', message: '' };
+    }
+    const result = await createModelFolder(files.fsFor(handle), model);
+    if (!result.ok || disposed) return result;
+    store.setState({ ddl: null });
+    const opened = openRoot(
+      handle,
+      { kind: 'picked', name: handle.name, handle },
+      'reset',
+      undefined,
+      asked,
+    );
+    await settled(() => opened)();
+    return result;
   }
 
   async function openDropped(

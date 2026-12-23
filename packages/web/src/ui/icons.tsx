@@ -52,6 +52,16 @@ export function ChevronsIcon({ mirrored = false }: { mirrored?: boolean }) {
   );
 }
 
+/** Feather's code. */
+export function CodeIcon() {
+  return (
+    <Icon>
+      <polyline points="16 18 22 12 16 6" />
+      <polyline points="8 6 2 12 8 18" />
+    </Icon>
+  );
+}
+
 /** Feather's folder. */
 export function FolderIcon() {
   return (

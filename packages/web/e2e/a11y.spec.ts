@@ -1140,7 +1140,7 @@ test.describe('단계 5: 화면 제목과 카드 (Design System)', () => {
     expect(look).toEqual({
       card: ['16px', '24px', 'rgb(255, 255, 255)'],
       title: '28px/36px 700',
-      buttons: [40, 40],
+      buttons: [40, 40, 40],
     });
     expect(await lowContrast(page)).toEqual([]);
   });

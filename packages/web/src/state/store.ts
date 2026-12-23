@@ -6,6 +6,7 @@ import {
   type HostWindow,
   type ReadAccess,
 } from '../fs/open';
+import type { CreateResult } from './create';
 import type { WatchKind } from '../fs/watch';
 import {
   NOT_EDITABLE_MESSAGE,
@@ -93,6 +94,11 @@ export interface AppActions {
   /** Opens the folder picker. Call it within the click (user activation). */
   openFolder(): Promise<void>;
   openExample(): Promise<void>;
+  /**
+   * Asks for an empty folder, writes `model` in it and opens it (ddl-screen
+   * FR-03). Call it within the click (user activation).
+   */
+  createModel(model: ReadonlyModel): Promise<CreateResult>;
   /** Opens the first folder dropped. Call it within the drop event. */
   openDropped(items: ArrayLike<DataTransferItem>): Promise<void>;
   /** Reads another model of the opened folder (FR-06). */
@@ -223,6 +229,8 @@ export interface AppState extends AppActions {
    * `dialog`: those stop edits (decision 25), and this one's choice is one.
    */
   deleting: string | null;
+  /** The DDL dialog's side, or `null` when closed (ddl-screen). */
+  ddl: 'export' | 'import' | null;
   /** The relationship whose rolenames the dialog asks for, or `null` (F11). */
   relating: Relating | null;
 
@@ -255,6 +263,8 @@ export interface AppState extends AppActions {
   /** Opens the rolename dialog (F11). */
   askRolenames(relating: Relating): void;
   closeRolenames(): void;
+  /** Opens the DDL dialog on a side, or closes it. */
+  setDdl(ddl: 'export' | 'import' | null): void;
   /** Asks the canvas to fit the open tab (the top bar's "화면 맞춤"). */
   fitView(): void;
   /** What the canvas's viewport is at (FR-14 "단계"). */
@@ -413,9 +423,15 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       newEntity: null,
       deleting: null,
       relating: null,
+      ddl: null,
 
       openFolder: actions.openFolder ?? nothing,
       openExample: actions.openExample ?? nothing,
+      createModel:
+        actions.createModel ??
+        (() =>
+          Promise.resolve({ ok: false, reason: 'cancelled', message: '' })),
+      setDdl: (ddl) => set({ ddl }),
       openDropped: actions.openDropped ?? nothing,
       selectModel: actions.selectModel ?? nothing,
       reopenLost: actions.reopenLost ?? nothing,
