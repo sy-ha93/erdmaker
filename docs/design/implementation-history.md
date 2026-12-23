@@ -23,7 +23,8 @@
 | MCP 수정·삭제 | #16 | 12-23 | 도구 13개에서 29개로 | [스펙](../specs/mcp-server.md), [결정](../decisions/mcp-server.md) |
 | AI 대화 | #17 | 12-23 | AI 탭, 제안 | [스펙](../specs/ai-chat.md), [결정](../decisions/ai-chat.md) |
 | F11 관계 편집 | #18 | 12-23 | 관계 그리기와 폼, 문제로 이동, 촘촘한 패널, 이 문서 묶음 | [스펙](../specs/canvas-edit-relationship.md), [결정](../decisions/canvas-edit-relationship.md) |
-| F12 자동 배치 | | | 묶음마다 ELK, 작업 스레드, 화살표 키 | [스펙](../specs/canvas-layout.md), [결정](../decisions/canvas-layout.md) |
+| F12 자동 배치 | #19 | 12-24 | 묶음마다 ELK, 작업 스레드, 화살표 키 | [스펙](../specs/canvas-layout.md), [결정](../decisions/canvas-layout.md) |
+| 화면의 DDL | | | 가져오기, 내보내기, 관문 M2 | [스펙과 결정](../specs/ddl-screen.md) |
 
 캔버스 모양 뒤로는 분석과 계획 문서를 따로 만들지 않았다. 스펙과 결정 기록만 있다.
 
@@ -59,4 +60,4 @@
 
 ## 5. 남은 차례
 
-화면의 DDL 가져오기·내보내기 → F13 사전 화면 → F14 버전 비교와 변경안 받기 → F15 엑셀·DBML·Mermaid → F16 이미지와 HTML 뷰어 → 릴리스. 범위는 [백로그](../stage1-backlog.md)다.
+F13 사전 화면 → F14 버전 비교와 변경안 받기 → F15 엑셀·DBML·Mermaid → F16 이미지와 HTML 뷰어 → 릴리스. 범위는 [백로그](../stage1-backlog.md)다.

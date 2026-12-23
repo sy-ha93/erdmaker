@@ -6,6 +6,7 @@ export function StartScreen() {
   const reopenRemembered = useApp((state) => state.reopenRemembered);
   const openFolder = useApp((state) => state.openFolder);
   const openExample = useApp((state) => state.openExample);
+  const setDdl = useApp((state) => state.setDdl);
   const dropRefused = useApp((state) => state.dropRefused);
   const exampleError = useApp((state) => state.exampleError);
 
@@ -55,6 +56,14 @@ export function StartScreen() {
             onClick={() => void openExample()}
           >
             예제 모델 열기
+          </button>
+          <button
+            type="button"
+            className="button"
+            data-testid="open-ddl"
+            onClick={() => setDdl('import')}
+          >
+            DDL에서 만들기
           </button>
         </div>
         <p className="start-hint">폴더를 이 창에 끌어놓아도 됩니다</p>

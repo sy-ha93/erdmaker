@@ -32,17 +32,19 @@ export function isSupported(win: HostWindow): boolean {
 }
 
 /**
- * Asks the user for a folder to read (decision 9). Call it within the click:
+ * Asks the user for a folder to read (decision 9), or to write a new model
+ * in (ddl-screen). Call it within the click:
  * the picker needs the user's activation, and it is asked before any await.
  * Closing the picker is `null`.
  */
 export async function pickFolder(
   win: HostWindow,
+  mode: 'read' | 'readwrite' = 'read',
 ): Promise<FileSystemDirectoryHandle | null> {
   try {
     return await (win as Window).showDirectoryPicker({
       id: 'erdmaker',
-      mode: 'read',
+      mode,
     });
   } catch (error) {
     if (isDomError(error, 'AbortError')) return null;

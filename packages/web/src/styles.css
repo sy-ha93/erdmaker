@@ -1912,6 +1912,82 @@ textarea.input {
   line-height: 20px;
 }
 
+/* The DDL dialog (ddl-screen): wide, and it scrolls inside a low window. */
+.dialog.wide {
+  width: min(720px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.ddl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.input.ddl-text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 280px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: pre;
+}
+
+.ddl-name {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 8px;
+}
+
+.ddl-issues {
+  max-height: 160px;
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  overflow-y: auto;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 12px;
+  line-height: 16px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.ddl-issues:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--primary),
+    0 0 0 3px var(--focus-ring);
+}
+
+.ddl-issues li + li {
+  margin-top: 4px;
+}
+
+.ddl-error {
+  color: var(--danger-text);
+  font-weight: 500;
+}
+
+.ddl-warning {
+  color: var(--warning-text);
+  font-weight: 500;
+}
+
+.ddl-place,
+.ddl-status {
+  color: var(--muted-foreground);
+}
+
+.ddl-status {
+  margin-right: auto;
+  align-self: center;
+}
+
 /* Focusable only to keep a press inside (tabindex -1); Tab never stops here. */
 .dialog:focus {
   outline: none;

@@ -2,6 +2,7 @@ import { useRef, type DragEvent, type ReactNode } from 'react';
 import type { ChatStore } from '../chat/chat';
 import type { AppStore } from '../state/store';
 import { ChatContext } from './chat-context';
+import { DdlDialog } from './dialogs/Ddl';
 import { DropOverlay } from './DropOverlay';
 import { ErrorBoundary } from './screens/ErrorBoundary';
 import { Shell } from './Shell';
@@ -33,7 +34,10 @@ function Screen() {
   useEditShortcuts();
   if (status === 'unsupported') return <UnsupportedScreen />;
   return (
-    <DropArea>{status === 'start' ? <StartScreen /> : <Shell />}</DropArea>
+    <DropArea>
+      {status === 'start' ? <StartScreen /> : <Shell />}
+      <DdlDialog />
+    </DropArea>
   );
 }
 

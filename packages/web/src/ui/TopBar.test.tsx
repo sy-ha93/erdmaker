@@ -317,14 +317,15 @@ describe('상단 바의 실행 취소·다시 실행과 저장 표시 (F10 FR-08
       .loaded!.model.entities.find((item) => item.data.id === 'order')!.data
       .name;
 
-  test('appendix E.1 order: after fit-view come undo and redo, icons named 실행 취소 and 다시 실행', async () => {
+  test('appendix E.1 order: after fit-view and the DDL come undo and redo, icons named 실행 취소 and 다시 실행', async () => {
     const h = await openApp();
     renderWith(h, <TopBar />);
     const ids = [
       ...screen.getByTestId('top-bar').querySelectorAll('[data-testid]'),
     ].map((element) => element.getAttribute('data-testid'));
     const at = (id: string) => ids.indexOf(id);
-    expect(at('undo')).toBe(at('fit-view') + 1);
+    expect(at('open-ddl')).toBe(at('fit-view') + 1);
+    expect(at('undo')).toBe(at('open-ddl') + 1);
     expect(at('redo')).toBe(at('undo') + 1);
     expect(at('sync-status')).toBeGreaterThan(at('redo'));
     expect(button('undo').getAttribute('aria-label')).toBe('실행 취소');
