@@ -60,5 +60,5 @@ export default defineConfig({
   server: { port: 4310, strictPort: true },
   preview: { port: 4311, strictPort: true },
   // One bundle on purpose (no code splitting): the service worker caches a fixed file list.
-  build: { chunkSizeWarningLimit: 1000 },
+  build: { chunkSizeWarningLimit: 2000 },
 });

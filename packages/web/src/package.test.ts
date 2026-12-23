@@ -11,9 +11,11 @@ const root = readJson(join(ROOT, 'package.json'));
 const tsconfig = readJson(join(WEB, 'tsconfig.json'));
 
 describe('패키지', () => {
-  test('dependencies are the core and the four FR-01 libraries with their ranges', () => {
+  test('dependencies are the core, the MCP tools, the four FR-01 libraries and the Claude SDK', () => {
     expect(web.dependencies).toEqual({
+      '@anthropic-ai/sdk': '^1.25.0',
       '@erdmaker/core': 'workspace:*',
+      '@erdmaker/mcp': 'workspace:*',
       '@xyflow/react': '^13.0.3',
       react: '^19.3.1',
       'react-dom': '^19.3.1',

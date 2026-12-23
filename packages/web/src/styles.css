@@ -2067,3 +2067,207 @@ textarea.input {
   outline: none;
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.4);
 }
+
+/* The AI chat tab: a head, the log that scrolls, the proposal, the composer. */
+.panel-content:has(> .chat) {
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.chat-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-model {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-log {
+  /* Holds the messages' hidden "나: ", "AI: " in its own scroll box. */
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 96px;
+  overflow-y: auto;
+}
+
+.chat-log:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.chat-message {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-message.user {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.chat-tool,
+.chat-note,
+.chat-waiting,
+.chat-hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.chat-error,
+.chat-tool[data-state='error'] {
+  color: var(--danger-text);
+}
+
+.chat-proposal {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 45%;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.chat-proposal-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.chat-proposal .form-actions {
+  flex: none;
+  margin: 0;
+}
+
+.chat-changes {
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.chat-change {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 24px;
+}
+
+.chat-change-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-change-kind {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.chat-change.added {
+  color: var(--success-text);
+}
+
+.chat-change.modified {
+  color: var(--warning-text);
+}
+
+.chat-change.removed {
+  color: var(--danger-text);
+}
+
+.chat-change.removed .chat-change-name {
+  text-decoration: line-through;
+}
+
+.chat-commands {
+  flex: none;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.chat-commands summary {
+  cursor: pointer;
+}
+
+.chat-commands summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.chat-commands pre {
+  max-height: 160px;
+  margin: 8px 0 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-composer {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.chat-composer .input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  line-height: 20px;
+  resize: none;
+}
+
+.chat-settings .form-title {
+  margin-bottom: 12px;
+}
+
+.chat-settings .radios {
+  width: fit-content;
+}
+
+.chat-keep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

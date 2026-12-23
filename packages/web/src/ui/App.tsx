@@ -1,5 +1,7 @@
 import { useRef, type DragEvent, type ReactNode } from 'react';
+import type { ChatStore } from '../chat/chat';
 import type { AppStore } from '../state/store';
+import { ChatContext } from './chat-context';
 import { DropOverlay } from './DropOverlay';
 import { ErrorBoundary } from './screens/ErrorBoundary';
 import { Shell } from './Shell';
@@ -8,11 +10,19 @@ import { StartScreen } from './StartScreen';
 import { StoreContext, useApp } from './store-context';
 import { UnsupportedScreen } from './UnsupportedScreen';
 
-export function App({ store }: { store: AppStore }) {
+export function App({
+  store,
+  chat = null,
+}: {
+  store: AppStore;
+  chat?: ChatStore | null;
+}) {
   return (
     <StoreContext value={store}>
       <ErrorBoundary onReread={() => void store.getState().reread()}>
-        <Screen />
+        <ChatContext value={chat}>
+          <Screen />
+        </ChatContext>
       </ErrorBoundary>
     </StoreContext>
   );
