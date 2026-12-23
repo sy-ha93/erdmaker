@@ -25,7 +25,8 @@
 | F11 관계 편집 | #18 | 12-23 | 관계 그리기와 폼, 문제로 이동, 촘촘한 패널, 이 문서 묶음 | [스펙](../specs/canvas-edit-relationship.md), [결정](../decisions/canvas-edit-relationship.md) |
 | F12 자동 배치 | #19 | 12-24 | 묶음마다 ELK, 작업 스레드, 화살표 키 | [스펙](../specs/canvas-layout.md), [결정](../decisions/canvas-layout.md) |
 | 화면의 DDL | #20 | 12-24 | 가져오기, 내보내기, 관문 M2 | [스펙과 결정](../specs/ddl-screen.md) |
-| F13 사전 화면 | | | 사전 탭, 이름 채우기, 준수 검사 | [스펙과 결정](../specs/dictionary-ui.md) |
+| F13 사전 화면 | #21 | 12-24 | 사전 탭, 이름 채우기, 준수 검사 | [스펙과 결정](../specs/dictionary-ui.md) |
+| F14 모델 비교 | | | `erdmaker diff`, Git의 버전 읽기 | [스펙과 결정](../specs/model-diff.md) |
 
 캔버스 모양 뒤로는 분석과 계획 문서를 따로 만들지 않았다. 스펙과 결정 기록만 있다.
 
@@ -61,4 +62,4 @@
 
 ## 5. 남은 차례
 
-F14 버전 비교와 변경안 받기 → F15 엑셀·DBML·Mermaid → F16 이미지와 HTML 뷰어 → 릴리스. 범위는 [백로그](../stage1-backlog.md)다.
+F14의 화면(버전 비교와 변경안 받기) → F15 엑셀·DBML·Mermaid → F16 이미지와 HTML 뷰어 → 릴리스. 범위는 [백로그](../stage1-backlog.md)다.

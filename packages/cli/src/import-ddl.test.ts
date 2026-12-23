@@ -33,7 +33,7 @@ const GOLDEN_DIR = join(REPO_DIR, 'packages/core/src/ddl/golden');
 const IMPORT_USAGE =
   'Usage: erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]';
 const COMMANDS_USAGE =
-  'Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql> | erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]';
+  'Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql> | erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas] | erdmaker diff <a> [<b>]';
 const NO_TABLES =
   'no table was imported: the input has no CREATE TABLE statement the import could read [no-tables]';
 const NOT_READ =

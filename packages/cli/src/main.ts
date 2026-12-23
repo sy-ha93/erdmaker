@@ -6,6 +6,7 @@ import {
   type DdlIssue,
   type DdlProjectResult,
   ddlDialects,
+  diffProjects,
   exportDdlProject,
   type FileSystemAdapter,
   importDdl,
@@ -14,12 +15,15 @@ import {
   type NamingProjectResult,
   type NamingReport,
   type NamingViolation,
+  type ProjectDiff,
   type ProjectResult,
   slugify,
   validateProject,
   writeModel,
 } from '@erdmaker/core';
 import { createNodeFileSystem } from '@erdmaker/core/node';
+import { diffLines } from './diff-text.js';
+import { openGitVersion } from './git.js';
 
 /** Where the command writes, one line per call. */
 export interface Output {
@@ -33,9 +37,11 @@ const EXPORT_USAGE =
 /** The usage of `import ddl` (F07 FR-13). */
 const IMPORT_USAGE =
   'Usage: erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]';
+/** The usage of `diff` (F14). */
+const DIFF_USAGE = 'Usage: erdmaker diff <a> [<b>]';
 const withoutUsage = (line: string) => line.slice('Usage: '.length);
 /** The usage without a command, or with one it does not know (F07 FR-13). */
-const USAGE = `Usage: erdmaker <validate|check-naming> <dir> | ${withoutUsage(EXPORT_USAGE)} | ${withoutUsage(IMPORT_USAGE)}`;
+const USAGE = `Usage: erdmaker <validate|check-naming> <dir> | ${withoutUsage(EXPORT_USAGE)} | ${withoutUsage(IMPORT_USAGE)} | ${withoutUsage(DIFF_USAGE)}`;
 const COMMAND_USAGE = {
   validate: 'Usage: erdmaker validate <dir>',
   'check-naming': 'Usage: erdmaker check-naming <dir>',
@@ -508,6 +514,102 @@ async function importDdlMain(
   return 0;
 }
 
+/** A side of `diff`: a folder, or a version Git has of the other side's folder. */
+type DiffArg =
+  | { kind: 'folder'; dir: string }
+  | { kind: 'git'; ref: string }
+  | { kind: 'problem'; line: string };
+
+/** A folder that is there wins over a version of that name. */
+async function diffArg(arg: string): Promise<DiffArg> {
+  try {
+    if ((await stat(arg)).isDirectory()) return { kind: 'folder', dir: arg };
+  } catch (error) {
+    const code = codeOf(error);
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+      return {
+        kind: 'problem',
+        line: `Cannot read ${arg}: ${describeError(error)}`,
+      };
+    }
+  }
+  return { kind: 'git', ref: arg };
+}
+
+/**
+ * `erdmaker diff <a> [<b>]` (F14): what changed from `a` to `b`, each a folder
+ * or a version Git has (`main`, `HEAD~1`, a tag); without `b`, the current
+ * folder. A version is read of the other side's folder. The summary and the
+ * details go to stdout and the exit code is 0, with differences or without;
+ * 1 when a file of a side cannot be read into a model; 2 when it could not
+ * run. Nothing is written, Git's files included.
+ */
+async function diffMain(
+  args: readonly string[],
+  output: Output,
+  open: (dir: string) => FileSystemAdapter,
+): Promise<number> {
+  const err = (line: string) => output.err(oneLine(line));
+  if (
+    args.length < 1 ||
+    args.length > 2 ||
+    args.some((arg) => arg === '' || arg.startsWith('-'))
+  ) {
+    err(DIFF_USAGE);
+    return 2;
+  }
+  const names = [args[0]!, args[1] ?? '.'] as const;
+  const sides = [await diffArg(names[0]), await diffArg(names[1])] as const;
+  const folder =
+    sides[1].kind === 'folder'
+      ? sides[1].dir
+      : sides[0].kind === 'folder'
+        ? sides[0].dir
+        : '.';
+  let project: ProjectDiff;
+  try {
+    const adapters: FileSystemAdapter[] = [];
+    for (const side of sides) {
+      if (side.kind === 'problem') {
+        err(side.line);
+        return 2;
+      }
+      if (side.kind === 'folder') adapters.push(open(side.dir));
+      else {
+        const version = await openGitVersion(folder, side.ref);
+        if ('problem' in version) {
+          err(version.problem);
+          return 2;
+        }
+        adapters.push(version.fs);
+      }
+    }
+    project = await diffProjects(
+      { fs: adapters[0]!, dir: '' },
+      { fs: adapters[1]!, dir: '' },
+    );
+  } catch (error) {
+    err(`Cannot compare ${names[0]} and ${names[1]}: ${describeError(error)}`);
+    return 2;
+  }
+  if (project.found.before + project.found.after === 0) {
+    err(`No model found in ${names[0]} or ${names[1]}`);
+    return 2;
+  }
+  const errors = [
+    ...project.issues.before.map((issue) => `${names[0]}: ${issueLine(issue)}`),
+    ...project.issues.after.map((issue) => `${names[1]}: ${issueLine(issue)}`),
+  ];
+  if (errors.length > 0) {
+    for (const line of errors) err(line);
+    err('');
+    err(`${errors.length} error(s)`);
+    return 1;
+  }
+  for (const line of diffLines(project)) output.out(oneLine(line));
+  return 0;
+}
+
 /**
  * Writes the lines of the project issues and of each model's issues, in
  * that order, and returns the number of errors among them.
@@ -532,7 +634,8 @@ function reportIssues(
  * `erdmaker validate <dir>` and `erdmaker check-naming <dir>`: check the
  * models in `dir`, a model folder or a project folder (spec FR-11, F05
  * FR-08); `erdmaker export ddl` is `exportDdlMain` (F06 FR-11) and
- * `erdmaker import ddl` is `importDdlMain` (F07 FR-13). Returns the exit code: 0 when no model has an error (warnings
+ * `erdmaker import ddl` is `importDdlMain` (F07 FR-13), `erdmaker diff` is
+ * `diffMain` (F14). Returns the exit code: 0 when no model has an error (warnings
  * and naming violations do not count), 1 when a model has an error, 2 when
  * the check could not run: a usage error (no or unknown command, a wrong
  * number of arguments), `dir` not a folder, no model found, or a failure
@@ -559,6 +662,7 @@ export async function main(
   }
   if (command === 'export') return exportDdlMain(args.slice(1), output, open);
   if (command === 'import') return importDdlMain(args.slice(1), output, open);
+  if (command === 'diff') return diffMain(args.slice(1), output, open);
   if (!isCommand(command)) {
     err(`Unknown command: ${command}. ${USAGE}`);
     return 2;
