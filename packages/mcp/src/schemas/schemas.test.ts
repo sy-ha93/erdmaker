@@ -112,6 +112,22 @@ const EDIT_TOOLS: ToolName[] = [
   'add_attribute',
   'create_relationship',
   'rename',
+  'update_entity',
+  'update_attribute',
+  'update_relationship',
+  'create_key',
+  'update_key',
+  'create_subject_area',
+  'update_subject_area',
+  'create_subtype',
+  'update_subtype',
+  'create_word',
+  'update_word',
+  'create_term',
+  'update_term',
+  'create_domain',
+  'update_domain',
+  'delete_object',
 ];
 
 const ID_FIELD = withoutDescriptions(COMMON_FILE.$defs.id);
@@ -121,7 +137,7 @@ const PAGE = (max: number, byDefault: number) => ({
 });
 
 describe('AC-03 코어만 부르는 것: 스키마 동기화 (FR-13의 4)', () => {
-  test('the thirteen tools of appendix A, in its order', () => {
+  test('the tools of appendix A, in its order', () => {
     expect(TOOL_NAMES).toEqual([
       'list_entities',
       'get_entity',
@@ -132,6 +148,22 @@ describe('AC-03 코어만 부르는 것: 스키마 동기화 (FR-13의 4)', () =
       'add_attribute',
       'create_relationship',
       'rename',
+      'update_entity',
+      'update_attribute',
+      'update_relationship',
+      'create_key',
+      'update_key',
+      'create_subject_area',
+      'update_subject_area',
+      'create_subtype',
+      'update_subtype',
+      'create_word',
+      'update_word',
+      'create_term',
+      'update_term',
+      'create_domain',
+      'update_domain',
+      'delete_object',
       'apply_changeset',
       'validate_model',
       'check_naming',
@@ -253,7 +285,7 @@ describe('AC-03 코어만 부르는 것: 스키마 동기화 (FR-13의 4)', () =
   });
 
   test.each(TOOL_NAMES)(
-    '%s: newChangeset, title and description on the four edit tools only',
+    '%s: newChangeset, title and description on the edit tools only',
     (tool) => {
       const names = Object.keys(schemaOf(tool).properties as Json);
       const edit = EDIT_TOOLS.includes(tool);
@@ -400,14 +432,17 @@ describe('AC-03 코어만 부르는 것: 스키마 동기화 (FR-13의 4)', () =
     });
   });
 
-  test('uniqueItems only on the two kinds fields of the server (plan 2.23)', () => {
-    const holders: string[] = [];
+  test('every uniqueItems list has typed items, which Ajv compares by hash (plan 2.23)', () => {
+    let holders = 0;
     for (const tool of TOOL_NAMES) {
       const walk = (value: unknown, path: string) => {
         if (Array.isArray(value)) {
           value.forEach((item, i) => walk(item, `${path}/${i}`));
         } else if (isObject(value)) {
-          if (value.uniqueItems !== undefined) holders.push(`${tool}${path}`);
+          if (value.uniqueItems !== undefined) {
+            holders += 1;
+            expect((value.items as Json).type, `${tool}${path}`).toBe('string');
+          }
           for (const [key, sub] of Object.entries(value)) {
             walk(sub, `${path}/${key}`);
           }
@@ -415,10 +450,93 @@ describe('AC-03 코어만 부르는 것: 스키마 동기화 (FR-13의 4)', () =
       };
       walk(schemaOf(tool), '');
     }
-    expect(holders).toEqual([
-      'search_model/properties/kinds',
-      'check_naming/properties/kinds',
-    ]);
+    expect(holders).toBeGreaterThan(20);
+  });
+
+  /** The tools that are one core command (appendix A.5), and the fields they add to it. */
+  const OF_COMMAND: readonly [
+    ToolName,
+    keyof typeof commandSchemas,
+    readonly string[],
+  ][] = [
+    ['update_entity', 'entity.update', []],
+    ['update_attribute', 'attribute.update', ['primaryKey', 'before']],
+    ['update_relationship', 'relationship.update', []],
+    ['create_key', 'key.create', []],
+    ['update_key', 'key.update', []],
+    ['create_subject_area', 'subjectArea.create', []],
+    [
+      'update_subject_area',
+      'subjectArea.update',
+      ['addEntities', 'removeEntities'],
+    ],
+    ['create_subtype', 'subtype.create', []],
+    ['update_subtype', 'subtype.update', ['addMembers', 'removeMembers']],
+    ['create_word', 'word.create', []],
+    ['update_word', 'word.update', []],
+    ['create_term', 'term.create', []],
+    ['update_term', 'term.update', []],
+    ['create_domain', 'domain.create', []],
+    ['update_domain', 'domain.update', []],
+  ];
+
+  test.each(OF_COMMAND)(
+    '%s without the envelope and its own fields is %s without type',
+    (tool, command, own) => {
+      const want = withoutDescriptions(
+        withoutFields(expand(commandSchemas[command]), ['type']),
+      ) as { properties: Json };
+      // The one difference: the names of `unset` are typed (plan 2.23).
+      const unset = want.properties.unset as { items: Json } | undefined;
+      if (unset !== undefined) unset.items.type = 'string';
+      expect(
+        withoutDescriptions(
+          withoutFields(schemaOf(tool), [...EDIT_ENVELOPE, ...own]),
+        ),
+      ).toStrictEqual(want);
+    },
+  );
+
+  test('every field of a set has an English description', () => {
+    for (const [tool] of OF_COMMAND) {
+      const set = (schemaOf(tool).properties as Json).set as Json | undefined;
+      for (const [name, field] of Object.entries(
+        (set?.properties ?? {}) as Json,
+      )) {
+        expect((field as Json).description, `${tool} set.${name}`).toMatch(
+          /^[\x20-\x7e]+$/,
+        );
+      }
+    }
+  });
+
+  test('delete_object (appendix A.5)', () => {
+    expect(
+      withoutDescriptions(
+        withoutFields(schemaOf('delete_object'), EDIT_ENVELOPE),
+      ),
+    ).toEqual({
+      type: 'object',
+      additionalProperties: false,
+      required: ['kind', 'id'],
+      properties: {
+        kind: {
+          enum: [
+            'entity',
+            'attribute',
+            'key',
+            'relationship',
+            'subjectArea',
+            'subtype',
+            'word',
+            'term',
+            'domain',
+          ],
+        },
+        id: ID_FIELD,
+        entity: ID_FIELD,
+      },
+    });
   });
 
   test('every field of every tool has an English description', () => {

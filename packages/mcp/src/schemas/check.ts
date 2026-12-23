@@ -5,7 +5,7 @@ import { TOOL_NAMES, toolInputSchemas, type ToolName } from './tools.js';
 let validators: ReadonlyMap<ToolName, ValidateFunction> | undefined;
 
 /**
- * The thirteen compiled checks, made on first use by one Ajv instance.
+ * The compiled checks, one a tool, made on first use by one Ajv instance.
  * `strict: false`: in strict mode Ajv writes notices about the core's
  * schemas to the console (FR-11).
  */

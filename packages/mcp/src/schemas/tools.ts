@@ -2,7 +2,7 @@ import { commandSchemas, ddlDialects } from '@erdmaker/core';
 import { COMMON_DEFS, deepFreeze } from './common.js';
 import { expandRefs } from './expand.js';
 
-/** The thirteen tools of appendix A, in its order. */
+/** The tools of appendix A, in its order. */
 export const TOOL_NAMES = Object.freeze([
   'list_entities',
   'get_entity',
@@ -13,6 +13,22 @@ export const TOOL_NAMES = Object.freeze([
   'add_attribute',
   'create_relationship',
   'rename',
+  'update_entity',
+  'update_attribute',
+  'update_relationship',
+  'create_key',
+  'update_key',
+  'create_subject_area',
+  'update_subject_area',
+  'create_subtype',
+  'update_subtype',
+  'create_word',
+  'update_word',
+  'create_term',
+  'update_term',
+  'create_domain',
+  'update_domain',
+  'delete_object',
   'apply_changeset',
   'validate_model',
   'check_naming',
@@ -83,7 +99,20 @@ const envelope = (changeset: string): Fields => ({
 const READ_CHANGESET =
   'A pending changeset to look through: the result is the model with its commands run in memory. The files stay as they are.';
 
-/** The envelope of the four edit tools (appendix A.0). */
+/** What `delete_object` deletes (appendix A.5), each by the core command `<kind>.delete`. */
+export const DELETE_KINDS = Object.freeze([
+  'entity',
+  'attribute',
+  'key',
+  'relationship',
+  'subjectArea',
+  'subtype',
+  'word',
+  'term',
+  'domain',
+] as const);
+
+/** The envelope of the edit tools (appendix A.0). */
 const EDIT_ENVELOPE: Fields = {
   ...envelope(
     'The pending changeset to add the change to. Leave it out to add to the changeset this session has open, or to start one.',
@@ -133,6 +162,37 @@ const tool = (properties: Fields, required: readonly string[] = []): Json => ({
   properties,
 });
 
+/** An update's `set`, each field in it with its text. */
+function setField(
+  type: string,
+  field: Json,
+  texts: Readonly<Record<string, string>>,
+): Json {
+  const properties: Fields = {};
+  for (const [name, sub] of Object.entries(field.properties as Fields)) {
+    // A stored type is `type` in an update and `dataType` in a create.
+    const text = texts[name === 'type' ? 'dataType' : name];
+    if (text === undefined) throw new Error(`No text for ${type} set.${name}`);
+    properties[name] = described(sub, text.replace('dataType', 'type'));
+  }
+  return {
+    ...described(
+      field,
+      'The fields to change, with their new values. Fields left out stay as they are; a list or ext is replaced whole.',
+    ),
+    properties,
+  };
+}
+
+/** An update's `unset`; typed items let Ajv check uniqueness by hashing. */
+const unsetField = (field: Json): Json => ({
+  ...described(
+    field,
+    'Names of optional fields to clear (a dot names one part of a field).',
+  ),
+  items: { type: 'string', ...(field.items as Json) },
+});
+
 /**
  * A command's schema with every `$ref` expanded, without `type` and the
  * fields `drop` names (in `properties` and `required`), and with the
@@ -148,6 +208,14 @@ function fromCommand(
   const properties: Fields = {};
   for (const [name, field] of Object.entries(schema.properties as Fields)) {
     if (gone.has(name)) continue;
+    if (name === 'set') {
+      properties.set = setField(type, field, texts);
+      continue;
+    }
+    if (name === 'unset') {
+      properties.unset = unsetField(field);
+      continue;
+    }
     const text = texts[name];
     if (text === undefined) throw new Error(`No text for ${type} ${name}`);
     properties[name] = described(field, text);
@@ -158,6 +226,17 @@ function fromCommand(
     properties,
   };
 }
+
+/** One field of a command's schema, expanded, with the server's text. */
+const commandField = (
+  type: keyof typeof commandSchemas,
+  field: string,
+  text: string,
+): Json =>
+  described(
+    ((expandRefs(commandSchemas[type]) as Json).properties as Fields)[field],
+    text,
+  );
 
 /** `schema` with `more` after its own fields. */
 const withFields = (schema: Json, more: Fields): Json => ({
@@ -221,6 +300,102 @@ const RELATIONSHIP_TEXTS: Readonly<Record<string, string>> = {
   rolenames:
     'Rolenames by parent attribute id: the name the migrated attribute takes in the child.',
 };
+
+const RELATIONSHIP_UPDATE_TEXTS: Readonly<Record<string, string>> = {
+  ...RELATIONSHIP_TEXTS,
+  id: 'Id of the relationship to change.',
+  clearRolenames:
+    'Parent attribute ids whose migrated attributes lose their rolename.',
+  resync:
+    'true to migrate the parent key to the child again, to repair a child that no longer matches.',
+};
+
+const KEY_TEXTS: Readonly<Record<string, string>> = {
+  entity: 'Id of the entity that has the key.',
+  kind: 'primary, alternate (unique) or inversion (a plain index).',
+  attributes: 'Attribute ids of the key, in order.',
+  id: 'Key id. Made by the core when left out; never changes afterwards.',
+  name: 'Logical name of the key.',
+  scope: 'both (the default), logical or physical.',
+  physical: 'Physical side: the constraint or index name.',
+  ext: 'Free-form data kept as it is.',
+  before: 'Id of the key to put the new one before. Left out: last.',
+};
+
+const AREA_TEXTS: Readonly<Record<string, string>> = {
+  name: 'Name of the subject area (a tab of the diagram).',
+  id: 'Subject area id. Made from the name when left out; never changes afterwards.',
+  definition: 'What the subject area covers.',
+  group: 'Id of an area group of the model (see get_subject_area).',
+  order: 'Place among the subject areas.',
+  entities: 'Ids of the entities to put in it.',
+  ext: 'Free-form data kept as it is.',
+};
+
+const SUBTYPE_TEXTS: Readonly<Record<string, string>> = {
+  supertype: 'Id of the supertype entity.',
+  members:
+    'The subtype entities. The primary key of the supertype migrates to each.',
+  id: 'Subtype id. Made by the core when left out; never changes afterwards.',
+  discriminator:
+    'Id of the supertype attribute that says which subtype a row is.',
+  completeness: 'Whether every supertype row is in some subtype.',
+  exclusivity: 'Whether a supertype row can be in more than one subtype.',
+  definition: 'What the subtyping is.',
+  scope: 'both (the default), logical or physical.',
+  ext: 'Free-form data kept as it is.',
+};
+
+const FILE_TEXT =
+  'Dictionary file of the model to put it in. Left out: chosen by the core.';
+
+const WORD_TEXTS: Readonly<Record<string, string>> = {
+  name: 'The standard word.',
+  id: 'Word id. Made by the core when left out; never changes afterwards.',
+  englishName: 'The word in English.',
+  abbreviation: 'The abbreviation physical names use.',
+  definition: 'What the word means.',
+  classifier: 'true for a class word that ends a term (number, amount, date).',
+  synonyms: 'Other words with the same meaning.',
+  forbiddenWords: 'Words not to use in its place.',
+  ext: 'Free-form data kept as it is.',
+  file: FILE_TEXT,
+};
+
+const TERM_TEXTS: Readonly<Record<string, string>> = {
+  name: 'The standard term, such as an attribute name.',
+  id: 'Term id. Made by the core when left out; never changes afterwards.',
+  words: 'Ids of the words that make the term, in order.',
+  physicalName: 'The physical name of the term.',
+  domain: 'Id of the domain that gives the type.',
+  definition: 'What the term means.',
+  synonyms: 'Other names of the term.',
+  ext: 'Free-form data kept as it is.',
+  file: FILE_TEXT,
+};
+
+const DOMAIN_TEXTS: Readonly<Record<string, string>> = {
+  name: 'Name of the domain.',
+  dataType:
+    'DBMS-neutral logical type, such as { "base": "string", "length": 20 }.',
+  id: 'Domain id. Made by the core when left out; never changes afterwards.',
+  category: 'Category of the domain.',
+  physicalTypes: 'Types per DBMS written as they go into DDL.',
+  validValues: 'The values allowed, each with a meaning.',
+  default: 'Default value; { "expression": "..." } for an SQL expression.',
+  definition: 'What the domain is for.',
+  ext: 'Free-form data kept as it is.',
+  file: FILE_TEXT,
+};
+
+/** `texts` for an update: `id` names what to change. */
+const updating = (
+  texts: Readonly<Record<string, string>>,
+  what: string,
+): Readonly<Record<string, string>> => ({
+  ...texts,
+  id: `Id of the ${what} to change. The id itself does not change.`,
+});
 
 const PRIMARY_KEY: Json = {
   type: 'boolean',
@@ -335,6 +510,121 @@ function makeSchemas(): Record<ToolName, Json> {
           description:
             'The new physical name (table, column, index or foreign key constraint). Not for a subject area.',
         },
+        ...EDIT_ENVELOPE,
+      },
+      ['kind', 'id'],
+    ),
+    update_entity: withFields(
+      fromCommand('entity.update', [], updating(ENTITY_TEXTS, 'entity')),
+      EDIT_ENVELOPE,
+    ),
+    update_attribute: withFields(
+      fromCommand('attribute.update', [], {
+        ...updating(ATTRIBUTE_TEXTS, 'attribute'),
+        entity: 'Id of the entity that has the attribute.',
+      }),
+      {
+        primaryKey: {
+          type: 'boolean',
+          description:
+            'true to put the attribute in the primary key (last), false to take it out.',
+        },
+        before: idField(
+          'Id of the attribute of the same entity to move this one before.',
+        ),
+        ...EDIT_ENVELOPE,
+      },
+    ),
+    update_relationship: withFields(
+      fromCommand('relationship.update', [], RELATIONSHIP_UPDATE_TEXTS),
+      EDIT_ENVELOPE,
+    ),
+    create_key: withFields(
+      fromCommand('key.create', [], KEY_TEXTS),
+      EDIT_ENVELOPE,
+    ),
+    update_key: withFields(
+      fromCommand('key.update', [], updating(KEY_TEXTS, 'key')),
+      EDIT_ENVELOPE,
+    ),
+    create_subject_area: withFields(
+      fromCommand('subjectArea.create', [], AREA_TEXTS),
+      EDIT_ENVELOPE,
+    ),
+    update_subject_area: withFields(
+      fromCommand(
+        'subjectArea.update',
+        [],
+        updating(AREA_TEXTS, 'subject area'),
+      ),
+      {
+        addEntities: commandField(
+          'subjectArea.addEntities',
+          'entities',
+          'Ids of entities to put in the subject area.',
+        ),
+        removeEntities: commandField(
+          'subjectArea.removeEntities',
+          'entities',
+          'Ids of entities to take out of the subject area. They stay in the model.',
+        ),
+        ...EDIT_ENVELOPE,
+      },
+    ),
+    create_subtype: withFields(
+      fromCommand('subtype.create', [], SUBTYPE_TEXTS),
+      EDIT_ENVELOPE,
+    ),
+    update_subtype: withFields(
+      fromCommand('subtype.update', [], updating(SUBTYPE_TEXTS, 'subtype')),
+      {
+        addMembers: commandField(
+          'subtype.create',
+          'members',
+          'Entities to add as subtypes.',
+        ),
+        removeMembers: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 200,
+          items: idField('Member id.'),
+          description:
+            'Member ids (not entity ids; see subtypes in get_entity) to remove. The entities stay in the model.',
+        },
+        ...EDIT_ENVELOPE,
+      },
+    ),
+    create_word: withFields(
+      fromCommand('word.create', [], WORD_TEXTS),
+      EDIT_ENVELOPE,
+    ),
+    update_word: withFields(
+      fromCommand('word.update', [], updating(WORD_TEXTS, 'word')),
+      EDIT_ENVELOPE,
+    ),
+    create_term: withFields(
+      fromCommand('term.create', [], TERM_TEXTS),
+      EDIT_ENVELOPE,
+    ),
+    update_term: withFields(
+      fromCommand('term.update', [], updating(TERM_TEXTS, 'term')),
+      EDIT_ENVELOPE,
+    ),
+    create_domain: withFields(
+      fromCommand('domain.create', [], DOMAIN_TEXTS),
+      EDIT_ENVELOPE,
+    ),
+    update_domain: withFields(
+      fromCommand('domain.update', [], updating(DOMAIN_TEXTS, 'domain')),
+      EDIT_ENVELOPE,
+    ),
+    delete_object: tool(
+      {
+        kind: { enum: [...DELETE_KINDS], description: 'What to delete.' },
+        id: idField('Id of the object to delete.'),
+        entity: idField(
+          'Id of the entity that has the attribute or key. Only for an attribute or a key.',
+        ),
         ...EDIT_ENVELOPE,
       },
       ['kind', 'id'],

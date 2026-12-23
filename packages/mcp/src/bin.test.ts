@@ -30,7 +30,7 @@ const USAGE = 'Usage: erdmaker-mcp [<dir>] [--auto-apply]';
 /** The limit of every test that runs a child process. */
 const CHILD_MS = 30_000;
 
-/** The thirteen tools in the order of appendix A. */
+/** The tools in the order of appendix A. */
 const TOOLS = [
   'list_entities',
   'get_entity',
@@ -41,6 +41,22 @@ const TOOLS = [
   'add_attribute',
   'create_relationship',
   'rename',
+  'update_entity',
+  'update_attribute',
+  'update_relationship',
+  'create_key',
+  'update_key',
+  'create_subject_area',
+  'update_subject_area',
+  'create_subtype',
+  'update_subtype',
+  'create_word',
+  'update_word',
+  'create_term',
+  'update_term',
+  'create_domain',
+  'update_domain',
+  'delete_object',
   'apply_changeset',
   'validate_model',
   'check_naming',
@@ -324,7 +340,7 @@ describe('AC-13 erdmaker-mcp: stdio', { timeout: CHILD_MS }, () => {
     expect(result.capabilities).toEqual({ tools: { listChanged: false } });
   });
 
-  test('AC-13 tools/list: the thirteen tools, no $ref in any input schema', () => {
+  test('AC-13 tools/list: the twenty-nine tools, no $ref in any input schema', () => {
     const tools = (list.result as { tools: Json[] }).tools;
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS);
     expect(refs(tools.map((tool) => tool.inputSchema))).toBe(0);
@@ -397,7 +413,7 @@ describe('AC-13 erdmaker-mcp: 시작', { timeout: CHILD_MS }, () => {
     expect(ended.stderr).toBe(startLine(cwd.stdout.slice(0, -1)));
   });
 
-  test('AC-13 a folder with no model: it starts, lists 13 tools, validate_model is no-model', async () => {
+  test('AC-13 a folder with no model: it starts, lists 29 tools, validate_model is no-model', async () => {
     const dir = await folder();
     const session = start([dir]);
     await initialize(session);
@@ -406,7 +422,7 @@ describe('AC-13 erdmaker-mcp: 시작', { timeout: CHILD_MS }, () => {
     const ended = await session.end();
     expect(ended.code).toBe(0);
     expect(ended.stderr).toBe(startLine(dir));
-    expect((list.result as { tools: Json[] }).tools).toHaveLength(13);
+    expect((list.result as { tools: Json[] }).tools).toHaveLength(29);
     expect(checked).toEqual({
       isError: true,
       structuredContent: {
