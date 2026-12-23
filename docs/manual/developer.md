@@ -80,6 +80,17 @@ steps:
 
 ## 6. Git으로 함께 쓰기
 
+무엇이 바뀌었는지 모델 단위로 본다. Git은 읽기만 하고, 상자를 옮긴 것은 나오지 않는다.
+
+```bash
+cd ./mydb && erdmaker diff main        # main에서 지금 폴더로
+erdmaker diff main ./mydb              # 위와 같다
+erdmaker diff v1.0 main                # 두 버전
+erdmaker diff ./old ./new              # 폴더 둘(Git이 없어도 된다)
+```
+
+첫 줄이 요약(`Summary: 1 entity added, 1 attribute changed (1 type)`)이고 아래가 상세다. 차이가 있어도 종료 코드는 0이다.
+
 - 엔터티 하나가 파일 하나라 서로 다른 엔터티를 고치면 충돌이 나지 않는다.
 - 병합 뒤에는 꼭 `validate`를 돌린다. Git이 충돌 없이 합쳐도 모델이 깨질 수 있다(한쪽이 지운 키를 다른 쪽이 참조하는 경우).
 - 파일을 손으로 고쳐도 된다. YAML 주석은 다음 저장 때 사라지므로 설명은 `definition`이나 `note`에 적는다.

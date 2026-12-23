@@ -47,6 +47,16 @@ export type {
 } from './command/types.js';
 export { writeChanges } from './command/write-changes.js';
 export {
+  type DiffChange,
+  type DiffCount,
+  type DiffField,
+  type DiffItem,
+  type DiffKind,
+  diffModels,
+  type DiffPart,
+  type ModelDiff,
+} from './diff/diff.js';
+export {
   FileNotFoundError,
   type FileEntry,
   type FileSystemAdapter,
@@ -83,6 +93,12 @@ export type {
   ValidValue,
 } from './model/types.js';
 export { type DdlProjectResult, exportDdlProject } from './project/ddl.js';
+export {
+  diffProjects,
+  type DiffSide,
+  type ProjectDiff,
+  type ProjectDiffModel,
+} from './project/diff.js';
 export { findModels, type FoundModels } from './project/find.js';
 export {
   checkNamingProject,

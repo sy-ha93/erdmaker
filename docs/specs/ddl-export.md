@@ -400,7 +400,7 @@ interface DdlForeignKey {
 
   | 경우 | stderr |
   | --- | --- |
-  | 명령이 없다 | `Usage: erdmaker <validate\|check-naming> <dir> \| erdmaker export ddl <dir> --dialect <mysql\|postgresql> \| erdmaker import ddl <file> --dialect <mysql\|postgresql> --out <dir> [--no-subject-areas]`([F07 스펙](./ddl-import.md) FR-13이 `import ddl`과 함께 바꾼 줄이다) |
+  | 명령이 없다 | `Usage: erdmaker <validate\|check-naming> <dir> \| erdmaker export ddl <dir> --dialect <mysql\|postgresql> \| erdmaker import ddl <file> --dialect <mysql\|postgresql> --out <dir> [--no-subject-areas] \| erdmaker diff <a> [<b>]`([F07 스펙](./ddl-import.md) FR-13이 `import ddl`과 함께 바꾼 줄이다) |
   | 모르는 명령 | `Unknown command: <명령>. ` 뒤에 위의 줄 |
   | `export` 뒤가 없거나 `ddl`이 아니다. `<dir>`이 없거나 둘 이상이다. `--dialect`가 없거나 둘 이상이거나 값이 없다(`--dialect`가 마지막, `--dialect=`). `-`로 시작하는 다른 인자가 있다 | `Usage: erdmaker export ddl <dir> --dialect <mysql\|postgresql>` |
   | 모르는 방언 이름 | `Unknown dialect: <이름>. Usage: erdmaker export ddl <dir> --dialect <mysql\|postgresql>` |

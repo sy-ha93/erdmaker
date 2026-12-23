@@ -55,7 +55,7 @@ flowchart LR
 | 패키지 | 하는 일 | 들어오는 길 | 주된 의존성 |
 | --- | --- | --- | --- |
 | `packages/core` | 모델 읽기·쓰기, 검증, 명령과 실행 취소, 사전 조회와 준수 검사, DDL 내보내기·가져오기 | `@erdmaker/core`(브라우저·Node), `@erdmaker/core/node`(Node 어댑터) | Ajv, YAML 파서 |
-| `packages/cli` | `validate`, `check-naming`, `export ddl`, `import ddl` | 실행 파일 `erdmaker` | core |
+| `packages/cli` | `validate`, `check-naming`, `export ddl`, `import ddl`, `diff` | 실행 파일 `erdmaker` | core |
 | `packages/mcp` | 도구 29개의 stdio 서버, 변경안 파일, 브라우저용 도구 상자 | 실행 파일 `erdmaker-mcp`, `@erdmaker/mcp`, `@erdmaker/mcp/toolbox` | core, `@modelcontextprotocol/server` |
 | `packages/web` | 뷰어, 편집, 저장, AI 대화 | 브라우저 | core, mcp/toolbox, React, React Flow, zustand, elkjs, `@anthropic-ai/sdk` |
 
