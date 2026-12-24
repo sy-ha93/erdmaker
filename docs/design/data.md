@@ -137,7 +137,7 @@ erDiagram
 
 ## 6. 변경안 파일
 
-`<모델>/.erdmaker/changesets/<id>.json`. MCP 서버가 쓰고, 적용하면 지운다.
+`<모델>/.erdmaker/changesets/<id>.json`. MCP 서버가 쓴다. MCP로 적용하거나 화면에서 받거나 거절하면 지워진다.
 
 | 담는 것 | 이유 |
 | --- | --- |

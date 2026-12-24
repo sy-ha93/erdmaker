@@ -8,7 +8,9 @@ import {
   type ReadAccess,
 } from '../fs/open';
 import type { CreateResult } from './create';
+import type { GitVersions } from '../fs/git';
 import type { WatchKind } from '../fs/watch';
+import { shownModel } from '../view/compare';
 import {
   NOT_EDITABLE_MESSAGE,
   type ConflictChoice,
@@ -131,13 +133,40 @@ export interface AppActions {
    * draft whose target an outside change, an undo or MCP took away).
    */
   refuse(message: string): void;
+  /** Reads the repository's branches and tags (F14). */
+  readVersions(): Promise<void>;
+  /** Compares the open model with the version `ref`, called `name` (F14). */
+  compareWith(ref: string, name: string): Promise<void>;
+  /** Looks at the changeset files again (F14); quiet when nothing changed. */
+  refreshChangesets(): Promise<void>;
+  /**
+   * Runs the changeset as one edit and removes its file once the model is
+   * written (F14). `text` is what the person saw: another text is refused.
+   */
+  acceptChangeset(id: string, text: string): Promise<void>;
+  /** Removes the changeset's file, the text being the one seen (F14). */
+  rejectChangeset(id: string, text: string): Promise<void>;
 }
 
 /** The right panel's tabs (FR-15). */
 export type RightTab = 'attributes' | 'issues' | 'chat';
 
 /** The left panel's tabs (F13). */
-export type LeftTab = 'model' | 'dictionary';
+export type LeftTab = 'model' | 'dictionary' | 'changes';
+
+/**
+ * What the canvas compares (F14): the open model with an earlier version of
+ * it, or with what a changeset would make of it.
+ */
+export type Compare =
+  | { kind: 'version'; name: string; before: ReadonlyModel }
+  | { kind: 'changeset'; id: string };
+
+/** A changeset file as read. */
+export interface ChangesetFile {
+  id: string;
+  text: string;
+}
 
 /**
  * The dictionary's list and what stands in the canvas's place: an item by its
@@ -248,6 +277,16 @@ export interface AppState extends AppActions {
   ddl: 'export' | 'import' | null;
   /** The relationship whose rolenames the dialog asks for, or `null` (F11). */
   relating: Relating | null;
+  /** The comparison on the canvas, or `null` (F14); no edit is taken meanwhile. */
+  compare: Compare | null;
+  /** A version is being read for a comparison. */
+  comparing: boolean;
+  /** Why the last comparison could not be made, or `null`. */
+  compareError: string | null;
+  /** The versions to compare with: `null` not read yet, `none` no repository here. */
+  versions: GitVersions | 'none' | null;
+  /** The open model's changeset files, by id. */
+  changesets: readonly ChangesetFile[];
 
   /**
    * Asks for read permission on the remembered folder and opens it when
@@ -282,6 +321,10 @@ export interface AppState extends AppActions {
   /** Opens the rolename dialog (F11). */
   askRolenames(relating: Relating): void;
   closeRolenames(): void;
+  /** Shows on the canvas what a changeset changes (F14). */
+  previewChangeset(id: string): void;
+  /** Back to the model as it is. */
+  endCompare(): void;
   /** Opens the DDL dialog on a side, or closes it. */
   setDdl(ddl: 'export' | 'import' | null): void;
   /** Asks the canvas to fit the open tab (the top bar's "화면 맞춤"). */
@@ -396,9 +439,10 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
     /** Lets go of a selection the open tab no longer draws (FR-12 "선택"). */
     const keepSelection = () => {
       const state = get();
-      const selection = keptSelection(state.loaded?.model, state);
+      const model = shownModel(state);
+      const selection = keptSelection(model, state);
       if (selection !== state.selection) set({ selection });
-      const relationship = keptRelationship(state.loaded?.model, state);
+      const relationship = keptRelationship(model, state);
       if (relationship !== state.relationship) set({ relationship });
     };
 
@@ -453,6 +497,11 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       deleting: null,
       relating: null,
       ddl: null,
+      compare: null,
+      comparing: false,
+      compareError: null,
+      versions: null,
+      changesets: [],
 
       openFolder: actions.openFolder ?? nothing,
       openExample: actions.openExample ?? nothing,
@@ -477,6 +526,27 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
           set({ toast: null });
         }),
       refuse: actions.refuse ?? (() => undefined),
+      readVersions: actions.readVersions ?? nothing,
+      compareWith: actions.compareWith ?? nothing,
+      refreshChangesets: actions.refreshChangesets ?? nothing,
+      acceptChangeset: actions.acceptChangeset ?? nothing,
+      rejectChangeset: actions.rejectChangeset ?? nothing,
+
+      previewChangeset(id) {
+        set({
+          compare: { kind: 'changeset', id },
+          compareError: null,
+          newEntity: null,
+          dictionary: canvasShown(),
+        });
+        keepSelection();
+      },
+
+      endCompare() {
+        if (get().compare === null) return;
+        set({ compare: null });
+        keepSelection();
+      },
 
       async reopenRemembered() {
         const remembered = get().remembered;
@@ -549,7 +619,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
 
       revealEntity(entity, options) {
         const state = get();
-        const model = state.loaded?.model;
+        const model = shownModel(state);
         if (model === undefined) return;
         const next = reveal(model, state, entity, options);
         // Another entity chosen drops the new entity form unasked (F10 FR-09).
@@ -605,7 +675,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
 
       revealRelationship(id) {
         const state = get();
-        const model = state.loaded?.model;
+        const model = shownModel(state);
         if (model === undefined) return;
         const next = revealRelationship(model, state, id);
         // No tab draws it (an end is missing): its form alone.

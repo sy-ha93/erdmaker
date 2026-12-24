@@ -30,7 +30,7 @@
 | --- | --- |
 | [architecture.md](./design/architecture.md) | 원칙, 패키지, 층, 품질 관문, 보안, 한계 |
 | [data.md](./design/data.md) | 데이터가 놓이는 곳, 개체의 관계, 무결성, 브라우저의 기억 |
-| [processes.md](./design/processes.md) | 폴더 열기부터 병합까지 흐름 13개 |
+| [processes.md](./design/processes.md) | 폴더 열기부터 병합까지 흐름 14개 |
 | [api.md](./design/api.md) | 라이브러리, 명령, 명령줄, MCP, 시험용 길의 동작과 오류 |
 | [api-tables.md](./design/api-tables.md) | 명령 37종과 도구 29개의 필드. 코드에서 만든다 |
 | [implementation-history.md](./design/implementation-history.md) | 만든 차례, 방향을 바꾼 곳, 배운 것 |

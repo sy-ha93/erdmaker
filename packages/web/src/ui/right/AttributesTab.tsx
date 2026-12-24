@@ -18,10 +18,8 @@ export function AttributesTab() {
   const entity = model?.entities.find(
     (item) => item.data.id === chosen?.entity,
   )?.data;
-  const relationship = relationshipOf(
-    model,
-    useApp((state) => state.relationship),
-  );
+  const chosenRelationship = useApp((state) => state.relationship);
+  const relationship = relationshipOf(model, chosenRelationship);
   if (model !== undefined && relationship !== undefined) {
     return (
       <div className="entity-detail">
@@ -36,7 +34,10 @@ export function AttributesTab() {
   if (model === undefined || entity === undefined) {
     return (
       <p className="panel-empty" data-testid="entity-empty">
-        엔터티를 고르면 속성이 보인다
+        {chosen === null && chosenRelationship === null
+          ? '엔터티를 고르면 속성이 보인다'
+          : // Only the comparison draws what the model does not have (F14).
+            '지금 모델에 없는 것입니다. 바뀐 내용은 왼쪽 "변경 내역" 탭에 있습니다'}
       </p>
     );
   }

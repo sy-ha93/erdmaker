@@ -33,6 +33,7 @@ import {
   type ViewportPlan,
 } from '../../state/viewport';
 import { placeNodesCommand } from '../../view/edit-commands';
+import { comparisonOf, shownModel } from '../../view/compare';
 import { lineEnds, neighbors } from '../../view/focus';
 import { boxAt, LINE_REACH, lineAt } from '../../view/hit';
 import { buildView, type CanvasView } from '../../view/view';
@@ -45,6 +46,7 @@ import {
   type ConnectActions,
   type Connecting,
 } from './Connector';
+import { ComparisonContext } from './comparison';
 import { arrowStep, dropPlace, reuseEdges, withDrag, type Drag } from './drag';
 import { Legend } from './Legend';
 import { nodeTypes, type CanvasNode } from './nodes';
@@ -59,7 +61,7 @@ const NODE_DRAG_THRESHOLD = 4;
 
 /** The open tab's view, as `__erd.view()` gives it (FR-18). */
 function useCanvasView(): CanvasView {
-  const model = useApp((state) => state.loaded?.model);
+  const model = useApp(shownModel);
   const tab = useApp((state) => state.activeTab);
   const names = useApp((state) => state.names);
   const level = useApp((state) => state.level);
@@ -85,10 +87,13 @@ export function Canvas() {
       ? null
       : `${state.generation.folder}\u0000${state.model}\u0000${state.activeTab}`,
   );
+  const comparison = useApp(comparisonOf);
   if (key === null) return null;
   return (
     <ReactFlowProvider key={key}>
-      <Flow tabKey={key} viewports={viewports} />
+      <ComparisonContext value={comparison}>
+        <Flow tabKey={key} viewports={viewports} />
+      </ComparisonContext>
     </ReactFlowProvider>
   );
 }

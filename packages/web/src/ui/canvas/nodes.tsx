@@ -1,13 +1,16 @@
+import type { DiffChange } from '@erdmaker/core';
 import type { Node, NodeProps } from '@xyflow/react';
-import { memo, type CSSProperties } from 'react';
+import { memo, use, type CSSProperties } from 'react';
 import type { Names } from '../../state/memory';
 import { bodyHeight, keyMark } from '../../view/boxes';
+import { CHANGE_MARK, CHANGE_TEXT } from '../../view/compare';
 import { issueMarks } from '../../view/issue-target';
 import { violationCount } from '../../view/naming';
 import type { ViewNode } from '../../view/view';
 import { headTextColor } from '../theme';
 import { useApp } from '../store-context';
 import { Connector } from './Connector';
+import { ComparisonContext } from './comparison';
 import { useTier } from './tier';
 
 /** What a canvas node carries: the view's node and the names it was built with. */
@@ -28,6 +31,9 @@ const useIssueText = (id: string) =>
       ? undefined
       : issueMarks(state.loaded).entities.get(id)?.text,
   );
+
+/** How the entity differs in the comparison on screen (F14), if one is and it does. */
+const useEntityMark = (id: string) => use(ComparisonContext)?.entities.get(id);
 
 /** The mark of a box with issues (F11): `!` in the severity's badge colors, the counts its title. */
 function IssueBadge({ entity }: { entity: string }) {
@@ -83,6 +89,7 @@ export const EntityNode = memo(function EntityNode({
   const { node } = data;
   const tier = useTier();
   const selected = useSelected(node.id);
+  const mark = useEntityMark(node.id);
   const pkRows = node.rows.filter((row) => row.key.startsWith('PK')).length;
   const style =
     node.color === undefined
@@ -97,11 +104,20 @@ export const EntityNode = memo(function EntityNode({
       data-testid={`node-${node.id}`}
       data-selected={selected}
       data-dragging={dragging === true ? 'true' : undefined}
+      data-change={mark?.change}
       style={style}
     >
       <div className="entity-head" title={node.title}>
         {tier === 'box' ? null : (
           <>
+            {mark !== undefined && (
+              <span
+                className={`change-mark ${mark.change}`}
+                data-testid={`node-${node.id}-change`}
+              >
+                {CHANGE_MARK[mark.change]} {CHANGE_TEXT[mark.change]}
+              </span>
+            )}
             <span className="entity-title">{node.title}</span>
             {node.schema !== undefined && (
               <span className="entity-schema">{node.schema}</span>
@@ -115,7 +131,12 @@ export const EntityNode = memo(function EntityNode({
         (tier === 'full' ? (
           <div className="entity-rows">
             {node.rows.slice(0, pkRows).map((row) => (
-              <Row key={row.id} entity={node.id} row={row} />
+              <Row
+                key={row.id}
+                entity={node.id}
+                row={row}
+                change={mark?.attributes.get(row.id)}
+              />
             ))}
             <div
               className={
@@ -123,7 +144,12 @@ export const EntityNode = memo(function EntityNode({
               }
             />
             {node.rows.slice(pkRows).map((row) => (
-              <Row key={row.id} entity={node.id} row={row} />
+              <Row
+                key={row.id}
+                entity={node.id}
+                row={row}
+                change={mark?.attributes.get(row.id)}
+              />
             ))}
           </div>
         ) : (
@@ -145,16 +171,25 @@ export const EntityNode = memo(function EntityNode({
 function Row({
   entity,
   row,
+  change,
 }: {
   entity: string;
   row: ViewNode['rows'][number];
+  /** How it differs in the comparison (F14). */
+  change?: DiffChange;
 }) {
   const pk = row.key.startsWith('PK');
   return (
     <div
       className={pk ? 'entity-row-line pk' : 'entity-row-line'}
       data-testid={`node-${entity}-attr-${row.id}`}
+      data-change={change}
     >
+      {change !== undefined && (
+        <span className="entity-row-change" title={CHANGE_TEXT[change]}>
+          {CHANGE_MARK[change]}
+        </span>
+      )}
       <span className="entity-key">{keyMark(row.key)}</span>
       <span className="entity-name" title={row.name}>
         {row.name}
@@ -173,15 +208,21 @@ export const GhostNode = memo(function GhostNode({
   const { node, names } = data;
   const tier = useTier();
   const selected = useSelected(node.id);
+  const change = useEntityMark(node.id)?.change;
   return (
     <>
       <div
         className={names === 'physical' ? 'ghost-box mono' : 'ghost-box'}
         data-testid={`ghost-${node.id}`}
         data-selected={selected}
+        data-change={change}
         title={node.title}
       >
-        {tier === 'box' ? null : node.title}
+        {tier === 'box'
+          ? null
+          : change === undefined
+            ? node.title
+            : `${CHANGE_MARK[change]} ${node.title}`}
       </div>
       {selected && <Connector entity={node.id} />}
     </>

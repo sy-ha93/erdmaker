@@ -1,4 +1,5 @@
 import type { Notice } from '../state/notices';
+import { CompareBand } from './changes/CompareBand';
 import { CloseIcon } from './icons';
 import { useApp } from './store-context';
 
@@ -14,6 +15,7 @@ export function Notices() {
   const notices = useApp((state) => state.notices);
   return (
     <div className="notices" role="status">
+      <CompareBand />
       {notices.map((notice) => (
         <NoticeBand key={notice.kind} notice={notice} />
       ))}

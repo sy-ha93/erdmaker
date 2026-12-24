@@ -83,8 +83,15 @@ function valueText(value: DiffField['before'], field: string): string {
 const named = ({ id, name }: DiffPart) =>
   name === '' || name === id ? id : `${id} "${name}"`;
 
+/** Whether two lists hold the same items: then only their order differs. */
+const sameMembers = (a: DiffField['before'], b: DiffField['before']) =>
+  Array.isArray(a) &&
+  Array.isArray(b) &&
+  a.length === b.length &&
+  a.every((item) => b.includes(item));
+
 const fieldLine = ({ field, before, after }: DiffField) =>
-  field === 'attributes'
+  field === 'attributes' && sameMembers(before, after)
     ? 'attribute order changed'
     : `${field}: ${valueText(before, field)} -> ${valueText(after, field)}`;
 

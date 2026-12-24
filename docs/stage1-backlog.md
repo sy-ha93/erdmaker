@@ -331,4 +331,4 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 | F12 | 2026-12-24 | 2026-12-24 (PR #19) |           | 화면의 DDL 가져오기·내보내기(M2의 조건)는 `ddl-screen`으로 따로 한다 |
 | `ddl-screen` | 2026-12-24 | 2026-12-24 (PR #20) |           | 스펙과 결정은 `docs/specs/ddl-screen.md`. 이것으로 관문 M2의 기능이 갖춰진다 |
 | F13 | 2026-12-24 | 2026-12-24 (PR #21) |           | 스펙과 결정은 `docs/specs/dictionary-ui.md` |
-| F14 | 2026-12-24 |            |           | PR 둘로 나눈다: 모델 비교와 CLI(`docs/specs/model-diff.md`), 화면의 비교와 변경안 받기 |
+| F14 | 2026-12-24 | 2026-12-24 (PR #22, #23) |           | PR 둘로 나눈다: 모델 비교와 CLI(PR #22, `docs/specs/model-diff.md`), 화면의 비교와 변경안 받기(`docs/specs/changeset-review.md`) |
