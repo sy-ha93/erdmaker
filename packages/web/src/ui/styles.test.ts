@@ -65,6 +65,13 @@ describe('단계 5 리뷰 1회차: Design System의 글자, 초점, 간격', () 
       '.search-empty',
       '.scope-mark',
       '.form-id',
+      // The comparison (F14).
+      '.tab-count',
+      '.change-kind',
+      '.change-details',
+      '.changeset-meta',
+      '.change-mark',
+      '.entity-row-change',
     ]);
     const outside: string[] = [];
     for (const [selector, body] of rules) {

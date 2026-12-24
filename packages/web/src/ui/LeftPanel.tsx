@@ -1,5 +1,7 @@
 import { useMemo, type KeyboardEvent } from 'react';
 import type { LeftTab } from '../state/store';
+import { ChangesPane } from './changes/ChangesPane';
+import { useChangesets } from './changes/use-changesets';
 import { entityList, search, type Hit } from '../view/search';
 import { DictionaryList } from './dictionary/DictionaryList';
 import { EntityList, EntityRow } from './EntityList';
@@ -11,6 +13,7 @@ import { Tree } from './Tree';
 const TABS: { tab: LeftTab; label: string }[] = [
   { tab: 'model', label: '모델' },
   { tab: 'dictionary', label: '단어사전' },
+  { tab: 'changes', label: '변경 내역' },
 ];
 
 /**
@@ -20,10 +23,13 @@ const TABS: { tab: LeftTab; label: string }[] = [
 export function LeftPanel() {
   const leftTab = useApp((state) => state.leftTab);
   const setLeftTab = useApp((state) => state.setLeftTab);
+  const waiting = useChangesets();
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    const next = leftTab === 'model' ? 'dictionary' : 'model';
+    const at = TABS.findIndex(({ tab }) => tab === leftTab);
+    const step = event.key === 'ArrowRight' ? 1 : -1;
+    const next = TABS[(at + step + TABS.length) % TABS.length].tab;
     setLeftTab(next);
     event.currentTarget
       .querySelector<HTMLButtonElement>(`[data-testid="left-tab-${next}"]`)
@@ -51,6 +57,15 @@ export function LeftPanel() {
             onClick={() => setLeftTab(tab)}
           >
             {label}
+            {tab === 'changes' && waiting > 0 && (
+              <span
+                className="tab-count"
+                data-testid="changesets-count"
+                aria-label={`기다리는 변경안 ${waiting}개`}
+              >
+                {waiting}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -67,8 +82,10 @@ export function LeftPanel() {
             <SearchBox />
             <Entities />
           </>
-        ) : (
+        ) : leftTab === 'dictionary' ? (
           <DictionaryList />
+        ) : (
+          <ChangesPane />
         )}
       </div>
     </aside>

@@ -1,8 +1,9 @@
-import { createMemoryFileSystem } from '@erdmaker/core';
+import { createMemoryFileSystem, type FileSystemAdapter } from '@erdmaker/core';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import type { GitVersions } from '../fs/git';
 import type { WriteAccess } from '../fs/permission';
 import { StoreContext } from '../ui/store-context';
 import { fakeHandle, setUpController, type Harness } from './controller';
@@ -38,9 +39,22 @@ export async function openApp(
     name?: string;
     writeAccess?: WriteAccess;
     writeAnswer?: WriteAccess;
+    /** The folder's repository: its versions, and the files any of them has. */
+    git?: { versions: GitVersions; version: FileSystemAdapter };
   } = {},
 ): Promise<Harness> {
-  const h = setUpController({ hash: options.hash });
+  const { git } = options;
+  const h = setUpController({
+    hash: options.hash,
+    ...(git === undefined
+      ? {}
+      : {
+          files: {
+            gitVersions: () => Promise.resolve(git.versions),
+            gitVersion: () => Promise.resolve(git.version),
+          },
+        }),
+  });
   openedApps.push(h);
   const root = fakeHandle(options.name ?? 'shop');
   h.adapters.set(root, createMemoryFileSystem(files));

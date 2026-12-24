@@ -8,6 +8,12 @@ import {
   type Issue,
   type ReadonlyModel,
 } from '@erdmaker/core';
+import {
+  listChangesetIds,
+  readChangesetText,
+  removeChangeset,
+} from '@erdmaker/mcp/changeset';
+import { openGitVersion, readGitVersions, type GitVersions } from '../fs/git';
 import { createHandleFileSystem } from '../fs/handle-fs';
 import {
   copyExample,
@@ -79,6 +85,7 @@ import {
   clampPanelWidth,
   type AppState,
   type AppStore,
+  type ChangesetFile,
 } from './store';
 import {
   ALL_TAB,
@@ -90,6 +97,8 @@ import {
 } from './tabs';
 import { createModelFolder, type CreateResult } from './create';
 import { formatAddress, parseAddress, type Address } from './url';
+import { modelAt } from './versions';
+import { evaluateChangeset } from '../view/compare';
 
 /** How long a failed read waits before its one more try (FR-07). */
 export const RETRY_DELAY = 300;
@@ -128,6 +137,11 @@ export interface ControllerFiles {
     root: FileSystemDirectoryHandle,
     place?: WritePlace,
   ): Promise<WriteAccess>;
+  gitVersions(root: FileSystemDirectoryHandle): Promise<GitVersions | null>;
+  gitVersion(
+    root: FileSystemDirectoryHandle,
+    ref: string,
+  ): Promise<FileSystemAdapter>;
 }
 
 const defaultFiles: ControllerFiles = {
@@ -145,6 +159,8 @@ const defaultFiles: ControllerFiles = {
   sameFolder,
   writePermission,
   askWritePermission,
+  gitVersions: readGitVersions,
+  gitVersion: openGitVersion,
 };
 
 /** What the controller reads and writes of the address bar (FR-09). */
@@ -391,6 +407,14 @@ function keepView(
   };
 }
 
+/** No comparison and no changeset known: another model's are not this one's (F14). */
+const NO_COMPARISON = {
+  compare: null,
+  comparing: false,
+  compareError: null,
+  changesets: [],
+} satisfies Partial<AppState>;
+
 /** The state of an app with no folder's model in it (FR-08 "state를 지우고"). */
 const clearedModel = (): Partial<AppState> => ({
   models: [],
@@ -418,6 +442,8 @@ const clearedModel = (): Partial<AppState> => ({
   notices: [],
   watch: 'off',
   folderLost: false,
+  ...NO_COMPARISON,
+  versions: null,
 });
 
 /**
@@ -513,6 +539,17 @@ export function createController(deps: ControllerDeps): Controller {
       resolveUnsaved: (choice) => resolveUnsaved(choice),
       closeToast: () => editing.closeToast(),
       refuse: (message) => editing.refuse(message),
+      readVersions: settled(() => readVersions()),
+      compareWith: settled((ref: string, name: string) =>
+        compareWith(ref, name),
+      ),
+      refreshChangesets: () => refreshChangesets(),
+      acceptChangeset: settled((id: string, text: string) =>
+        acceptChangeset(id, text),
+      ),
+      rejectChangeset: settled((id: string, text: string) =>
+        rejectChangeset(id, text),
+      ),
     },
   });
 
@@ -535,6 +572,7 @@ export function createController(deps: ControllerDeps): Controller {
         !disposed &&
         state.status === 'ready' &&
         state.switching === null &&
+        state.compare === null &&
         !state.folderLost
       );
     },
@@ -1101,6 +1139,7 @@ export function createController(deps: ControllerDeps): Controller {
       newEntity: null,
       deleting: null,
       relating: null,
+      ...NO_COMPARISON,
       // Another model has other words; the tab and the kind stay.
       dictionary: { ...store.getState().dictionary, item: null },
       focus: null,
@@ -1379,6 +1418,166 @@ export function createController(deps: ControllerDeps): Controller {
       }),
     });
     dropModelLoaded();
+  }
+
+  async function readVersions(): Promise<void> {
+    const s = session;
+    if (s === null) return;
+    const held = gens.current();
+    try {
+      const versions = await track(held, () => files.gitVersions(s.root));
+      commit(held, () => store.setState({ versions: versions ?? 'none' }));
+    } catch (error) {
+      commit(held, () =>
+        store.setState({
+          versions: 'none',
+          compareError: `Git 저장소를 읽지 못했습니다: ${noticeReason(error)}`,
+        }),
+      );
+    }
+  }
+
+  // The comparison asked last: one that took longer to read is dropped.
+  let comparisonsAsked = 0;
+
+  async function compareWith(ref: string, name: string): Promise<void> {
+    const s = session;
+    const dir = store.getState().model;
+    if (s === null || dir === null) return;
+    const held = gens.current();
+    comparisonsAsked += 1;
+    const asked = comparisonsAsked;
+    const finish = (change: Partial<AppState>) => {
+      if (disposed || asked !== comparisonsAsked) return;
+      const current = commit(held, () =>
+        store.setState({ comparing: false, ...change }),
+      );
+      // Dropped for a switch, which may yet leave this model shown.
+      if (!current) store.setState({ comparing: false });
+    };
+    store.setState({ comparing: true, compareError: null });
+    try {
+      const before = await track(held, async () =>
+        modelAt(await files.gitVersion(s.root, ref), name, s.fs, dir),
+      );
+      finish({
+        compare: { kind: 'version', name, before },
+        newEntity: null,
+        dictionary: { ...store.getState().dictionary, item: null },
+      });
+    } catch (error) {
+      finish({ compareError: `비교하지 못했습니다: ${noticeReason(error)}` });
+    }
+  }
+
+  /**
+   * The changeset files of the open model, read again (F14). The watcher
+   * leaves `.erdmaker` out, as they are no part of the model, so the screen
+   * asks for this on its own; it is no work `whenIdle()` waits for.
+   */
+  async function refreshChangesets(): Promise<void> {
+    const s = session;
+    const dir = store.getState().model;
+    if (s === null || dir === null || store.getState().folderLost) return;
+    const held = gens.current();
+    const next: ChangesetFile[] = [];
+    try {
+      for (const id of await listChangesetIds(s.fs, dir)) {
+        const text = await readChangesetText(s.fs, dir, id);
+        if (text !== undefined) next.push({ id, text });
+      }
+    } catch {
+      // Being written, or the folder just went: the next look tells.
+      return;
+    }
+    commit(held, () => {
+      const { changesets, compare } = store.getState();
+      if (JSON.stringify(changesets) === JSON.stringify(next)) return;
+      store.setState({ changesets: next });
+      if (
+        compare?.kind === 'changeset' &&
+        !next.some(({ id }) => id === compare.id)
+      ) {
+        store.getState().endCompare();
+      }
+    });
+  }
+
+  /** Whether the changeset file still says what the person saw; else shows what it says now. */
+  async function asSeen(
+    s: Session,
+    held: Held,
+    dir: string,
+    id: string,
+    text: string,
+  ): Promise<boolean> {
+    const now = await readChangesetText(s.fs, dir, id);
+    check(held);
+    if (now === text) return true;
+    await refreshChangesets();
+    check(held);
+    editing.refuse('변경안이 그 사이에 바뀌었습니다. 다시 확인해 주세요');
+    return false;
+  }
+
+  async function acceptChangeset(id: string, text: string): Promise<void> {
+    const s = session;
+    const dir = store.getState().model;
+    if (s === null || dir === null) return;
+    const held = gens.current();
+    await track(held, async () => {
+      if (!(await asSeen(s, held, dir, id, text))) return;
+      const model = store.getState().loaded?.model;
+      if (model === undefined) return;
+      const run = evaluateChangeset(model, id, text);
+      if (!run.ok) {
+        editing.refuse(run.message);
+        return;
+      }
+      // Edits are not taken while comparing.
+      store.getState().endCompare();
+      const { commands } = run.changeset;
+      const result = await editing.run(
+        'execute',
+        { type: 'batch', commands },
+        'ui',
+      );
+      if (!result.ok) return;
+      while (editing.busy()) await editing.idle();
+      check(held);
+      // Not written (a failure, a conflict): the file stays until it is.
+      if (editing.pending() || editing.halted()) return;
+      // Added to while this ran: what was added must not go with the file.
+      if (!(await asSeen(s, held, dir, id, text))) return;
+      await removeChangeset(s.fs, dir, id);
+      await refreshChangesets();
+    });
+  }
+
+  async function rejectChangeset(id: string, text: string): Promise<void> {
+    const s = session;
+    const dir = store.getState().model;
+    if (s === null || dir === null) return;
+    const held = gens.current();
+    await track(held, async () => {
+      if (store.getState().edit.permission !== 'granted') {
+        // The first thing after the click: it needs the click's activation.
+        const access = await files.askWritePermission(s.root, s.place);
+        check(held);
+        editing.setPermission(access);
+        if (access !== 'granted') {
+          store.setState({
+            notices: showNotice(store.getState().notices, {
+              kind: 'permission',
+            }),
+          });
+          return;
+        }
+      }
+      if (!(await asSeen(s, held, dir, id, text))) return;
+      await removeChangeset(s.fs, dir, id);
+      await refreshChangesets();
+    });
   }
 
   async function openFolder(): Promise<void> {

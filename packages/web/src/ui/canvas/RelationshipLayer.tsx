@@ -1,6 +1,8 @@
+import type { DiffChange } from '@erdmaker/core';
 import { useViewportStore, ViewportPortal } from '@xyflow/react';
 import { memo, useMemo } from 'react';
 import type { Tier } from '../../state/viewport';
+import { CHANGE_MARK, comparisonOf } from '../../view/compare';
 import { nearLine } from '../../view/focus';
 import { lineMiddle } from '../../view/hit';
 import { issueMarks } from '../../view/issue-target';
@@ -60,6 +62,7 @@ const Line = memo(function Line({
   highlighted,
   dimmed,
   issue,
+  change,
 }: {
   edge: ViewEdge;
   tier: Tier;
@@ -67,16 +70,26 @@ const Line = memo(function Line({
   dimmed: boolean;
   /** The worse kind of its issues (F11). */
   issue: 'error' | 'warning' | undefined;
+  /** How it differs in the comparison (F14). */
+  change: DiffChange | undefined;
 }) {
   const className = [
     'edge',
     ...(highlighted ? ['highlighted'] : dimmed ? ['dimmed'] : []),
     ...(issue === undefined ? [] : [`has-${issue}`]),
+    ...(change === undefined ? [] : [`is-${change}`]),
   ].join(' ');
   if (tier !== 'full') {
     return (
       <g data-testid={lineTestId(edge)} className={className}>
         <path d={polyline(edge.points)} />
+        {tier === 'head' && change !== undefined && (
+          <LineSign
+            at={lineMiddle(edge.points)}
+            text={CHANGE_MARK[change]}
+            testId="edge-change"
+          />
+        )}
       </g>
     );
   }
@@ -110,17 +123,35 @@ const Line = memo(function Line({
           {markers.count.text}
         </text>
       )}
-      {issue !== undefined && <IssueSign at={lineMiddle(edge.points)} />}
+      {change !== undefined ? (
+        <LineSign
+          at={lineMiddle(edge.points)}
+          text={CHANGE_MARK[change]}
+          testId="edge-change"
+        />
+      ) : (
+        issue !== undefined && (
+          <LineSign at={lineMiddle(edge.points)} text="!" testId="edge-issue" />
+        )
+      )}
     </g>
   );
 });
 
-/** `!` on a line with issues: not told by its color alone (F11). */
-const IssueSign = ({ at }: { at: Point }) => (
-  <g className="edge-issue" data-testid="edge-issue">
+/** `!` on a line with issues (F11), or how it changed (F14): not told by its color alone. */
+const LineSign = ({
+  at,
+  text,
+  testId,
+}: {
+  at: Point;
+  text: string;
+  testId: string;
+}) => (
+  <g className="edge-issue" data-testid={testId}>
     <circle cx={at.x} cy={at.y} r={8} />
     <text x={at.x} y={at.y} textAnchor="middle" dominantBaseline="central">
-      !
+      {text}
     </text>
   </g>
 );
@@ -147,6 +178,7 @@ export function RelationshipLayer({
   const issues = useApp((state) =>
     state.loaded === null ? null : issueMarks(state.loaded).relationships,
   );
+  const changes = useApp((state) => comparisonOf(state)?.relationships);
   const bounded = useMemo(
     () => edges.map((edge) => ({ edge, bounds: lineBounds(edge.points) })),
     [edges],
@@ -182,6 +214,7 @@ export function RelationshipLayer({
                 ? undefined
                 : issues?.get(edge.id)?.severity
             }
+            change={edge.kind === 'subtype' ? undefined : changes?.get(edge.id)}
           />
         ))}
       </svg>

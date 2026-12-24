@@ -2860,3 +2860,285 @@ textarea.input {
   font-weight: 600;
   text-align: center;
 }
+
+/* Comparing (F14): the band under the top bar, the left panel's changes tab,
+   and the marks on the canvas. A sign goes with every color. */
+.compare-band {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 8px;
+  background: var(--selected);
+}
+
+.compare-band strong {
+  font-weight: 600;
+}
+
+.compare-summary {
+  flex: 1;
+  min-width: 200px;
+}
+
+.compare-note {
+  color: var(--secondary-on-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.tab-count {
+  display: inline-block;
+  min-width: 14px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--destructive);
+  color: var(--white);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.changes-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.changes-pane .panel-section-title {
+  margin: 8px 4px 4px;
+}
+
+.changes-pane .panel-empty,
+.changes-branch,
+.changes-error {
+  margin: 4px;
+}
+
+.changes-error {
+  color: var(--danger-text);
+  overflow-wrap: anywhere;
+}
+
+.branch-name {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--secondary-on-muted);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.change-list,
+.change-details,
+.changeset-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+
+button.change-row {
+  cursor: pointer;
+}
+
+button.change-row:hover {
+  background: var(--hover);
+}
+
+button.change-row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.change-sign {
+  flex: none;
+  width: 10px;
+  font-weight: 700;
+}
+
+.change-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.change-row .change-name {
+  flex: 1;
+}
+
+.change-kind {
+  flex: none;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.change-row.added,
+.change-part.added {
+  color: var(--success-text);
+}
+
+.change-row.modified,
+.change-part.modified {
+  color: var(--warning-text);
+}
+
+.change-row.removed,
+.change-part.removed {
+  color: var(--danger-text);
+}
+
+.change-row.removed .change-name,
+.change-part.removed .change-name {
+  text-decoration: line-through;
+}
+
+.change-details {
+  padding-left: 18px;
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.change-details .change-details {
+  padding-left: 14px;
+}
+
+.changeset {
+  margin: 0 4px 8px;
+  padding: 8px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.changeset p {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.changeset-title {
+  font-weight: 600;
+}
+
+.changeset-meta {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.changeset .form-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+/* A changed box: a 3px edge in its color, and its kind in the head. */
+.entity-box[data-change],
+.ghost-box[data-change] {
+  outline: 3px solid var(--change);
+  outline-offset: -1px;
+}
+
+.change-mark.added,
+.entity-row-line[data-change='added'] .entity-row-change {
+  color: var(--success-text);
+}
+
+[data-change='added'] {
+  --change: var(--success-text);
+  --change-back: var(--success-back);
+}
+
+.change-mark.modified,
+.entity-row-line[data-change='modified'] .entity-row-change {
+  color: var(--warning-text);
+}
+
+[data-change='modified'] {
+  --change: var(--warning-text);
+  --change-back: var(--warning-back);
+}
+
+.change-mark.removed,
+.entity-row-line[data-change='removed'] .entity-row-change {
+  color: var(--danger-text);
+}
+
+[data-change='removed'] {
+  --change: var(--danger-text);
+  --change-back: var(--danger-back);
+}
+
+.change-mark {
+  flex: none;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--change-back);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 600;
+}
+
+.entity-row-line[data-change] {
+  position: relative;
+  background: var(--change-back);
+}
+
+/* In the 8px before the key's column: the row's texts stay where they were. */
+.entity-row-change {
+  position: absolute;
+  left: 1px;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 700;
+}
+
+.entity-box[data-change='removed'] .entity-title,
+.ghost-box[data-change='removed'],
+.entity-row-line[data-change='removed'] .entity-name {
+  text-decoration: line-through;
+}
+
+.relationships .edge.is-added path {
+  stroke: var(--success-text);
+}
+
+.relationships .edge.is-modified path {
+  stroke: var(--warning-text);
+}
+
+.relationships .edge.is-removed path {
+  stroke: var(--danger-text);
+}
+
+.edge.is-added .edge-issue circle {
+  fill: var(--success-text);
+}
+
+.edge.is-modified .edge-issue circle {
+  fill: var(--warning-text);
+}
+
+.edge.is-removed .edge-issue circle {
+  fill: var(--danger-text);
+}

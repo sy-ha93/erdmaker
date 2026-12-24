@@ -2,6 +2,7 @@ import type { Issue, ReadonlyModel } from '@erdmaker/core';
 import type { Controller } from './state/controller';
 import type { CommandLogEntry, EditResult, EditState } from './state/edit';
 import type { AppState } from './state/store';
+import { shownModel } from './view/compare';
 import { buildView, publicView } from './view/view';
 
 /** Appendix F's `state()`. */
@@ -124,7 +125,7 @@ export function summarize(state: AppState): ErdState {
 
 /** Appendix F's `view()`: the open tab's nodes and lines as `src/view/` computes them. */
 export function viewOf(state: AppState): ErdView {
-  const model = state.loaded?.model;
+  const model = shownModel(state);
   const tab = state.activeTab;
   if (model === undefined || tab === null) return { tab, nodes: [], edges: [] };
   return publicView(

@@ -193,6 +193,8 @@ export function setUpController(options: HarnessOptions = {}): Harness {
       };
     },
     sameFolder: (a, b) => Promise.resolve(a === b),
+    gitVersions: () => Promise.resolve(null),
+    gitVersion: () => Promise.reject(new Error('No repository')),
     ...options.files,
   };
 

@@ -29,6 +29,9 @@ const FILE_LAYER = 'fs/';
 /** The one file that implements `FileSystemAdapter` (AC-12). */
 const ADAPTER_FILE = 'fs/handle-fs.ts';
 
+/** The one file that reads a repository, and gives a version of it as an adapter that only reads (F14). */
+const GIT_READER = 'fs/git.ts';
+
 /**
  * The adapters that wrap the folder's adapter to record what passes (F10
  * FR-06·07): they hold no file API and pass every call on.
@@ -41,12 +44,15 @@ const MEMORY_COPY_IN = 'chat/workspace.ts';
 /** Packages for one place only: the MCP tools and the Claude SDK are the chat's, ELK the arranger's. */
 const ONLY_UNDER: Readonly<Record<string, string>> = {
   '@erdmaker/mcp/toolbox': '',
+  '@erdmaker/mcp/changeset': '',
+  'isomorphic-git': GIT_READER,
+  'buffer/': 'fs/buffer.ts',
   '@anthropic-ai/sdk': 'chat/claude.ts',
   'elkjs/lib/elk-api.js': 'layout/',
   'elkjs/lib/elk-worker.min.js?url': 'layout/',
 };
 
-/** The one file that may name the `.git` folder: the watcher leaves it out (FR-07). */
+/** The file, beside the reader, that may name the `.git` folder: the watcher leaves it out (FR-07). */
 const GIT_FOLDER_NAME_IN = 'fs/watch.ts';
 
 /** A path, relative to `src`, without its script extension. */
@@ -195,7 +201,7 @@ function importProblems(file: string, text: string): string[] {
   for (const specifier of specifiers(file, text)) {
     if (specifier === null) {
       problems.push(`${file}: import() of something other than a literal`);
-    } else if (isNodeBuiltin(specifier)) {
+    } else if (specifier !== 'buffer/' && isNodeBuiltin(specifier)) {
       problems.push(`${file}: ${specifier} is a Node module`);
     } else if (specifier.startsWith('/') || specifier.includes(':')) {
       problems.push(`${file}: ${specifier} is an absolute path or a URL`);
@@ -255,7 +261,10 @@ function gitProblems(file: string, text: string): string[] {
     if (/^git(?: [a-z-]+)*$/i.test(piece)) {
       problems.push(`${file}: the text ${JSON.stringify(piece)}`);
     } else if (/(?:^|\/)\.git(?:\/|$)/i.test(piece)) {
-      if (!(file === GIT_FOLDER_NAME_IN && piece === '.git')) {
+      if (
+        file !== GIT_READER &&
+        !(file === GIT_FOLDER_NAME_IN && piece === '.git')
+      ) {
         problems.push(`${file}: the path ${JSON.stringify(piece)}`);
       }
     }
@@ -350,6 +359,7 @@ function adapterProblems(file: string, text: string): string[] {
   const problems: string[] = [];
   if (
     file !== ADAPTER_FILE &&
+    file !== GIT_READER &&
     !WRAPPER_FILES.includes(file) &&
     (adapterObjects(file, text) > 0 || adapterTypings(file, text) > 0)
   ) {
@@ -431,7 +441,7 @@ describe('AC-26·AC-12 경계', () => {
     ).toEqual([]);
   });
 
-  test('no code runs Git or reads .git, and no Git package is a dependency', () => {
+  test('no code runs Git, only fs/git.ts reads .git, and isomorphic-git is the only Git package', () => {
     expect(
       productFiles().flatMap((file) => gitProblems(file, read(file))),
     ).toEqual([]);
@@ -443,7 +453,7 @@ describe('AC-26·AC-12 경계', () => {
       ...Object.keys(pkg.dependencies ?? {}),
       ...Object.keys(pkg.devDependencies ?? {}),
     ];
-    expect(names.filter(isGitPackage)).toEqual([]);
+    expect(names.filter(isGitPackage)).toEqual(['isomorphic-git']);
   });
 
   test('AC-12: createHandleFileSystem is the only file system adapter in src', () => {
@@ -605,10 +615,7 @@ describe('AC-26·AC-12 경계', () => {
       ],
       ["import '../test-setup';", '../test-setup is for tests only'],
       ["import { x } from './x.test';", './x.test is for tests only'],
-      [
-        "import git from 'isomorphic-git';",
-        'isomorphic-git; no Git in the app',
-      ],
+      ["import git from 'isomorphic-git';", 'isomorphic-git; only fs/git.ts'],
       [
         'const m = await import(name);',
         'import() of something other than a literal',

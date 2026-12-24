@@ -134,6 +134,22 @@ describe('erdmaker diff (F14)', () => {
     }
   });
 
+  test('a key: another attribute in it is no change of the order', async () => {
+    const other = join(base, 'keys');
+    await cp(SHOP, other, { recursive: true });
+    const path = join(other, 'entities/customer.yaml');
+    const text = await readFile(path, 'utf8');
+    await writeFile(
+      path,
+      text.replace(
+        'attributes:\n      - email',
+        'attributes:\n      - cust_nm',
+      ),
+    );
+    const { out } = await run(SHOP, other);
+    expect(out).toContain('      attributes: ["email"] -> ["cust_nm"]');
+  });
+
   test('a file that cannot be read: its line and 1', async () => {
     const broken = join(base, 'broken');
     await cp(SHOP, broken, { recursive: true });
