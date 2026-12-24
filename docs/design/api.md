@@ -1,6 +1,6 @@
 # API 설명서
 
-2026-12-23 기준. erdmaker에는 HTTP API가 없다. 바깥에서 부르는 길은 다섯이고, 이 문서는 각각이 무엇을 받고 무엇을 하며 어떻게 실패하는지 적는다.
+2026-12-24 기준. erdmaker에는 HTTP API가 없다. 바깥에서 부르는 길은 다섯이고, 이 문서는 각각이 무엇을 받고 무엇을 하며 어떻게 실패하는지 적는다.
 
 | 길 | 부르는 쪽 | 절 |
 | --- | --- | --- |
@@ -87,6 +87,15 @@ else console.error(result.code, result.message);
 | `exportDocs(model, { template, dialect, date })`, `docsTemplate()` | 엑셀 파일의 `bytes`(서식에 문제가 없을 때), `problems`, `counts`. 기본 서식 |
 | `exportDdlProject(fs, dir, dialect)` | 프로젝트의 모델마다 내보내기 |
 
+### 비교
+
+| 이름 | 하는 일 |
+| --- | --- |
+| `diffModels(before, after)` | ID로 짝지어 추가·삭제·변경의 `items`와 `counts`를 낸다. 배치는 견주지 않는다 |
+| `diffProjects` | 어댑터의 폴더 둘을 모델 `id`로 짝지어 비교한다. 읽지 못한 파일이 있으면 비교하지 않고 알린다 |
+
+규칙은 [model-diff 스펙](../specs/model-diff.md)이다.
+
 ## 2. 코어 명령의 동작
 
 모두 `{ "type": "…" }`인 JSON이다. 공통 규칙:
@@ -147,6 +156,7 @@ else console.error(result.code, result.message);
 | `erdmaker export dbml <dir> [--dialect <…>]` | DBML을 표준 출력에 쓴다 | 썼다 | 오류가 있어 쓰지 않았다 | 내보내지 못함 |
 | `erdmaker export mermaid <dir> [--names <logical\|physical>] [--dialect <…>]` | Mermaid를 표준 출력에 쓴다 | 썼다 | 검증 오류 | 내보내지 못함 |
 | `erdmaker import dbml <file> --out <dir> [--dialect <…>] [--no-subject-areas]` | DBML 파일에서 새 모델 폴더를 만든다 | 만들었다 | 오류가 있어 만들지 않았다 | 가져오지 못함 |
+| `erdmaker diff <a> [<b>]` | 폴더나 Git 버전 둘의 모델 차이를 낸다 | 비교했다(차이가 있어도) | 모델로 읽지 못한 파일이 있다 | 비교하지 못함 |
 
 문제는 표준 오류에 `파일:줄:칸: 문구 [규칙]` 한 줄씩 나온다. 인자의 자세한 규칙과 문구는 [CLAUDE.md의 "명령"](../../CLAUDE.md)에 있다.
 
@@ -234,4 +244,4 @@ AI 대화창만 바깥을 부른다.
 | Claude API | 공식 SDK로 Messages API를 스트리밍 | 사용자의 API 키 |
 | 호환 서버 | `<주소>/chat/completions` 스트리밍 | 있으면 키 |
 
-규칙은 [ai-chat 스펙](../specs/ai-chat.md)이다.
+규칙은 [ai-chat 스펙](../specs/ai-chat.md)이다. 내보낸 HTML 뷰어는 바깥을 부르지 않는다.

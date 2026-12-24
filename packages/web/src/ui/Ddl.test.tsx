@@ -279,3 +279,19 @@ test('guessDialect: a backtick or an engine is MySQL', () => {
   expect(guessDialect('CREATE TABLE a (b int) ENGINE = InnoDB')).toBe('mysql');
   expect(guessDialect(SQL)).toBe('postgresql');
 });
+
+describe('그림과 HTML 뷰어 (F16)', () => {
+  test('the picture starts from the screen, and says when there is nothing to draw', async () => {
+    const h = await openApp();
+    renderWith(h, <App store={h.store} />);
+    fireEvent.click(by('open-ddl'));
+    fireEvent.click(by('ddl-format-image'));
+    expect((by('image-tab') as HTMLSelectElement).value).toBe(
+      h.store.getState().activeTab,
+    );
+    expect(by('image-names-logical').getAttribute('aria-checked')).toBe('true');
+    expect(by('image-size').textContent).toMatch(/\d+ × \d+/);
+    fireEvent.click(by('ddl-format-html'));
+    expect(by('viewer-note').textContent).toContain('정의');
+  });
+});
