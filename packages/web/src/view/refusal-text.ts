@@ -363,6 +363,29 @@ const ISSUES: readonly Rule[] = [
     `supertype ${Q} has no attribute ${Q}`,
     (entity, id) => `슈퍼타입 "${entity}"에 없는 속성입니다: "${id}"`,
   ),
+  rule(
+    'model\\.yaml inside another model \\((.*)\\)',
+    (file) => `다른 모델의 안에 있는 model.yaml입니다 (${file})`,
+  ),
+  rule(
+    'YAML comments are not kept when erdmaker rewrites this file',
+    () => 'erdmaker가 이 파일을 다시 쓰면 YAML 주석이 없어집니다',
+  ),
+  rule(
+    'dictionaries entries must be relative paths',
+    () => '사전 폴더는 상대 경로로 적어야 합니다',
+  ),
+  rule(
+    'YAML (anchors|aliases) are not allowed',
+    (what) =>
+      `YAML의 ${what === 'anchors' ? '앵커(&)' : '별칭(*)'}는 쓸 수 없습니다`,
+  ),
+  rule(
+    'YAML tag (.*) is not allowed',
+    (tag) => `YAML 태그는 쓸 수 없습니다: ${tag}`,
+  ),
+  rule('Map keys must be scalars', () => 'YAML의 키는 글이나 수여야 합니다'),
+  rule('Map keys collide as "(.*)"', (key) => `YAML의 키가 겹칩니다: "${key}"`),
   rule(`unknown resolvedBy entity ${Q}`, (id) => `없는 엔터티입니다: "${id}"`),
   rule(`unknown area group ${Q}`, (id) => `없는 묶음입니다: "${id}"`),
   rule(
@@ -396,6 +419,11 @@ function first(rules: readonly Rule[], message: string): string | undefined {
   return undefined;
 }
 
+/** An issue's message in Korean, or `undefined` where no rule knows it. */
+export function brokenRuleText(message: string): string | undefined {
+  return first(ISSUES, message) ?? first(VALUES, message);
+}
+
 /** A value's problem, as the core says it where no rule knows it. */
 function valueText(message: string): string {
   return first(VALUES, message) ?? message;
@@ -419,7 +447,7 @@ export function refusalText(message: string): string {
   if (plain !== undefined) return `${plain}${tail}`;
   const issue = IN_FILE.exec(rest);
   if (issue !== null) {
-    const said = first(ISSUES, issue[2]!) ?? first(VALUES, issue[2]!);
+    const said = brokenRuleText(issue[2]!);
     if (said !== undefined) return `${said} (${issue[1]})${tail}`;
   }
   return message;

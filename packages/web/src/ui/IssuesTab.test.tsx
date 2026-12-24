@@ -62,27 +62,29 @@ describe('검증 탭', () => {
       'issue-row-2',
       'issue-row-3',
     ]);
-    expect([0, 1, 2, 3].map((n) => rowText(n)[2])).toEqual([
-      'message 2',
-      'message 4',
-      'message 1',
-      'message 3',
+    expect([0, 1, 2, 3].map((n) => rowText(n)[3])).toEqual([
+      ' — message 2',
+      ' — message 4',
+      ' — message 1',
+      ' — message 3',
     ]);
   });
 
-  test('a row: severity, <file>:<line>:<column>, the message as given, [<rule>]', async () => {
+  test('a row: severity, <file>:<line>:<column>, what it is with the core’s words, [<rule>]', async () => {
     await withIssues([issue(1, 'error', 7), issue(2, 'warning')]);
     expect(rowText(0)).toEqual([
       '오류',
       'entities/e1.yaml:7:3',
-      'message 1',
+      '형식의 규칙에 맞지 않습니다 — message 1',
+      ' — message 1',
       '[R01]',
     ]);
     // No place in the file: the file alone, as the CLI prints it.
     expect(rowText(1)).toEqual([
       '경고',
       'entities/e2.yaml',
-      'message 2',
+      '형식의 규칙에 맞지 않습니다 — message 2',
+      ' — message 2',
       '[R01]',
     ]);
     expect(screen.queryByTestId('issue-more')).toBeNull();

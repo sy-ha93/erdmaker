@@ -63,7 +63,9 @@ describe('DDL 내보내기 (ddl-screen)', () => {
     renderWith(h, <App store={h.store} />);
     fireEvent.click(by('open-ddl'));
     expect(by('ddl-refused')).toBeTruthy();
-    expect(by('ddl-issues').textContent).toContain('오류');
+    expect(by('ddl-issues').textContent).toContain(
+      '검증 오류가 있어 내보내지 않습니다',
+    );
     expect(screen.queryByTestId('ddl-download')).toBeNull();
   });
 });
@@ -296,7 +298,7 @@ describe('DBML·Mermaid·엑셀 (F15)', () => {
       expect(by('excel-template').textContent).toContain('bad.xlsx'),
     );
     fireEvent.click(by('ddl-download'));
-    expect(by('ddl-issues').textContent).toContain('not an .xlsx file');
+    expect(by('ddl-issues').textContent).toContain('.xlsx 파일이 아닙니다');
     expect(files).toHaveLength(2);
     give(new File([files[1]!.blob], 'own.xlsx'));
     await waitFor(() =>

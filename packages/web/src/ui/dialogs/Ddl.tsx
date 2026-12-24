@@ -21,6 +21,8 @@ import {
   type ReadText,
   type TextFormat,
 } from '../../view/ddl';
+import { problemText, templateText } from '../../view/issue-text';
+import { Segment } from '../Segment';
 import { useApp } from '../store-context';
 import { Modal } from './Modal';
 
@@ -76,43 +78,6 @@ export function DdlDialog() {
   return mode === 'export' && loaded ? <ExportDialog /> : <ImportDialog />;
 }
 
-function Segment<T extends string>({
-  label,
-  prefix,
-  choices,
-  value,
-  locked = false,
-  onChoose,
-}: {
-  label: string;
-  prefix: string;
-  choices: readonly { value: T; label: string }[];
-  value: T;
-  locked?: boolean;
-  onChoose(value: T): void;
-}) {
-  return (
-    <div className="radios segment" role="radiogroup" aria-label={label}>
-      {choices.map((choice) => (
-        <button
-          key={choice.value}
-          type="button"
-          role="radio"
-          className="radio"
-          aria-checked={choice.value === value}
-          aria-disabled={locked ? true : undefined}
-          data-testid={`${prefix}-${choice.value}`}
-          onClick={() => {
-            if (!locked) onChoose(choice.value);
-          }}
-        >
-          {choice.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Export or import; only with a model open are there both. */
 function Mode({ locked = false }: { locked?: boolean }) {
   const mode = useApp((state) => state.ddl);
@@ -134,13 +99,22 @@ function Mode({ locked = false }: { locked?: boolean }) {
   );
 }
 
-interface Problem {
+type Problem = Parameters<typeof problemText>[0] & {
   severity: 'error' | 'warning';
-  message: string;
   line?: number;
   column?: number;
   /** Absent for a DDL text's own problems. */
   file?: string;
+};
+
+function ProblemText({ problem }: { problem: Problem }) {
+  const { text, detail } = problemText(problem);
+  return (
+    <>
+      {text}
+      {detail !== undefined && <span lang="en"> — {detail}</span>}
+    </>
+  );
 }
 
 /** Errors first, each with its place. */
@@ -157,7 +131,7 @@ function Problems({ issues }: { issues: readonly Problem[] }) {
           <span className={`ddl-${issue.severity}`}>
             {issue.severity === 'error' ? '오류' : '경고'}
           </span>{' '}
-          {issue.message}{' '}
+          <ProblemText problem={issue} />{' '}
           <span className="ddl-place">
             {issue.file ??
               (issue.line === undefined
@@ -405,7 +379,9 @@ function ExcelExport({
     });
     setProblems(
       problems.map(({ sheet, cell, message }) =>
-        [sheet, cell, message].filter((part) => part !== undefined).join(' · '),
+        [sheet, cell, templateText(message)]
+          .filter((part) => part !== undefined)
+          .join(' · '),
       ),
     );
     if (bytes === undefined) {
