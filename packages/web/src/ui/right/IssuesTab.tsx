@@ -1,6 +1,7 @@
 import type { Issue } from '@erdmaker/core';
 import { useMemo } from 'react';
 import { issueTarget, type IssueTarget } from '../../view/issue-target';
+import { issueText } from '../../view/issue-text';
 import {
   ISSUE_LIMIT,
   issuePlace,
@@ -11,7 +12,8 @@ import { useApp } from '../store-context';
 import { NamingCheck } from './NamingCheck';
 
 /**
- * One issue: severity, place, the core's message (English) and rule (FR-15).
+ * One issue: severity, place, what it is and its rule (FR-15); the core's
+ * English follows where the Korean does not say all of it.
  * With `onGo`, a button that goes to what it is about (F11).
  */
 export function IssueLine({
@@ -23,12 +25,14 @@ export function IssueLine({
   testId?: string;
   onGo?: () => void;
 }) {
+  const { text, detail } = issueText(issue);
   const parts = (
     <>
       <span className="issue-severity">{severityText(issue)}</span>
       <span className="issue-place">{issuePlace(issue)}</span>
-      <span className="issue-message" lang="en">
-        {issue.message}
+      <span className="issue-message">
+        {text}
+        {detail !== undefined && <span lang="en"> — {detail}</span>}
       </span>
       <span className="issue-rule">[{issue.rule}]</span>
     </>

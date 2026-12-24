@@ -5,6 +5,7 @@ import {
   type DictionaryKind,
 } from '../../view/dictionary';
 import { canEdit } from '../right/editable';
+import { Segment } from '../Segment';
 import { useApp } from '../store-context';
 
 const KINDS: DictionaryKind[] = ['word', 'term', 'domain'];
@@ -28,23 +29,19 @@ export function DictionaryList() {
   const label = KIND_LABEL[kind];
   return (
     <div className="dictionary-list" data-testid="dictionary-list">
-      <div className="radios" role="radiogroup" aria-label="사전 종류">
-        {KINDS.map((each) => (
-          <button
-            key={each}
-            type="button"
-            role="radio"
-            className="radio"
-            aria-checked={each === kind}
-            data-testid={`dictionary-kind-${each}`}
-            onClick={() => {
-              if (each !== kind) open(each, null);
-            }}
-          >
-            {KIND_LABEL[each]}
-          </button>
-        ))}
-      </div>
+      <Segment
+        className="radios"
+        label="사전 종류"
+        prefix="dictionary-kind"
+        choices={KINDS.map((each) => ({
+          value: each,
+          label: KIND_LABEL[each],
+        }))}
+        value={kind}
+        onChoose={(each) => {
+          if (each !== kind) open(each, null);
+        }}
+      />
       <div className="search-box">
         <input
           className="search-input"

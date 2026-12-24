@@ -6,6 +6,7 @@ import { CodeIcon, FitIcon, FolderIcon, SearchIcon, TurnIcon } from './icons';
 import { currentModelLabel, modelLabel } from './labels';
 import { dropDrafts } from './right/drafts';
 import { canEdit } from './right/editable';
+import { Segment } from './Segment';
 import { modalOpen, typing } from './shortcuts';
 import { useApp } from './store-context';
 import { useWindowWidth } from './window-width';
@@ -200,45 +201,6 @@ const LEVELS: Choice<Level>[] = [
   { value: 'attribute', label: '속성' },
 ];
 
-/**
- * A row of radio buttons (P-06: `role="radio"` and `aria-checked`) drawn as
- * the Design System's segment.
- */
-function Radios<T extends string>({
-  label,
-  prefix,
-  choices,
-  value,
-  disabled,
-  onChoose,
-}: {
-  label: string;
-  prefix: string;
-  choices: Choice<T>[];
-  value: T;
-  disabled: boolean;
-  onChoose(value: T): void;
-}) {
-  return (
-    <div className="radios segment" role="radiogroup" aria-label={label}>
-      {choices.map((choice) => (
-        <button
-          key={choice.value}
-          type="button"
-          role="radio"
-          className="radio"
-          aria-checked={choice.value === value}
-          data-testid={`${prefix}-${choice.value}`}
-          disabled={disabled}
-          onClick={() => onChoose(choice.value)}
-        >
-          {choice.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** The open tab's names and level (decision 17). */
 function Display() {
   const names = useApp((state) => state.names);
@@ -248,7 +210,7 @@ function Display() {
   const setLevel = useApp((state) => state.setLevel);
   return (
     <>
-      <Radios
+      <Segment
         label="이름"
         prefix="names"
         choices={NAMES}
@@ -256,7 +218,7 @@ function Display() {
         disabled={noTab}
         onChoose={setNames}
       />
-      <Radios
+      <Segment
         label="표시 수준"
         prefix="level"
         choices={LEVELS}

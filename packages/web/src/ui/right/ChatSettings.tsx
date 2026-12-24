@@ -7,12 +7,13 @@ import {
   type Provider,
 } from '../../chat/settings';
 import { useChat } from '../chat-context';
+import { Segment } from '../Segment';
 import { Check } from './Check';
 import { focusNext } from './focus-next';
 
-const PROVIDERS: { provider: Provider; label: string }[] = [
-  { provider: 'claude', label: 'Claude API' },
-  { provider: 'compatible', label: '로컬·호환 서버' },
+const PROVIDERS: { value: Provider; label: string }[] = [
+  { value: 'claude', label: 'Claude API' },
+  { value: 'compatible', label: '로컬·호환 서버' },
 ];
 
 /** Whether the key of the server before would go to another one. */
@@ -90,24 +91,17 @@ export function ChatSettings() {
       noValidate
     >
       <h2 className="form-title">AI 연결</h2>
-      <div className="radios" role="radiogroup" aria-label="AI 제공자">
-        {PROVIDERS.map((item) => (
-          <button
-            key={item.provider}
-            type="button"
-            role="radio"
-            className="radio"
-            data-testid={`chat-provider-${item.provider}`}
-            aria-checked={provider === item.provider}
-            onClick={() => {
-              setSettings({ ...settings, provider: item.provider });
-              setTried(false);
-            }}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <Segment
+        className="radios"
+        label="AI 제공자"
+        prefix="chat-provider"
+        choices={PROVIDERS}
+        value={provider}
+        onChoose={(next) => {
+          setSettings({ ...settings, provider: next });
+          setTried(false);
+        }}
+      />
       <div className="form-fields" key={provider}>
         {provider === 'claude' ? (
           <>
