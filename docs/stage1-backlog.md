@@ -333,3 +333,4 @@ Git에서 읽기만 하는 기능(기준 버전과 비교)은 F14에 있다. 병
 | F13 | 2026-12-24 | 2026-12-24 (PR #21) |           | 스펙과 결정은 `docs/specs/dictionary-ui.md` |
 | F14 | 2026-12-24 | 2026-12-24 (PR #22, #23) |           | PR 둘로 나눈다: 모델 비교와 CLI(PR #22, `docs/specs/model-diff.md`), 화면의 비교와 변경안 받기(`docs/specs/changeset-review.md`) |
 | F15 | 2026-12-24 | 2026-12-24 (PR #24) |           | 스펙과 결정은 `docs/specs/export-docs.md`. 화면의 내보내기·가져오기도 같은 PR에 넣었다 |
+| F16 | 2026-12-24 | 2026-12-24 (PR #25) |           | 스펙과 결정은 `docs/specs/export-image-viewer.md`. PDF는 브라우저의 인쇄로 만든다. 1단계의 기능이 모두 끝났다 |

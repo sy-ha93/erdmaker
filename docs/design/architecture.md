@@ -1,6 +1,6 @@
 # 전체 설계서
 
-2026-12-23 기준(F12와 AI 대화까지). erdmaker가 무엇으로 이루어져 있고 왜 그렇게 나뉘었는지를 한 번에 읽는 문서다. 기능마다의 자세한 규칙은 `docs/specs/`에 있고, 여기서는 그 위치를 가리킨다.
+2026-12-24 기준(1단계의 F16까지). erdmaker가 무엇으로 이루어져 있고 왜 그렇게 나뉘었는지를 한 번에 읽는 문서다. 기능마다의 자세한 규칙은 `docs/specs/`에 있고, 여기서는 그 위치를 가리킨다.
 
 ## 1. 무엇을 만드는가
 
@@ -57,7 +57,7 @@ flowchart LR
 | `packages/core` | 모델 읽기·쓰기, 검증, 명령과 실행 취소, 사전 조회와 준수 검사, DDL·DBML 내보내기·가져오기, Mermaid, 엑셀 정의서 | `@erdmaker/core`(브라우저·Node), `@erdmaker/core/node`(Node 어댑터) | Ajv, YAML 파서, fflate |
 | `packages/cli` | `validate`, `check-naming`, `export`(ddl, dbml, mermaid, docs, template), `import`(ddl, dbml), `diff` | 실행 파일 `erdmaker` | core |
 | `packages/mcp` | 도구 29개의 stdio 서버, 변경안 파일, 브라우저용 도구 상자 | 실행 파일 `erdmaker-mcp`, `@erdmaker/mcp`, `@erdmaker/mcp/toolbox`, `@erdmaker/mcp/changeset` | core, `@modelcontextprotocol/server` |
-| `packages/web` | 뷰어, 편집, 저장, 비교와 변경안, AI 대화 | 브라우저 | core, mcp/toolbox, mcp/changeset, isomorphic-git, React, React Flow, zustand, elkjs, `@anthropic-ai/sdk` |
+| `packages/web` | 뷰어, 편집, 저장, 비교와 변경안, 그림과 HTML 뷰어 내보내기, AI 대화 | 브라우저 | core, mcp/toolbox, mcp/changeset, isomorphic-git, React, React Flow, zustand, elkjs, `@anthropic-ai/sdk` |
 
 의존 방향은 `core ← cli`, `core ← mcp ← web`이고 거꾸로 가지 않는다. 경계는 시험이 지킨다(`packages/mcp/src/boundary.test.ts`, `packages/web/src/boundary.test.ts`).
 
@@ -75,6 +75,8 @@ flowchart LR
 | `command/dictionary/` | 사전 명령, 분해, 이름 기준, 타입 풀기, 준수 검사 | [core-dictionary](../specs/core-dictionary.md) |
 | `ddl/` | 물리 모델 → DDL, 방언 인터페이스 | [ddl-export](../specs/ddl-export.md) |
 | `ddl-import/` | DDL 글 → 새 모델. 직접 만든 파서 | [ddl-import](../specs/ddl-import.md) |
+| `diff/` | 두 모델의 차이 | [model-diff](../specs/model-diff.md) |
+| `docs/`, `dbml/`, `mermaid/` | 엑셀 정의서와 서식, DBML, Mermaid | [export-docs](../specs/export-docs.md) |
 
 설계의 핵심 셋:
 
@@ -104,6 +106,7 @@ flowchart TB
 | `src/view/` | 모델과 설정을 받아 그릴 것과 명령을 돌려주는 순수 함수다. DOM을 모른다 |
 | `src/ui/` | 그리기와 입력. 모델을 직접 고치지 않는다 |
 | `src/layout/` | 자동 배치. 작업 스레드에서 돌고 화면은 자리만 받는다 |
+| `src/export/`, `src/viewer/` | 보기를 SVG로 쓰는 순수 함수와, 그것으로 그리는 단일 파일 뷰어. 뷰어는 따로 묶여 `viewer.js`가 된다([스펙](../specs/export-image-viewer.md)) |
 | `src/chat/` | 제공자 둘을 한 인터페이스로 감싸고, 제안을 메모리 사본에 쌓는다 |
 
 캔버스의 상자는 React Flow 노드(보이는 것만)이고, 관계선은 우리 SVG 층 하나다. 선 고르기는 좌표로 계산한다. 테이블 363개에서도 움직임이 한 프레임 안에 들게 하려는 선택이다(잰 값은 [CLAUDE.md](../../CLAUDE.md)의 "명령" 절).
@@ -133,13 +136,14 @@ flowchart TB
 - **모델 파일**: 사용자의 컴퓨터를 떠나지 않는다. 읽기 권한으로 열고 첫 편집 때 쓰기 권한을 청한다.
 - **AI 대화**: 대화와 모델의 이름·타입·정의가 사용자가 고른 LLM으로 간다. 데이터 행은 다루지 않는다.
 - **API 키**: 기본은 창을 닫으면 없어진다. 저장을 켜면 IndexedDB에 암호화 없이 남는다. 여러 사이트가 한 출처를 나눠 쓰는 곳에 배포하면 그 출처의 다른 페이지가 읽을 수 있다([결정 기록](../decisions/ai-chat.md)).
+- **내보낸 HTML 뷰어**: 모델의 정의까지 담긴 파일이다. 메모와 단어사전은 빼고, 파일은 바깥에 아무것도 청하지 않는다(CSP).
 - **MCP 서버**: 연 폴더 아래의 모델만 읽고 쓴다. 네트워크를 열지 않는다(stdio).
 - **어댑터**: 모델 폴더 안의 심볼릭 링크를 따라가지 않는다.
 
 ## 9. 알려진 한계
 
 - 폴더를 편집하려면 Chrome이나 Edge가 필요하다.
-- 이미지 내보내기는 아직 없다(F16).
+- PDF는 브라우저의 인쇄 창을 거친다. 그림과 뷰어는 화면에서만 만든다(명령줄에 없다).
 - 화면의 버전 비교는 `.git` 폴더가 있는 폴더를 열었을 때만 된다(워크트리와 서브모듈은 CLI로 한다).
 - 관계선이 상자 뒤로 지날 수 있다.
 - 모델 사이의 관계는 두지 않는다.

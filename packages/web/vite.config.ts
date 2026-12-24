@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { exampleJson } from './build/example.ts';
 import { writeServiceWorker } from './build/sw.ts';
+import { viewerProgram } from './build/viewer.ts';
 
 /** `format/v0/examples/shop`, read at every request and build, never copied (FR-04). */
 const EXAMPLE_DIR = resolve(
@@ -36,6 +37,30 @@ function example(): Plugin {
   };
 }
 
+/** Serves the exported viewer's program, `viewer.js`, in development and writes it into the build (F16). */
+function viewer(): Plugin {
+  const file = 'viewer.js';
+  return {
+    name: 'erdmaker-viewer',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (!request.url?.split('?')[0]?.endsWith(`/${file}`)) return next();
+        viewerProgram().then((program) => {
+          response.setHeader('content-type', 'text/javascript');
+          response.end(program);
+        }, next);
+      });
+    },
+    async generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: file,
+        source: await viewerProgram(),
+      });
+    },
+  };
+}
+
 /** Fills the built `sw.js` with the file list and the version once the build is written (FR-17). */
 function serviceWorker(): Plugin {
   let outDir = '';
@@ -56,7 +81,7 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   base: './',
-  plugins: [react(), example(), serviceWorker()],
+  plugins: [react(), example(), viewer(), serviceWorker()],
   server: { port: 4310, strictPort: true },
   preview: { port: 4311, strictPort: true },
   // One bundle on purpose (no code splitting): the service worker caches a fixed file list.

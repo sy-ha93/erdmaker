@@ -20,7 +20,9 @@ const isDialect = (name: string): name is Dialect =>
   name === 'postgresql' || name === 'mysql';
 
 /** What the dialog exports (F15); the first two it imports too. */
-export type Format = 'ddl' | 'dbml' | 'mermaid' | 'excel';
+export type Format = TextFormat | 'excel' | 'image' | 'html';
+/** Those shown as a text first. */
+export type TextFormat = 'ddl' | 'dbml' | 'mermaid';
 
 /** The first of the model's targets that is one of the two; else PostgreSQL. */
 export function dialectOf(model: ReadonlyModel | undefined): Dialect {
@@ -42,14 +44,26 @@ export const isDbml = (text: string): boolean =>
 export const dbmlDialect = (text: string): Dialect =>
   /database_type\s*:\s*'(?:mysql|mariadb)/i.test(text) ? 'mysql' : 'postgresql';
 
-/** The name the exported file is saved under. */
+const EXTENSION = {
+  dbml: 'dbml',
+  mermaid: 'mmd',
+  excel: 'xlsx',
+  html: 'html',
+  svg: 'svg',
+  png: 'png',
+  pdf: 'pdf',
+};
+
+/** The name the exported file is saved under; `area` for a picture of one subject area. */
 export function exportFileName(
   model: ReadonlyModel,
-  format: Format,
-  dialect: Dialect,
+  kind: 'ddl' | keyof typeof EXTENSION,
+  dialect?: Dialect,
+  area?: string,
 ): string {
   const id = model.manifest?.data.id ?? 'model';
-  return `${id}.${{ ddl: `${dialect}.sql`, dbml: 'dbml', mermaid: 'mmd', excel: 'xlsx' }[format]}`;
+  const extension = kind === 'ddl' ? `${dialect}.sql` : EXTENSION[kind];
+  return `${id}${area === undefined ? '' : `.${area}`}.${extension}`;
 }
 
 export interface ExportedText {
@@ -62,7 +76,7 @@ export interface ExportedText {
 /** The open model as a text in `format`. */
 export function exportText(
   model: ReadonlyModel,
-  format: Exclude<Format, 'excel'>,
+  format: TextFormat,
   dialect: Dialect,
   names: 'logical' | 'physical',
 ): ExportedText {

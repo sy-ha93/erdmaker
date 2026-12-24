@@ -1,5 +1,13 @@
 import { docsTemplate, exportDocs } from '@erdmaker/core';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { browserMeasure } from '../../export/measure';
+import { pngOf, pngScale, printPicture } from '../../export/picture';
+import { viewSvg } from '../../export/svg';
+import { VIEWER_FILE, viewerPage } from '../../export/viewer-file';
+import type { Level } from '../../state/memory';
+import { ALL_TAB } from '../../state/tabs';
+import { areasInTreeOrder } from '../../view/tree';
+import { buildView } from '../../view/view';
 import {
   dbmlDialect,
   dialectOf,
@@ -11,6 +19,7 @@ import {
   type Dialect,
   type Format,
   type ReadText,
+  type TextFormat,
 } from '../../view/ddl';
 import { useApp } from '../store-context';
 import { Modal } from './Modal';
@@ -31,12 +40,16 @@ const FORMATS = [
   ...TEXT_FORMATS,
   { value: 'mermaid', label: 'Mermaid' },
   { value: 'excel', label: '엑셀' },
+  { value: 'image', label: '그림' },
+  { value: 'html', label: 'HTML 뷰어' },
 ] as const;
 const FORMAT_LABEL: Record<Format, string> = {
   ddl: 'DDL',
   dbml: 'DBML',
   mermaid: 'Mermaid',
   excel: '엑셀',
+  image: '그림',
+  html: 'HTML 뷰어',
 };
 
 const TITLE = '내보내기·가져오기';
@@ -160,6 +173,7 @@ function ExportDialog() {
   const [format, setFormat] = useState<Format>('ddl');
   const [dialect, setDialect] = useState(() => dialectOf(model));
   const [names, setNames] = useState<'logical' | 'physical'>(shown);
+  const picture = format === 'image' || format === 'html';
   const bar = (
     <div className="ddl-bar">
       <Mode />
@@ -170,7 +184,7 @@ function ExportDialog() {
         value={format}
         onChoose={setFormat}
       />
-      {format === 'mermaid' ? (
+      {picture ? null : format === 'mermaid' ? (
         <Segment<'logical' | 'physical'>
           label="이름"
           prefix="ddl-names"
@@ -192,7 +206,11 @@ function ExportDialog() {
       )}
     </div>
   );
-  return format === 'excel' ? (
+  return format === 'image' ? (
+    <ImageExport bar={bar} />
+  ) : format === 'html' ? (
+    <ViewerExport bar={bar} />
+  ) : format === 'excel' ? (
     <ExcelExport bar={bar} dialect={dialect} />
   ) : (
     <TextExport
@@ -213,7 +231,7 @@ function TextExport({
   names,
 }: {
   bar: ReactNode;
-  format: Exclude<Format, 'excel'>;
+  format: TextFormat;
   dialect: Dialect;
   names: 'logical' | 'physical';
 }) {
@@ -429,6 +447,231 @@ function ExcelExport({ bar, dialect }: { bar: ReactNode; dialect: Dialect }) {
           onClick={save}
         >
           엑셀로 받기
+        </button>
+        <button
+          type="button"
+          className="button"
+          data-testid="ddl-close"
+          onClick={() => setDdl(null)}
+        >
+          닫기
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+const PICTURES = [
+  { value: 'svg', label: 'SVG' },
+  { value: 'png', label: 'PNG' },
+  { value: 'pdf', label: 'PDF' },
+] as const;
+type PictureKind = (typeof PICTURES)[number]['value'];
+
+const PICTURE_NOTE: Record<PictureKind, string> = {
+  svg: '확대해도 흐려지지 않고 글자를 고르고 찾을 수 있습니다.',
+  png: '문서나 메신저에 붙이기 좋은 그림입니다.',
+  pdf: '인쇄 창이 열리면 대상에서 "PDF로 저장"을 고르세요. 한 장에 모두 담깁니다.',
+};
+
+/** A tab of the canvas as a picture (F16): as the screen shows it, unless chosen otherwise here. */
+function ImageExport({ bar }: { bar: ReactNode }) {
+  const model = useApp((state) => state.loaded!.model);
+  const filter = useApp((state) => state.schemaFilter);
+  const activeTab = useApp((state) => state.activeTab);
+  const shownNames = useApp((state) => state.names);
+  const shownLevel = useApp((state) => state.level);
+  const setDdl = useApp((state) => state.setDdl);
+  const [kind, setKind] = useState<PictureKind>('svg');
+  const [tab, setTab] = useState(activeTab ?? ALL_TAB);
+  const [names, setNames] = useState(shownNames);
+  const [level, setLevel] = useState(shownLevel);
+  const [status, setStatus] = useState('');
+  const areas = useMemo(() => areasInTreeOrder(model), [model]);
+  const areaName = areas.find((area) => area.id === tab)?.name ?? '전체';
+  const title = `${model.manifest?.data.name ?? 'model'} · ${areaName}`;
+  const picture = useMemo(
+    () =>
+      viewSvg(
+        buildView(model, { tab, names, level, filter }),
+        names,
+        title,
+        browserMeasure(),
+      ),
+    [model, tab, names, level, filter, title],
+  );
+  /** A choice makes what was said of the last file stale. */
+  const choose =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value);
+      setStatus('');
+    };
+
+  const save = async () => {
+    if (picture === undefined) return;
+    const name = exportFileName(
+      model,
+      kind,
+      undefined,
+      tab === ALL_TAB ? undefined : tab,
+    );
+    if (kind === 'pdf') {
+      printPicture(picture, name.replace(/\.pdf$/, ''));
+      setStatus('인쇄 창을 열었습니다');
+    } else if (kind === 'svg') {
+      download(picture.text, 'image/svg+xml', name);
+      setStatus('저장했습니다');
+    } else {
+      setStatus('만드는 중');
+      try {
+        download(await pngOf(picture), 'image/png', name);
+        setStatus(
+          pngScale(picture) < 1
+            ? '너무 커서 줄여 저장했습니다. 글자를 읽으려면 SVG가 낫습니다'
+            : '저장했습니다',
+        );
+      } catch {
+        setStatus('만들지 못했습니다. SVG로 받아 보세요');
+      }
+    }
+  };
+
+  return (
+    <Modal testId="dialog-ddl" wide title={TITLE} onEscape={() => setDdl(null)}>
+      {bar}
+      <div className="ddl-bar">
+        <Segment<PictureKind>
+          label="파일"
+          prefix="image-kind"
+          choices={PICTURES}
+          value={kind}
+          onChoose={choose(setKind)}
+        />
+        <Segment<'logical' | 'physical'>
+          label="이름"
+          prefix="image-names"
+          choices={[
+            { value: 'logical', label: '논리명' },
+            { value: 'physical', label: '물리명' },
+          ]}
+          value={names}
+          onChoose={choose(setNames)}
+        />
+        <Segment<Level>
+          label="표시 수준"
+          prefix="image-level"
+          choices={[
+            { value: 'entity', label: '엔터티' },
+            { value: 'key', label: '키' },
+            { value: 'attribute', label: '속성' },
+          ]}
+          value={level}
+          onChoose={choose(setLevel)}
+        />
+      </div>
+      <label className="ddl-name">
+        <span className="field-label">주제영역</span>
+        <select
+          className="input"
+          data-testid="image-tab"
+          value={tab}
+          onChange={(event) => choose(setTab)(event.target.value)}
+        >
+          <option value={ALL_TAB}>전체</option>
+          {areas.map((area) => (
+            <option key={area.id} value={area.id}>
+              {area.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {picture === undefined ? (
+        <p className="dialog-text" data-testid="image-empty">
+          그릴 엔터티가 없습니다. 주제영역이나 이름을 바꿔 보세요.
+        </p>
+      ) : (
+        <p className="dialog-note" data-testid="image-size">
+          {picture.width} × {picture.height} · {PICTURE_NOTE[kind]}
+          {filter !== undefined && ' 왼쪽의 스키마 필터를 따릅니다.'}
+        </p>
+      )}
+      <div className="dialog-actions">
+        <span role="status" className="ddl-status">
+          {status}
+        </span>
+        {picture !== undefined && (
+          <button
+            type="button"
+            className="button primary"
+            data-testid="ddl-download"
+            aria-disabled={status === '만드는 중' ? true : undefined}
+            onClick={() => {
+              if (status !== '만드는 중') void save();
+            }}
+          >
+            {kind === 'pdf' ? 'PDF로 인쇄' : `${kind.toUpperCase()}로 받기`}
+          </button>
+        )}
+        <button
+          type="button"
+          className="button"
+          data-testid="ddl-close"
+          onClick={() => setDdl(null)}
+        >
+          닫기
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** The model as one page that opens anywhere (F16). */
+function ViewerExport({ bar }: { bar: ReactNode }) {
+  const model = useApp((state) => state.loaded!.model);
+  const setDdl = useApp((state) => state.setDdl);
+  const [status, setStatus] = useState('');
+  const save = async () => {
+    setStatus('만드는 중');
+    try {
+      const response = await fetch(`./${VIEWER_FILE}`);
+      if (!response.ok) throw new Error(String(response.status));
+      download(
+        viewerPage(model, await response.text()),
+        'text/html',
+        exportFileName(model, 'html'),
+      );
+      setStatus('저장했습니다');
+    } catch {
+      setStatus('뷰어를 읽지 못했습니다. 새로고침한 뒤 다시 해 보세요');
+    }
+  };
+  return (
+    <Modal testId="dialog-ddl" wide title={TITLE} onEscape={() => setDdl(null)}>
+      {bar}
+      <p className="dialog-text">
+        모델 전체를 볼 수 있는 HTML 파일 하나를 만듭니다. 받은 사람은 설치 없이
+        아무 브라우저에서 열어 검색하고, 주제영역과 논리명·물리명을 바꿔 볼 수
+        있습니다. 고칠 수는 없습니다.
+      </p>
+      <p className="dialog-note" data-testid="viewer-note">
+        파일을 가진 사람은 모든 엔터티와 속성, 정의를 볼 수 있습니다. 메모와
+        단어사전은 넣지 않습니다.
+      </p>
+      <div className="dialog-actions">
+        <span role="status" className="ddl-status">
+          {status}
+        </span>
+        <button
+          type="button"
+          className="button primary"
+          data-testid="ddl-download"
+          aria-disabled={status === '만드는 중' ? true : undefined}
+          onClick={() => {
+            if (status !== '만드는 중') void save();
+          }}
+        >
+          HTML로 받기
         </button>
         <button
           type="button"
