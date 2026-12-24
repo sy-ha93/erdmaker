@@ -849,7 +849,9 @@ describe('expectedKeys: a key replaced as a whole', () => {
     },
     { type: 'key.update', entity: 'customer', id: 'pk', set: { name: 'PK' } },
   ];
-  const expected = [{ entity: 'order', key: 'pk', attributes: ['ord_no'] }];
+  const expected = [
+    { entity: 'order', key: 'pk', kind: 'primary', attributes: ['ord_no'] },
+  ];
 
   test('only those whose attributes are set, as they are in the model', () => {
     expect(recordExpectedKeys(example, commands)).toEqual(expected);
@@ -886,10 +888,18 @@ describe('expectedKeys: a key replaced as a whole', () => {
         run(before, commands),
       );
     expect(check(example)).toEqual({ ok: true });
+    expect(
+      checkRecord(
+        'c1',
+        { expectedKeys: [{ ...expected[0]!, kind: 'alternate' }] },
+        example,
+        example,
+      ),
+    ).toMatchObject({ ok: false });
     expect(check(meanwhile)).toEqual({
       ok: false,
       message:
-        'Changeset c1 was made when the key "order.pk" had other attributes: applying it would undo that change',
+        'Changeset c1 was made when the key "order.pk" was another: applying it would undo that change',
     });
   });
 });

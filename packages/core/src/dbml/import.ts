@@ -68,7 +68,7 @@ export function importDbml(
     }),
   );
   if (body.startsWith(EXPORT_HEADER)) {
-    for (const { index } of body.matchAll(/^\/\/ Ref /gm)) {
+    for (const index of read.leftOut) {
       issues.push({
         code: 'unsupported-dbml',
         severity: 'warning',

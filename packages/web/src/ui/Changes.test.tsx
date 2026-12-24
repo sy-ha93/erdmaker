@@ -144,6 +144,44 @@ describe('변경안 (F14)', () => {
     await expect(fs.readText(PATH)).rejects.toThrow();
   });
 
+  test('taken back while its write runs, and the write fails: the file stays', async () => {
+    const { h, fs, has } = await opened();
+    let fail: () => void = () => undefined;
+    const write = fs.writeText.bind(fs);
+    fs.writeText = () =>
+      new Promise((_, reject) => {
+        fail = () => reject(new Error('disk full'));
+      });
+    click('changeset-c1-accept');
+    await waitFor(() => expect(has('coupon')).toBe(true));
+    await h.store.getState().undo();
+    fs.writeText = write;
+    fail();
+    await h.settle();
+    await h.store.getState().refreshChangesets();
+    expect(has('coupon')).toBe(false);
+    expect(await fs.readText(PATH)).toBe(COUPON);
+  });
+
+  test('two accepted while nothing can be written: both files go once it can', async () => {
+    const second = '.erdmaker/changesets/c2.json';
+    const { fs } = await opened();
+    await fs.writeText(
+      second,
+      changeset([{ type: 'entity.create', id: 'event', name: '행사' }]),
+    );
+    const write = fs.writeText.bind(fs);
+    await waitFor(() => by('changeset-c2'), { timeout: 5000 });
+    fs.writeText = () => Promise.reject(new Error('disk full'));
+    click('changeset-c1-accept');
+    await waitFor(() => by('notice-save-failed'));
+    click('changeset-c2-accept');
+    await waitFor(() => expect(by('changeset-c2-stale')).toBeTruthy());
+    fs.writeText = write;
+    click('notice-save-failed-action');
+    await waitFor(() => by('no-changesets'));
+  });
+
   test('one that does not fit the model can only be rejected', async () => {
     await opened(changeset([{ type: 'entity.delete', id: 'nope' }]));
     expect(by('changeset-c1-stale').textContent).toContain('받을 수 없습니다');

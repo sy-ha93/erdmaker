@@ -72,7 +72,7 @@ describe('거부의 이유를 한국어로', () => {
   test('a changeset that no longer fits', () => {
     expect(
       refusalText(
-        'Changeset c1 was made when the key "order.pk" had other attributes: applying it would undo that change',
+        'Changeset c1 was made when the key "order.pk" was another: applying it would undo that change',
       ),
     ).toContain('"order.pk"');
   });

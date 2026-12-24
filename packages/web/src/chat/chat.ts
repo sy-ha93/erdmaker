@@ -326,15 +326,16 @@ export function createChat({ app, kv, fetch }: ChatDeps): ChatStore {
         forget();
         set({ settings, settingsOpen: false });
         void refresh();
-        const keysWere = keysKept;
-        keysKept = settings.keepKeys;
         void rememberSettings(kv, settings).then((kept) => {
-          if (kept) return;
+          if (kept) {
+            keysKept = settings.keepKeys;
+            return;
+          }
           add({
             kind: 'note',
             tone: 'error',
             text:
-              keysWere && !settings.keepKeys
+              keysKept && !settings.keepKeys
                 ? '저장해 둔 API 키를 지우지 못했습니다. 설정을 열어 다시 저장하거나, 브라우저 설정에서 이 사이트의 데이터를 지우세요.'
                 : '설정을 이 브라우저에 저장하지 못했습니다. 이 창에서는 그대로 씁니다.',
           });

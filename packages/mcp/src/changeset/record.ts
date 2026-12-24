@@ -182,6 +182,7 @@ export function recordExpectedKeys(
     found.set(`${entity}\0${id}`, {
       entity,
       key: id,
+      kind: key.kind,
       attributes: [...key.attributes],
     });
   }
@@ -229,15 +230,17 @@ export function checkRecord(
       };
     }
   }
-  for (const { entity, key, attributes } of record.expectedKeys ?? []) {
-    const now = keyOf(before, entity, key)?.attributes ?? [];
+  for (const { entity, key, kind, attributes } of record.expectedKeys ?? []) {
+    const found = keyOf(before, entity, key);
+    const now = found?.attributes ?? [];
     if (
+      found?.kind !== kind ||
       now.length !== attributes.length ||
       now.some((item, at) => item !== attributes[at])
     ) {
       return {
         ok: false,
-        message: `Changeset ${id} was made when the key "${entity}.${key}" had other attributes: applying it would undo that change`,
+        message: `Changeset ${id} was made when the key "${entity}.${key}" was another: applying it would undo that change`,
       };
     }
   }

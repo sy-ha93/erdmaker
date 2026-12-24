@@ -84,7 +84,8 @@ function expectedProblem(list: unknown): string | undefined {
   if (!Array.isArray(list)) return undefined;
   const at = list.findIndex(
     (item: Plain) =>
-      Object.keys(item).length !== 3 ||
+      Object.keys(item).length !== 4 ||
+      typeof item.kind !== 'string' ||
       typeof item.entity !== 'string' ||
       typeof item.key !== 'string' ||
       !Array.isArray(item.attributes) ||
@@ -92,7 +93,7 @@ function expectedProblem(list: unknown): string | undefined {
   );
   return at === -1
     ? undefined
-    : `expectedKeys[${at}] must be an object with entity, key and attributes`;
+    : `expectedKeys[${at}] must be an object with entity, key, kind and attributes`;
 }
 
 /** The first problem inside `author`, which is an object. */

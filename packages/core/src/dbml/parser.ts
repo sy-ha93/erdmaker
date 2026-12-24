@@ -63,6 +63,8 @@ export interface Dbml {
   enums: (DbmlName & { values: string[] })[];
   refs: DbmlRef[];
   problems: DbmlProblem[];
+  /** Where the `// Ref ` comments are: our export's for a table it does not have. */
+  leftOut: number[];
 }
 
 interface Setting {
@@ -96,7 +98,13 @@ const UNSUPPORTED = new Set(['tablegroup', 'tablepartial', 'records', 'note']);
 
 class Parser {
   private at = 0;
-  readonly out: Dbml = { tables: [], enums: [], refs: [], problems: [] };
+  readonly out: Dbml = {
+    tables: [],
+    enums: [],
+    refs: [],
+    problems: [],
+    leftOut: [],
+  };
   private readonly aliases = new Map<string, DbmlName>();
 
   constructor(private readonly tokens: readonly Token[]) {}
@@ -124,6 +132,16 @@ class Parser {
     );
     const has = ({ schema, name }: DbmlName) =>
       written.has(JSON.stringify([schema, name]));
+    this.out.tables = this.out.tables.filter((table) => {
+      if (table.schema !== 'public' || !has({ name: table.name })) return true;
+      this.problem(
+        'unparsed',
+        table.at,
+        `table "public.${table.name}" is "${table.name}", which is declared too`,
+      );
+      written.delete(JSON.stringify(['public', table.name]));
+      return false;
+    });
     for (const { child, parent } of this.out.refs) {
       for (const end of [child, parent]) {
         const { schema, name } = end.table;
@@ -643,14 +661,15 @@ class Parser {
 
 /** Reads DBML; what cannot be read is a problem, the rest goes on. */
 export function parseDbml(text: string): Dbml {
-  const { tokens, problems } = tokenize(text);
+  const { tokens, problems, leftOut } = tokenize(text);
   const read = new Parser(tokens).parse();
-  read.problems.unshift(
-    ...problems.map(({ at, reason }) => ({
-      kind: 'unparsed' as const,
+  read.problems = problems
+    .map(({ at, reason }): DbmlProblem => ({
+      kind: 'unparsed',
       at,
       message: reason,
-    })),
-  );
+    }))
+    .concat(read.problems);
+  read.leftOut = leftOut;
   return read;
 }

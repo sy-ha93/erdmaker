@@ -115,17 +115,25 @@ export function textEdit(
 export const listText = (list: readonly string[] | undefined) =>
   (list ?? []).join(', ');
 
-/** The items of `text`; one of `before` with a comma in it stays whole. */
+/**
+ * The items of `text`; one of `before` with a comma in it stays whole. The
+ * items of `before` are looked for in their order first: `A, B, A, B` of `A`,
+ * `B` and `A, B` is the three.
+ */
 function itemsOf(text: string, before: readonly string[]): string[] {
   const whole = before
     .filter((item) => item.includes(','))
     .sort((a, b) => b.length - a.length);
   const items: string[] = [];
+  let next = 0;
   for (let rest = text.trimStart(); rest !== '';) {
-    const kept = whole.find(
-      (item) =>
-        rest.startsWith(item) && /^\s*(?:,|$)/.test(rest.slice(item.length)),
-    );
+    const here = (item: string) =>
+      item !== '' &&
+      rest.startsWith(item) &&
+      /^\s*(?:,|$)/.test(rest.slice(item.length));
+    const at = before.findIndex((item, n) => n >= next && here(item));
+    if (at >= 0) next = at + 1;
+    const kept = at >= 0 ? before[at] : whole.find(here);
     const end = rest.indexOf(',', kept?.length ?? 0);
     const item = (end < 0 ? rest : rest.slice(0, end)).trim();
     if (item !== '') items.push(item);

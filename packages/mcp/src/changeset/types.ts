@@ -17,6 +17,7 @@ export interface GeneratedKey {
 export interface ExpectedKey {
   entity: string;
   key: string;
+  kind: string;
   attributes: string[];
 }
 

@@ -93,10 +93,13 @@ describe('설정', () => {
     const { chat, kv } = await start();
     chat.getState().saveSettings({ ...LOCAL, keepKeys: true });
     kv.put = () => Promise.resolve(false);
-    chat.getState().saveSettings({ ...LOCAL, keepKeys: false });
-    await expect
-      .poll(() => texts(chat).at(-1))
-      .toContain('API 키를 지우지 못했습니다');
+    // As often as it fails: they are still there.
+    for (let n = 0; n < 2; n += 1) {
+      chat.getState().saveSettings({ ...LOCAL, keepKeys: false });
+      await expect
+        .poll(() => texts(chat).at(-1))
+        .toContain('API 키를 지우지 못했습니다');
+    }
   });
 
   test('what is not shaped as settings is the default; what is missing is named', () => {

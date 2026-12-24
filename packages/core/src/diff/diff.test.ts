@@ -215,6 +215,20 @@ describe('diffModels: what has no field of its own', () => {
     ).toEqual(['keys']);
   });
 
+  test('keys left out and keys written as none are told apart', async () => {
+    const before = await shop();
+    const out = structuredClone(before) as unknown as {
+      entities: { data: { keys?: unknown[] } }[];
+    };
+    const none = structuredClone(out);
+    delete out.entities[0]!.data.keys;
+    none.entities[0]!.data.keys = [];
+    const as = (model: unknown) => model as ReadonlyModel;
+    expect(diffModels(as(out), as(none)).items[0]!.fields).toEqual([
+      { field: 'keys', after: [] },
+    ]);
+  });
+
   test('a model with nothing but its manifest is added, or removed', async () => {
     const full = await shop();
     const bare: ReadonlyModel = {

@@ -108,8 +108,13 @@ const dialectOf = (options: ReadonlyMap<string, string>, usage: string) =>
 /** `fs` with each file read once: what was checked is what is exported. */
 function readOnce(fs: FileSystemAdapter): FileSystemAdapter {
   const texts = new Map<string, Promise<string>>();
+  const lists = new Map<string, ReturnType<FileSystemAdapter['list']>>();
   return {
-    list: (path) => fs.list(path),
+    list(path) {
+      let list = lists.get(path);
+      if (list === undefined) lists.set(path, (list = fs.list(path)));
+      return list;
+    },
     readText(path) {
       let text = texts.get(path);
       if (text === undefined) texts.set(path, (text = fs.readText(path)));

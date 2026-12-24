@@ -661,7 +661,7 @@ test.describe('F10 새 엔터티 폼 (FR-09·20, AC-20)', () => {
     const answer = await coreAnswer(before, command);
     if (answer.ok) throw new Error('The core took a second order');
     await expect(page.getByTestId('new-entity-error')).toHaveText(
-      answer.message,
+      refusalText(answer.message),
     );
     await expect(page.getByTestId('new-entity-form')).toBeVisible();
     await expect(page.getByTestId('new-entity-name')).toHaveValue('고객');

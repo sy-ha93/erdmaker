@@ -21,7 +21,10 @@ function keepsKeyElsewhere(before: Settings, after: Settings): boolean {
   if (key === '' || after.compatible.key !== key || !URL.canParse(url)) {
     return false;
   }
-  return new URL(url).origin !== new URL(after.compatible.url).origin;
+  return (
+    !URL.canParse(after.compatible.url) ||
+    new URL(url).origin !== new URL(after.compatible.url).origin
+  );
 }
 
 /** Who answers the chat: Claude with the person's key, or an OpenAI-compatible server. */
@@ -41,12 +44,14 @@ export function ChatSettings() {
     event.preventDefault();
     setTried(true);
     if (!isConfigured(settings)) return;
-    if (provider === 'compatible' && keepsKeyElsewhere(saved, settings)) {
-      setField('key', '');
+    if (keepsKeyElsewhere(saved, settings)) {
+      const compatible = { ...settings.compatible, key: '' };
+      setSettings({ ...settings, compatible });
       setKeyDropped(true);
-      return;
-    }
-    save(settings);
+      // Its form is not the one shown: there is nothing to ask in it.
+      if (provider === 'compatible') return;
+      save({ ...settings, compatible });
+    } else save(settings);
     focusNext('chat-input');
   };
 

@@ -6,7 +6,8 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises';
-import { join } from 'node:path';
+import { rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import type {
   DbmlImportIssue,
   DdlImportIssue,
@@ -188,9 +189,11 @@ export async function readInput(
  * folder under a file included, is no problem: the write finds out.
  */
 export async function outputProblem(dir: string): Promise<string | undefined> {
+  // As the write finds it: `link/..` is the folder that holds the link.
+  const at = resolve(dir);
   try {
-    if (!(await stat(dir)).isDirectory()) return `Not a folder: ${dir}`;
-    if ((await readdir(dir)).length > 0) {
+    if (!(await stat(at)).isDirectory()) return `Not a folder: ${dir}`;
+    if ((await readdir(at)).length > 0) {
       return `Output folder is not empty: ${dir}`;
     }
   } catch (error) {
@@ -213,24 +216,34 @@ export async function writeClaimed(
   dir: string,
   write: () => Promise<unknown>,
 ): Promise<string | undefined> {
-  const claim = join(dir, CLAIM);
+  const at = resolve(dir);
+  const claim = join(at, CLAIM);
   const taken = `Output folder is not empty: ${dir}`;
   try {
-    await mkdir(dir, { recursive: true });
+    await mkdir(at, { recursive: true });
     await writeFile(claim, '', { flag: 'wx' });
   } catch (error) {
     return codeOf(error) === 'EEXIST' && (await outputProblem(dir)) === taken
       ? taken
       : `Cannot write ${dir}: ${describeError(error)}`;
   }
+  // Ctrl+C: the claim left behind would refuse the next try.
+  const interrupted = () => {
+    rmSync(claim, { force: true });
+    process.exit(130);
+  };
+  process.once('SIGINT', interrupted);
+  process.once('SIGTERM', interrupted);
   try {
     // Another may have come and gone since the folder was seen empty.
-    if ((await readdir(dir)).length > 1) return taken;
+    if ((await readdir(at)).length > 1) return taken;
     await write();
     return undefined;
   } catch (error) {
     return `Cannot write ${dir}: ${describeError(error)}`;
   } finally {
+    process.off('SIGINT', interrupted);
+    process.off('SIGTERM', interrupted);
     await rm(claim, { force: true });
   }
 }

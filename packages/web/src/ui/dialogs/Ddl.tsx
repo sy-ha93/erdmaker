@@ -191,17 +191,18 @@ function useTemplate() {
       setReading(false);
       setTemplate(null);
     },
-    /** `false` when the file cannot be read; one chosen after it wins. */
-    take: async (chosen: File): Promise<boolean> => {
+    /** Whether the file was read; `null` when another was chosen meanwhile, which wins. */
+    take: async (chosen: File): Promise<boolean | null> => {
       asked.current += 1;
       const mine = asked.current;
       setReading(true);
       try {
         const bytes = new Uint8Array(await chosen.arrayBuffer());
-        if (mine === asked.current) setTemplate({ name: chosen.name, bytes });
+        if (mine !== asked.current) return null;
+        setTemplate({ name: chosen.name, bytes });
         return true;
       } catch {
-        return mine !== asked.current;
+        return mine === asked.current ? false : null;
       } finally {
         if (mine === asked.current) setReading(false);
       }
@@ -390,7 +391,8 @@ function ExcelExport({
 
   const take = async (chosen: File) => {
     setStatus('');
-    setProblems((await read(chosen)) ? [] : ['파일을 읽지 못했습니다.']);
+    const taken = await read(chosen);
+    if (taken !== null) setProblems(taken ? [] : ['파일을 읽지 못했습니다.']);
   };
   const save = () => {
     if (reading) return;

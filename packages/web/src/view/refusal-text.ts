@@ -201,9 +201,9 @@ const RULES: readonly Rule[] = [
   ),
   // A changeset's record (`mcp/src/changeset/record.ts`).
   rule(
-    `Changeset .* was made when the key ${Q} had other attributes: .*`,
+    `Changeset .* was made when the key ${Q} was another: .*`,
     (key) =>
-      `변경안을 만든 뒤에 키의 속성이 바뀌었습니다. 받으면 그 변경이 사라집니다: "${key}"`,
+      `변경안을 만든 뒤에 키가 바뀌었습니다. 받으면 그 변경이 사라집니다: "${key}"`,
   ),
   rule(
     'Changeset .* no longer gives the same .*',

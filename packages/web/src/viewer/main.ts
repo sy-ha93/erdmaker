@@ -514,8 +514,23 @@ function readHash(hash: string): void {
   if (entity === undefined) {
     if (selected !== null) choose(null);
   } else if (entity !== selected) {
-    const drawn =
-      entities.has(entity) && view.nodes.find(({ id }) => id === entity);
+    const inView = () => view.nodes.find(({ id }) => id === entity);
+    const known = entities.get(entity);
+    let drawn = known && inView();
+    if (known && !drawn && !fitsNames(known.scope, display().names)) {
+      // The link was made with the other names on.
+      const before = chosen;
+      chosen = {
+        ...chosen,
+        names: display().names === 'logical' ? 'physical' : 'logical',
+      };
+      draw();
+      drawn = inView();
+      if (!drawn) {
+        chosen = before;
+        draw();
+      }
+    }
     // One of another area stands here too: the link was made on this tab.
     if (drawn) {
       choose(entity);

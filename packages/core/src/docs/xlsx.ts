@@ -159,6 +159,25 @@ function filledRuns(
   });
 }
 
+/** `runs` within what a cell may hold, an … at the end when cut. */
+function cutRuns(runs: Run[]): Run[] {
+  if (runs.reduce((sum, { text }) => sum + text.length, 0) <= CELL_LIMIT) {
+    return runs;
+  }
+  let left = CELL_LIMIT - 1;
+  const kept: Run[] = [];
+  for (const { properties, text } of runs) {
+    if (text.length >= left) {
+      const end = text.slice(0, left).replace(/[\ud800-\udbff]$/, '');
+      kept.push({ properties, text: `${end}…` });
+      break;
+    }
+    kept.push({ properties, text });
+    left -= text.length;
+  }
+  return kept;
+}
+
 interface Cell {
   column: string;
   attributes: string;
@@ -548,8 +567,8 @@ class Template {
       if (typeof value === 'number')
         return `${place}${own}><v>${value}</v></c>`;
       if (value === '') return `${place}${own}/>`;
-      if (cell.runs !== undefined && value.length <= CELL_LIMIT) {
-        const runs = filledRuns(cell.runs, valueOf)
+      if (cell.runs !== undefined) {
+        const runs = cutRuns(filledRuns(cell.runs, valueOf))
           .filter(({ text }) => text !== '')
           .map(
             ({ properties, text }) =>

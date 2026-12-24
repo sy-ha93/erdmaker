@@ -78,22 +78,29 @@ const QUOTED: Readonly<Record<string, Token['kind']>> = {
 export function tokenize(text: string): {
   tokens: Token[];
   problems: DbmlError[];
+  /** Where the comments that begin `// Ref ` are. */
+  leftOut: number[];
 } {
   const tokens: Token[] = [];
   const problems: DbmlError[] = [];
+  const leftOut: number[] = [];
   let at = 0;
+  /** The `{` still open. */
+  let depth = 0;
   const match = (pattern: RegExp): string | undefined => {
     pattern.lastIndex = at;
     return pattern.exec(text)?.[0];
   };
   const push = (kind: Token['kind'], end: number, value?: string) => {
     const slice = text.slice(at, end);
+    if (kind === 'symbol') depth += slice === '{' ? 1 : slice === '}' ? -1 : 0;
     tokens.push({ kind, text: slice, value: value ?? slice, start: at, end });
     at = end;
   };
   while (at < text.length) {
     const space = match(SPACE);
     if (space !== undefined) {
+      if (space.startsWith('// Ref ')) leftOut.push(at);
       at += space.length;
       continue;
     }
@@ -110,12 +117,13 @@ export function tokenize(text: string): {
           const { kind, text } = tokens.at(-1)!;
           if (kind === 'newline' || (kind === 'symbol' && text === '{')) break;
           tokens.pop();
+          if (kind === 'symbol' && text === '}') depth += 1;
         }
         const end = text.indexOf('\n', at);
         const line = text.slice(at, end < 0 ? text.length : end).trimEnd();
         at += line.length;
         // `Table a { x int [note: 'open] }`: the block ends here all the same.
-        if (tokens.at(-1)?.text === '{' && line.endsWith('}')) {
+        if (depth > 0 && line.endsWith('}')) {
           at -= 1;
           push('symbol', at + 1);
         }
@@ -134,5 +142,5 @@ export function tokenize(text: string): {
     }
   }
   push('end', at);
-  return { tokens, problems };
+  return { tokens, problems, leftOut };
 }

@@ -78,7 +78,9 @@ export function Connector({ entity }: { entity: string }) {
         x >= frame.left &&
         x <= frame.right &&
         y >= frame.top &&
-        y <= frame.bottom,
+        y <= frame.bottom &&
+        // The minimap and the buttons lie over boxes.
+        !document.elementFromPoint(x, y)?.closest('.react-flow__panel'),
     };
   };
   return (

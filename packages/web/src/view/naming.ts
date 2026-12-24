@@ -140,10 +140,9 @@ export function withNaming(
   const leavesTerm =
     to.term === undefined &&
     attribute.term !== undefined &&
-    model.dictionaries.some(({ data }) =>
-      data.terms?.some(
-        (term) => term.id === attribute.term && term.name === attribute.name,
-      ),
+    // As the core compares names: `고객 번호` is `고객번호`.
+    namingFor(model, { name: attribute.name }).candidates.some(
+      ({ term }) => term === attribute.term,
     );
   // A domain only where there is no type of its own: the format holds one.
   return {

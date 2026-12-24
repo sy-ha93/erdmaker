@@ -279,6 +279,29 @@ Ref: U.id < posts.id [delete: cascade]`,
     ]);
   });
 
+  test('the block ends though its last line has the quote left open', () => {
+    const { model } = read(
+      "Table a {\n id int [pk]\n x int [note: 'open] }\nTable b { id int [pk] }",
+    );
+    expect(model!.entities.map(({ data }) => data.id)).toEqual(['a', 'b']);
+  });
+
+  test('`a` and `public.a` both declared: one is told and left out', () => {
+    const { model, codes } = read(
+      'Table a { id int [pk] }\nTable public.a { other int [pk] }',
+    );
+    expect(model!.entities).toHaveLength(1);
+    expect(codes).toEqual(['unparsed-dbml']);
+  });
+
+  test('a great many problems are told, not thrown', () => {
+    const { issues } = importDbml(
+      `Table a { id int [pk] }\n${"'\n".repeat(150_000)}`,
+      { dialect: 'mysql' },
+    );
+    expect(issues.length).toBeGreaterThan(100_000);
+  });
+
   test('a text cut anywhere never throws and gives a model that is valid', async () => {
     const { model } = await loadModel(exampleFileSystem(), '');
     const { text } = exportDbml(model, 'mysql');

@@ -12,7 +12,7 @@ import { withNaming } from '../../view/naming';
 import { attributeEdits } from '../../view/relationship-edit';
 import { domainChoices, typeEditText } from '../../view/type-text';
 import { typeText } from '../../view/types';
-import { useApp } from '../store-context';
+import { useApp, useAppStore } from '../store-context';
 import { isMigrated, MIGRATED_TITLE } from './AttrTable';
 import { Check } from './Check';
 import { canEdit } from './editable';
@@ -76,6 +76,7 @@ export function AttrForm({
 }) {
   const editable = useApp(canEdit);
   const execute = useApp((state) => state.execute);
+  const store = useAppStore();
   const domains = useId();
   const migrated = isMigrated(attribute);
   const lockTitle = migrated ? MIGRATED_TITLE : undefined;
@@ -200,12 +201,22 @@ export function AttrForm({
             // No question (FR-15): undo brings it back; a migrated one is the core's R04.
             if (!editable) return;
             const at = entity.attributes.indexOf(attribute);
-            const next = entity.attributes[at + 1] ?? entity.attributes[at - 1];
             void execute(deleteAttributeCommand(entity.id, attribute.id)).then(
               (result) => {
                 // The form goes with the attribute, and the pressed button with it.
-                if (result.ok)
-                  focusNext(next ? `attr-row-${next.id}` : 'attr-add');
+                if (!result.ok) return;
+                // Attributes migrated from it may have gone too.
+                const now = store
+                  .getState()
+                  .loaded?.model.entities.find(
+                    ({ data }) => data.id === entity.id,
+                  );
+                const ids = new Set(now?.data.attributes.map(({ id }) => id));
+                const left = ({ id }: Attribute) => ids.has(id);
+                const next =
+                  entity.attributes.slice(at + 1).find(left) ??
+                  entity.attributes.slice(0, at).filter(left).at(-1);
+                focusNext(next ? `attr-row-${next.id}` : 'attr-add');
               },
             );
           }}

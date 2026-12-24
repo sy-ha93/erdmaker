@@ -1013,7 +1013,7 @@ export function createController(deps: ControllerDeps): Controller {
       source.reservedFiles = read.reservedFiles;
     }
     editing.attach(source, reason);
-    accepted = null;
+    accepted.clear();
     store.setState({ takenFiles: read.reservedFiles ?? [] });
     dropMootUnsaved();
   }
@@ -1540,28 +1540,38 @@ export function createController(deps: ControllerDeps): Controller {
   }
 
   /**
-   * A changeset accepted whose edit is not written yet (a failure, a
-   * conflict), and the last line of the command log then.
+   * The changesets accepted whose edit is not written yet, by id, and the
+   * last line of the command log then.
    */
-  let accepted: { id: string; text: string; seq: number } | null = null;
+  const accepted = new Map<string, { text: string; seq: number }>();
 
   const lastSeq = () => editing.commands().at(-1)?.seq ?? 0;
 
-  /** The edit is written at last: its changeset's file goes, unless the edit was taken back. */
+  /** All edits are written: the files of the changesets accepted go, but for one whose edit may be taken back. */
   async function settleAccepted(): Promise<void> {
     const s = session;
     const dir = store.getState().model;
-    const done = accepted;
-    if (done === null || s === null || dir === null) return;
-    accepted = null;
-    const undone = editing
-      .commands()
-      .some(({ seq, kind }) => seq > done.seq && kind !== 'execute');
-    if (undone) return;
+    if (accepted.size === 0 || s === null || dir === null) return;
+    const log = editing.commands();
+    const written = [...accepted].filter(
+      ([, { seq }]) =>
+        !log.some((line) => line.seq > seq && line.kind !== 'execute'),
+    );
+    accepted.clear();
     const held = gens.current();
     await track(held, async () => {
-      if (!(await asSeen(s, held, dir, done.id, done.text))) return;
-      await removeChangeset(s.fs, dir, done.id);
+      for (const [id, { text }] of written) {
+        // Added to while this ran: what was added must not go with the file.
+        if (!(await asSeen(s, held, dir, id, text))) continue;
+        try {
+          await removeChangeset(s.fs, dir, id);
+        } catch {
+          check(held);
+          editing.refuse(
+            '변경안은 적용했지만 그 파일을 지우지 못했습니다. "거절"로 지우세요',
+          );
+        }
+      }
       await refreshChangesets();
     });
   }
@@ -1596,18 +1606,12 @@ export function createController(deps: ControllerDeps): Controller {
         'ui',
       );
       if (!result.ok) return;
-      const seq = lastSeq();
+      accepted.set(id, { text, seq: lastSeq() });
       while (editing.busy()) await editing.idle();
       check(held);
       // Not written (a failure, a conflict): the file stays until it is.
-      if (editing.pending() || editing.halted()) {
-        accepted = { id, text, seq };
-        return;
-      }
-      // Added to while this ran: what was added must not go with the file.
-      if (!(await asSeen(s, held, dir, id, text))) return;
-      await removeChangeset(s.fs, dir, id);
-      await refreshChangesets();
+      if (editing.pending() || editing.halted()) return;
+      await settleAccepted();
     });
   }
 

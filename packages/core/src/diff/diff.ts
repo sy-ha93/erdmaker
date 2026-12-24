@@ -287,6 +287,18 @@ export function diffModels(
             ]),
             ...orderField('attributes', x.attributes, y.attributes),
             ...orderField('keys', x.keys ?? [], y.keys ?? []),
+            // No key either way, once left out and once written as none.
+            ...(!x.keys?.length &&
+            !y.keys?.length &&
+            (x.keys === undefined) !== (y.keys === undefined)
+              ? [
+                  {
+                    field: 'keys',
+                    ...(x.keys && { before: [] }),
+                    ...(y.keys && { after: [] }),
+                  },
+                ]
+              : []),
           ],
     attributes: partsOf(x?.attributes ?? [], y?.attributes ?? []),
     keys: partsOf(x?.keys ?? [], y?.keys ?? []),

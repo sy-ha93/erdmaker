@@ -1750,9 +1750,12 @@ textarea.input {
 
 .attr-other-name {
   display: block;
-  /* Room for the 3px ring of the cell above. */
-  margin-top: 3px;
   color: var(--secondary-on-muted);
+}
+
+/* Room for the 3px ring of the wrong name above it. */
+.attr-table tr.attr-row:has(+ .attr-error-row) .attr-other-name {
+  margin-top: 3px;
 }
 
 .attr-order {

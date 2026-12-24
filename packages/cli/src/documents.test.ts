@@ -1,9 +1,11 @@
 import {
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -186,4 +188,22 @@ test('what is exported is what was checked: each file is read once', async () =>
   );
   expect(code).toBe(0);
   expect([...seen.values()].every((times) => times === 1)).toBe(true);
+});
+
+test('an output path through a link is looked at where it is written', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'erdmaker-link-'));
+  await mkdir(join(base, 'nested/child'), { recursive: true });
+  await symlink(join(base, 'nested/child'), join(base, 'link'));
+  await mkdir(join(base, 'out'));
+  await writeFile(join(base, 'out/model.yaml'), 'mine');
+  const file = join(base, 'a.dbml');
+  await writeFile(file, 'Table a { id int [pk] }');
+  const code = await main(
+    ['import', 'dbml', file, '--out', `${base}/link/../out`],
+    { out: () => undefined, err: () => undefined },
+    createNodeFileSystem,
+  );
+  expect(code).toBe(2);
+  expect(await readFile(join(base, 'out/model.yaml'), 'utf8')).toBe('mine');
+  await rm(base, { recursive: true });
 });

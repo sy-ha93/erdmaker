@@ -208,4 +208,35 @@ test('a partial clone is not filled by a comparison', async () => {
   expect([code, out]).toEqual([2, []]);
   expect(err).toHaveLength(1);
   expect(await objects()).toEqual(before);
+  // With the model's own files here, one of no concern missing stops nothing.
+  await writeFile(join(from, 'other.json'), '{"a":1}\n');
+  run2(from, 'add', '.');
+  run2(
+    from,
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    'commit',
+    '-qm',
+    'other',
+  );
+  await writeFile(join(from, 'other.json'), '{"a":2}\n');
+  run2(
+    from,
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    'commit',
+    '-qam',
+    'other again',
+  );
+  const second = join(base, 'partial2');
+  execFileSync(
+    'git',
+    ['clone', '-q', '--filter=blob:none', `file://${from}`, second],
+    { stdio: 'pipe' },
+  );
+  expect((await run('HEAD~1', second)).code).toBe(0);
 });

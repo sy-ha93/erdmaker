@@ -99,6 +99,20 @@ describe('단어사전 (F13)', () => {
     );
   });
 
+  test('nor does it take in items that make the same text', async () => {
+    const { h, model } = await opened();
+    await h.store.getState().execute({
+      type: 'word.update',
+      id: 'cust',
+      set: { synonyms: ['A', 'B', 'A, B'] },
+    });
+    click('dictionary-row-cust');
+    commit('dictionary-field-synonyms', 'A, B, A, B, C');
+    await waitFor(() =>
+      expect(wordsOf(model())[0]!.synonyms).toEqual(['A', 'B', 'A, B', 'C']),
+    );
+  });
+
   test('a new domain needs a type it can read; its DBMS type is one field', async () => {
     const { model } = await opened();
     click('dictionary-kind-domain');
