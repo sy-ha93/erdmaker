@@ -12,12 +12,13 @@ import { withNaming } from '../../view/naming';
 import { attributeEdits } from '../../view/relationship-edit';
 import { domainChoices, typeEditText } from '../../view/type-text';
 import { typeText } from '../../view/types';
-import { useApp } from '../store-context';
+import { useApp, useAppStore } from '../store-context';
 import { isMigrated, MIGRATED_TITLE } from './AttrTable';
 import { Check } from './Check';
 import { canEdit } from './editable';
 import { EditableCell } from './EditableCell';
 import { ChoiceField, FormField } from './EntityForm';
+import { focusNext } from './focus-next';
 import { AttrNaming } from './NamingCheck';
 
 /** The attribute scope's choices (FR-14): an attribute's scope has no default. */
@@ -75,6 +76,7 @@ export function AttrForm({
 }) {
   const editable = useApp(canEdit);
   const execute = useApp((state) => state.execute);
+  const store = useAppStore();
   const domains = useId();
   const migrated = isMigrated(attribute);
   const lockTitle = migrated ? MIGRATED_TITLE : undefined;
@@ -197,9 +199,26 @@ export function AttrForm({
           aria-disabled={editable ? undefined : true}
           onClick={() => {
             // No question (FR-15): undo brings it back; a migrated one is the core's R04.
-            if (editable) {
-              void execute(deleteAttributeCommand(entity.id, attribute.id));
-            }
+            if (!editable) return;
+            const at = entity.attributes.indexOf(attribute);
+            void execute(deleteAttributeCommand(entity.id, attribute.id)).then(
+              (result) => {
+                // The form goes with the attribute, and the pressed button with it.
+                if (!result.ok) return;
+                // Attributes migrated from it may have gone too.
+                const now = store
+                  .getState()
+                  .loaded?.model.entities.find(
+                    ({ data }) => data.id === entity.id,
+                  );
+                const ids = new Set(now?.data.attributes.map(({ id }) => id));
+                const left = ({ id }: Attribute) => ids.has(id);
+                const next =
+                  entity.attributes.slice(at + 1).find(left) ??
+                  entity.attributes.slice(0, at).filter(left).at(-1);
+                focusNext(next ? `attr-row-${next.id}` : 'attr-add');
+              },
+            );
           }}
         >
           지우기

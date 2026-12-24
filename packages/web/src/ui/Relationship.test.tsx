@@ -202,6 +202,31 @@ describe('관계 폼 (F11)', () => {
     expect(screen.queryByTestId('rel-rolename-cust_no-split')).toBeNull();
   });
 
+  test('an entity only logical: the relationship is only logical too', async () => {
+    const h = await panel();
+    await doing(h, () => {
+      void h.store.getState().execute({
+        type: 'batch',
+        commands: [
+          {
+            type: 'entity.create',
+            id: 'idea',
+            name: '구상',
+            scope: 'logical',
+          },
+        ],
+      });
+    });
+    await doing(h, () => relate(h.store.getState(), 'customer', 'idea'));
+    const made = h.store.getState().relationship;
+    expect(
+      h.store
+        .getState()
+        .loaded!.model.relationships.find(({ data }) => data.id === made)?.data
+        .scope,
+    ).toBe('logical');
+  });
+
   test('a rolename typed and cleared', async () => {
     const h = await withForm('customer_places_order');
     const cell = screen.getByTestId('rel-rolename-cust_no');

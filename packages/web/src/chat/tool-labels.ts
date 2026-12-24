@@ -36,10 +36,14 @@ const TELLING = ['name', 'id', 'query', 'entity', 'subjectArea', 'supertype'];
 
 /** A tool call in one line: what it does and to what. */
 export function toolLabel(name: string, input: unknown): string {
-  const label = LABELS[name as ToolName] ?? name;
+  const label =
+    (Object.hasOwn(LABELS, name) ? LABELS[name as ToolName] : undefined) ??
+    name;
   const fields = (input ?? {}) as Record<string, unknown>;
   if (name === 'create_relationship') {
-    return `${label}: ${String(fields.parent)} → ${String(fields.child)}`;
+    // What the model sent, before any check: not always a text.
+    const text = (value: unknown) => (typeof value === 'string' ? value : '?');
+    return `${label}: ${text(fields.parent)} → ${text(fields.child)}`;
   }
   const field = TELLING.find((key) => typeof fields[key] === 'string');
   if (field === undefined) return label;

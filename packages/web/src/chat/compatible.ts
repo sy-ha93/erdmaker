@@ -96,6 +96,13 @@ async function refused(response: Response): Promise<ChatProblem> {
   );
 }
 
+/** The address to ask under the server's, a query of its own kept. */
+function completionsUrl(server: string): string {
+  const url = new URL(server);
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/chat/completions`;
+  return url.href;
+}
+
 export function compatibleConversation(
   { url, model, key }: { url: string; model: string; key: string },
   options: ConversationOptions,
@@ -126,20 +133,17 @@ export function compatibleConversation(
     async reply({ signal, onText }) {
       let response: Response;
       try {
-        response = await options.fetch(
-          `${url.replace(/\/+$/, '')}/chat/completions`,
-          {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              ...(key !== '' && { authorization: `Bearer ${key}` }),
-            },
-            body: JSON.stringify({ model, messages, tools, stream: true }),
-            credentials: 'omit',
-            referrerPolicy: 'no-referrer',
-            signal,
+        response = await options.fetch(completionsUrl(url), {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(key !== '' && { authorization: `Bearer ${key}` }),
           },
-        );
+          body: JSON.stringify({ model, messages, tools, stream: true }),
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          signal,
+        });
       } catch (error) {
         if (signal.aborted) throw error;
         throw new ChatProblem(

@@ -38,8 +38,9 @@ export async function pngOf(picture: Picture): Promise<Blob> {
     await image.decode();
     const scale = pngScale(picture);
     const canvas = document.createElement('canvas');
-    canvas.width = Math.floor(picture.width * scale);
-    canvas.height = Math.floor(picture.height * scale);
+    // At least a pixel: a drawing may be thousands of times wider than high.
+    canvas.width = Math.max(1, Math.floor(picture.width * scale));
+    canvas.height = Math.max(1, Math.floor(picture.height * scale));
     const context = canvas.getContext('2d');
     if (context === null) throw new Error('No canvas');
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -57,12 +58,16 @@ export async function pngOf(picture: Picture): Promise<Blob> {
 
 /** The longest side a PDF page may have (200 inches), in CSS pixels. */
 const PDF_SIDE = 19_200;
+/** The shortest: a page of a pixel or two comes out empty. */
+const PDF_LEAST = 96;
 
 /** A page of exactly the picture, to print into a PDF. */
 export function printPage(picture: Picture, title: string): string {
   const scale = Math.min(1, PDF_SIDE / Math.max(picture.width, picture.height));
-  const width = Math.ceil(picture.width * scale);
-  const height = Math.ceil(picture.height * scale);
+  const side = (length: number) =>
+    Math.max(PDF_LEAST, Math.ceil(length * scale));
+  const width = side(picture.width);
+  const height = side(picture.height);
   return (
     `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${escapeText(title)}</title><style>` +
     `@page{size:${width}px ${height}px;margin:0}` +

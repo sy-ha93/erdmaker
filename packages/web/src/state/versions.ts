@@ -44,12 +44,16 @@ export async function modelAt(
     const order = [...there].sort(
       (a, b) => Number(b === dir) - Number(a === dir),
     );
+    let unread: string | undefined;
     for (const other of order) {
       const { model } = await loadModel(version, other);
+      if (model.manifest === undefined) unread ??= other;
       if (model.manifest?.data.id === id) {
         return readWhole(version, other, name);
       }
     }
+    // It may be the one: without it everything would look added.
+    if (unread !== undefined) await readWhole(version, unread, name);
   }
   return {
     dir,

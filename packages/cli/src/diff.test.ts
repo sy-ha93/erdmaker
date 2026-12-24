@@ -180,3 +180,63 @@ describe('erdmaker diff (F14)', () => {
     ]);
   });
 });
+
+test('a partial clone is not filled by a comparison', async () => {
+  const from = join(base, 'full');
+  const partial = join(base, 'partial');
+  execFileSync('cp', ['-r', repo, from]);
+  const run2 = (cwd: string, ...args: string[]) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' });
+  run2(from, 'config', 'uploadpack.allowFilter', 'true');
+  run2(from, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+  execFileSync(
+    'git',
+    [
+      'clone',
+      '-q',
+      '--no-checkout',
+      '--filter=blob:none',
+      `file://${from}`,
+      partial,
+    ],
+    { stdio: 'pipe' },
+  );
+  const objects = async () =>
+    (await readdir(join(partial, '.git/objects'), { recursive: true })).sort();
+  const before = await objects();
+  const { code, out, err } = await run('HEAD', partial);
+  expect([code, out]).toEqual([2, []]);
+  expect(err).toHaveLength(1);
+  expect(await objects()).toEqual(before);
+  // With the model's own files here, one of no concern missing stops nothing.
+  await writeFile(join(from, 'other.json'), '{"a":1}\n');
+  run2(from, 'add', '.');
+  run2(
+    from,
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    'commit',
+    '-qm',
+    'other',
+  );
+  await writeFile(join(from, 'other.json'), '{"a":2}\n');
+  run2(
+    from,
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    'commit',
+    '-qam',
+    'other again',
+  );
+  const second = join(base, 'partial2');
+  execFileSync(
+    'git',
+    ['clone', '-q', '--filter=blob:none', `file://${from}`, second],
+    { stdio: 'pipe' },
+  );
+  expect((await run('HEAD~1', second)).code).toBe(0);
+});

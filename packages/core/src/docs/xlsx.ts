@@ -106,12 +106,86 @@ function itemText(xml: string): string {
   return text;
 }
 
+/** A piece of a cell's text with its own font: `properties` is its `<rPr>`, or `''`. */
+interface Run {
+  properties: string;
+  text: string;
+}
+
+/** A string item: its text, and its runs when one has a font of its own. */
+interface Item {
+  text: string;
+  runs?: Run[];
+}
+
+function itemOf(xml: string): Item {
+  const text = itemText(xml);
+  const runs = [
+    ...xml
+      .replace(/<rPh\b[^]*?<\/rPh>/g, '')
+      .matchAll(/<r(?:\s[^>]*)?>([^]*?)<\/r>/g),
+  ].map(([, inside]) => ({
+    properties: /<rPr\b[^]*?<\/rPr>/.exec(inside!)?.[0] ?? '',
+    text: itemText(inside!),
+  }));
+  return runs.some(({ properties }) => properties !== '')
+    ? { text, runs }
+    : { text };
+}
+
+/** `runs` with each `{{…}}` filled, its value in the font its first letter has. */
+function filledRuns(
+  runs: readonly Run[],
+  valueOf: (field: string) => Value,
+): Run[] {
+  const whole = runs.map(({ text }) => text).join('');
+  const found = [...whole.matchAll(PLACEHOLDER)];
+  let at = 0;
+  return runs.map(({ properties, text }) => {
+    const end = at + text.length;
+    let filled = '';
+    for (const match of found) {
+      const from = match.index;
+      const to = from + match[0].length;
+      if (to <= at || from >= end) continue;
+      if (from >= at) {
+        filled += whole.slice(at, from) + String(valueOf(match[1]!));
+      }
+      at = Math.min(to, end);
+    }
+    filled += whole.slice(at, end);
+    at = end;
+    return { properties, text: filled };
+  });
+}
+
+/** `runs` within what a cell may hold, an … at the end when cut. */
+function cutRuns(runs: Run[]): Run[] {
+  if (runs.reduce((sum, { text }) => sum + text.length, 0) <= CELL_LIMIT) {
+    return runs;
+  }
+  let left = CELL_LIMIT - 1;
+  const kept: Run[] = [];
+  for (const { properties, text } of runs) {
+    if (text.length >= left) {
+      const end = text.slice(0, left).replace(/[\ud800-\udbff]$/, '');
+      kept.push({ properties, text: `${end}…` });
+      break;
+    }
+    kept.push({ properties, text });
+    left -= text.length;
+  }
+  return kept;
+}
+
 interface Cell {
   column: string;
   attributes: string;
   inside: string;
   /** The text, when it has a `{{…}}`. */
   template?: string;
+  /** The template's runs, when they have fonts of their own. */
+  runs?: Run[];
   formula?: string;
 }
 
@@ -174,8 +248,9 @@ function movedRange(sheet: Sheet, ref: string): string {
   return first === last && !ref.includes(':') ? first : `${first}:${last}`;
 }
 
+// A `[…]` is a column of a table or another workbook, whatever it is named.
 const REFERENCE =
-  /(?<![\p{L}\p{N}_.$!'\]])((?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![\p{L}\p{N}_(!.])/gu;
+  /\[(?:'.|[^[\]']|\[(?:'.|[^[\]'])*\])*\]|(?<![\p{L}\p{N}_.$!'\]])((?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![\p{L}\p{N}_(!.])/gu;
 
 /**
  * A formula with the cells it names where they went. One in a repeated row
@@ -197,9 +272,10 @@ function movedFormula(
             (
               all: string,
               prefix: string | undefined,
-              from: string,
+              from?: string,
               to?: string,
             ) => {
+              if (from === undefined) return all;
               const name = prefix
                 ?.slice(0, -1)
                 .replace(/^'([^]*)'$/, '$1')
@@ -281,7 +357,7 @@ class Template {
 
   constructor(
     private readonly data: TemplateData,
-    private readonly strings: readonly string[],
+    private readonly strings: readonly Item[],
   ) {}
 
   private problem(message: string, sheet: string, cell?: string) {
@@ -345,13 +421,16 @@ class Template {
       cell.formula = decode(formula[2] ?? '');
       return cell;
     }
-    const text =
+    const item =
       type === 's'
         ? this.strings[Number(/<v>\s*(\d+)\s*<\/v>/.exec(inside)?.[1] ?? -1)]
         : type === 'inlineStr'
-          ? itemText(inside)
+          ? itemOf(inside)
           : undefined;
-    if (text?.includes('{{')) cell.template = text;
+    if (item?.text.includes('{{')) {
+      cell.template = item.text;
+      if (item.runs !== undefined) cell.runs = item.runs;
+    }
     return cell;
   }
 
@@ -488,6 +567,15 @@ class Template {
       if (typeof value === 'number')
         return `${place}${own}><v>${value}</v></c>`;
       if (value === '') return `${place}${own}/>`;
+      if (cell.runs !== undefined) {
+        const runs = cutRuns(filledRuns(cell.runs, valueOf))
+          .filter(({ text }) => text !== '')
+          .map(
+            ({ properties, text }) =>
+              `<r>${properties}<t xml:space="preserve">${cellText(text)}</t></r>`,
+          );
+        return `${place}${own} t="inlineStr"><is>${runs.join('')}</is></c>`;
+      }
       return `${place}${own} t="inlineStr"><is><t xml:space="preserve">${cellText(value)}</t></is></c>`;
     });
     return `<row r="${number}"${attributes}>${cells.join('')}</row>`;
@@ -496,6 +584,29 @@ class Template {
   /** What follows the rows: merged cells, filters, formats and links, where their cells went. */
   private rest(sheet: Sheet): string {
     return sheet.after
+      .replace(
+        /<(conditionalFormatting|dataValidation)\b[^>]*>[^]*?<\/\1>/g,
+        (rule) => {
+          // Written for the first cell it is on, as Excel has it.
+          const top = CELL.exec(
+            (attribute(rule, 'sqref') ?? '').split(/[ :]/)[0]!,
+          );
+          const block =
+            top === null ? undefined : blockOf(sheet, Number(top[2]));
+          return rule.replace(
+            /(<formula[12]?(?:\s[^>]*)?>)([^]*?)(<\/formula[12]?>)/g,
+            (_, start: string, formula: string, end: string) =>
+              `${start}${escapeXml(
+                movedFormula(
+                  this.sheets,
+                  sheet,
+                  decode(formula),
+                  block && { block, instance: 0 },
+                ),
+              )}${end}`,
+          );
+        },
+      )
       .replace(
         new RegExp(`<mergeCells\\b${ATTRIBUTES}>([^]*?)</mergeCells>`),
         (_, inside: string) => {
@@ -584,7 +695,7 @@ export function fillTemplate(
   const filler = new Template(
     data,
     [...items.matchAll(/<si(?:\s[^>]*)?(?:\/>|>([^]*?)<\/si>)/g)].map(
-      ([, inside]) => itemText(inside ?? ''),
+      ([, inside]) => itemOf(inside ?? ''),
     ),
   );
   for (const [tag] of workbook.matchAll(

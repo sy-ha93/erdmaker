@@ -35,7 +35,7 @@ export function AttributesTab() {
     return (
       <p className="panel-empty" data-testid="entity-empty">
         {chosen === null && chosenRelationship === null
-          ? '엔터티를 고르면 속성이 보인다'
+          ? '엔터티를 고르면 속성이 보입니다'
           : // Only the comparison draws what the model does not have (F14).
             '지금 모델에 없는 것입니다. 바뀐 내용은 왼쪽 "변경 내역" 탭에 있습니다'}
       </p>

@@ -28,6 +28,7 @@ import {
   readInput,
   reportIssues,
   severalModels,
+  writeClaimed,
 } from './common.js';
 
 /** The usage of the commands of F15. */
@@ -104,6 +105,26 @@ const dialectOf = (options: ReadonlyMap<string, string>, usage: string) =>
     usage,
   );
 
+/** `fs` with each file read once: what was checked is what is exported. */
+function readOnce(fs: FileSystemAdapter): FileSystemAdapter {
+  const texts = new Map<string, Promise<string>>();
+  const lists = new Map<string, ReturnType<FileSystemAdapter['list']>>();
+  return {
+    list(path) {
+      let list = lists.get(path);
+      if (list === undefined) lists.set(path, (list = fs.list(path)));
+      return list;
+    },
+    readText(path) {
+      let text = texts.get(path);
+      if (text === undefined) texts.set(path, (text = fs.readText(path)));
+      return text;
+    },
+    writeText: (path, text) => fs.writeText(path, text),
+    remove: (path) => fs.remove(path),
+  };
+}
+
 /** The one model in `dir`, its issues told; `undefined` with the number of errors when it has some. */
 async function readOne(
   dir: string,
@@ -112,7 +133,7 @@ async function readOne(
 ): Promise<{ loaded: LoadResult } | { errors: number }> {
   const problem = await folderProblem(dir);
   if (problem !== undefined) throw new Refused(problem);
-  const fs = open(dir);
+  const fs = readOnce(open(dir));
   let project: ProjectResult;
   try {
     project = await validateProject(fs, '');
@@ -288,11 +309,8 @@ async function importDocument(
       err,
     );
   }
-  try {
-    await writeModel(open(dir), model);
-  } catch (error) {
-    throw new Refused(`Cannot write ${dir}: ${describeError(error)}`);
-  }
+  const refused = await writeClaimed(dir, () => writeModel(open(dir), model));
+  if (refused !== undefined) throw new Refused(refused);
   output.out(
     oneLine(
       `Imported: ${counts.entities} entities, ${counts.attributes} attributes, ${counts.relationships} relationships, ${counts.subjectAreas} subject area(s) into ${dir}`,

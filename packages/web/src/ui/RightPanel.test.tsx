@@ -96,7 +96,7 @@ describe('오른쪽 패널', () => {
     expect(tabs.map((tab) => tab.textContent)).toEqual(['속성', '검증', 'AI']);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('entity-empty').textContent).toBe(
-      '엔터티를 고르면 속성이 보인다',
+      '엔터티를 고르면 속성이 보입니다',
     );
     fireEvent.click(screen.getByTestId('panel-tab-issues'));
     expect(h.store.getState().rightTab).toBe('issues');
@@ -1164,7 +1164,7 @@ describe('엔터티 폼 (F10 FR-10·14, AC-10·22)', () => {
     expect(executes(h)[0]).toMatchObject({ ok: false, code: 'validation' });
     expect(h.store.getState().toast?.message).toMatch(/^고치지 못했습니다: /);
     expect(h.store.getState().toast?.message).toContain(
-      'scope is wider than its entity',
+      '범위가 엔터티의 범위보다 넓습니다',
     );
     expect(h.store.getState().loaded!.model).toBe(before);
     expect(valueOf('entity-field-scope')).toBe('both');
@@ -2642,7 +2642,7 @@ describe('단계 3 리뷰 4회차 (F10 FR-04, 결정 9)', () => {
     });
     expect(screen.queryByTestId('attr-row-total_amt')).toBeNull();
     expect(toast(h)).toBe(
-      '고치지 못했습니다: attribute "total_amt" does not exist in entity "order" — 적은 글 "총액 초안"은 저장하지 않았습니다',
+      '고치지 못했습니다: 엔터티 "order"에 없는 속성입니다: "total_amt" — 적은 글 "총액 초안"은 저장하지 않았습니다',
     );
     // Nothing was run for it: the toast is the screen's, not a command's.
     expect(executes(h)).toHaveLength(1);
@@ -2656,7 +2656,7 @@ describe('단계 3 리뷰 4회차 (F10 FR-04, 결정 9)', () => {
     await outside(h, { type: 'entity.delete', id: 'order' });
     expect(screen.queryByTestId('entity-form')).toBeNull();
     expect(toast(h)).toBe(
-      '고치지 못했습니다: entity "order" does not exist — 적은 글 "첫 줄 둘째 줄"은 저장하지 않았습니다',
+      '고치지 못했습니다: 없는 엔터티입니다: "order" — 적은 글 "첫 줄 둘째 줄"은 저장하지 않았습니다',
     );
   });
 
@@ -2681,7 +2681,7 @@ describe('단계 3 리뷰 4회차 (F10 FR-04, 결정 9)', () => {
     await act(() => h.settle());
     expect(screen.queryByTestId('attr-form')).toBeNull();
     expect(toast(h)).toBe(
-      `고치지 못했습니다: attribute "memo_x" does not exist in entity "order" — 적은 글 "${'가'.repeat(30)}…"은 저장하지 않았습니다`,
+      `고치지 못했습니다: 엔터티 "order"에 없는 속성입니다: "memo_x" — 적은 글 "${'가'.repeat(30)}…"은 저장하지 않았습니다`,
     );
   });
 

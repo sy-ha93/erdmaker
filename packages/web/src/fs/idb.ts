@@ -16,7 +16,7 @@ function settle<T>(request: IDBRequest<T>): Promise<T | undefined> {
  * The remembered values in IndexedDB: database `erdmaker` version 1, object
  * store `kv` with text keys (appendix C, decision 4). Without IndexedDB (no
  * factory, opening refused or blocked) the app runs without memory: `get`
- * gives `undefined` and `put` does nothing. Neither ever rejects.
+ * gives `undefined` and `put` gives `false`. Neither ever rejects.
  */
 export function createIdbKeyValueStore(
   factory: IDBFactory | undefined = globalThis.indexedDB,
@@ -62,17 +62,18 @@ export function createIdbKeyValueStore(
     },
     async put(key, value) {
       const database = await open();
-      if (database === undefined) return;
+      if (database === undefined) return false;
       try {
         const transaction = database.transaction(STORE, 'readwrite');
         transaction.objectStore(STORE).put(value, key);
-        await new Promise<void>((resolve) => {
-          transaction.oncomplete = () => resolve();
-          transaction.onerror = () => resolve();
-          transaction.onabort = () => resolve();
+        return await new Promise<boolean>((resolve) => {
+          transaction.oncomplete = () => resolve(true);
+          transaction.onerror = () => resolve(false);
+          transaction.onabort = () => resolve(false);
         });
       } catch {
         // A value that cannot be cloned or a closed database: not remembered.
+        return false;
       }
     },
   };

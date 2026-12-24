@@ -79,17 +79,21 @@ const Line = memo(function Line({
     ...(issue === undefined ? [] : [`has-${issue}`]),
     ...(change === undefined ? [] : [`is-${change}`]),
   ].join(' ');
+  const sign =
+    change !== undefined ? (
+      <LineSign
+        at={lineMiddle(edge.points)}
+        text={CHANGE_MARK[change]}
+        testId="edge-change"
+      />
+    ) : issue !== undefined ? (
+      <LineSign at={lineMiddle(edge.points)} text="!" testId="edge-issue" />
+    ) : null;
   if (tier !== 'full') {
     return (
       <g data-testid={lineTestId(edge)} className={className}>
         <path d={polyline(edge.points)} />
-        {tier === 'head' && change !== undefined && (
-          <LineSign
-            at={lineMiddle(edge.points)}
-            text={CHANGE_MARK[change]}
-            testId="edge-change"
-          />
-        )}
+        {tier === 'head' && sign}
       </g>
     );
   }
@@ -123,17 +127,7 @@ const Line = memo(function Line({
           {markers.count.text}
         </text>
       )}
-      {change !== undefined ? (
-        <LineSign
-          at={lineMiddle(edge.points)}
-          text={CHANGE_MARK[change]}
-          testId="edge-change"
-        />
-      ) : (
-        issue !== undefined && (
-          <LineSign at={lineMiddle(edge.points)} text="!" testId="edge-issue" />
-        )
-      )}
+      {sign}
     </g>
   );
 });

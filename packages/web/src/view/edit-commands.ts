@@ -7,6 +7,7 @@ import { HEAD_HEIGHT, layoutOf, MIN_BOX_WIDTH } from './boxes';
 import { GRID_ORIGIN } from './grid';
 import { newEntityCommand, newEntityPlace } from './new-entity';
 import { relationshipOf } from './relationship-edit';
+import { refusalText } from './refusal-text';
 import type { Point } from './routes';
 import { gridPlaces } from './view';
 
@@ -494,5 +495,5 @@ export function lostDraftMessage(
     chars.length > LOST_TEXT_LIMIT
       ? `${chars.slice(0, LOST_TEXT_LIMIT).join('')}…`
       : line;
-  return `${missing} — 적은 글 "${quoted}"은 저장하지 않았습니다`;
+  return `${refusalText(missing)} — 적은 글 "${quoted}"은 저장하지 않았습니다`;
 }

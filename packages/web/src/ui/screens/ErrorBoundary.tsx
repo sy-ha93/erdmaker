@@ -25,7 +25,7 @@ interface State {
 
 /**
  * The whole screen's error boundary (FR-16, P-41): an unforeseen error while
- * drawing shows "화면을 그리다 오류가 났다" and "다시 읽기", which clears the
+ * drawing shows "화면을 그리다 오류가 났습니다" and "다시 읽기", which clears the
  * boundary and reads the folder again.
  */
 export class ErrorBoundary extends Component<Props, State> {
@@ -44,7 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
           {/* The title alone is the screen title; the error's own words
               (up to 500 characters) are body text under it. */}
           <p className="state-error">
-            <span className="state-title">화면을 그리다 오류가 났다:</span>{' '}
+            <span className="state-title">화면을 그리다 오류가 났습니다:</span>{' '}
             <span className="state-error-text">{error.text}</span>
           </p>
           <button

@@ -91,6 +91,23 @@ describe('비교 (F14)', () => {
     );
   });
 
+  test('a box stays at its old place though its layout went with it', async () => {
+    const model = await shop();
+    const area = model.layouts.find(
+      ({ data }) => data.subjectArea === 'sales',
+    )!;
+    const next = {
+      ...after(model, { type: 'entity.delete', id: 'order_item' }),
+      layouts: model.layouts.filter((item) => item !== area),
+    };
+    const kept = compareModels(model, next).model.layouts.find(
+      ({ data }) => data.subjectArea === 'sales',
+    );
+    expect(kept?.data.nodes).toEqual({
+      order_item: area.data.nodes!.order_item,
+    });
+  });
+
   test('a changeset on the model, one that does not fit and one that is no changeset', async () => {
     const model = await shop();
     const text = (commands: Command[]) =>
@@ -104,14 +121,16 @@ describe('비교 (F14)', () => {
       model,
       'a',
       text([{ type: 'entity.create', id: 'coupon', name: '쿠폰' }]),
+      [],
     );
     expect(good.ok).toBe(true);
     const bad = evaluateChangeset(
       model,
       'a',
       text([{ type: 'entity.delete', id: 'nope' }]),
+      [],
     );
     expect(bad).toMatchObject({ ok: false, changeset: { model: 'shop' } });
-    expect(evaluateChangeset(model, 'a', '{')).toMatchObject({ ok: false });
+    expect(evaluateChangeset(model, 'a', '{', [])).toMatchObject({ ok: false });
   });
 });

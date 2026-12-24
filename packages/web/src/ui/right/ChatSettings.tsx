@@ -15,6 +15,18 @@ const PROVIDERS: { provider: Provider; label: string }[] = [
   { provider: 'compatible', label: '로컬·호환 서버' },
 ];
 
+/** Whether the key of the server before would go to another one. */
+function keepsKeyElsewhere(before: Settings, after: Settings): boolean {
+  const { url, key } = before.compatible;
+  if (key === '' || after.compatible.key !== key || !URL.canParse(url)) {
+    return false;
+  }
+  return (
+    !URL.canParse(after.compatible.url) ||
+    new URL(url).origin !== new URL(after.compatible.url).origin
+  );
+}
+
 /** Who answers the chat: Claude with the person's key, or an OpenAI-compatible server. */
 export function ChatSettings() {
   const saved = useChat((state) => state.settings);
@@ -22,6 +34,7 @@ export function ChatSettings() {
   const open = useChat((state) => state.openSettings);
   const [settings, setSettings] = useState<Settings>(saved);
   const [tried, setTried] = useState(false);
+  const [keyDropped, setKeyDropped] = useState(false);
   const keepId = useId();
   const listId = useId();
   const { provider } = settings;
@@ -31,7 +44,14 @@ export function ChatSettings() {
     event.preventDefault();
     setTried(true);
     if (!isConfigured(settings)) return;
-    save(settings);
+    if (keepsKeyElsewhere(saved, settings)) {
+      const compatible = { ...settings.compatible, key: '' };
+      setSettings({ ...settings, compatible });
+      setKeyDropped(true);
+      // Its form is not the one shown: there is nothing to ask in it.
+      if (provider === 'compatible') return;
+      save({ ...settings, compatible });
+    } else save(settings);
     focusNext('chat-input');
   };
 
@@ -51,7 +71,12 @@ export function ChatSettings() {
       name={name}
       label={label}
       value={values[name]!}
-      error={problems[name]}
+      error={
+        problems[name] ??
+        (name === 'key' && keyDropped && values.key === ''
+          ? '서버가 바뀌어 전 서버의 키를 지웠습니다. 새 서버의 키를 적거나, 필요 없으면 그대로 저장하세요.'
+          : undefined)
+      }
       onChange={(value) => setField(name, value)}
       {...extra}
     />

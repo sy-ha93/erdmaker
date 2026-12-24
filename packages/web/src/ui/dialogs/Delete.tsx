@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { ALL_TAB } from '../../state/tabs';
 import { deleteChoice, deleteCommand } from '../../view/edit-commands';
 import { entityName, type Entity } from '../../view/names';
+import { focusNext } from '../right/focus-next';
 import { useApp } from '../store-context';
 import { Modal } from './Modal';
 
@@ -73,7 +74,8 @@ export function DeleteDialog({
         from,
         choice.kind === 'area' ? choice.area : undefined,
       ),
-    );
+      // The form the dialog was opened from may be gone with the entity.
+    ).then(() => focusNext('canvas'));
   };
 
   // The focus goes in at 취소: deleting is never the default.

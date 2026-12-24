@@ -124,7 +124,7 @@ describe('IndexedDB의 기억', () => {
     'without a usable database (%s) it runs without memory and never rejects',
     async (_, factory) => {
       const kv = createIdbKeyValueStore(factory);
-      await expect(kv.put('state', { version: 1 })).resolves.toBeUndefined();
+      await expect(kv.put('state', { version: 1 })).resolves.toBe(false);
       await expect(kv.get('state')).resolves.toBeUndefined();
     },
   );
@@ -132,7 +132,7 @@ describe('IndexedDB의 기억', () => {
   test('a value that cannot be cloned is not kept and does not reject', async () => {
     const fake = fakeFactory();
     const kv = createIdbKeyValueStore(fake.factory);
-    await expect(kv.put('state', () => undefined)).resolves.toBeUndefined();
+    await expect(kv.put('state', () => undefined)).resolves.toBe(false);
     await expect(kv.get('state')).resolves.toBeUndefined();
   });
 
@@ -143,7 +143,7 @@ describe('IndexedDB의 기억', () => {
     await expect(reads.get('folder')).resolves.toBeUndefined();
     const writes = fakeFactory({ abortWrites: true });
     const kv = createIdbKeyValueStore(writes.factory);
-    await expect(kv.put('folder', { kind: 'opfs' })).resolves.toBeUndefined();
+    await expect(kv.put('folder', { kind: 'opfs' })).resolves.toBe(false);
     expect(writes.stores.get('kv')?.size).toBe(0);
   });
 });

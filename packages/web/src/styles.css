@@ -1230,12 +1230,14 @@ a:focus-visible {
 
 .entity-title {
   flex: 1;
+  min-width: 55%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .entity-schema {
-  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--head-text, var(--erd-muted));
   font-size: 11px;
   font-weight: 400;
@@ -1751,6 +1753,11 @@ textarea.input {
   color: var(--secondary-on-muted);
 }
 
+/* Room for the 3px ring of the wrong name above it. */
+.attr-table tr.attr-row:has(+ .attr-error-row) .attr-other-name {
+  margin-top: 3px;
+}
+
 .attr-order {
   white-space: nowrap;
 }
@@ -1900,6 +1907,8 @@ textarea.input {
 .dialog {
   box-sizing: border-box;
   width: min(480px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
   padding: 24px;
   border-radius: 16px;
   background: var(--white);
@@ -1912,11 +1921,9 @@ textarea.input {
   line-height: 20px;
 }
 
-/* The DDL dialog (ddl-screen): wide, and it scrolls inside a low window. */
+/* The DDL dialog (ddl-screen). */
 .dialog.wide {
   width: min(720px, 100%);
-  max-height: 100%;
-  overflow-y: auto;
 }
 
 .ddl-bar {

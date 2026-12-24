@@ -101,6 +101,13 @@ line2 ''q''';
     const { text } = exportDbml(model!, 'postgresql');
     expect(text).not.toContain('Table o.p');
     expect(text).toMatch(/^\/\/ Ref .* > o\.p\.id/m);
+    // It cannot come back, and the import says so.
+    expect(importDbml(text).issues).toEqual([
+      expect.objectContaining({
+        code: 'unsupported-dbml',
+        line: text.split('\n').findIndex((l) => l.startsWith('// Ref')) + 1,
+      }),
+    ]);
   });
 });
 
@@ -230,6 +237,69 @@ Ref: U.id < posts.id [delete: cascade]`,
     const { model, issues } = read(text);
     expect(model).toBeUndefined();
     expect(issues.some(({ severity }) => severity === 'error')).toBe(true);
+  });
+
+  test('a quote that does not close costs its line, not the text', () => {
+    const { model, issues } = read(
+      "Table a { id int [pk] }\nTable b {\n  id int [pk]\n  x int [note: 'open]\n  y int\n}\nTable c { id int [note: 'open] }\nTable d { id int }\n",
+    );
+    expect(
+      model!.entities.map(({ data }) => [data.id, data.attributes.length]),
+    ).toEqual([
+      ['a', 1],
+      ['b', 2],
+      ['d', 1],
+    ]);
+    expect(
+      issues
+        .filter(({ code }) => code === 'unparsed-dbml')
+        .map(({ line, column }) => [line, column]),
+    ).toEqual([
+      [4, 16],
+      [7, 25],
+    ]);
+  });
+
+  test('`public.a` and `a` are one table, and `public.e` and `e` one enum', () => {
+    const { model, codes, ddl } = read(
+      'Table public.a { id int [pk]\n s public.e }\nTable b { id int [pk]\n a_id int [ref: > a.id] }\nTable c { id int [pk, ref: > public.b.id] }\nEnum e { x }',
+      'mysql',
+    );
+    expect(codes).toEqual([]);
+    expect(model!.relationships).toHaveLength(2);
+    expect(ddl).toContain("enum('x')");
+  });
+
+  test('an index setting a model has no place for is told', () => {
+    const { issues } = read(
+      "Table a {\n id int [pk]\n x int\n indexes {\n x [type: hash]\n (id, x) [type: btree, name: 'ix']\n }\n}",
+    );
+    expect(issues.map(({ code, line }) => [code, line])).toEqual([
+      ['unsupported-dbml', 5],
+    ]);
+  });
+
+  test('the block ends though its last line has the quote left open', () => {
+    const { model } = read(
+      "Table a {\n id int [pk]\n x int [note: 'open] }\nTable b { id int [pk] }",
+    );
+    expect(model!.entities.map(({ data }) => data.id)).toEqual(['a', 'b']);
+  });
+
+  test('`a` and `public.a` both declared: one is told and left out', () => {
+    const { model, codes } = read(
+      'Table a { id int [pk] }\nTable public.a { other int [pk] }',
+    );
+    expect(model!.entities).toHaveLength(1);
+    expect(codes).toEqual(['unparsed-dbml']);
+  });
+
+  test('a great many problems are told, not thrown', () => {
+    const { issues } = importDbml(
+      `Table a { id int [pk] }\n${"'\n".repeat(150_000)}`,
+      { dialect: 'mysql' },
+    );
+    expect(issues.length).toBeGreaterThan(100_000);
   });
 
   test('a text cut anywhere never throws and gives a model that is valid', async () => {

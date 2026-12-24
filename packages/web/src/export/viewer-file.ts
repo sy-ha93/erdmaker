@@ -9,7 +9,7 @@ export const MODEL_ELEMENT = 'erdmaker-model';
 
 /**
  * What the viewer needs of a model: no notes, no words and terms, no
- * extensions, no file names. The file is made to be handed out.
+ * extensions, no file names or folders. The file is made to be handed out.
  */
 export function viewerModel(model: ReadonlyModel): unknown {
   const without = <T extends object>(item: T, ...keys: string[]) =>
@@ -22,13 +22,14 @@ export function viewerModel(model: ReadonlyModel): unknown {
     manifest:
       model.manifest === undefined
         ? undefined
-        : { data: without(model.manifest.data, 'note', 'ext') },
+        : { data: without(model.manifest.data, 'dictionaries', 'ext') },
     entities: model.entities.map(({ data }) => ({
       data: {
         ...without(data, 'note', 'ext'),
         attributes: data.attributes.map((attribute) =>
           without(attribute, 'note', 'ext'),
         ),
+        ...(data.keys && { keys: data.keys.map((key) => without(key, 'ext')) }),
       },
     })),
     relationships: plain(model.relationships),

@@ -83,6 +83,15 @@ describe('도구 상자 (화면의 AI 대화)', () => {
     expect(ran.ok && ran.model.entities[0]?.data.attributes).toHaveLength(2);
   });
 
+  test('a read asked while the first edit runs sees that edit', async () => {
+    const { box } = start();
+    const [, seen] = await Promise.all([
+      box.call('create_entity', customer),
+      box.call('get_entity', { entity: 'customer' }),
+    ]);
+    expect(seen).toMatchObject({ ok: true });
+  });
+
   test('envelope fields a model makes up are dropped, and a refusal is text', async () => {
     const { box } = start();
     const made = await box.call('create_entity', {

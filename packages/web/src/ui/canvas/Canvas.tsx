@@ -101,14 +101,14 @@ export function Canvas() {
 /** The line being drawn, from the parent's box to the pointer, and the box it would end at. */
 function ConnectLine({
   nodes,
-  connecting: { from, to },
+  connecting: { from, to, inside },
 }: {
   nodes: CanvasView['nodes'];
   connecting: Connecting;
 }) {
   const start = nodes.find((node) => node.id === from);
   if (start === undefined) return null;
-  const target = boxAt(nodes, to, from);
+  const target = inside ? boxAt(nodes, to, from) : null;
   return (
     <ViewportPortal>
       <svg className="connecting" data-testid="connecting">
@@ -421,8 +421,8 @@ function Flow({
   const connect = useMemo<ConnectActions>(
     () => ({
       move: setConnecting,
-      drop({ from, to }) {
-        const target = boxAt(view.nodes, to, from);
+      drop({ from, to, inside }) {
+        const target = inside ? boxAt(view.nodes, to, from) : null;
         // Within the pointerup: a write permission to ask leaves before any await.
         if (target !== null) relate(store.getState(), from, target.id);
       },

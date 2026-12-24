@@ -136,6 +136,14 @@ export function withNaming(
     attribute.type === undefined &&
     (attribute.domain === undefined ||
       before.some((candidate) => candidate.domain === attribute.domain));
+  // The term of the old name is not the new one's: words made this name.
+  const leavesTerm =
+    to.term === undefined &&
+    attribute.term !== undefined &&
+    // As the core compares names: `고객 번호` is `고객번호`.
+    namingFor(model, { name: attribute.name }).candidates.some(
+      ({ term }) => term === attribute.term,
+    );
   // A domain only where there is no type of its own: the format holds one.
   return {
     command: {
@@ -146,6 +154,7 @@ export function withNaming(
         ...(fillsPhysical ? { physical: { name: to.physical! } } : {}),
         ...(fillsDomain ? { domain: to.domain! } : {}),
       },
+      ...(leavesTerm ? { unset: [...(command.unset ?? []), 'term'] } : {}),
     } as Command,
   };
 }

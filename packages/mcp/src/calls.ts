@@ -52,7 +52,8 @@ export interface Calls {
   /** One call, after those before it. Never rejects: a failure is a tool error. */
   call(
     tool: ToolDefinition,
-    input: Record<string, unknown>,
+    /** A function is asked when the call's turn comes. */
+    input: Record<string, unknown> | (() => Record<string, unknown>),
     author: () => ChangesetAuthor,
   ): Promise<CallToolResult>;
   /** Runs `task` in the calls' queue. */
@@ -133,7 +134,10 @@ export function createCalls(options: CallsOptions): Calls {
   return {
     tools: definitions(autoApply),
     context: base,
-    call: (tool, input, author) => queue(() => handle(tool, input, author)),
+    call: (tool, input, author) =>
+      queue(() =>
+        handle(tool, typeof input === 'function' ? input() : input, author),
+      ),
     alone: queue,
   };
 }

@@ -131,13 +131,17 @@ export function createToolbox(options: ToolboxOptions): Toolbox {
       const schema = toolInputSchemas()[tool.name] as {
         properties: Record<string, unknown>;
       };
-      // The one open changeset: the read tools are to see the proposal.
-      const [open] = openChangesets.values();
-      const given = { ...input };
-      for (const key of envelopeOf(schema.properties)) delete given[key];
-      if (open !== undefined && 'changeset' in schema.properties) {
-        given.changeset = open;
-      }
+      const given = () => {
+        // The one open changeset: the read tools are to see the proposal,
+        // what a call before this one still in the queue adds to it included.
+        const [open] = openChangesets.values();
+        const own = { ...input };
+        for (const key of envelopeOf(schema.properties)) delete own[key];
+        if (open !== undefined && 'changeset' in schema.properties) {
+          own.changeset = open;
+        }
+        return own;
+      };
       const result = await calls.call(tool, given, () => ({
         tool: 'erdmaker-web',
       }));

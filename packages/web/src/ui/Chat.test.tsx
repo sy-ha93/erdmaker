@@ -57,6 +57,45 @@ describe('AI 탭', () => {
     expect(screen.getByTestId('chat-empty')).toBeTruthy();
   });
 
+  test('a key is not sent on to another server', async () => {
+    const { chat } = await shown();
+    fireEvent.click(screen.getByTestId('chat-provider-compatible'));
+    type('chat-field-url', 'https://one.example/v1');
+    type('chat-field-model', 'm');
+    type('chat-field-key', 'secret');
+    fireEvent.click(screen.getByTestId('chat-settings-save'));
+    act(() => chat.getState().openSettings(true));
+    type('chat-field-url', 'https://two.example/v1');
+    fireEvent.click(screen.getByTestId('chat-settings-save'));
+    expect(screen.getByTestId('chat-error-key').textContent).toContain(
+      '서버가 바뀌어',
+    );
+    expect(chat.getState().settings.compatible.url).toContain('one');
+    fireEvent.click(screen.getByTestId('chat-settings-save'));
+    expect(chat.getState().settings.compatible).toMatchObject({
+      url: 'https://two.example/v1',
+      key: '',
+    });
+  });
+
+  test('nor when the form turned to Claude before it was saved', async () => {
+    const { chat } = await shown();
+    fireEvent.click(screen.getByTestId('chat-provider-compatible'));
+    type('chat-field-url', 'https://one.example/v1');
+    type('chat-field-model', 'm');
+    type('chat-field-key', 'secret');
+    fireEvent.click(screen.getByTestId('chat-settings-save'));
+    act(() => chat.getState().openSettings(true));
+    type('chat-field-url', 'https://two.example/v1');
+    fireEvent.click(screen.getByTestId('chat-provider-claude'));
+    type('chat-field-key', 'sk-other');
+    fireEvent.click(screen.getByTestId('chat-settings-save'));
+    expect(chat.getState().settings).toMatchObject({
+      provider: 'claude',
+      compatible: { url: 'https://two.example/v1', key: '' },
+    });
+  });
+
   test('Enter sends, but not with Shift, while composing Korean, or when empty', async () => {
     const { requests } = await shown(streamed(compatibleReply('**네**')));
     useLocal();

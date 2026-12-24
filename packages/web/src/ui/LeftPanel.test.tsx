@@ -251,7 +251,7 @@ describe('왼쪽 패널', () => {
     const input = screen.getByTestId('search-input');
     fireEvent.change(input, { target: { value: 'zzz' } });
     expect(screen.getByTestId('search-empty').textContent).toBe(
-      '찾은 것이 없다',
+      '찾은 것이 없습니다',
     );
     expect(screen.queryByTestId('search-results')).toBeNull();
     fireEvent.keyDown(input, { key: 'Escape' });

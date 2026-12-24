@@ -18,6 +18,7 @@ const KEYS: readonly { key: keyof Changeset; kind?: Kind; required?: true }[] =
     { key: 'commands', kind: 'objects', required: true },
     { key: 'generated', kind: 'objects' },
     { key: 'generatedKeys', kind: 'objects' },
+    { key: 'expectedKeys', kind: 'objects' },
     { key: 'ext', kind: 'object' },
   ];
 
@@ -78,6 +79,23 @@ function recordProblem(
   return `${name}[${at}] must be an object with ${words}`;
 }
 
+/** The first problem of `expectedKeys`, a list of objects. */
+function expectedProblem(list: unknown): string | undefined {
+  if (!Array.isArray(list)) return undefined;
+  const at = list.findIndex(
+    (item: Plain) =>
+      Object.keys(item).length !== 4 ||
+      typeof item.kind !== 'string' ||
+      typeof item.entity !== 'string' ||
+      typeof item.key !== 'string' ||
+      !Array.isArray(item.attributes) ||
+      !item.attributes.every((id) => typeof id === 'string'),
+  );
+  return at === -1
+    ? undefined
+    : `expectedKeys[${at}] must be an object with entity, key, kind and attributes`;
+}
+
 /** The first problem inside `author`, which is an object. */
 function authorProblem(author: Plain): string | undefined {
   const unknown = Object.keys(author).find((key) => !AUTHOR_KEYS.includes(key));
@@ -107,7 +125,8 @@ function keyProblem(value: Plain): string | undefined {
   }
   return (
     recordProblem(value.generated, 'generated', GENERATED_KEYS) ??
-    recordProblem(value.generatedKeys, 'generatedKeys', GENERATED_KEY_KEYS)
+    recordProblem(value.generatedKeys, 'generatedKeys', GENERATED_KEY_KEYS) ??
+    expectedProblem(value.expectedKeys)
   );
 }
 

@@ -8,6 +8,7 @@ import {
   type RejectionCode,
 } from '@erdmaker/core';
 import type { WriteAccess } from '../fs/permission';
+import { refusalText } from '../view/refusal-text';
 import type { Clock } from './clock';
 import { createDiskRecord, type DiskRecord, type Reading } from './disk-record';
 import { closeNotice, noticeReason, showNotice, type Notice } from './notices';
@@ -301,7 +302,10 @@ export function createEditing(deps: EditingDeps): Editing {
     if (toastTimer !== undefined) clock.clearTimeout(toastTimer);
     toastSeq += 1;
     store.setState({
-      toast: { message: `고치지 못했습니다: ${message}`, seq: toastSeq },
+      toast: {
+        message: `고치지 못했습니다: ${refusalText(message)}`,
+        seq: toastSeq,
+      },
     });
     toastTimer = clock.setTimeout(() => {
       toastTimer = undefined;

@@ -13,11 +13,23 @@ export type CreateResult =
       message: string;
     };
 
+/** One import at a time, over the tabs of the app: two could take one folder for empty. */
+const alone = <T>(work: () => Promise<T>): Promise<T> => {
+  // Types say it is always there; a test's page and an old browser may lack it.
+  const locks = navigator.locks as LockManager | null | undefined;
+  return locks ? locks.request('erdmaker-import', work) : work();
+};
+
 /**
  * Writes a new model into the root of `fs`, which must hold nothing at all:
  * a model never mixes with files already there, as in the CLI's import.
  */
-export async function createModelFolder(
+export const createModelFolder = (
+  fs: FileSystemAdapter,
+  model: ReadonlyModel,
+): Promise<CreateResult> => alone(() => writeInto(fs, model));
+
+async function writeInto(
   fs: FileSystemAdapter,
   model: ReadonlyModel,
 ): Promise<CreateResult> {

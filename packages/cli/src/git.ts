@@ -21,7 +21,15 @@ function git(dir: string, args: string[], input = ''): Promise<GitRun> {
   return new Promise((resolve, reject) => {
     const child = spawn('git', args, {
       cwd: dir,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C' },
+      env: {
+        ...process.env,
+        GIT_OPTIONAL_LOCKS: '0',
+        // A partial clone would fetch what it lacks and write it: Git 2.45
+        // has a switch, and with no protocol allowed an older one fails too.
+        GIT_NO_LAZY_FETCH: '1',
+        GIT_ALLOW_PROTOCOL: 'none',
+        LC_ALL: 'C',
+      },
       windowsHide: true,
     });
     const out: Buffer[] = [];
@@ -45,19 +53,28 @@ function git(dir: string, args: string[], input = ''): Promise<GitRun> {
 const FAILED = 'git cat-file gave an answer that cannot be read';
 
 /** The contents of `ids`, in that order, by one `git cat-file --batch`. */
-async function readBlobs(dir: string, ids: string[]): Promise<Buffer[]> {
+async function readBlobs(
+  dir: string,
+  ids: string[],
+): Promise<(Buffer | undefined)[]> {
   const { code, stdout, stderr } = await git(
     dir,
     ['cat-file', '--batch'],
     ids.map((id) => `${id}\n`).join(''),
   );
   if (code !== 0) throw new Error(stderr || FAILED);
-  const contents: Buffer[] = [];
+  const contents: (Buffer | undefined)[] = [];
   let at = 0;
   for (const id of ids) {
     // `<id> blob <size>`, a line feed, the content, a line feed.
     const end = stdout.indexOf(10, at);
     const head = end < 0 ? [] : stdout.toString('utf8', at, end).split(' ');
+    if (head[0] === id && head[1] === 'missing') {
+      // A partial clone: told only when this very file is asked for.
+      contents.push(undefined);
+      at = end + 1;
+      continue;
+    }
     const size = Number(head[2]);
     if (head[0] !== id || head[1] !== 'blob' || !Number.isInteger(size)) {
       throw new Error(FAILED);
@@ -144,8 +161,9 @@ export async function openGitVersion(
     if (full === '..' || full.startsWith('../')) return undefined;
     return full === '.' ? '' : full;
   };
-  const texts = new Map<string, Promise<Map<string, string>>>();
-  const textsOf = (path: string): Promise<Map<string, string>> => {
+  type Texts = Map<string, string | undefined>;
+  const texts = new Map<string, Promise<Texts>>();
+  const textsOf = (path: string): Promise<Texts> => {
     let read = texts.get(path);
     if (read === undefined) {
       const files = [...(folders.get(path) ?? [])].filter(
@@ -158,7 +176,7 @@ export async function openGitVersion(
       ).then(
         (contents) =>
           new Map(
-            files.map(([name], n) => [name, contents[n]!.toString('utf8')]),
+            files.map(([name], n) => [name, contents[n]?.toString('utf8')]),
           ),
       );
       texts.set(path, read);
@@ -172,13 +190,12 @@ export async function openGitVersion(
       async readText(path) {
         const full = inRepository(path);
         const at = full?.lastIndexOf('/') ?? -1;
-        const text =
-          full === undefined
-            ? undefined
-            : (await textsOf(full.slice(0, Math.max(at, 0)))).get(
-                full.slice(at + 1),
-              );
-        if (text === undefined) throw new FileNotFoundError(path);
+        if (full === undefined) throw new FileNotFoundError(path);
+        const known = await textsOf(full.slice(0, Math.max(at, 0)));
+        const name = full.slice(at + 1);
+        if (!known.has(name)) throw new FileNotFoundError(path);
+        const text = known.get(name);
+        if (text === undefined) throw new Error(FAILED);
         return text;
       },
       list(path) {

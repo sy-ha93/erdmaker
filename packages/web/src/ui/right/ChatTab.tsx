@@ -3,6 +3,7 @@ import { useContext, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import type { ChatItem } from '../../chat/chat';
 import { isConfigured } from '../../chat/settings';
 import { toolLabel } from '../../chat/tool-labels';
+import { refusalText } from '../../view/refusal-text';
 import { ChatContext, useChat } from '../chat-context';
 import { useApp } from '../store-context';
 import { ChatSettings } from './ChatSettings';
@@ -245,7 +246,8 @@ function ProposalCard() {
         </>
       ) : (
         <p className="chat-note chat-error" data-testid="chat-stale">
-          모델이 바뀌어 이 제안을 적용할 수 없습니다: {proposal.message}
+          모델이 바뀌어 이 제안을 적용할 수 없습니다:{' '}
+          {refusalText(proposal.message)}
         </p>
       )}
       <div className="form-actions">

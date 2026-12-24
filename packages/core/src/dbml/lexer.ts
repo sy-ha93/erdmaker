@@ -51,11 +51,15 @@ function dedent(text: string): string {
   return cut.join('\n');
 }
 
-/** Where the quoted text from `from` ends: the first `quote` not after a backslash. */
+/**
+ * Where the quoted text from `from` ends: the first `quote` not after a
+ * backslash. Only `'''` goes over the end of a line.
+ */
 function closing(text: string, quote: string, from: number): number {
   for (let at = from; at < text.length; at += 1) {
     if (text[at] === '\\') at += 1;
     else if (text.startsWith(quote, at)) return at;
+    else if (text[at] === '\n' && quote !== "'''") return -1;
   }
   return -1;
 }
@@ -66,22 +70,37 @@ const QUOTED: Readonly<Record<string, Token['kind']>> = {
   '`': 'expression',
 };
 
-/** The tokens of `text`, an `end` last. Throws a `DbmlError` for a quote that does not close. */
-export function tokenize(text: string): Token[] {
+/**
+ * The tokens of `text`, an `end` last. A line with a quote that does not
+ * close is a problem and left out from the `{` it opened, if any: the lines
+ * after it are read.
+ */
+export function tokenize(text: string): {
+  tokens: Token[];
+  problems: DbmlError[];
+  /** Where the comments that begin `// Ref ` are. */
+  leftOut: number[];
+} {
   const tokens: Token[] = [];
+  const problems: DbmlError[] = [];
+  const leftOut: number[] = [];
   let at = 0;
+  /** The `{` still open. */
+  let depth = 0;
   const match = (pattern: RegExp): string | undefined => {
     pattern.lastIndex = at;
     return pattern.exec(text)?.[0];
   };
   const push = (kind: Token['kind'], end: number, value?: string) => {
     const slice = text.slice(at, end);
+    if (kind === 'symbol') depth += slice === '{' ? 1 : slice === '}' ? -1 : 0;
     tokens.push({ kind, text: slice, value: value ?? slice, start: at, end });
     at = end;
   };
   while (at < text.length) {
     const space = match(SPACE);
     if (space !== undefined) {
+      if (space.startsWith('// Ref ')) leftOut.push(at);
       at += space.length;
       continue;
     }
@@ -92,7 +111,24 @@ export function tokenize(text: string): Token[] {
       const quote = text.startsWith("'''", at) ? "'''" : char;
       const from = at + quote.length;
       const close = closing(text, quote, from);
-      if (close < 0) throw new DbmlError(at, `unterminated ${quote}`);
+      if (close < 0) {
+        problems.push(new DbmlError(at, `unterminated ${quote}`));
+        while (tokens.length > 0) {
+          const { kind, text } = tokens.at(-1)!;
+          if (kind === 'newline' || (kind === 'symbol' && text === '{')) break;
+          tokens.pop();
+          if (kind === 'symbol' && text === '}') depth += 1;
+        }
+        const end = text.indexOf('\n', at);
+        const line = text.slice(at, end < 0 ? text.length : end).trimEnd();
+        at += line.length;
+        // `Table a { x int [note: 'open] }`: the block ends here all the same.
+        if (depth > 0 && line.endsWith('}')) {
+          at -= 1;
+          push('symbol', at + 1);
+        }
+        continue;
+      }
       const inside = text.slice(from, close);
       push(
         kind,
@@ -106,5 +142,5 @@ export function tokenize(text: string): Token[] {
     }
   }
   push('end', at);
-  return tokens;
+  return { tokens, problems, leftOut };
 }

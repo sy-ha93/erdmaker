@@ -1,6 +1,7 @@
 import type { AppState, Relating } from '../state/store';
 import { entityName } from '../view/names';
 import {
+  commonScope,
   createRelationshipCommand,
   hasPrimaryKey,
   kindCommand,
@@ -21,10 +22,16 @@ export async function runRelating(
   rolenames?: Rolenames,
 ): Promise<boolean> {
   const { parent, child, kind, id, split } = relating;
-  const before = relationshipOf(state.loaded?.model, id ?? null);
+  const model = state.loaded?.model;
+  const before = relationshipOf(model, id ?? null);
   const command =
     before === undefined
-      ? createRelationshipCommand(parent, child, rolenames)
+      ? createRelationshipCommand(
+          parent,
+          child,
+          rolenames,
+          (model && commonScope(model, parent, child)) ?? 'both',
+        )
       : split !== undefined
         ? splitCommand(before.id, rolenames ?? {})
         : kindCommand(before, kind, rolenames);
@@ -48,6 +55,12 @@ export function relate(state: AppState, parent: string, child: string): void {
     const name =
       entity === undefined ? parent : entityName(entity, state.names);
     state.refuse(`"${name}"에 PK가 없어 관계를 만들 수 없습니다`);
+    return;
+  }
+  if (commonScope(model, parent, child) === null) {
+    state.refuse(
+      '논리에만 있는 엔터티와 물리에만 있는 엔터티는 이을 수 없습니다',
+    );
     return;
   }
   const relating: Relating = { parent, child, kind: 'non-identifying' };

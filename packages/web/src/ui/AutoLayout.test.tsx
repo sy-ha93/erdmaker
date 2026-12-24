@@ -93,6 +93,31 @@ describe('자동 배치 (F12)', () => {
     expect(ran).toBe(false);
   });
 
+  test('a box that grew meanwhile is arranged again at its new size', async () => {
+    const h = await atSales();
+    const heights: number[] = [];
+    const growing: ArrangeRunner = async (graph, onProgress, signal) => {
+      heights.push(graph.boxes.find(({ id }) => id === 'order')!.height);
+      if (heights.length === 1) {
+        await h.store.getState().execute({
+          type: 'attribute.create',
+          entity: 'order',
+          name: '추가',
+        });
+      }
+      return inRow(graph, onProgress, signal);
+    };
+    renderWith(h, <AutoLayout run={growing} />);
+    fireEvent.click(button());
+    await waitFor(() =>
+      expect(
+        Object.values(salesLayout(h).nodes).every(({ y }) => y === 0),
+      ).toBe(true),
+    );
+    expect(heights).toHaveLength(2);
+    expect(heights[1]).toBeGreaterThan(heights[0]!);
+  });
+
   test('another model opened meanwhile gets nothing', async () => {
     const h = await atSales();
     const before = salesLayout(h);

@@ -65,12 +65,12 @@ describe('알림 띠', () => {
     expect(text('notation')).toBe(
       'IDEF1X 표기는 아직 지원하지 않아 IE로 보입니다',
     );
-    expect(text('reload-error')).toBe('폴더를 다시 읽지 못했다: boom');
+    expect(text('reload-error')).toBe('폴더를 다시 읽지 못했습니다: boom');
     expect(text('folder-lost')).toBe('폴더에 접근할 수 없습니다');
     expect(text('model-moved')).toBe(
       '모델 폴더 old을 찾지 못해 쇼핑몰를 엽니다',
     );
-    expect(text('url')).toBe('주소가 가리키는 주제영역을 찾지 못했다');
+    expect(text('url')).toBe('주소가 가리키는 주제영역을 찾지 못했습니다');
   });
 
   test('closing a band removes it from the state', async () => {
@@ -113,15 +113,15 @@ describe('알림 띠', () => {
     const text = () =>
       screen.getByTestId('notice-url').querySelector('.notice-text')
         ?.textContent;
-    expect(text()).toBe('주소가 가리키는 모델을 찾지 못했다');
+    expect(text()).toBe('주소가 가리키는 모델을 찾지 못했습니다');
     change(() =>
       h.store.setState({ notices: [{ kind: 'url', target: 'area' }] }),
     );
-    expect(text()).toBe('주소가 가리키는 주제영역을 찾지 못했다');
+    expect(text()).toBe('주소가 가리키는 주제영역을 찾지 못했습니다');
     change(() =>
       h.store.setState({ notices: [{ kind: 'url', target: 'entity' }] }),
     );
-    expect(text()).toBe('주소가 가리키는 엔터티를 찾지 못했다');
+    expect(text()).toBe('주소가 가리키는 엔터티를 찾지 못했습니다');
   });
 
   test('model-moved names the model opened then, not the one shown now (P-19)', async () => {

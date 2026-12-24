@@ -320,10 +320,10 @@ describe('기억 쓰기의 바쁨 (단계 5 리뷰)', () => {
       put: (key) => {
         puts.push(key);
         return key === FOLDER_KEY
-          ? new Promise<void>((resolve) => {
-              release = resolve;
+          ? new Promise<boolean>((resolve) => {
+              release = () => resolve(true);
             })
-          : Promise.resolve();
+          : Promise.resolve(true);
       },
     };
     const writer = createMemoryWriter({

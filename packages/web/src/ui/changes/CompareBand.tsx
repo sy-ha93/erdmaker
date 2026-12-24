@@ -4,16 +4,23 @@ import {
   evaluateChangeset,
   summaryText,
 } from '../../view/compare';
+import { focusNext } from '../right/focus-next';
 import { useApp } from '../store-context';
 
 /** What is compared, in words. */
-function titleOf({ compare, loaded, changesets }: AppState): string {
+function titleOf({
+  compare,
+  loaded,
+  changesets,
+  takenFiles,
+}: AppState): string {
   if (compare === null || loaded === null) return '';
   if (compare.kind === 'version') return `${compare.name} 버전과 비교 중`;
   const file = changesets.find(({ id }) => id === compare.id);
   const title =
     file &&
-    evaluateChangeset(loaded.model, file.id, file.text).changeset?.title;
+    evaluateChangeset(loaded.model, file.id, file.text, takenFiles).changeset
+      ?.title;
   return `변경안 미리 보기: ${title ?? compare.id}`;
 }
 
@@ -21,15 +28,17 @@ function titleOf({ compare, loaded, changesets }: AppState): string {
 export function CompareBand() {
   const title = useApp(titleOf);
   const comparison = useApp(comparisonOf);
-  const comparing = useApp((state) => state.compare !== null);
+  const kind = useApp((state) => state.compare?.kind);
   const end = useApp((state) => state.endCompare);
   return (
-    comparing && (
+    kind !== undefined && (
       <div className="compare-band" data-testid="compare-band">
         <strong>{title}</strong>
         <span className="compare-summary" data-testid="compare-summary">
           {comparison === null
-            ? '이 변경안은 지금 모델에 맞지 않습니다'
+            ? kind === 'version'
+              ? '읽지 못한 파일이 있어 비교하지 않습니다. 검증 탭의 오류를 먼저 고치세요'
+              : '이 변경안은 지금 모델에 맞지 않습니다'
             : summaryText(comparison.diff)}
         </span>
         <span className="compare-note">비교하는 동안은 고칠 수 없습니다</span>
@@ -37,7 +46,10 @@ export function CompareBand() {
           type="button"
           className="button small"
           data-testid="compare-end"
-          onClick={end}
+          onClick={() => {
+            end();
+            focusNext('canvas');
+          }}
         >
           비교 끝내기
         </button>

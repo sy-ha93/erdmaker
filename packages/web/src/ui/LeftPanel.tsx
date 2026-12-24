@@ -114,7 +114,7 @@ function Entities() {
   if (result.hits.length === 0) {
     return (
       <p className="search-empty" data-testid="search-empty">
-        찾은 것이 없다
+        찾은 것이 없습니다
       </p>
     );
   }

@@ -8,6 +8,7 @@ import type {
   DdlImportIssueCode,
   DdlImportOptions,
 } from '../ddl-import/types.js';
+import { EXPORT_HEADER } from './export.js';
 import { lowerDbml } from './lower.js';
 import { parseDbml } from './parser.js';
 
@@ -66,6 +67,17 @@ export function importDbml(
       message,
     }),
   );
+  if (body.startsWith(EXPORT_HEADER)) {
+    for (const index of read.leftOut) {
+      issues.push({
+        code: 'unsupported-dbml',
+        severity: 'warning',
+        ...lines.at(index),
+        message:
+          'a foreign key to a table of another schema that the export left out is not imported',
+      });
+    }
+  }
   let dialect = given ?? dialectOf(read.databaseType ?? '');
   if (dialect === undefined) {
     dialect = 'postgresql';

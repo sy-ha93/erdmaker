@@ -12,6 +12,7 @@ import {
   type DictionaryKind,
 } from '../../view/dictionary';
 import { NAME_EMPTY } from '../../view/edit-commands';
+import { refusalText } from '../../view/refusal-text';
 import { canEdit } from '../right/editable';
 import { FormField } from '../right/EntityForm';
 import { useApp } from '../store-context';
@@ -38,7 +39,8 @@ export function NewItem({
   const [second, setSecond] = useState('');
   const [englishName, setEnglishName] = useState('');
   const [domain, setDomain] = useState('');
-  const [way, setWay] = useState(0);
+  // The words of the way chosen; the first way while none is.
+  const [way, setWay] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false);
 
@@ -47,7 +49,9 @@ export function NewItem({
       ? decomposeTerm(model, name)
       : { candidates: [], unmatched: [] };
   const ways = candidates.slice(0, WAY_LIMIT);
-  const chosen = ways[way] ?? ways[0];
+  const chosen =
+    way === null ? ways[0] : ways.find(({ words }) => words.join(' ') === way);
+  const lost = way !== null && chosen === undefined;
   const byId = new Map(wordsOf(model).map((word) => [word.id, word]));
 
   const command = (): Command | string => {
@@ -64,6 +68,9 @@ export function NewItem({
           ...optional('englishName', englishName),
         };
       case 'term':
+        // The dictionary changed under the form.
+        if (lost)
+          return '고른 단어 조합이 사전에서 없어졌습니다. 다시 고르세요';
         return {
           type: 'term.create',
           name: given,
@@ -100,7 +107,7 @@ export function NewItem({
         result.code !== 'not-editable' &&
         result.code !== 'not-writable'
       ) {
-        setError(result.message);
+        setError(refusalText(result.message));
       }
     });
   };
@@ -141,7 +148,7 @@ export function NewItem({
           name,
           (next) => {
             setName(next);
-            setWay(0);
+            setWay(null);
           },
           undefined,
           initial === '',
@@ -184,18 +191,22 @@ export function NewItem({
                 </p>
               )}
             </div>
-            {ways.length > 1 && (
+            {(ways.length > 1 || lost) && (
               <FormField label="다른 조합">
                 {(id) => (
                   <select
                     id={id}
                     className="select"
                     data-testid="dictionary-new-way"
-                    value={way}
-                    onChange={(event) => setWay(Number(event.target.value))}
+                    value={chosen?.words.join(' ') ?? ''}
+                    onChange={(event) => {
+                      setWay(event.target.value);
+                      setError(null);
+                    }}
                   >
-                    {ways.map(({ words, physicalName }, n) => (
-                      <option key={n} value={n}>
+                    {lost && <option value="">다시 고르세요</option>}
+                    {ways.map(({ words, physicalName }) => (
+                      <option key={words.join(' ')} value={words.join(' ')}>
                         {words
                           .map((each) => {
                             const word = byId.get(each);

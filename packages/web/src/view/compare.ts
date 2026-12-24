@@ -116,23 +116,45 @@ function union(
             data: { ...area.data, entities: [...area.data.entities, ...lost] },
           };
     }),
-    layouts: after.layouts.map((item) => {
-      const old = before.layouts.find(
-        ({ data }) => data.subjectArea === item.data.subjectArea,
-      );
-      const lost = Object.entries(old?.data.nodes ?? {}).filter(([id]) =>
-        removedIds.has(id),
-      );
-      return lost.length === 0
-        ? item
-        : {
-            ...item,
-            data: {
-              ...item.data,
-              nodes: { ...item.data.nodes, ...Object.fromEntries(lost) },
-            },
-          };
-    }),
+    layouts: [
+      ...after.layouts.map((item) => {
+        const old = before.layouts.find(
+          ({ data }) => data.subjectArea === item.data.subjectArea,
+        );
+        const lost = Object.entries(old?.data.nodes ?? {}).filter(([id]) =>
+          removedIds.has(id),
+        );
+        return lost.length === 0
+          ? item
+          : {
+              ...item,
+              data: {
+                ...item.data,
+                nodes: { ...item.data.nodes, ...Object.fromEntries(lost) },
+              },
+            };
+      }),
+      // A layout that went too still says where the removed boxes stood.
+      ...before.layouts.flatMap((item) => {
+        const { subjectArea } = item.data;
+        if (
+          after.layouts.some(({ data }) => data.subjectArea === subjectArea)
+        ) {
+          return [];
+        }
+        const lost = Object.entries(item.data.nodes ?? {}).filter(([id]) =>
+          removedIds.has(id),
+        );
+        return lost.length === 0
+          ? []
+          : [
+              {
+                ...item,
+                data: { ...item.data, nodes: Object.fromEntries(lost) },
+              },
+            ];
+      }),
+    ],
   };
 }
 
@@ -165,11 +187,16 @@ export type Evaluated =
   | { ok: true; changeset: Changeset; after: ReadonlyModel }
   | { ok: false; changeset?: Changeset; message: string };
 
-function evaluate(model: ReadonlyModel, id: string, text: string): Evaluated {
+function evaluate(
+  model: ReadonlyModel,
+  id: string,
+  text: string,
+  takenFiles: readonly string[],
+): Evaluated {
   const parsed = parseChangeset(text, id, model.manifest?.data.id ?? '');
   if (!parsed.ok) return parsed;
   const { changeset } = parsed;
-  const run = replayChangeset(model, id, changeset, []);
+  const run = replayChangeset(model, id, changeset, takenFiles);
   if (run.ok) return { ok: true, changeset, after: run.model };
   return {
     ok: false,
@@ -180,21 +207,30 @@ function evaluate(model: ReadonlyModel, id: string, text: string): Evaluated {
 
 const evaluations = new WeakMap<
   ReadonlyModel,
-  Map<string, { text: string; result: Evaluated }>
+  Map<
+    string,
+    { text: string; takenFiles: readonly string[]; result: Evaluated }
+  >
 >();
 
-/** `text`, the changeset file `id`, on `model`; worked out once for each model and text. */
+/**
+ * `text`, the changeset file `id`, on `model`; worked out once for each model
+ * and text. `takenFiles` are paths of the folder that are no file of the model.
+ */
 export function evaluateChangeset(
   model: ReadonlyModel,
   id: string,
   text: string,
+  takenFiles: readonly string[],
 ): Evaluated {
   let known = evaluations.get(model);
   if (known === undefined) evaluations.set(model, (known = new Map()));
   const found = known.get(id);
-  if (found?.text === text) return found.result;
-  const result = evaluate(model, id, text);
-  known.set(id, { text, result });
+  if (found?.text === text && found.takenFiles === takenFiles) {
+    return found.result;
+  }
+  const result = evaluate(model, id, text, takenFiles);
+  known.set(id, { text, takenFiles, result });
   return result;
 }
 
@@ -218,19 +254,27 @@ export function comparisonFor(
   return found;
 }
 
-type Shown = Pick<AppState, 'compare' | 'loaded' | 'changesets'>;
+type Shown = Pick<AppState, 'compare' | 'loaded' | 'changesets' | 'takenFiles'>;
 
-/** The comparison on screen, or `null` with none (or a changeset that does not fit). */
+/** Whether a file of the folder could not be read: what it holds would look removed. */
+const hasUnread = ({ issues }: NonNullable<AppState['loaded']>): boolean =>
+  issues.some(
+    ({ severity, rule }) => severity === 'error' && !/^[RP]\d+$/.test(rule),
+  );
+
+/** The comparison on screen, or `null` with none (or a changeset that does not fit, or a file that cannot be read). */
 export function comparisonOf(state: Shown): Comparison | null {
-  const { compare, loaded, changesets } = state;
+  const { compare, loaded, changesets, takenFiles } = state;
   if (compare === null || loaded === null) return null;
   const { model } = loaded;
   if (compare.kind === 'version') {
-    return comparisonFor(compare.before, model, model);
+    return hasUnread(loaded)
+      ? null
+      : comparisonFor(compare.before, model, model);
   }
   const file = changesets.find(({ id }) => id === compare.id);
   if (file === undefined) return null;
-  const result = evaluateChangeset(model, file.id, file.text);
+  const result = evaluateChangeset(model, file.id, file.text, takenFiles);
   return result.ok ? comparisonFor(model, result.after, model) : null;
 }
 
@@ -276,6 +320,7 @@ const FIELD_LABEL: Readonly<Record<string, string>> = {
   scope: '범위',
   kind: '종류',
   attributes: '속성',
+  keys: '키',
   entities: '엔터티 목록',
   members: '서브타입 목록',
   abbreviation: '약어',

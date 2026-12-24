@@ -287,6 +287,8 @@ export interface AppState extends AppActions {
   versions: GitVersions | 'none' | null;
   /** The open model's changeset files, by id. */
   changesets: readonly ChangesetFile[];
+  /** The paths a new file must avoid: a changeset is run as the editor will run it. */
+  takenFiles: readonly string[];
 
   /**
    * Asks for read permission on the remembered folder and opens it when
@@ -502,6 +504,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       compareError: null,
       versions: null,
       changesets: [],
+      takenFiles: [],
 
       openFolder: actions.openFolder ?? nothing,
       openExample: actions.openExample ?? nothing,
@@ -649,7 +652,12 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       },
 
       openDictionary(kind, item) {
-        set({ leftTab: 'dictionary', dictionary: { kind, item } });
+        set({
+          leftTab: 'dictionary',
+          dictionary: { kind, item },
+          // As `setLeftTab`: the check is what the dictionary is worked with.
+          ...(get().leftTab === 'dictionary' ? {} : { rightTab: 'issues' }),
+        });
       },
 
       setNames: (names) => setDisplay({ names }),

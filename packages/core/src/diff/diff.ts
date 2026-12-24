@@ -110,8 +110,10 @@ function fieldsOf(
       (a === undefined || isPlain(a)) &&
       (b === undefined || isPlain(b))
     ) {
-      found.push(...fieldsOf(a ?? {}, b ?? {}, [], `${field}.`));
-      continue;
+      const inside = fieldsOf(a ?? {}, b ?? {}, [], `${field}.`);
+      found.push(...inside);
+      // An empty object that came or went has no field of its own to tell.
+      if (inside.length > 0) continue;
     }
     found.push({
       field,
@@ -262,6 +264,17 @@ export function diffModels(
         keys: [],
       });
     }
+  } else if (a !== undefined || b !== undefined) {
+    const { id, name } = (b ?? a)!;
+    items.push({
+      kind: 'model',
+      change: b === undefined ? 'removed' : 'added',
+      id,
+      name,
+      fields: [],
+      attributes: [],
+      keys: [],
+    });
   }
   add('entity', datas(before.entities), datas(after.entities), (x, y) => ({
     fields:
@@ -273,6 +286,19 @@ export function diffModels(
               'keys',
             ]),
             ...orderField('attributes', x.attributes, y.attributes),
+            ...orderField('keys', x.keys ?? [], y.keys ?? []),
+            // No key either way, once left out and once written as none.
+            ...(!x.keys?.length &&
+            !y.keys?.length &&
+            (x.keys === undefined) !== (y.keys === undefined)
+              ? [
+                  {
+                    field: 'keys',
+                    ...(x.keys && { before: [] }),
+                    ...(y.keys && { after: [] }),
+                  },
+                ]
+              : []),
           ],
     attributes: partsOf(x?.attributes ?? [], y?.attributes ?? []),
     keys: partsOf(x?.keys ?? [], y?.keys ?? []),

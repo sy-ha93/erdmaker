@@ -52,6 +52,15 @@ describe('이름을 적으면 사전이 채운다 (F13)', () => {
     });
   });
 
+  test('a name made of words only leaves the term of the old name', async () => {
+    const old = bare({ name: '고객번호', term: 'cust_no' });
+    expect(await rename(old, '고객일시')).toMatchObject({ unset: ['term'] });
+    const spaced = bare({ name: '고객 번호', term: 'cust_no' });
+    expect(await rename(spaced, '고객일시')).toMatchObject({ unset: ['term'] });
+    const own = bare({ name: '아무개', term: 'cust_no' });
+    expect(await rename(own, '고객일시')).not.toHaveProperty('unset');
+  });
+
   test('words with no term of that name fill the physical name', async () => {
     expect(set(await rename(bare(), '고객일시'))).toEqual({
       name: '고객일시',

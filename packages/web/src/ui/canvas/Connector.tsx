@@ -14,6 +14,8 @@ import { useApp } from '../store-context';
 export interface Connecting {
   from: string;
   to: Point;
+  /** The pointer is over the canvas, not a panel that hides what is under it. */
+  inside: boolean;
 }
 
 /** What the canvas does with the line being drawn; given by `Flow`. */
@@ -63,10 +65,24 @@ export function Connector({ entity }: { entity: string }) {
   }, []);
 
   if (actions === null || !editable) return null;
-  const at = (event: PointerEvent): Connecting => ({
-    from: entity,
-    to: screenToFlowPosition({ x: event.clientX, y: event.clientY }),
-  });
+  const at = (event: PointerEvent): Connecting => {
+    const { clientX: x, clientY: y } = event;
+    const frame = event.currentTarget
+      .closest('[data-testid="canvas"]')
+      ?.getBoundingClientRect();
+    return {
+      from: entity,
+      to: screenToFlowPosition({ x, y }),
+      inside:
+        frame !== undefined &&
+        x >= frame.left &&
+        x <= frame.right &&
+        y >= frame.top &&
+        y <= frame.bottom &&
+        // The minimap and the buttons lie over boxes.
+        !document.elementFromPoint(x, y)?.closest('.react-flow__panel'),
+    };
+  };
   return (
     <span
       className="connector nodrag nopan"

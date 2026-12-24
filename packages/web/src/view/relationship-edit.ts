@@ -59,10 +59,22 @@ export function rolenameAsks(
     child: string;
     kind: RelationshipKind;
     parentKey?: string;
+    /** The relationship that is to become this one: it is not counted twice. */
+    id?: string;
   },
 ): RolenameAsk[] {
   const attributes = entityOf(model, link.parent)?.attributes ?? [];
-  return rolenameNeeds(model, link)
+  const { id, ...query } = link;
+  const without =
+    id === undefined
+      ? model
+      : {
+          ...model,
+          relationships: model.relationships.filter(
+            ({ data }) => data.id !== id,
+          ),
+        };
+  return rolenameNeeds(without, query)
     .filter((need) => need.needed)
     .map((need) => {
       const found = attributes.find((item) => item.id === need.attribute);
@@ -89,12 +101,25 @@ export function rolenameAsks(
 /**
  * The names asked for to split a merged child attribute: relationships that
  * bring the same parent attribute share one until a rolename parts them.
+ * None when `relationship` shares it no longer.
  */
 export function splitAsks(
   model: ReadonlyModel,
-  parent: string,
+  relationship: string,
   attribute: string,
 ): RolenameAsk[] {
+  const { parent, child } = relationshipOf(model, relationship) ?? {};
+  if (parent === undefined || child === undefined) return [];
+  const shared = entityOf(model, child)?.attributes.some(
+    ({ migratedFrom = [] }) =>
+      migratedFrom.length > 1 &&
+      migratedFrom.some(
+        (source) =>
+          source.relationship === relationship &&
+          source.attribute === attribute,
+      ),
+  );
+  if (shared !== true) return [];
   const found = entityOf(model, parent)?.attributes.find(
     (item) => item.id === attribute,
   );
@@ -125,16 +150,36 @@ const withRolenames = (rolenames: Rolenames | undefined) =>
     ? {}
     : { rolenames };
 
+/**
+ * Where a relationship of the two can be: `'both'`, the one side an end is
+ * only on, or `null` when one is only logical and the other only physical.
+ */
+export function commonScope(
+  model: ReadonlyModel,
+  parent: string,
+  child: string,
+): 'both' | 'logical' | 'physical' | null {
+  const scopes = [parent, child].map(
+    (id) => entityOf(model, id)?.scope ?? 'both',
+  );
+  const [only = 'both', other = only] = scopes.filter(
+    (scope) => scope !== 'both',
+  );
+  return only === other ? only : null;
+}
+
 export function createRelationshipCommand(
   parent: string,
   child: string,
   rolenames?: Rolenames,
+  scope: 'both' | 'logical' | 'physical' = 'both',
 ): Command {
   return {
     type: 'relationship.create',
     kind: 'non-identifying',
     parent,
     child,
+    ...(scope === 'both' ? {} : { scope }),
     ...withRolenames(rolenames),
   };
 }
@@ -285,8 +330,10 @@ export function relationshipFieldCommand(
       };
     case 'count': {
       const text = value.trim();
-      if (!/^[1-9][0-9]{0,8}$/.test(text)) return { error: COUNT_ERROR };
       const count = Number(text);
+      if (!/^[1-9][0-9]*$/.test(text) || !Number.isSafeInteger(count)) {
+        return { error: COUNT_ERROR };
+      }
       if (count === cardinality.count) return NOTHING;
       return {
         command: {

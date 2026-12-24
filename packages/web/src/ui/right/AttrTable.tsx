@@ -22,6 +22,7 @@ import {
 import { scopeMark, type Attribute, type Entity } from '../../view/names';
 import { withNaming, withNewNaming } from '../../view/naming';
 import { keyMarks } from '../../view/panel';
+import { refusalText } from '../../view/refusal-text';
 import { attributeEdits } from '../../view/relationship-edit';
 import { domainChoices, typeEditText } from '../../view/type-text';
 import { physicalTypeText, typeText } from '../../view/types';
@@ -254,7 +255,7 @@ function AddRow({
       }
       // Permission and "not editable" speak in the bands; the core's refusal here too.
       if (result.code !== 'not-editable' && result.code !== 'not-writable') {
-        setError(result.message);
+        setError(refusalText(result.message));
       }
     });
   };

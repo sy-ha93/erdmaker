@@ -11,6 +11,7 @@ import {
   fieldText,
   summaryText,
 } from '../../view/compare';
+import { refusalText } from '../../view/refusal-text';
 import { focusNext } from '../right/focus-next';
 import { useApp } from '../store-context';
 
@@ -268,8 +269,11 @@ function ChangesetCard({ file: { id, text } }: { file: ChangesetFile }) {
   const accept = useApp((state) => state.acceptChangeset);
   const reject = useApp((state) => state.rejectChangeset);
   const [working, setWorking] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const run = evaluateChangeset(model, id, text);
+  const takenFiles = useApp((state) => state.takenFiles);
+  // The text the person was asked about: one added to since is asked anew.
+  const [asked, setAsked] = useState<string | null>(null);
+  const asking = asked === text;
+  const run = evaluateChangeset(model, id, text, takenFiles);
   const { changeset } = run;
   const locked = working || !canWrite;
   const work = (action: () => Promise<void>) => {
@@ -277,7 +281,7 @@ function ChangesetCard({ file: { id, text } }: { file: ChangesetFile }) {
     setWorking(true);
     void action().finally(() => {
       setWorking(false);
-      setAsking(false);
+      setAsked(null);
       focusNext('left-tab-changes');
     });
   };
@@ -302,7 +306,7 @@ function ChangesetCard({ file: { id, text } }: { file: ChangesetFile }) {
         </p>
       ) : (
         <p className="changes-error" data-testid={`changeset-${id}-stale`}>
-          지금 모델에 맞지 않아 받을 수 없습니다: {run.message}
+          지금 모델에 맞지 않아 받을 수 없습니다: {refusalText(run.message)}
         </p>
       )}
       <div className="form-actions">
@@ -322,7 +326,10 @@ function ChangesetCard({ file: { id, text } }: { file: ChangesetFile }) {
               type="button"
               className="button"
               data-testid={`changeset-${id}-reject-no`}
-              onClick={() => setAsking(false)}
+              onClick={() => {
+                setAsked(null);
+                focusNext(`changeset-${id}-reject`);
+              }}
             >
               취소
             </button>
@@ -357,7 +364,9 @@ function ChangesetCard({ file: { id, text } }: { file: ChangesetFile }) {
               data-testid={`changeset-${id}-reject`}
               aria-disabled={locked ? true : undefined}
               onClick={() => {
-                if (!locked) setAsking(true);
+                if (locked) return;
+                setAsked(text);
+                focusNext(`changeset-${id}-reject-yes`);
               }}
             >
               거절
