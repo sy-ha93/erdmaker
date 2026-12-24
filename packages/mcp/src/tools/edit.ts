@@ -9,6 +9,7 @@ import {
   changesetPath,
   chooseChangesetId,
   formatTimestamp,
+  recordExpectedKeys,
   recordGenerated,
   recordGeneratedKeys,
   replayChangeset,
@@ -575,6 +576,8 @@ async function edit(
   }
   changeset.generated = recordGenerated(read, ran.model);
   changeset.generatedKeys = recordGeneratedKeys(read, ran.model, commands);
+  const expected = recordExpectedKeys(read, commands);
+  if (expected.length > 0) changeset.expectedKeys = expected;
   await writeChangeset(ctx.fs, picked.dir, id, changeset);
   ctx.openChangesets.set(picked.dir, id);
   return successResult({

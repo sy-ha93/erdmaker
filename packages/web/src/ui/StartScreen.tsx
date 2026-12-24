@@ -16,14 +16,16 @@ export function StartScreen() {
         <h1 className="start-title">erdmaker</h1>
         <p className="start-lead">모델 폴더를 열어 ERD를 봅니다</p>
         {remembered?.access === 'denied' && (
-          <p className="start-problem">이 폴더를 읽을 권한이 없다</p>
+          <p className="start-problem">이 폴더를 읽을 권한이 없습니다</p>
         )}
         {remembered?.access === 'missing' && (
-          <p className="start-problem">폴더를 찾지 못했다</p>
+          <p className="start-problem">폴더를 찾지 못했습니다</p>
         )}
         {dropRefused && <p className="start-problem">폴더를 놓아 주세요</p>}
         {exampleError !== null && (
-          <p className="start-problem">예제를 받지 못했다: {exampleError}</p>
+          <p className="start-problem">
+            예제를 받지 못했습니다: {exampleError}
+          </p>
         )}
         <div className="start-actions">
           {remembered?.access === 'prompt' && (

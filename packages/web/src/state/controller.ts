@@ -593,6 +593,7 @@ export function createController(deps: ControllerDeps): Controller {
       });
     },
     clean: () => {
+      void settleAccepted();
       if (!owed) return;
       owed = false;
       session?.collector?.signal();
@@ -1012,6 +1013,8 @@ export function createController(deps: ControllerDeps): Controller {
       source.reservedFiles = read.reservedFiles;
     }
     editing.attach(source, reason);
+    accepted = null;
+    store.setState({ takenFiles: read.reservedFiles ?? [] });
     dropMootUnsaved();
   }
 
@@ -1443,7 +1446,10 @@ export function createController(deps: ControllerDeps): Controller {
   async function compareWith(ref: string, name: string): Promise<void> {
     const s = session;
     const dir = store.getState().model;
-    if (s === null || dir === null) return;
+    // While another model is being read, this one's comparison would come up on it.
+    if (s === null || dir === null || store.getState().switching !== null) {
+      return;
+    }
     const held = gens.current();
     comparisonsAsked += 1;
     const asked = comparisonsAsked;
@@ -1520,16 +1526,63 @@ export function createController(deps: ControllerDeps): Controller {
     return false;
   }
 
+  /** Asks for the write permission when it is still to be asked; call it first after a click. */
+  async function writable(s: Session, held: Held): Promise<boolean> {
+    if (store.getState().edit.permission === 'granted') return true;
+    const access = await files.askWritePermission(s.root, s.place);
+    check(held);
+    editing.setPermission(access);
+    if (access === 'granted') return true;
+    store.setState({
+      notices: showNotice(store.getState().notices, { kind: 'permission' }),
+    });
+    return false;
+  }
+
+  /**
+   * A changeset accepted whose edit is not written yet (a failure, a
+   * conflict), and the last line of the command log then.
+   */
+  let accepted: { id: string; text: string; seq: number } | null = null;
+
+  const lastSeq = () => editing.commands().at(-1)?.seq ?? 0;
+
+  /** The edit is written at last: its changeset's file goes, unless the edit was taken back. */
+  async function settleAccepted(): Promise<void> {
+    const s = session;
+    const dir = store.getState().model;
+    const done = accepted;
+    if (done === null || s === null || dir === null) return;
+    accepted = null;
+    const undone = editing
+      .commands()
+      .some(({ seq, kind }) => seq > done.seq && kind !== 'execute');
+    if (undone) return;
+    const held = gens.current();
+    await track(held, async () => {
+      if (!(await asSeen(s, held, dir, done.id, done.text))) return;
+      await removeChangeset(s.fs, dir, done.id);
+      await refreshChangesets();
+    });
+  }
+
   async function acceptChangeset(id: string, text: string): Promise<void> {
     const s = session;
     const dir = store.getState().model;
     if (s === null || dir === null) return;
     const held = gens.current();
     await track(held, async () => {
+      if (!(await writable(s, held))) return;
+      // Nothing is waited for from here to the edit: what runs is what was seen.
       if (!(await asSeen(s, held, dir, id, text))) return;
       const model = store.getState().loaded?.model;
       if (model === undefined) return;
-      const run = evaluateChangeset(model, id, text);
+      const run = evaluateChangeset(
+        model,
+        id,
+        text,
+        store.getState().takenFiles,
+      );
       if (!run.ok) {
         editing.refuse(run.message);
         return;
@@ -1543,10 +1596,14 @@ export function createController(deps: ControllerDeps): Controller {
         'ui',
       );
       if (!result.ok) return;
+      const seq = lastSeq();
       while (editing.busy()) await editing.idle();
       check(held);
       // Not written (a failure, a conflict): the file stays until it is.
-      if (editing.pending() || editing.halted()) return;
+      if (editing.pending() || editing.halted()) {
+        accepted = { id, text, seq };
+        return;
+      }
       // Added to while this ran: what was added must not go with the file.
       if (!(await asSeen(s, held, dir, id, text))) return;
       await removeChangeset(s.fs, dir, id);
@@ -1560,20 +1617,7 @@ export function createController(deps: ControllerDeps): Controller {
     if (s === null || dir === null) return;
     const held = gens.current();
     await track(held, async () => {
-      if (store.getState().edit.permission !== 'granted') {
-        // The first thing after the click: it needs the click's activation.
-        const access = await files.askWritePermission(s.root, s.place);
-        check(held);
-        editing.setPermission(access);
-        if (access !== 'granted') {
-          store.setState({
-            notices: showNotice(store.getState().notices, {
-              kind: 'permission',
-            }),
-          });
-          return;
-        }
-      }
+      if (!(await writable(s, held))) return;
       if (!(await asSeen(s, held, dir, id, text))) return;
       await removeChangeset(s.fs, dir, id);
       await refreshChangesets();

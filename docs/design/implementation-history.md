@@ -30,6 +30,7 @@
 | F14 화면의 비교 | #23 | 12-24 | 변경 내역 탭, 캔버스 표시, 변경안 받기 | [스펙과 결정](../specs/changeset-review.md) |
 | F15 산출물 | #24 | 12-24 | 엑셀 정의서와 서식, DBML, Mermaid | [스펙과 결정](../specs/export-docs.md) |
 | F16 그림과 뷰어 | #25 | 12-24 | SVG·PNG·PDF, 단일 파일 HTML 뷰어 | [스펙과 결정](../specs/export-image-viewer.md) |
+| Codex 리뷰 | 이 PR | 12-25 | 리뷰 67건 확인, 거부의 이유를 한국어로, 작은 문제들 | [결정](../decisions/codex-review.md) |
 
 캔버스 모양 뒤로는 분석과 계획 문서를 따로 만들지 않았다. 스펙과 결정 기록만 있다.
 

@@ -165,7 +165,7 @@ describe('세대의 틈 (단계 3·4 고침 리뷰)', () => {
       get: (k: string) => base.get(k),
       put: (k: string, v: unknown) =>
         hang
-          ? new Promise<void>((r) => {
+          ? new Promise<boolean>((r) => {
               hang = false;
               hold = () => {
                 void base.put(k, v).then(r);

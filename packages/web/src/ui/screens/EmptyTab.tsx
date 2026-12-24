@@ -23,7 +23,7 @@ export function EmptyTab() {
   return (
     <div className="state-screen overlay" data-testid="canvas-empty">
       <div className="card state-card">
-        <p className="state-title">이 주제영역에 보일 엔터티가 없다</p>
+        <p className="state-title">이 주제영역에 보일 엔터티가 없습니다</p>
         {shown.byFilter && (
           <button
             type="button"

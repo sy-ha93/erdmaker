@@ -166,7 +166,7 @@ export function RolenameHost() {
         ? []
         : relating.split === undefined
           ? rolenameAsks(model, relating)
-          : splitAsks(model, relating.parent, relating.split),
+          : splitAsks(model, relating.id ?? '', relating.split),
     [relating, model],
   );
   const gone = relating !== null && asks.length === 0;

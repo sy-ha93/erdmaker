@@ -663,16 +663,16 @@ describe('lostDraftMessage (FR-04 "편집 중인 칸", 부록 E.4)', () => {
     ).toBeNull();
     expect(lostDraftMessage(undefined, { entity: 'nope' }, '글')).toBeNull();
     expect(lostDraftMessage(model, { entity: 'nope' }, '글')).toBe(
-      'entity "nope" does not exist — 적은 글 "글"은 저장하지 않았습니다',
+      '없는 엔터티입니다: "nope" — 적은 글 "글"은 저장하지 않았습니다',
     );
     // A gone entity is told before its attribute, as the core finds them.
     expect(
       lostDraftMessage(model, { entity: 'nope', attribute: 'x' }, '글'),
-    ).toBe('entity "nope" does not exist — 적은 글 "글"은 저장하지 않았습니다');
+    ).toBe('없는 엔터티입니다: "nope" — 적은 글 "글"은 저장하지 않았습니다');
     expect(
       lostDraftMessage(model, { entity: 'order', attribute: 'x' }, ' 두\n줄 '),
     ).toBe(
-      'attribute "x" does not exist in entity "order" — 적은 글 "두 줄"은 저장하지 않았습니다',
+      '엔터티 "order"에 없는 속성입니다: "x" — 적은 글 "두 줄"은 저장하지 않았습니다',
     );
   });
 
@@ -680,7 +680,7 @@ describe('lostDraftMessage (FR-04 "편집 중인 칸", 부록 E.4)', () => {
     const model = await read(example());
     const text = '😀'.repeat(LOST_TEXT_LIMIT + 1);
     expect(lostDraftMessage(model, { entity: 'nope' }, text)).toBe(
-      `entity "nope" does not exist — 적은 글 "${'😀'.repeat(LOST_TEXT_LIMIT)}…"은 저장하지 않았습니다`,
+      `없는 엔터티입니다: "nope" — 적은 글 "${'😀'.repeat(LOST_TEXT_LIMIT)}…"은 저장하지 않았습니다`,
     );
     expect(
       lostDraftMessage(model, { entity: 'nope' }, '가'.repeat(LOST_TEXT_LIMIT)),

@@ -88,7 +88,7 @@ describe('AC-24 상태 화면', () => {
     expect(h.store.getState().status).toBe('no-model');
     const shown = screen.getByTestId('screen-no-model');
     expect(shown.querySelector('p')?.textContent).toBe(
-      'empty에 model.yaml이 있는 폴더가 없다',
+      'empty에 model.yaml이 있는 폴더가 없습니다',
     );
     const openFolder = vi.fn(() => Promise.resolve());
     const openExample = vi.fn(() => Promise.resolve());
@@ -222,7 +222,7 @@ describe('AC-24 상태 화면', () => {
     expect(has('canvas-empty')).toBe(false);
     change(() => h.store.getState().openTab('b'));
     expect(screen.getByTestId('canvas-empty').textContent).toBe(
-      '이 주제영역에 보일 엔터티가 없다',
+      '이 주제영역에 보일 엔터티가 없습니다',
     );
     expect(has('clear-filter')).toBe(false);
   });
@@ -264,7 +264,7 @@ describe('AC-24 상태 화면', () => {
     const shown = screen.getByTestId('screen-error');
     expect(shown.getAttribute('role')).toBe('alert');
     expect(shown.querySelector('p')?.textContent).toBe(
-      `화면을 그리다 오류가 났다: ${'x'.repeat(500)}`,
+      `화면을 그리다 오류가 났습니다: ${'x'.repeat(500)}`,
     );
     broken = false;
     fireEvent.click(screen.getByRole('button', { name: '다시 읽기' }));
@@ -346,7 +346,7 @@ describe('단계 5 디자인 (F10 FR-17, 부록 J)', () => {
           computed.overflowWrap,
         ];
       };
-      expect(title.textContent).toBe('화면을 그리다 오류가 났다:');
+      expect(title.textContent).toBe('화면을 그리다 오류가 났습니다:');
       expect(look(title).slice(0, 3)).toEqual(['28px', '36px', '700']);
       expect(words?.textContent).toBe('x'.repeat(500));
       expect(look(words!)).toEqual(['14px', '20px', '400', 'anywhere']);

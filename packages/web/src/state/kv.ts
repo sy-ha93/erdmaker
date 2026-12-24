@@ -5,7 +5,8 @@
 export interface KeyValueStore {
   /** The value under `key`, or `undefined` when there is none. */
   get(key: string): Promise<unknown>;
-  put(key: string, value: unknown): Promise<void>;
+  /** `false` when it could not be kept: what was there may still be. */
+  put(key: string, value: unknown): Promise<boolean>;
 }
 
 /**
@@ -21,7 +22,7 @@ export function createMemoryKeyValueStore(
     get: (key) => Promise.resolve(values.get(key)),
     put: (key, value) => {
       values.set(key, value);
-      return Promise.resolve();
+      return Promise.resolve(true);
     },
   };
 }

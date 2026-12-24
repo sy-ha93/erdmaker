@@ -669,14 +669,16 @@ describe('FR-04 편집 세션', () => {
 describe('AC-10·AC-22 거부 토스트 (decision 24)', () => {
   const missing = { type: 'entity.update', id: 'nope', set: { name: '가' } };
 
-  test("a core refusal: 고치지 못했습니다 and the core's words; logged with its code", async () => {
+  test('a core refusal: 고치지 못했습니다 and why, in Korean; logged with its code', async () => {
     const h = setUp();
     await openShop(h);
     const result = await app(h).execute(missing);
     expect(result).toMatchObject({ ok: false, code: 'not-found' });
-    const message = (result as { message: string }).message;
+    expect((result as { message: string }).message).toBe(
+      'entity "nope" does not exist',
+    );
     expect(app(h).toast).toEqual({
-      message: `고치지 못했습니다: ${message}`,
+      message: '고치지 못했습니다: 없는 엔터티입니다: "nope"',
       seq: 1,
     });
     expect(h.controller.commands().at(-1)).toEqual({
@@ -690,7 +692,7 @@ describe('AC-10·AC-22 거부 토스트 (decision 24)', () => {
     });
   });
 
-  test("a batch's refusal keeps the core's commands[i] and gives the index", async () => {
+  test("a batch's refusal says which command and gives the index", async () => {
     const h = setUp();
     await openShop(h);
     const result = await app(h).execute({
@@ -698,9 +700,7 @@ describe('AC-10·AC-22 거부 토스트 (decision 24)', () => {
       commands: [rename('가'), missing],
     });
     expect(result).toMatchObject({ ok: false, code: 'not-found', index: 1 });
-    expect(app(h).toast?.message).toMatch(
-      /^고치지 못했습니다: commands\[1\]: /,
-    );
+    expect(app(h).toast?.message).toMatch(/^고치지 못했습니다: .* \(명령 2\)$/);
   });
 
   test('a new refusal replaces the toast and its timer; it goes 6 s after the last', async () => {

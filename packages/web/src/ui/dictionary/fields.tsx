@@ -161,7 +161,21 @@ function TermWords({ model, term }: { model: ReadonlyModel; term: Term }) {
   const byId = new Map(wordsOf(model).map((word) => [word.id, word]));
   const now = (term.words ?? []).join(' ');
   const { candidates, unmatched } = decomposeTerm(model, term.name);
-  const ways = candidates
+  // Its own words may no longer make its name, and still say what it is abbreviated to.
+  const abbreviations = (term.words ?? []).map(
+    (id) => byId.get(id)?.abbreviation,
+  );
+  const own =
+    abbreviations.length > 0 &&
+    abbreviations.every((part) => part !== undefined)
+      ? [{ words: term.words!, physicalName: abbreviations.join('_') }]
+      : [];
+  const ways = [
+    ...own,
+    ...candidates.filter(
+      ({ words }) => own.length === 0 || words.join(' ') !== now,
+    ),
+  ]
     .filter(
       ({ words, physicalName }) =>
         words.join(' ') !== now ||

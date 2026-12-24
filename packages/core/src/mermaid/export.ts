@@ -12,7 +12,10 @@ export interface MermaidOptions {
 /** What Mermaid takes as one word of an attribute; the rest becomes `_`. */
 const word = (text: string): string => {
   const kept = text.replace(/[^\p{L}\p{N}_\-[\]()]+/gu, '_');
-  return /^[\p{L}_]/u.test(kept) ? kept : `_${kept}`;
+  // A word that starts with `PK` and no ASCII letter after it is read as the sign of a key.
+  return /^[\p{L}_]/u.test(kept) && !/^(?:PK|FK|UK)\b/i.test(kept)
+    ? kept
+    : `_${kept}`;
 };
 
 /** A quoted text: Mermaid has no escape for a quote. */

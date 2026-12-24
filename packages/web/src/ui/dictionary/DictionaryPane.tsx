@@ -2,6 +2,7 @@ import type { ReadonlyModel } from '@erdmaker/core';
 import type { AppState } from '../../state/store';
 import {
   domainsOf,
+  isShared,
   KIND_LABEL,
   termsOf,
   usesOf,
@@ -152,6 +153,12 @@ function UsesList({
   return (
     <div className="dictionary-uses" data-testid="dictionary-uses">
       <h3 className="field-label">쓰는 곳 {count}</h3>
+      {isShared(model, kind, id) && (
+        <p className="panel-empty" data-testid="dictionary-shared">
+          모델 폴더 밖의 공용 사전입니다. 다른 모델이 쓰는 곳은 세지 않으니,
+          지우거나 고치기 전에 확인하세요.
+        </p>
+      )}
       {count > 0 && (
         <div className="dictionary-chips">
           {terms.slice(0, USE_LIMIT).map((term) => (

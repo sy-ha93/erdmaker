@@ -36,11 +36,13 @@ function cellsOf(bytes: Uint8Array, path = 'xl/worksheets/sheet1.xml') {
   for (const [, ref, inside] of partsOf(bytes)[path]!.matchAll(
     /<c r="([A-Z]+\d+)"[^>]*?(?:\/>|>([^]*?)<\/c>)/g,
   )) {
-    const text = /<t[^>]*>([^]*?)<\/t>/.exec(inside ?? '');
+    const texts = [...(inside ?? '').matchAll(/<t[^>]*>([^]*?)<\/t>/g)];
     const formula = /<f>([^]*?)<\/f>/.exec(inside ?? '');
     const number = /<v>([^]*?)<\/v>/.exec(inside ?? '');
     if (formula) cells[ref!] = `=${unescape(formula[1]!)}`;
-    else if (text) cells[ref!] = unescape(text[1]!);
+    else if (texts.length > 0) {
+      cells[ref!] = unescape(texts.map(([, text]) => text).join(''));
+    }
     else if (number) cells[ref!] = Number(number[1]);
   }
   return cells;
@@ -238,6 +240,37 @@ describe('서식 템플릿 (F15)', () => {
     );
     expect(parts['xl/calcChain.xml']).toBeUndefined();
     expect(parts['[Content_Types].xml']).not.toContain('calcChain');
+  });
+
+  test('fonts inside a cell, columns of a table and the cells a rule names', async () => {
+    const bytes = template(
+      {
+        목록: {
+          rows:
+            `<row r="3"><c r="A3" t="s"><v>0</v></c><c r="B3"><f>SUM(점수[F6],'x'!A1,점수[[#All],[F6]])+B6</f></c></row>` +
+            `<row r="6"><c r="B6"><v>1</v></c></row>`,
+          after:
+            `<conditionalFormatting sqref="A3"><cfRule><formula>A3&gt;$B$6</formula></cfRule></conditionalFormatting>` +
+            `<dataValidations><dataValidation sqref="A3"><formula1>$B$6</formula1></dataValidation></dataValidations>`,
+        },
+      },
+      [
+        '<r><rPr><b/></rPr><t>단어: </t></r><r><rPr><i/></rPr><t>{{word.na</t></r><r><t>me}} 끝</t></r>',
+      ],
+    );
+    const { bytes: filled } = exportDocs(await example(), { template: bytes });
+    const xml = partsOf(filled!)['xl/worksheets/sheet1.xml']!;
+    // Five words: 3 to 7, and row 6 is now row 10.
+    expect(cellsOf(filled!).A7).toBe('단어: 일시 끝');
+    expect(xml).toContain(
+      '<r><rPr><b/></rPr><t xml:space="preserve">단어: </t></r><r><rPr><i/></rPr><t xml:space="preserve">일시</t></r><r><t xml:space="preserve"> 끝</t></r>',
+    );
+    expect(cellsOf(filled!).B3).toBe(
+      "=SUM(점수[F6],'x'!A1,점수[[#All],[F6]])+B10",
+    );
+    expect(xml).toContain('<formula>A3&gt;$B$10</formula>');
+    expect(xml).toContain('<formula1>$B$10</formula1>');
+    expect(xml).toContain('sqref="A3:A7"');
   });
 
   test('a list with nothing in it keeps one empty row', async () => {

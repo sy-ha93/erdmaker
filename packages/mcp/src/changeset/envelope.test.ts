@@ -259,6 +259,23 @@ describe('변경안 봉투: 읽기와 검사의 차례 (FR-03, 부록 C.2)', () 
     );
   });
 
+  test('(4) expectedKeys: a list of a key and its attributes', () => {
+    const item = { entity: 'order', key: 'pk', attributes: ['ord_no'] };
+    expect(parse({ ...BASE, expectedKeys: [item] })).toMatchObject({
+      ok: true,
+    });
+    for (const wrong of [
+      { ...item, attributes: 'x' },
+      { ...item, more: 1 },
+    ]) {
+      expect(parse({ ...BASE, expectedKeys: [item, wrong] })).toEqual(
+        refused(
+          'Changeset c1: expectedKeys[1] must be an object with entity, key and attributes',
+        ),
+      );
+    }
+  });
+
   test('(4) generated is looked into before generatedKeys', () => {
     expect(parse({ ...BASE, generated: [1], generatedKeys: [1] })).toEqual(
       refused(GENERATED_ITEM),

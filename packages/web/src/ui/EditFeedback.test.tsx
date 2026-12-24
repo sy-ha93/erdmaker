@@ -250,7 +250,7 @@ describe('토스트의 상태 영역', () => {
     change(() => h.store.getState().refuse('entity "x" does not exist'));
     expect(screen.getAllByRole('status')).toHaveLength(2);
     expect(screen.getByTestId('toast').textContent).toContain(
-      '고치지 못했습니다: entity "x" does not exist',
+      '고치지 못했습니다: 없는 엔터티입니다: "x"',
     );
     await act(() => h.clock.advance(TOAST_TIME));
     expect(screen.queryByTestId('toast')).toBeNull();

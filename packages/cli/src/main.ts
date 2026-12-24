@@ -33,6 +33,7 @@ import {
   readInput,
   reportIssues,
   severalModels,
+  writeClaimed,
 } from './common.js';
 import { diffLines } from './diff-text.js';
 import {
@@ -336,10 +337,10 @@ async function importDdlMain(
     err(`${errors} error(s)`);
     return 1;
   }
-  try {
-    await writeModel(open(dir), result.model);
-  } catch (error) {
-    err(`Cannot write ${dir}: ${describeError(error)}`);
+  const { model } = result;
+  const refused = await writeClaimed(dir, () => writeModel(open(dir), model));
+  if (refused !== undefined) {
+    err(refused);
     return 2;
   }
   const c = result.counts;

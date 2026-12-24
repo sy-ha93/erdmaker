@@ -14,6 +14,7 @@ import { idleState, whenIdle } from './support/idle';
 import { logMark, logSince, type LogLine } from './support/log';
 import { toNumbers } from './support/opfs';
 import { validateFiles, validateOpfs } from './support/validate';
+import { refusalText } from '../src/view/refusal-text';
 
 /** What `erdmaker validate` says of the example with `delivery` added (F10 AC-01). */
 const OK_WITH_DELIVERY =
@@ -229,7 +230,7 @@ test.describe('F10 엔터티 폼 (FR-10·14·16·20, AC-10)', () => {
     expect(answer.code).toBe('validation');
     expect(answer.issues.map((issue) => issue.rule)).toContain('R08');
     await expect(page.getByTestId('toast').locator('.toast-text')).toHaveText(
-      `고치지 못했습니다: ${answer.message}`,
+      `고치지 못했습니다: ${refusalText(answer.message)}`,
     );
     expect(await logSince(page, mark)).toEqual([
       {

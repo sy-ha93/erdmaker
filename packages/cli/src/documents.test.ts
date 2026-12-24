@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { createNodeFileSystem } from '@erdmaker/core/node';
 import { main } from './main.js';
 
 /** F15 (`docs/specs/export-docs.md`): the commands over the core's functions. */
@@ -144,4 +145,45 @@ test.each([
   const { code, out, err } = await run(...args);
   expect([code, out, err.length]).toEqual([2, '', 1]);
   expect(err[0]).toMatch(line);
+});
+
+test('two imports to one empty folder: one writes, the other is refused', async () => {
+  const [a, b] = [join(base, 'a.dbml'), join(base, 'b.dbml')];
+  await writeFile(a, 'Table t { id int [pk] }\nTable only_a { id int [pk] }\n');
+  await writeFile(b, 'Table t { x int [pk] }\nTable only_b { id int [pk] }\n');
+  for (let round = 0; round < 5; round += 1) {
+    const dir = join(base, `both${round}`);
+    const made = await Promise.all(
+      [a, b].map((file) => run('import', 'dbml', file, '--out', dir)),
+    );
+    expect(made.map(({ code }) => code).sort()).toEqual([0, 2]);
+    expect(made.find(({ code }) => code === 2)!.err.at(-1)).toBe(
+      `Output folder is not empty: ${dir}`,
+    );
+    const names = await readdir(join(dir, 'entities'));
+    expect(names).toHaveLength(2);
+    expect(await readdir(dir)).not.toContain('.erdmaker-import');
+  }
+});
+
+test('what is exported is what was checked: each file is read once', async () => {
+  const seen = new Map<string, number>();
+  const out: string[] = [];
+  const code = await main(
+    ['export', 'mermaid', SHOP],
+    { out: (line) => out.push(line), err: () => undefined },
+    (dir) => {
+      const fs = createNodeFileSystem(dir);
+      return {
+        ...fs,
+        list: (path) => fs.list(path),
+        readText: (path) => {
+          seen.set(path, (seen.get(path) ?? 0) + 1);
+          return fs.readText(path);
+        },
+      };
+    },
+  );
+  expect(code).toBe(0);
+  expect([...seen.values()].every((times) => times === 1)).toBe(true);
 });

@@ -147,6 +147,78 @@ describe('DDL 가져오기 (ddl-screen)', () => {
     expect(by('ddl-dialect-mysql').getAttribute('aria-checked')).toBe('true');
   });
 
+  /** A file whose bytes come when they are let go. */
+  function slow(name: string, content: string) {
+    const file = new File([content], name);
+    let go = () => undefined as void;
+    const bytes = new Promise<ArrayBuffer>((resolve) => {
+      go = () => resolve(new TextEncoder().encode(content).buffer);
+    });
+    file.arrayBuffer = () => bytes;
+    return { file, go: () => go() };
+  }
+
+  test('while a file is read the text before it cannot be made, and only the last file chosen counts', async () => {
+    atStart();
+    fireEvent.click(by('open-ddl'));
+    type('ddl-input', SQL);
+    const give = (file: File) =>
+      fireEvent.change(by('ddl-file-input'), { target: { files: [file] } });
+    const [a, b] = [
+      slow('a.sql', 'CREATE TABLE from_a (id int);'),
+      slow('b.sql', 'CREATE TABLE from_b (id int);'),
+    ];
+    give(a.file);
+    expect((by('ddl-read') as HTMLButtonElement).disabled).toBe(true);
+    give(b.file);
+    b.go();
+    await waitFor(() => expect(text('ddl-input')).toContain('from_b'));
+    a.go();
+    await a.file.arrayBuffer();
+    await Promise.resolve();
+    expect(text('ddl-input')).toContain('from_b');
+    expect(by('ddl-read')).toBeTruthy();
+    expect((by('ddl-read') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test('while the folder is written the dialog stays on the import', async () => {
+    const h = await openApp();
+    renderWith(h, <App store={h.store} />);
+    fireEvent.click(by('open-ddl'));
+    fireEvent.click(by('ddl-mode-import'));
+    type('ddl-input', SQL);
+    fireEvent.click(by('ddl-read'));
+    h.picks.push(null);
+    fireEvent.click(by('ddl-create'));
+    fireEvent.click(by('ddl-mode-export'));
+    expect(h.store.getState().ddl).toBe('import');
+    await waitFor(() =>
+      expect(by('ddl-create').textContent).toBe('빈 폴더를 골라 만들기'),
+    );
+    fireEvent.click(by('ddl-mode-export'));
+    expect(h.store.getState().ddl).toBe('export');
+  });
+
+  test('the template chosen stays over a look at another format; none is written while one is read', async () => {
+    const h = await openApp();
+    renderWith(h, <App store={h.store} />);
+    fireEvent.click(by('open-ddl'));
+    fireEvent.click(by('ddl-format-excel'));
+    const own = slow('own.xlsx', 'x');
+    fireEvent.change(by('excel-template-input'), {
+      target: { files: [own.file] },
+    });
+    expect(by('ddl-download').getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(by('ddl-format-image'));
+    own.go();
+    await own.file.arrayBuffer();
+    fireEvent.click(by('ddl-format-excel'));
+    await waitFor(() =>
+      expect(by('excel-template').textContent).toContain('own.xlsx'),
+    );
+    expect(by('ddl-download').getAttribute('aria-disabled')).toBeNull();
+  });
+
   test('with a model open the dialog turns to 가져오기, and the new model takes its place', async () => {
     const h = await openApp();
     renderWith(h, <App store={h.store} />);
@@ -271,6 +343,11 @@ describe('DBML·Mermaid·엑셀 (F15)', () => {
     expect(isDbml('CREATE TABLE `a` (b int);')).toBe(false);
     expect(dbmlDialect("Project { database_type: 'MariaDB' }")).toBe('mysql');
     expect(dbmlDialect('Table a { id int }')).toBe('postgresql');
+    expect(
+      dbmlDialect(
+        "// database_type: 'MySQL'\nProject p { database_type: 'PostgreSQL' }",
+      ),
+    ).toBe('postgresql');
   });
 });
 

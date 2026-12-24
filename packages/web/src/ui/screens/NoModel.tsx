@@ -9,7 +9,7 @@ export function NoModel() {
     <div className="state-screen" data-testid="screen-no-model">
       <div className="card state-card">
         <p className="state-title">
-          {folder}에 <code>model.yaml</code>이 있는 폴더가 없다
+          {folder}에 <code>model.yaml</code>이 있는 폴더가 없습니다
         </p>
         <div className="state-actions">
           <button

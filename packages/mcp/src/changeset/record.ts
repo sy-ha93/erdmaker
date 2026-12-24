@@ -1,5 +1,10 @@
 import type { ReadonlyModel } from '@erdmaker/core';
-import type { Changeset, GeneratedAttribute, GeneratedKey } from './types.js';
+import type {
+  Changeset,
+  ExpectedKey,
+  GeneratedAttribute,
+  GeneratedKey,
+} from './types.js';
 import { compareCodeUnits } from './util.js';
 
 // The record of a changeset (FR-04): ids the core makes that no command can
@@ -147,6 +152,42 @@ export function recordGeneratedKeys(
   return found.sort(byValues<GeneratedKey>('entity', 'key'));
 }
 
+const keyOf = (model: ReadonlyModel, entity: string, key: string) =>
+  entitiesWithId(model, entity)
+    .flatMap((data) => data.keys ?? [])
+    .find((item) => item.id === key);
+
+/**
+ * `expectedKeys`: the keys of `before` whose attributes a command of
+ * `commands` replaces as a whole (or deletes with the key), as they are
+ * there, in the order the commands name them. A key with other attributes
+ * at the time of applying would lose what was added to it meanwhile.
+ */
+export function recordExpectedKeys(
+  before: ReadonlyModel,
+  commands: readonly Record<string, unknown>[],
+): ExpectedKey[] {
+  const found = new Map<string, ExpectedKey>();
+  for (const { type, entity, id, set } of commands) {
+    const replaces =
+      type === 'key.delete' ||
+      (type === 'key.update' &&
+        (set as { attributes?: unknown } | undefined)?.attributes !==
+          undefined);
+    if (!replaces || typeof entity !== 'string' || typeof id !== 'string') {
+      continue;
+    }
+    const key = keyOf(before, entity, id);
+    if (key === undefined) continue;
+    found.set(`${entity}\0${id}`, {
+      entity,
+      key: id,
+      attributes: [...key.attributes],
+    });
+  }
+  return [...found.values()];
+}
+
 export type RecordCheck =
   | { ok: true }
   | {
@@ -164,7 +205,7 @@ export type RecordCheck =
  */
 export function checkRecord(
   id: string,
-  record: Pick<Changeset, 'generated' | 'generatedKeys'>,
+  record: Pick<Changeset, 'generated' | 'generatedKeys' | 'expectedKeys'>,
   before: ReadonlyModel,
   after: ReadonlyModel,
 ): RecordCheck {
@@ -185,6 +226,18 @@ export function checkRecord(
         ok: false,
         message: `Changeset ${id} no longer gives the same key ids: "${entity}.${key}" is not a ${kind} key made by this changeset`,
         generatedKey: item,
+      };
+    }
+  }
+  for (const { entity, key, attributes } of record.expectedKeys ?? []) {
+    const now = keyOf(before, entity, key)?.attributes ?? [];
+    if (
+      now.length !== attributes.length ||
+      now.some((item, at) => item !== attributes[at])
+    ) {
+      return {
+        ok: false,
+        message: `Changeset ${id} was made when the key "${entity}.${key}" had other attributes: applying it would undo that change`,
       };
     }
   }

@@ -176,3 +176,61 @@ describe('diffProjects (F14)', () => {
     expect(result.issues.after[0]!.file).toBe('entities/tag.yaml');
   });
 });
+
+describe('diffModels: what has no field of its own', () => {
+  test('an empty object that came or went, and keys in another order', async () => {
+    const model = await shop();
+    const next = structuredClone(model) as unknown as {
+      entities: {
+        data: {
+          id: string;
+          physical?: object;
+          attributes: { id: string; note?: string; physical?: object }[];
+          keys?: { id: string; kind: string; attributes: string[] }[];
+        };
+      }[];
+    };
+    const { data } = next.entities.find(({ data }) => data.id === 'customer')!;
+    const before = structuredClone(next);
+    data.attributes[0]!.physical = {};
+    before.entities.find(
+      ({ data }) => data.id === 'customer',
+    )!.data.attributes[0]!.physical = undefined;
+    delete before.entities.find(({ data }) => data.id === 'customer')!.data
+      .attributes[0]!.physical;
+    const as = (value: unknown) => value as ReadonlyModel;
+    expect(
+      diffModels(as(before), as(next)).items[0]!.attributes[0]!.fields,
+    ).toEqual([{ field: 'physical', after: {} }]);
+
+    const extra = { id: 'z', kind: 'index', attributes: [] as string[] };
+    const one = structuredClone(before);
+    const two = structuredClone(before);
+    const keysOf = (from: typeof next) =>
+      from.entities.find(({ data }) => data.id === 'customer')!.data;
+    keysOf(one).keys = [...(keysOf(one).keys ?? []), extra];
+    keysOf(two).keys = [extra, ...(keysOf(two).keys ?? [])];
+    expect(
+      diffModels(as(one), as(two)).items[0]!.fields.map(({ field }) => field),
+    ).toEqual(['keys']);
+  });
+
+  test('a model with nothing but its manifest is added, or removed', async () => {
+    const full = await shop();
+    const bare: ReadonlyModel = {
+      ...full,
+      entities: [],
+      relationships: [],
+      subtypes: [],
+      subjectAreas: [],
+      layouts: [],
+      dictionaries: [],
+    };
+    const none: ReadonlyModel = { ...bare };
+    delete (none as { manifest?: unknown }).manifest;
+    expect(diffModels(none, bare).items).toEqual([
+      expect.objectContaining({ kind: 'model', change: 'added', id: 'shop' }),
+    ]);
+    expect(diffModels(bare, none).counts.model.removed).toBe(1);
+  });
+});

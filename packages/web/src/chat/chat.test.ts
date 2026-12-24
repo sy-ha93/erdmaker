@@ -89,6 +89,16 @@ describe('설정', () => {
     });
   });
 
+  test('keys that could not be taken out of the browser are told', async () => {
+    const { chat, kv } = await start();
+    chat.getState().saveSettings({ ...LOCAL, keepKeys: true });
+    kv.put = () => Promise.resolve(false);
+    chat.getState().saveSettings({ ...LOCAL, keepKeys: false });
+    await expect
+      .poll(() => texts(chat).at(-1))
+      .toContain('API 키를 지우지 못했습니다');
+  });
+
   test('what is not shaped as settings is the default; what is missing is named', () => {
     for (const value of [undefined, 1, null, { claude: 3, provider: 'x' }]) {
       expect(parseSettings(value)).toEqual(defaultSettings());
@@ -193,6 +203,26 @@ describe('대화', () => {
     await applied;
     await s.idle();
     expect(has(s, 'memo')).toBe(true);
+  });
+
+  test('another model in the same folder begins another conversation', async () => {
+    const s = await start(reply('네'));
+    await s.say('안녕');
+    const { loaded } = s.h.store.getState();
+    const { manifest } = loaded!.model;
+    s.h.store.setState({
+      loaded: {
+        ...loaded!,
+        model: {
+          ...loaded!.model,
+          manifest: {
+            ...manifest!,
+            data: { ...manifest!.data, id: 'other' },
+          },
+        },
+      },
+    });
+    expect(texts(s.chat)).toEqual(['다른 모델을 열어 새 대화를 시작합니다.']);
   });
 
   test('a failure can be tried again; the message is not sent twice', async () => {

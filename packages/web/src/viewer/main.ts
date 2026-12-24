@@ -511,7 +511,18 @@ function readHash(hash: string): void {
   const [area, entity] = parts;
   if (area === '' || !isTab(model, area)) return;
   if (area !== tab) openTab(area);
-  if (entity !== undefined && entity !== selected) reveal(entity);
+  if (entity === undefined) {
+    if (selected !== null) choose(null);
+  } else if (entity !== selected) {
+    const drawn =
+      entities.has(entity) && view.nodes.find(({ id }) => id === entity);
+    // One of another area stands here too: the link was made on this tab.
+    if (drawn) {
+      choose(entity);
+      place = centerOn(drawn, 1, stage.clientWidth, stage.clientHeight);
+      applyPlace();
+    } else reveal(entity);
+  }
 }
 
 query.addEventListener('input', drawList);
@@ -548,6 +559,11 @@ stage.addEventListener('pointerdown', (event) => {
 stage.addEventListener('pointermove', (event) => {
   const last = pressed.get(event.pointerId);
   if (last === undefined) return;
+  if (event.buttons === 0) {
+    // Let go where the page was not told.
+    pressed.delete(event.pointerId);
+    return;
+  }
   const now = { x: event.clientX, y: event.clientY };
   moved += Math.hypot(now.x - last.x, now.y - last.y);
   if (moved < PAN_FROM) return;
@@ -572,7 +588,8 @@ stage.addEventListener('pointermove', (event) => {
   }
 });
 for (const end of ['pointerup', 'pointercancel'] as const) {
-  stage.addEventListener(end, (event) => pressed.delete(event.pointerId));
+  // On the window: a press may end outside the stage before it is captured.
+  window.addEventListener(end, (event) => pressed.delete(event.pointerId));
 }
 stage.addEventListener('click', (event) => {
   if (moved >= PAN_FROM) return;

@@ -40,9 +40,9 @@ export const guessDialect = (text: string): Dialect =>
 export const isDbml = (text: string): boolean =>
   /^\s*(?:table|project|enum|ref|tablegroup)\b[^;(]*\{/im.test(text);
 
-/** The DBMS a DBML text names; PostgreSQL when it names none, as the core reads it. */
+/** The DBMS a DBML text names, PostgreSQL when it names none: the core's own reading of it. */
 export const dbmlDialect = (text: string): Dialect =>
-  /database_type\s*:\s*'(?:mysql|mariadb)/i.test(text) ? 'mysql' : 'postgresql';
+  importDbml(text, { subjectAreas: false }).dialect;
 
 const EXTENSION = {
   dbml: 'dbml',

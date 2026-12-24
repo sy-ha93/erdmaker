@@ -91,10 +91,13 @@ function refLine(foreignKey: DdlForeignKey): string {
 }
 
 /** The physical model as DBML. */
+/** The first line of an exported text. */
+export const EXPORT_HEADER = '// erdmaker DBML export';
+
 function dbmlText({ modelId, dialect, tables, foreignKeys }: Physical): string {
   const mysql = dialect.id === 'mysql';
   const lines = [
-    '// erdmaker DBML export',
+    EXPORT_HEADER,
     `Project ${name(modelId)} {`,
     `  database_type: ${string(mysql ? 'MySQL' : 'PostgreSQL')}`,
     '}',

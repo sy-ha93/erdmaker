@@ -40,3 +40,16 @@ test('what Mermaid cannot hold in a word or a text is changed', async () => {
   expect(text).toContain(`["태그 'a' b"]`);
   expect(text).toContain('integer _1번_(키)_값 PK');
 });
+
+test('a name Mermaid reads as the sign of a key is changed', async () => {
+  const model = structuredClone(await example()) as Awaited<
+    ReturnType<typeof loadModel>
+  >['model'];
+  const { data } = model.entities.find(({ data }) => data.id === 'tag')!;
+  data.attributes[0]!.name = 'PK';
+  expect(exportMermaid(model)).toContain('integer _PK PK');
+  data.attributes[0]!.name = 'fk번호';
+  expect(exportMermaid(model)).toContain('integer _fk번호 PK');
+  data.attributes[0]!.name = 'PKG';
+  expect(exportMermaid(model)).toContain('integer PKG PK');
+});

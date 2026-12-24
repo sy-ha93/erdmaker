@@ -351,7 +351,7 @@ describe('세대의 틈 (단계 4 리뷰)', () => {
       kv: {
         get: (key) => base.get(key),
         put: (key, value) =>
-          hang ? new Promise<void>(() => undefined) : base.put(key, value),
+          hang ? new Promise<boolean>(() => undefined) : base.put(key, value),
       },
     });
     const h = harness;

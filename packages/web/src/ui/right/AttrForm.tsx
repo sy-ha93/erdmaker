@@ -18,6 +18,7 @@ import { Check } from './Check';
 import { canEdit } from './editable';
 import { EditableCell } from './EditableCell';
 import { ChoiceField, FormField } from './EntityForm';
+import { focusNext } from './focus-next';
 import { AttrNaming } from './NamingCheck';
 
 /** The attribute scope's choices (FR-14): an attribute's scope has no default. */
@@ -197,9 +198,16 @@ export function AttrForm({
           aria-disabled={editable ? undefined : true}
           onClick={() => {
             // No question (FR-15): undo brings it back; a migrated one is the core's R04.
-            if (editable) {
-              void execute(deleteAttributeCommand(entity.id, attribute.id));
-            }
+            if (!editable) return;
+            const at = entity.attributes.indexOf(attribute);
+            const next = entity.attributes[at + 1] ?? entity.attributes[at - 1];
+            void execute(deleteAttributeCommand(entity.id, attribute.id)).then(
+              (result) => {
+                // The form goes with the attribute, and the pressed button with it.
+                if (result.ok)
+                  focusNext(next ? `attr-row-${next.id}` : 'attr-add');
+              },
+            );
           }}
         >
           지우기

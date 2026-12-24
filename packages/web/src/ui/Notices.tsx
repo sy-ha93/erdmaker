@@ -1,6 +1,7 @@
 import type { Notice } from '../state/notices';
 import { CompareBand } from './changes/CompareBand';
 import { CloseIcon } from './icons';
+import { focusNext } from './right/focus-next';
 import { useApp } from './store-context';
 
 // With their particles, as appendix B writes the bands.
@@ -50,7 +51,7 @@ function NoticeBand({ notice }: { notice: Notice }) {
       text = 'IDEF1X 표기는 아직 지원하지 않아 IE로 보입니다';
       break;
     case 'reload-error':
-      text = `폴더를 다시 읽지 못했다: ${notice.reason}`;
+      text = `폴더를 다시 읽지 못했습니다: ${notice.reason}`;
       break;
     case 'folder-lost':
       text = '폴더에 접근할 수 없습니다';
@@ -79,7 +80,7 @@ function NoticeBand({ notice }: { notice: Notice }) {
       text = `모델 폴더 ${notice.from === '' ? '.' : notice.from}을 찾지 못해 ${notice.to}를 엽니다`;
       break;
     case 'url':
-      text = `주소가 가리키는 ${URL_TARGETS[notice.target]} 찾지 못했다`;
+      text = `주소가 가리키는 ${URL_TARGETS[notice.target]} 찾지 못했습니다`;
       break;
     // F10 appendix E.2; their look is phase 4's.
     case 'permission':
@@ -131,7 +132,10 @@ function NoticeBand({ notice }: { notice: Notice }) {
         data-testid={`${id}-close`}
         aria-label="닫기"
         title="닫기"
-        onClick={() => closeNotice(notice.kind)}
+        onClick={() => {
+          closeNotice(notice.kind);
+          focusNext('canvas');
+        }}
       >
         <CloseIcon />
       </button>

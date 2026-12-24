@@ -3,6 +3,7 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -11,6 +12,7 @@ import {
 /** An open dialog: its box and how it takes the focus. */
 interface Open {
   box: HTMLElement;
+  level: number;
   focusIn(): void;
 }
 
@@ -19,7 +21,7 @@ const stack: Open[] = [];
 
 /** What the Tab key goes round in a dialog. */
 const STOPS =
-  'button:not(:disabled), input:not([hidden]), textarea, ul[tabindex]';
+  'button:not(:disabled), input:not([hidden]), select:not(:disabled), textarea, ul[tabindex]';
 
 /** What can take the focus in the right panel (its first one is the fallback). */
 const FOCUSABLE =
@@ -82,12 +84,14 @@ export function Modal({
 }) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
+  // Over the one that holds the focus, wherever each stands in the page.
+  const [level] = useState(() => (stack.at(-1)?.level ?? 0) + 1);
 
   useLayoutEffect(() => {
     const before = document.activeElement;
     const focusIn = () => (initial?.current ?? box.current)?.focus();
     const self: Open | null =
-      box.current === null ? null : { box: box.current, focusIn };
+      box.current === null ? null : { box: box.current, level, focusIn };
     if (self !== null) stack.push(self);
     focusIn();
     // The focus stays in the topmost dialog while it is open (FR-16): should
@@ -142,6 +146,7 @@ export function Modal({
   return (
     <div
       className="dialog-backdrop"
+      style={{ zIndex: 100 + level }}
       // A press on the backdrop, the title or the text keeps the focus where
       // it is in the dialog (none on the body); only its buttons take it.
       onMouseDown={(event) => {

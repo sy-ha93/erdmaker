@@ -81,12 +81,14 @@ function Segment<T extends string>({
   prefix,
   choices,
   value,
+  locked = false,
   onChoose,
 }: {
   label: string;
   prefix: string;
   choices: readonly { value: T; label: string }[];
   value: T;
+  locked?: boolean;
   onChoose(value: T): void;
 }) {
   return (
@@ -98,8 +100,11 @@ function Segment<T extends string>({
           role="radio"
           className="radio"
           aria-checked={choice.value === value}
+          aria-disabled={locked ? true : undefined}
           data-testid={`${prefix}-${choice.value}`}
-          onClick={() => onChoose(choice.value)}
+          onClick={() => {
+            if (!locked) onChoose(choice.value);
+          }}
         >
           {choice.label}
         </button>
@@ -109,7 +114,7 @@ function Segment<T extends string>({
 }
 
 /** Export or import; only with a model open are there both. */
-function Mode() {
+function Mode({ locked = false }: { locked?: boolean }) {
   const mode = useApp((state) => state.ddl);
   const loaded = useApp((state) => state.loaded !== null);
   const setDdl = useApp((state) => state.setDdl);
@@ -123,6 +128,7 @@ function Mode() {
         { value: 'import', label: '가져오기' },
       ]}
       value={mode}
+      locked={locked}
       onChoose={(value) => setDdl(value)}
     />
   );
@@ -167,7 +173,44 @@ function Problems({ issues }: { issues: readonly Problem[] }) {
   );
 }
 
+interface Template {
+  name: string;
+  bytes: Uint8Array;
+}
+
+/** The workbook template chosen (F15), kept while the dialog is open whatever the format shown. */
+function useTemplate() {
+  const [template, setTemplate] = useState<Template | null>(null);
+  const [reading, setReading] = useState(false);
+  const asked = useRef(0);
+  return {
+    template,
+    reading,
+    reset: () => {
+      asked.current += 1;
+      setReading(false);
+      setTemplate(null);
+    },
+    /** `false` when the file cannot be read; one chosen after it wins. */
+    take: async (chosen: File): Promise<boolean> => {
+      asked.current += 1;
+      const mine = asked.current;
+      setReading(true);
+      try {
+        const bytes = new Uint8Array(await chosen.arrayBuffer());
+        if (mine === asked.current) setTemplate({ name: chosen.name, bytes });
+        return true;
+      } catch {
+        return mine !== asked.current;
+      } finally {
+        if (mine === asked.current) setReading(false);
+      }
+    },
+  };
+}
+
 function ExportDialog() {
+  const template = useTemplate();
   const model = useApp((state) => state.loaded!.model);
   const shown = useApp((state) => state.names);
   const [format, setFormat] = useState<Format>('ddl');
@@ -211,7 +254,7 @@ function ExportDialog() {
   ) : format === 'html' ? (
     <ViewerExport bar={bar} />
   ) : format === 'excel' ? (
-    <ExcelExport bar={bar} dialect={dialect} />
+    <ExcelExport bar={bar} dialect={dialect} chosen={template} />
   ) : (
     <TextExport
       // What was copied was another text.
@@ -330,28 +373,27 @@ function TextExport({
 }
 
 /** The definitions and the glossary as a workbook, in the built-in template or a chosen one (F15). */
-function ExcelExport({ bar, dialect }: { bar: ReactNode; dialect: Dialect }) {
+function ExcelExport({
+  bar,
+  dialect,
+  chosen: { template, reading, reset, take: read },
+}: {
+  bar: ReactNode;
+  dialect: Dialect;
+  chosen: ReturnType<typeof useTemplate>;
+}) {
   const model = useApp((state) => state.loaded!.model);
   const setDdl = useApp((state) => state.setDdl);
-  const [template, setTemplate] = useState<{
-    name: string;
-    bytes: Uint8Array;
-  } | null>(null);
   const [problems, setProblems] = useState<readonly string[]>([]);
   const [status, setStatus] = useState('');
   const file = useRef<HTMLInputElement>(null);
 
   const take = async (chosen: File) => {
     setStatus('');
-    try {
-      const bytes = new Uint8Array(await chosen.arrayBuffer());
-      setTemplate({ name: chosen.name, bytes });
-      setProblems([]);
-    } catch {
-      setProblems(['파일을 읽지 못했습니다.']);
-    }
+    setProblems((await read(chosen)) ? [] : ['파일을 읽지 못했습니다.']);
   };
   const save = () => {
+    if (reading) return;
     const now = new Date();
     const two = (part: number) => String(part).padStart(2, '0');
     const { bytes, problems, counts } = exportDocs(model, {
@@ -399,7 +441,7 @@ function ExcelExport({ bar, dialect }: { bar: ReactNode; dialect: Dialect }) {
             className="button small"
             data-testid="excel-template-reset"
             onClick={() => {
-              setTemplate(null);
+              reset();
               setProblems([]);
             }}
           >
@@ -444,6 +486,7 @@ function ExcelExport({ bar, dialect }: { bar: ReactNode; dialect: Dialect }) {
           type="button"
           className="button primary"
           data-testid="ddl-download"
+          aria-disabled={reading ? true : undefined}
           onClick={save}
         >
           엑셀로 받기
@@ -487,6 +530,9 @@ function ImageExport({ bar }: { bar: ReactNode }) {
   const [names, setNames] = useState(shownNames);
   const [level, setLevel] = useState(shownLevel);
   const [status, setStatus] = useState('');
+  const [making, setMaking] = useState(false);
+  /** Counts the choices made: a file of an earlier one says nothing any more. */
+  const choices = useRef(0);
   const areas = useMemo(() => areasInTreeOrder(model), [model]);
   const areaName = areas.find((area) => area.id === tab)?.name ?? '전체';
   const title = `${model.manifest?.data.name ?? 'model'} · ${areaName}`;
@@ -505,11 +551,12 @@ function ImageExport({ bar }: { bar: ReactNode }) {
     <T,>(set: (value: T) => void) =>
     (value: T) => {
       set(value);
+      choices.current += 1;
       setStatus('');
     };
 
   const save = async () => {
-    if (picture === undefined) return;
+    if (picture === undefined || making) return;
     const name = exportFileName(
       model,
       kind,
@@ -523,16 +570,23 @@ function ImageExport({ bar }: { bar: ReactNode }) {
       download(picture.text, 'image/svg+xml', name);
       setStatus('저장했습니다');
     } else {
-      setStatus('만드는 중');
+      const mine = choices.current;
+      const say = (text: string) => {
+        if (mine === choices.current) setStatus(text);
+      };
+      setStatus('');
+      setMaking(true);
       try {
         download(await pngOf(picture), 'image/png', name);
-        setStatus(
+        say(
           pngScale(picture) < 1
             ? '너무 커서 줄여 저장했습니다. 글자를 읽으려면 SVG가 낫습니다'
             : '저장했습니다',
         );
       } catch {
-        setStatus('만들지 못했습니다. SVG로 받아 보세요');
+        say('만들지 못했습니다. SVG로 받아 보세요');
+      } finally {
+        setMaking(false);
       }
     }
   };
@@ -598,17 +652,15 @@ function ImageExport({ bar }: { bar: ReactNode }) {
       )}
       <div className="dialog-actions">
         <span role="status" className="ddl-status">
-          {status}
+          {making ? '만드는 중' : status}
         </span>
         {picture !== undefined && (
           <button
             type="button"
             className="button primary"
             data-testid="ddl-download"
-            aria-disabled={status === '만드는 중' ? true : undefined}
-            onClick={() => {
-              if (status !== '만드는 중') void save();
-            }}
+            aria-disabled={making ? true : undefined}
+            onClick={() => void save()}
           >
             {kind === 'pdf' ? 'PDF로 인쇄' : `${kind.toUpperCase()}로 받기`}
           </button>
@@ -696,6 +748,9 @@ function ImportDialog() {
   const [read, setRead] = useState<ReadText | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
+  const [reading, setReading] = useState(false);
+  /** Counts the files chosen: only the last one is taken. */
+  const asked = useRef(0);
   const file = useRef<HTMLInputElement>(null);
   /** Anything given anew makes what was read stale. */
   const again = () => {
@@ -705,25 +760,32 @@ function ImportDialog() {
 
   const take = async (chosen: File) => {
     again();
+    asked.current += 1;
+    const mine = asked.current;
+    setReading(true);
     try {
-      const given = new TextDecoder('utf-8', { fatal: true }).decode(
-        await chosen.arrayBuffer(),
-      );
+      const bytes = await chosen.arrayBuffer();
+      if (mine !== asked.current) return;
+      const given = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      again();
       setText(given);
       const dbml = /\.dbml$/i.test(chosen.name) || isDbml(given);
       setFormat(dbml ? 'dbml' : 'ddl');
       setDialect(dbml ? dbmlDialect(given) : guessDialect(given));
       setName((now) => now || chosen.name.replace(/\.[^.]*$/, ''));
     } catch (error) {
+      if (mine !== asked.current) return;
       setProblem(
         error instanceof TypeError
           ? 'UTF-8 글이 아닙니다. UTF-8로 저장한 뒤 다시 고르세요.'
           : '파일을 읽지 못했습니다.',
       );
+    } finally {
+      if (mine === asked.current) setReading(false);
     }
   };
   const create = async () => {
-    if (read?.model === undefined || writing) return;
+    if (read?.model === undefined || writing || reading) return;
     setProblem(null);
     setWriting(true);
     // No await before it: the folder picker needs this click's activation.
@@ -738,7 +800,7 @@ function ImportDialog() {
   return (
     <Modal testId="dialog-ddl" wide title={TITLE} onEscape={close}>
       <div className="ddl-bar">
-        <Mode />
+        <Mode locked={writing} />
         <Segment<'ddl' | 'dbml'>
           label="형식"
           prefix="ddl-format"
@@ -787,6 +849,7 @@ function ImportDialog() {
         aria-label={`가져올 ${FORMAT_LABEL[format]}`}
         placeholder={format === 'ddl' ? 'CREATE TABLE …' : 'Table … {'}
         spellCheck={false}
+        readOnly={reading || writing}
         value={text}
         onChange={(event) => {
           setText(event.target.value);
@@ -828,7 +891,7 @@ function ImportDialog() {
             type="button"
             className="button primary"
             data-testid="ddl-read"
-            disabled={text.trim() === ''}
+            disabled={reading || text.trim() === ''}
             onClick={() => {
               setProblem(null);
               setRead(readText(text, format, dialect, name));
@@ -841,7 +904,7 @@ function ImportDialog() {
             type="button"
             className="button primary"
             data-testid="ddl-create"
-            aria-disabled={writing ? true : undefined}
+            aria-disabled={writing || reading ? true : undefined}
             onClick={() => void create()}
           >
             {writing ? '만드는 중' : '빈 폴더를 골라 만들기'}

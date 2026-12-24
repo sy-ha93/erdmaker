@@ -2,6 +2,7 @@ import type { Proposal } from '@erdmaker/mcp/toolbox';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { KeyValueStore } from '../state/kv';
 import type { AppStore } from '../state/store';
+import { refusalText } from '../view/refusal-text';
 import { claudeConversation } from './claude';
 import { compatibleConversation } from './compatible';
 import {
@@ -101,6 +102,8 @@ export function createChat({ app, kv, fetch }: ChatDeps): ChatStore {
   let nextId = 1;
   /** Settings chosen before the remembered ones were read win. */
   let chosen = false;
+  /** Keys may be in the browser's store. */
+  let keysKept = false;
 
   const store: ChatStore = createStore<ChatState>()((set, get) => {
     const add = (item: NewItem): number => {
@@ -260,10 +263,15 @@ export function createChat({ app, kv, fetch }: ChatDeps): ChatStore {
 
     // Another model or folder: its own conversation and proposal.
     let place = placeOf();
+    let id = idOf();
     let seen = model();
     app.subscribe(() => {
       const next = placeOf();
-      if (next !== place) {
+      const nextId = idOf();
+      // One folder may hold another model than before (another Git branch).
+      const other = id !== undefined && nextId !== undefined && nextId !== id;
+      if (nextId !== undefined || next !== place) id = nextId;
+      if (next !== place || other) {
         place = next;
         seen = model();
         const had = get().items.length > 0 || get().proposal !== null;
@@ -293,7 +301,9 @@ export function createChat({ app, kv, fetch }: ChatDeps): ChatStore {
     void kv
       .get(CHAT_KEY)
       .then((value) => {
-        if (!chosen) set({ settings: parseSettings(value) });
+        const remembered = parseSettings(value);
+        keysKept ||= remembered.keepKeys;
+        if (!chosen) set({ settings: remembered });
       })
       // Nothing remembered can be read: the defaults stay.
       .catch(() => undefined);
@@ -316,11 +326,17 @@ export function createChat({ app, kv, fetch }: ChatDeps): ChatStore {
         forget();
         set({ settings, settingsOpen: false });
         void refresh();
-        void rememberSettings(kv, settings).catch(() => {
+        const keysWere = keysKept;
+        keysKept = settings.keepKeys;
+        void rememberSettings(kv, settings).then((kept) => {
+          if (kept) return;
           add({
             kind: 'note',
             tone: 'error',
-            text: '설정을 이 브라우저에 저장하지 못했습니다. 이 창에서는 그대로 씁니다.',
+            text:
+              keysWere && !settings.keepKeys
+                ? '저장해 둔 API 키를 지우지 못했습니다. 설정을 열어 다시 저장하거나, 브라우저 설정에서 이 사이트의 데이터를 지우세요.'
+                : '설정을 이 브라우저에 저장하지 못했습니다. 이 창에서는 그대로 씁니다.',
           });
         });
       },
@@ -372,7 +388,7 @@ export function createChat({ app, kv, fetch }: ChatDeps): ChatStore {
             add({
               kind: 'note',
               tone: 'error',
-              text: `적용하지 못했습니다: ${result.message}`,
+              text: `적용하지 못했습니다: ${refusalText(result.message)}`,
             });
             return;
           }
@@ -413,6 +429,11 @@ export function createChat({ app, kv, fetch }: ChatDeps): ChatStore {
       },
     };
   });
+
+  /** `undefined` while its `model.yaml` cannot be read. */
+  function idOf(): string | undefined {
+    return model()?.manifest?.data.id;
+  }
 
   function placeOf(): string {
     const { generation, model: dir } = app.getState();

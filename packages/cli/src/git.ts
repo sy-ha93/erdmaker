@@ -21,7 +21,15 @@ function git(dir: string, args: string[], input = ''): Promise<GitRun> {
   return new Promise((resolve, reject) => {
     const child = spawn('git', args, {
       cwd: dir,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C' },
+      env: {
+        ...process.env,
+        GIT_OPTIONAL_LOCKS: '0',
+        // A partial clone would fetch what it lacks and write it: Git 2.45
+        // has a switch, and with no protocol allowed an older one fails too.
+        GIT_NO_LAZY_FETCH: '1',
+        GIT_ALLOW_PROTOCOL: 'none',
+        LC_ALL: 'C',
+      },
       windowsHide: true,
     });
     const out: Buffer[] = [];

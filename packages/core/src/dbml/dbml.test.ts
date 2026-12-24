@@ -101,6 +101,13 @@ line2 ''q''';
     const { text } = exportDbml(model!, 'postgresql');
     expect(text).not.toContain('Table o.p');
     expect(text).toMatch(/^\/\/ Ref .* > o\.p\.id/m);
+    // It cannot come back, and the import says so.
+    expect(importDbml(text).issues).toEqual([
+      expect.objectContaining({
+        code: 'unsupported-dbml',
+        line: text.split('\n').findIndex((l) => l.startsWith('// Ref')) + 1,
+      }),
+    ]);
   });
 });
 
@@ -230,6 +237,46 @@ Ref: U.id < posts.id [delete: cascade]`,
     const { model, issues } = read(text);
     expect(model).toBeUndefined();
     expect(issues.some(({ severity }) => severity === 'error')).toBe(true);
+  });
+
+  test('a quote that does not close costs its line, not the text', () => {
+    const { model, issues } = read(
+      "Table a { id int [pk] }\nTable b {\n  id int [pk]\n  x int [note: 'open]\n  y int\n}\nTable c { id int [note: 'open] }\nTable d { id int }\n",
+    );
+    expect(
+      model!.entities.map(({ data }) => [data.id, data.attributes.length]),
+    ).toEqual([
+      ['a', 1],
+      ['b', 2],
+      ['d', 1],
+    ]);
+    expect(
+      issues
+        .filter(({ code }) => code === 'unparsed-dbml')
+        .map(({ line, column }) => [line, column]),
+    ).toEqual([
+      [4, 16],
+      [7, 25],
+    ]);
+  });
+
+  test('`public.a` and `a` are one table, and `public.e` and `e` one enum', () => {
+    const { model, codes, ddl } = read(
+      'Table public.a { id int [pk]\n s public.e }\nTable b { id int [pk]\n a_id int [ref: > a.id] }\nTable c { id int [pk, ref: > public.b.id] }\nEnum e { x }',
+      'mysql',
+    );
+    expect(codes).toEqual([]);
+    expect(model!.relationships).toHaveLength(2);
+    expect(ddl).toContain("enum('x')");
+  });
+
+  test('an index setting a model has no place for is told', () => {
+    const { issues } = read(
+      "Table a {\n id int [pk]\n x int\n indexes {\n x [type: hash]\n (id, x) [type: btree, name: 'ix']\n }\n}",
+    );
+    expect(issues.map(({ code, line }) => [code, line])).toEqual([
+      ['unsupported-dbml', 5],
+    ]);
   });
 
   test('a text cut anywhere never throws and gives a model that is valid', async () => {

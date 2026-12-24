@@ -45,10 +45,18 @@ test('notes, extensions, words, terms and file names stay out', async () => {
           note: 'secret-note',
           ext: { x: 'secret-ext' },
         })),
+        keys: first.data.keys!.map((key) => ({
+          ...key,
+          ext: { x: 'secret-ext' },
+        })),
       },
     },
     ...rest,
   ];
+  model.manifest = {
+    file: 'secret-file',
+    data: { ...model.manifest!.data, dictionaries: ['../secret-folder'] },
+  };
   const text = JSON.stringify(viewerModel(model));
   expect(text).not.toContain('secret');
   expect(text).not.toContain('"words"');

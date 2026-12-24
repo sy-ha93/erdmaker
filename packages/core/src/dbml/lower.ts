@@ -53,11 +53,14 @@ export function lowerDbml(
     }
     return text;
   };
-  const values = new Map(enums.map((one) => [keyOf(one), one.values]));
+  // `public.e` and `e` are one enum.
+  const enumKey = ({ schema, name }: DbmlName) =>
+    keyOf(schema === 'public' ? { name } : { ...(schema && { schema }), name });
+  const values = new Map(enums.map((one) => [enumKey(one), one.values]));
   const typeOf = (column: DbmlColumn): string => {
     const parts = column.type.split('.');
     const known = values.get(
-      keyOf(
+      enumKey(
         parts.length === 2
           ? { schema: parts[0]!, name: parts[1]! }
           : { name: column.type },

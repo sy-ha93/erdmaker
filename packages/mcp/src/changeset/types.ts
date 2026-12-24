@@ -13,6 +13,13 @@ export interface GeneratedKey {
   kind: string;
 }
 
+/** A key whose whole attribute list a command replaces, as it was then (FR-04). */
+export interface ExpectedKey {
+  entity: string;
+  key: string;
+  attributes: string[];
+}
+
 /** Who wrote a changeset. Every key is optional (FR-03). */
 export interface ChangesetAuthor {
   tool?: string;
@@ -36,5 +43,6 @@ export interface Changeset {
   commands: Record<string, unknown>[];
   generated?: GeneratedAttribute[];
   generatedKeys?: GeneratedKey[];
+  expectedKeys?: ExpectedKey[];
   ext?: Record<string, unknown>;
 }

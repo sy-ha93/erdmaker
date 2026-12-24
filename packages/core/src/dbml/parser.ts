@@ -116,6 +116,25 @@ class Parser {
         end.table = this.aliases.get(end.table.name) ?? end.table;
       }
     }
+    // A table without a schema is one of `public`, and may be named either way.
+    const written = new Set(
+      this.out.tables.map((table) =>
+        JSON.stringify([table.schema, table.name]),
+      ),
+    );
+    const has = ({ schema, name }: DbmlName) =>
+      written.has(JSON.stringify([schema, name]));
+    for (const { child, parent } of this.out.refs) {
+      for (const end of [child, parent]) {
+        const { schema, name } = end.table;
+        if (has(end.table) || (schema !== undefined && schema !== 'public')) {
+          continue;
+        }
+        const other: DbmlName =
+          schema === undefined ? { schema: 'public', name } : { name };
+        if (has(other)) end.table = other;
+      }
+    }
     return this.out;
   }
 
@@ -507,12 +526,19 @@ class Parser {
       kind: 'index',
       at,
     };
-    for (const { key, value } of settings) {
+    for (const { key, value, at } of settings) {
       if (key === 'pk' || key === 'primary key') index.kind = 'primary';
       else if (key === 'unique' && index.kind === 'index')
         index.kind = 'unique';
       else if (key === 'name' && value[0] !== undefined)
         index.name = value[0].value;
+      else if (key !== 'type' || value[0]?.text.toLowerCase() !== 'btree') {
+        this.problem(
+          'unsupported',
+          at,
+          `the index setting "${key}" is not imported`,
+        );
+      }
     }
     table.indexes.push(index);
   }
@@ -617,17 +643,14 @@ class Parser {
 
 /** Reads DBML; what cannot be read is a problem, the rest goes on. */
 export function parseDbml(text: string): Dbml {
-  let tokens: Token[];
-  try {
-    tokens = tokenize(text);
-  } catch (error) {
-    if (!(error instanceof DbmlError)) throw error;
-    return {
-      tables: [],
-      enums: [],
-      refs: [],
-      problems: [{ kind: 'unparsed', at: error.at, message: error.reason }],
-    };
-  }
-  return new Parser(tokens).parse();
+  const { tokens, problems } = tokenize(text);
+  const read = new Parser(tokens).parse();
+  read.problems.unshift(
+    ...problems.map(({ at, reason }) => ({
+      kind: 'unparsed' as const,
+      at,
+      message: reason,
+    })),
+  );
+  return read;
 }

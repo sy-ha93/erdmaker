@@ -1,4 +1,12 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { join } from 'node:path';
 import type {
   DbmlImportIssue,
   DdlImportIssue,
@@ -191,6 +199,40 @@ export async function outputProblem(dir: string): Promise<string | undefined> {
     return `Cannot write ${dir}: ${describeError(error)}`;
   }
   return undefined;
+}
+
+/** The file that says an import is writing to a folder. */
+const CLAIM = '.erdmaker-import';
+
+/**
+ * Runs `write` with `dir` this process's own: of two imports to one empty
+ * folder one is refused, not mixed with the other. The line to stop with, or
+ * `undefined` when it wrote.
+ */
+export async function writeClaimed(
+  dir: string,
+  write: () => Promise<unknown>,
+): Promise<string | undefined> {
+  const claim = join(dir, CLAIM);
+  const taken = `Output folder is not empty: ${dir}`;
+  try {
+    await mkdir(dir, { recursive: true });
+    await writeFile(claim, '', { flag: 'wx' });
+  } catch (error) {
+    return codeOf(error) === 'EEXIST' && (await outputProblem(dir)) === taken
+      ? taken
+      : `Cannot write ${dir}: ${describeError(error)}`;
+  }
+  try {
+    // Another may have come and gone since the folder was seen empty.
+    if ((await readdir(dir)).length > 1) return taken;
+    await write();
+    return undefined;
+  } catch (error) {
+    return `Cannot write ${dir}: ${describeError(error)}`;
+  } finally {
+    await rm(claim, { force: true });
+  }
 }
 
 /** `<file>:<line>:<column>: <message> [<code>]`, or `<file>: …` without a place (FR-13). */

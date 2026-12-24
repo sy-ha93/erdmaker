@@ -1,6 +1,6 @@
 import type { ReadonlyModel } from '@erdmaker/core';
 import { useEffect, useRef, useState } from 'react';
-import { layoutGraph, type Places } from '../layout/graph';
+import { layoutGraph, type Graph, type Places } from '../layout/graph';
 import { runInWorker, type ArrangeRunner } from '../layout/run';
 import { canvasActivity } from '../state/viewport';
 import { ALL_TAB } from '../state/tabs';
@@ -34,6 +34,15 @@ export function arrangeCommand(
     nodes,
     resetEdges: true,
   } as const;
+}
+
+/** Whether a box both graphs have is of another size. */
+function resized(before: Graph, after: Graph): boolean {
+  const sizes = new Map(before.boxes.map((box) => [box.id, box]));
+  return after.boxes.some(({ id, width, height }) => {
+    const box = sizes.get(id);
+    return box !== undefined && (box.width !== width || box.height !== height);
+  });
 }
 
 /**
@@ -74,16 +83,24 @@ export function AutoLayout({ run = runInWorker }: { run?: ArrangeRunner }) {
       }
       const model = store.getState().loaded?.model;
       if (model === undefined || !here()) return;
-      const graph = layoutGraph(model, tab);
-      if (graph.boxes.length === 0) return;
-      const places = await run(
-        graph,
-        ({ done, total }) =>
-          setPercent(total === 0 ? 0 : Math.floor((done / total) * 100)),
-        stop.signal,
-      );
-      const now = store.getState();
-      if (places === null || now.loaded === null || !here()) return;
+      let graph = layoutGraph(model, tab);
+      let places: Places | null;
+      let now: ReturnType<typeof store.getState>;
+      for (;;) {
+        if (graph.boxes.length === 0) return;
+        places = await run(
+          graph,
+          ({ done, total }) =>
+            setPercent(total === 0 ? 0 : Math.floor((done / total) * 100)),
+          stop.signal,
+        );
+        now = store.getState();
+        if (places === null || now.loaded === null || !here()) return;
+        // A box that grew meanwhile would lie over the one below it.
+        const next = layoutGraph(now.loaded.model, tab);
+        if (!resized(graph, next)) break;
+        graph = next;
+      }
       const command = arrangeCommand(now.loaded.model, tab, places);
       if (command === null) return;
       const result = await now.execute(command);

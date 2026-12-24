@@ -1,7 +1,12 @@
 import { createEditor, loadModel, type ReadonlyModel } from '@erdmaker/core';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { exampleCopy, memoryFs } from '../../testing/files.js';
-import { checkRecord, recordGenerated, recordGeneratedKeys } from './record.js';
+import {
+  checkRecord,
+  recordExpectedKeys,
+  recordGenerated,
+  recordGeneratedKeys,
+} from './record.js';
 import type { GeneratedAttribute, GeneratedKey } from './types.js';
 
 type Commands = Record<string, unknown>[];
@@ -823,5 +828,68 @@ describe('기록: 일의 양이 엔터티 수에 비례한다 (리뷰 단계 0·
     const large = work(400);
     expect(small).toBeLessThanOrEqual(4 * 200);
     expect(large).toBeLessThanOrEqual(2 * small);
+  });
+});
+
+describe('expectedKeys: a key replaced as a whole', () => {
+  const commands: Commands = [
+    {
+      type: 'attribute.create',
+      entity: 'order',
+      id: 'part',
+      name: '구분',
+      domain: 'number',
+      nullable: false,
+    },
+    {
+      type: 'key.update',
+      entity: 'order',
+      id: 'pk',
+      set: { attributes: ['ord_no', 'part'] },
+    },
+    { type: 'key.update', entity: 'customer', id: 'pk', set: { name: 'PK' } },
+  ];
+  const expected = [{ entity: 'order', key: 'pk', attributes: ['ord_no'] }];
+
+  test('only those whose attributes are set, as they are in the model', () => {
+    expect(recordExpectedKeys(example, commands)).toEqual(expected);
+    expect(
+      recordExpectedKeys(example, [
+        { type: 'key.delete', entity: 'order', id: 'pk' },
+        { type: 'key.delete', entity: 'order', id: 'nope' },
+      ]),
+    ).toEqual(expected);
+  });
+
+  test('the key given another attribute meanwhile: stale, or that one would be lost', () => {
+    const meanwhile = run(example, [
+      {
+        type: 'attribute.create',
+        entity: 'order',
+        id: 'seq',
+        name: '순번',
+        domain: 'number',
+        nullable: false,
+      },
+      {
+        type: 'key.update',
+        entity: 'order',
+        id: 'pk',
+        set: { attributes: ['ord_no', 'seq'] },
+      },
+    ]);
+    const check = (before: ReadonlyModel) =>
+      checkRecord(
+        'c1',
+        { expectedKeys: expected },
+        before,
+        run(before, commands),
+      );
+    expect(check(example)).toEqual({ ok: true });
+    expect(check(meanwhile)).toEqual({
+      ok: false,
+      message:
+        'Changeset c1 was made when the key "order.pk" had other attributes: applying it would undo that change',
+    });
   });
 });

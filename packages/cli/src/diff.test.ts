@@ -180,3 +180,32 @@ describe('erdmaker diff (F14)', () => {
     ]);
   });
 });
+
+test('a partial clone is not filled by a comparison', async () => {
+  const from = join(base, 'full');
+  const partial = join(base, 'partial');
+  execFileSync('cp', ['-r', repo, from]);
+  const run2 = (cwd: string, ...args: string[]) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' });
+  run2(from, 'config', 'uploadpack.allowFilter', 'true');
+  run2(from, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+  execFileSync(
+    'git',
+    [
+      'clone',
+      '-q',
+      '--no-checkout',
+      '--filter=blob:none',
+      `file://${from}`,
+      partial,
+    ],
+    { stdio: 'pipe' },
+  );
+  const objects = async () =>
+    (await readdir(join(partial, '.git/objects'), { recursive: true })).sort();
+  const before = await objects();
+  const { code, out, err } = await run('HEAD', partial);
+  expect([code, out]).toEqual([2, []]);
+  expect(err).toHaveLength(1);
+  expect(await objects()).toEqual(before);
+});

@@ -17,13 +17,23 @@ const say = (message: LayoutMessage) => self.postMessage(message);
  * end when the page ends this one.
  */
 self.onmessage = (event: MessageEvent<Graph>) => {
-  const elk = new ELK({ workerFactory: () => new Worker(elkWorkerUrl) });
+  const failed = (reason: string) => say({ type: 'failed', reason });
+  const elk = new ELK({
+    workerFactory: () => {
+      const inner = new Worker(elkWorkerUrl);
+      // ELK waits for an answer for ever when its worker cannot start.
+      inner.addEventListener('error', (event) =>
+        failed(event.message || 'the layout engine did not start'),
+      );
+      inner.addEventListener('messageerror', () =>
+        failed('the layout engine gave an answer that cannot be read'),
+      );
+      return inner;
+    },
+  });
   arrange(event.data, elk, (progress) => say({ type: 'progress', progress }))
     .then((places) => say({ type: 'done', places }))
     .catch((error: unknown) =>
-      say({
-        type: 'failed',
-        reason: error instanceof Error ? error.message : String(error),
-      }),
+      failed(error instanceof Error ? error.message : String(error)),
     );
 };

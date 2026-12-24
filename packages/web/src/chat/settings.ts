@@ -46,7 +46,7 @@ export function parseSettings(value: unknown): ChatSettings {
 export function rememberSettings(
   kv: KeyValueStore,
   settings: ChatSettings,
-): Promise<void> {
+): Promise<boolean> {
   const { claude, compatible, keepKeys } = settings;
   return kv.put(CHAT_KEY, {
     ...settings,

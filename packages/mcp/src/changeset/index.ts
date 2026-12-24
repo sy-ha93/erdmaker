@@ -8,6 +8,7 @@ export {
 export { changesetPath, changesetsDir, gitignorePath } from './paths.js';
 export {
   checkRecord,
+  recordExpectedKeys,
   recordGenerated,
   recordGeneratedKeys,
   type RecordCheck,
@@ -27,6 +28,7 @@ export {
 export type {
   Changeset,
   ChangesetAuthor,
+  ExpectedKey,
   GeneratedAttribute,
   GeneratedKey,
 } from './types.js';

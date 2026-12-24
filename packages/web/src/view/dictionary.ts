@@ -115,6 +115,25 @@ export function textEdit(
 export const listText = (list: readonly string[] | undefined) =>
   (list ?? []).join(', ');
 
+/** The items of `text`; one of `before` with a comma in it stays whole. */
+function itemsOf(text: string, before: readonly string[]): string[] {
+  const whole = before
+    .filter((item) => item.includes(','))
+    .sort((a, b) => b.length - a.length);
+  const items: string[] = [];
+  for (let rest = text.trimStart(); rest !== '';) {
+    const kept = whole.find(
+      (item) =>
+        rest.startsWith(item) && /^\s*(?:,|$)/.test(rest.slice(item.length)),
+    );
+    const end = rest.indexOf(',', kept?.length ?? 0);
+    const item = (end < 0 ? rest : rest.slice(0, end)).trim();
+    if (item !== '') items.push(item);
+    rest = end < 0 ? '' : rest.slice(end + 1).trimStart();
+  }
+  return items;
+}
+
 /** A list written with commas; blank unsets it. */
 export function listEdit(
   kind: DictionaryKind,
@@ -123,16 +142,8 @@ export function listEdit(
   before: readonly string[] | undefined,
   text: string,
 ): FieldEdit {
-  // A word with a comma in it is not taken apart unless the text was touched.
   if (text === listText(before)) return {};
-  const list = [
-    ...new Set(
-      text
-        .split(',')
-        .map((item) => item.trim())
-        .filter((item) => item !== ''),
-    ),
-  ];
+  const list = [...new Set(itemsOf(text, before ?? []))];
   return {
     command: updateCommand(
       kind,
@@ -192,6 +203,23 @@ export function physicalTypeEdit(
         : { set: { physicalTypes: Object.fromEntries(types) } },
     ),
   };
+}
+
+/** Whether the item is of a dictionary outside the model's folder: other models may use it. */
+export function isShared(
+  model: ReadonlyModel,
+  kind: DictionaryKind,
+  id: string,
+): boolean {
+  const list = `${kind}s` as const;
+  const found = model.dictionaries.find(({ data }) =>
+    data[list]?.some((item: { readonly id: string }) => item.id === id),
+  );
+  return (
+    found !== undefined &&
+    model.dir !== '' &&
+    !found.file.startsWith(`${model.dir}/`)
+  );
 }
 
 /** Where an item is used: what deleting it would break. */

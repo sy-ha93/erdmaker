@@ -100,7 +100,7 @@ describe('AC-16·AC-09 시작 화면', () => {
     expect(granted).not.toHaveBeenCalled();
     expect(folder.calls).toEqual(['requestPermission']);
     expect(screen.getByTestId('screen-start')).toBeTruthy();
-    expect(screen.getByText('이 폴더를 읽을 권한이 없다')).toBeTruthy();
+    expect(screen.getByText('이 폴더를 읽을 권한이 없습니다')).toBeTruthy();
     expect(screen.queryByTestId('reopen-folder')).toBeNull();
     expect(screen.getByTestId('open-folder')).toBeTruthy();
   });
@@ -167,22 +167,22 @@ describe('AC-16·AC-09 시작 화면', () => {
     }
     expect(unhandled).not.toHaveBeenCalled();
     expect(granted).not.toHaveBeenCalled();
-    expect(screen.getByText('이 폴더를 읽을 권한이 없다')).toBeTruthy();
+    expect(screen.getByText('이 폴더를 읽을 권한이 없습니다')).toBeTruthy();
     expect(screen.queryByTestId('reopen-folder')).toBeNull();
   });
 
   test('AC-09: a remembered folder that is gone says it was not found and offers no reopen', () => {
     setUp({ remembered: () => ({ name: 'shop', access: 'missing' }) });
-    expect(screen.getByText('폴더를 찾지 못했다')).toBeTruthy();
+    expect(screen.getByText('폴더를 찾지 못했습니다')).toBeTruthy();
     expect(screen.queryByTestId('reopen-folder')).toBeNull();
     expect(screen.getByTestId('open-folder')).toBeTruthy();
   });
 
   test('an example that could not be fetched is said with its reason (P-15)', () => {
     const { store } = setUp();
-    expect(screen.queryByText(/예제를 받지 못했다/)).toBeNull();
+    expect(screen.queryByText(/예제를 받지 못했습니다/)).toBeNull();
     act(() => store.setState({ exampleError: 'offline' }));
-    expect(screen.getByText('예제를 받지 못했다: offline')).toBeTruthy();
+    expect(screen.getByText('예제를 받지 못했습니다: offline')).toBeTruthy();
     expect(screen.getByTestId('open-example')).toBeTruthy();
   });
 

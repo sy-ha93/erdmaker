@@ -6,6 +6,7 @@ import {
   NAME_REQUIRED,
   suggestEntityId,
 } from '../../view/new-entity';
+import { refusalText } from '../../view/refusal-text';
 import { modalOpen } from '../shortcuts';
 import { useApp } from '../store-context';
 import { canEdit } from './editable';
@@ -84,7 +85,7 @@ export function NewEntityForm({
       }
       // Other refusals speak in the toast or the bands; the form stays.
       if (result.code === 'id-taken') {
-        setError({ field: 'id', text: result.message });
+        setError({ field: 'id', text: refusalText(result.message) });
       }
     });
   };
