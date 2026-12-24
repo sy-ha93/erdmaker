@@ -1,0 +1,147 @@
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { main } from './main.js';
+
+/** F15 (`docs/specs/export-docs.md`): the commands over the core's functions. */
+
+const SHOP = fileURLToPath(
+  new URL('../../../format/v0/examples/shop', import.meta.url),
+);
+let base = '';
+beforeAll(async () => {
+  base = await mkdtemp(join(tmpdir(), 'erdmaker-documents-'));
+});
+afterAll(() => rm(base, { recursive: true, force: true }));
+
+async function run(...args: string[]) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = await main(args, {
+    out: (line) => out.push(line),
+    err: (line) => err.push(line),
+  });
+  return { code, out: out.map((line) => `${line}\n`).join(''), err };
+}
+
+test('dbml out and in: the DDL of the new model is the DDL of the old', async () => {
+  const dbml = await run('export', 'dbml', SHOP);
+  expect([dbml.code, dbml.err]).toEqual([0, []]);
+  const file = join(base, 'shop.dbml');
+  await writeFile(file, dbml.out);
+  const dir = join(base, 'shop');
+  const made = await run('import', 'dbml', file, '--out', dir);
+  expect([made.code, made.err]).toEqual([0, []]);
+  expect(made.out).toBe(
+    `Imported: 10 entities, 35 attributes, 12 relationships, 1 subject area(s) into ${dir}\n`,
+  );
+  expect((await run('validate', dir)).code).toBe(0);
+  const ddl = (from: string) =>
+    run('export', 'ddl', from, '--dialect', 'postgresql');
+  expect((await ddl(dir)).out).toBe((await ddl(SHOP)).out);
+  // Not over what is there.
+  const again = await run('import', 'dbml', file, '--out', dir);
+  expect(again).toEqual({
+    code: 2,
+    out: '',
+    err: [`Output folder is not empty: ${dir}`],
+  });
+});
+
+test('dbml in: a warning at its place, an error and no folder', async () => {
+  const file = join(base, 'bad.dbml');
+  await writeFile(file, 'TableGroup g { a }\n');
+  const dir = join(base, 'none');
+  const { code, err } = await run(
+    'import',
+    'dbml',
+    file,
+    '--out',
+    dir,
+    '--dialect=mysql',
+  );
+  expect(code).toBe(1);
+  expect(err).toEqual([
+    `${file}: no table was imported: the input has no Table the import could read [no-tables]`,
+    `${file}:1:1: warning: TableGroup is not imported [unsupported-dbml]`,
+    '',
+    '1 error(s)',
+  ]);
+  await expect(stat(dir)).rejects.toThrow();
+});
+
+test('mermaid: logical, and physical when asked', async () => {
+  const logical = await run('export', 'mermaid', SHOP);
+  expect(logical.code).toBe(0);
+  expect(logical.out).toContain('["고객"]');
+  const physical = await run('export', 'mermaid', SHOP, '--names', 'physical');
+  expect(physical.out).toContain('["CUSTOMER"]');
+});
+
+test('docs: the workbook, and with a template of its own', async () => {
+  const file = join(base, 'docs.xlsx');
+  const { code, out, err } = await run('export', 'docs', SHOP, '--out', file);
+  expect([code, err]).toEqual([0, []]);
+  expect(out).toBe(
+    `Wrote: 10 tables, 35 columns, 9 entities, 4 terms to ${file}\n`,
+  );
+  const template = join(base, 'template.xlsx');
+  expect((await run('export', 'template', '--out', template)).code).toBe(0);
+  const own = join(base, 'own.xlsx');
+  expect(
+    (await run('export', 'docs', SHOP, '--template', template, '--out', own))
+      .code,
+  ).toBe(0);
+  expect((await readFile(own)).equals(await readFile(file))).toBe(true);
+});
+
+test('docs: a template that is none is told and nothing is written', async () => {
+  const template = join(base, 'text.xlsx');
+  await writeFile(template, 'x');
+  const file = join(base, 'not-made.xlsx');
+  expect(
+    await run('export', 'docs', SHOP, '--out', file, '--template', template),
+  ).toEqual({
+    code: 1,
+    out: '',
+    err: [`${template}: the template is not an .xlsx file`, '', '1 error(s)'],
+  });
+  expect(await readdir(base)).not.toContain('not-made.xlsx');
+});
+
+test.each([
+  [['export', 'dbml'], /^Usage: erdmaker export dbml /],
+  [['export', 'dbml', SHOP, '--out', 'x'], /^Usage: erdmaker export dbml /],
+  [
+    ['export', 'dbml', SHOP, '--dialect', 'oracle'],
+    /^Unknown dialect: oracle\. Usage/,
+  ],
+  [['export', 'mermaid', SHOP, '--names=both'], /^Unknown names: both\. Usage/],
+  [['export', 'docs', SHOP], /^Usage: erdmaker export docs /],
+  [
+    ['export', 'docs', SHOP, '--out', 'a', '--out', 'b'],
+    /^Usage: erdmaker export docs /,
+  ],
+  [
+    ['export', 'docs', SHOP, '--out', 'a', '--template', '/no/such'],
+    /^Not a file: \/no\/such$/,
+  ],
+  [['export', 'docs', SHOP, '--out', '/no/such/a.xlsx'], /^Cannot write /],
+  [['export', 'template'], /^Usage: erdmaker export template /],
+  [['export', 'mermaid', '/no/such'], /^Not a folder: /],
+  [['import', 'dbml', 'x'], /^Usage: erdmaker import dbml /],
+  [['import', 'dbml', '/no/such', '--out', 'x'], /^Not a file: /],
+])('%j: exit 2 and one line', async (args, line) => {
+  const { code, out, err } = await run(...args);
+  expect([code, out, err.length]).toEqual([2, '', 1]);
+  expect(err[0]).toMatch(line);
+});

@@ -75,3 +75,46 @@ test('at 1024×600 the dialog stays inside the window', async ({ page }) => {
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(600);
 });
+
+test('F15: the workbook saved is a zip with the sheets, and a DBML goes round', async ({
+  page,
+}) => {
+  await pickerGives(page, 'again');
+  await openExample(page);
+  await page.getByTestId('open-ddl').click();
+  const save = async () => {
+    const waiting = page.waitForEvent('download');
+    await page.getByTestId('ddl-download').click();
+    const download = await waiting;
+    return {
+      name: download.suggestedFilename(),
+      bytes: readFileSync(await download.path()),
+    };
+  };
+  await page.getByTestId('ddl-format-excel').click();
+  const book = await save();
+  expect(book.name).toBe('shop.xlsx');
+  expect(book.bytes.subarray(0, 2).toString()).toBe('PK');
+
+  await page.getByTestId('ddl-format-ddl').click();
+  const ddl = await page.getByTestId('ddl-text').inputValue();
+  await page.getByTestId('ddl-format-dbml').click();
+  const dbml = await save();
+  expect(dbml.name).toBe('shop.dbml');
+  await page.getByTestId('ddl-mode-import').click();
+  await page.getByTestId('ddl-file-input').setInputFiles({
+    name: dbml.name,
+    mimeType: 'text/plain',
+    buffer: dbml.bytes,
+  });
+  await expect(page.getByTestId('ddl-format-dbml')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await page.getByTestId('ddl-read').click();
+  await page.getByTestId('ddl-create').click();
+  await expect(page.getByTestId('dialog-ddl')).toHaveCount(0);
+  await whenIdle(page);
+  await page.getByTestId('open-ddl').click();
+  await expect(page.getByTestId('ddl-text')).toHaveValue(ddl);
+});

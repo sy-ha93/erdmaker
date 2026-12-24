@@ -33,7 +33,7 @@ const GOLDEN_DIR = join(REPO_DIR, 'packages/core/src/ddl/golden');
 const IMPORT_USAGE =
   'Usage: erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas]';
 const COMMANDS_USAGE =
-  'Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql> | erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas] | erdmaker diff <a> [<b>]';
+  'Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql> | erdmaker export dbml <dir> [--dialect <mysql|postgresql>] | erdmaker export mermaid <dir> [--names <logical|physical>] [--dialect <mysql|postgresql>] | erdmaker export docs <dir> --out <file.xlsx> [--template <file.xlsx>] [--dialect <mysql|postgresql>] | erdmaker export template --out <file.xlsx> | erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas] | erdmaker import dbml <file> --out <dir> [--dialect <mysql|postgresql>] [--no-subject-areas] | erdmaker diff <a> [<b>]';
 const NO_TABLES =
   'no table was imported: the input has no CREATE TABLE statement the import could read [no-tables]';
 const NOT_READ =
@@ -412,8 +412,6 @@ describe('import ddl', () => {
 
   describe('사용법', () => {
     test.each([
-      ['import', ['import']],
-      ['import sql f', ['import', 'sql', 'f']],
       ['import ddl', ['import', 'ddl']],
       [
         'import ddl f --dialect mysql',
@@ -506,6 +504,16 @@ describe('import ddl', () => {
     ])('%s: the usage of import ddl', async (_, args) => {
       expectExit2(await run(...args), IMPORT_USAGE);
     });
+
+    test.each([[['import']], [['import', 'sql', 'f']]])(
+      '%j: the usage of each kind of import',
+      async (args) => {
+        expectExit2(
+          await run(...args),
+          `${IMPORT_USAGE} | erdmaker import dbml <file> --out <dir> [--dialect <mysql|postgresql>] [--no-subject-areas]`,
+        );
+      },
+    );
 
     test.each(['oracle', 'toString', 'MySQL', '-x'])(
       '--dialect %s: Unknown dialect',

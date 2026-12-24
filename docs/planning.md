@@ -331,7 +331,8 @@ v0에 넣지 않은 것: N항 관계, 서브타입의 물리 통합·분리 옵�
 | 실행 방식 | PWA + 브라우저의 File System Access API |  | 사용자가 고른 모델 폴더를 화면이 직접 읽고 쓴다. 밖에서 바뀐 파일은 FileSystemObserver로 감지한다(없으면 3초 훑기). Chrome·Edge 전용이다. 서버와 DB가 없다. 서비스 워커는 손으로 쓴 것이고(의존성 없음) 빌드가 미리 캐시할 목록과 버전을 넣는다. F09 첫날의 확인(폴더 열기, 변경 감지, OPFS, Git 읽기)이 통과해 serve로 물러나지 않았다 |
 | 화면 테스트 | Vitest + happy-dom + Testing Library, [Playwright](https://github.com/microsoft/playwright) 1.65 | MIT, Apache-2.0 | 구성요소는 `pnpm test`의 happy-dom에서, 캔버스·진짜 파일 API·설치·오프라인·성능은 Playwright의 Chromium에서 본다(CI 작업 `e2e`) |
 | SQL 파서 | 코어 안의 자체 파서 (의존성 없음) |  | MySQL·PostgreSQL 방언별 렉서와 읽는 문장(테이블·키·FK·인덱스·주석)만의 재귀 하강 파서. 처음에 고른 node-sql-parser(Apache-2.0)는 F07에서 버렸다: 덤프를 통째로 읽지 못하고, 낯선 타입 하나가 테이블 전체를 잃게 하며, 타입과 식의 원문 글자를 주지 않아 왕복이 깨지고, 위치를 일부 노드에만 준다(방언 둘에 584 KB). 근거는 `docs/specs/ddl-import.md`의 결정 1 |
-| DBML | [@dbml/core](https://github.com/holistics/dbml) | Apache-2.0 | DBML ↔ SQL 변환 |
+| DBML | 코어 안의 자체 파서 (의존성 없음) |  | 처음에 고른 [@dbml/core](https://github.com/holistics/dbml)(Apache-2.0)는 F15에서 쓰지 않았다. 근거는 `docs/specs/export-docs.md`의 8절 |
+| 엑셀 | 코어 안의 서식 엔진 + [fflate](https://github.com/101arrowz/fflate)(압축) | MIT | 서식 파일의 `{{…}}`만 채우고 나머지는 그대로 둔다(F15) |
 | 스키마 diff | 자체 모델 diff + [sqldef](https://github.com/sqldef/sqldef) 검토 | MIT | 모델 간 diff는 코어가 한다. DB 대상 ALTER 생성에 sqldef(MySQL, PostgreSQL, SQLite, MSSQL)를 검토. [Atlas](https://atlasgo.io/community-edition)는 커뮤니티판에 Oracle·MSSQL 드라이버와 뷰·트리거가 빠져 있어 기본 엔진으로 쓰지 않는다 |
 | Git | isomorphic-git (읽기만) | MIT | 화면이 .git 폴더에서 기준 버전의 파일을 읽어 모델 diff에 쓴다. CLI는 시스템의 git을 쓴다. 쓰기와 인증은 사용자의 Git 클라이언트가 한다. mergetool·difftool 등록은 CLI로 한다(2단계) |
 | MCP | 공식 TypeScript SDK v2 [`@modelcontextprotocol/server`](https://github.com/modelcontextprotocol/typescript-sdk) 2.4.0 | Apache-2.0 | stdio. F08에서 v1 `@modelcontextprotocol/sdk`(MIT, 1.32.2) 대신 v2를 골랐다: v2가 안정판 줄이고 실행 의존성이 `@modelcontextprotocol/core`와 `zod` 둘뿐이다(v1은 HTTP 서버 프레임워크까지 17개). 입력 검사는 코어와 같은 Ajv(MIT)로 한다. 근거는 `docs/specs/mcp-server.md`의 결정 1 |

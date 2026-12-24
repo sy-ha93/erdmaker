@@ -101,6 +101,32 @@ function only(issue: DdlIssue, positions?: FilePositions): DdlExport {
   };
 }
 
+/** What a writer gets: the physical model, checked and in the order of the text. */
+export interface Physical {
+  modelId: string;
+  dialect: DdlDialect;
+  tables: readonly DdlTable[];
+  foreignKeys: readonly DdlForeignKey[];
+}
+
+/** The text of FR-09. */
+function ddlText({ modelId, dialect, tables, foreignKeys }: Physical): string {
+  const pieces = [header(modelId, dialect.id)];
+  for (const table of tables) {
+    pieces.push('\n');
+    for (const statement of dialect.createTable(table)) {
+      pieces.push(statement, ';\n');
+    }
+  }
+  for (const foreignKey of foreignKeys) {
+    pieces.push('\n');
+    for (const statement of dialect.addForeignKey(foreignKeyCopy(foreignKey))) {
+      pieces.push(statement, ';\n');
+    }
+  }
+  return pieces.join('');
+}
+
 /** A count of work, reported only when there is some (plan decision 5). */
 function note(
   kind: 'ddl-object' | 'ddl-name' | 'ddl-issue' | 'ddl-text',
@@ -120,6 +146,16 @@ function note(
 export function exportDdl(
   model: ReadonlyModel,
   dialect: DdlDialect,
+  positions?: FilePositions,
+): DdlExport {
+  return exportPhysical(model, dialect, ddlText, positions);
+}
+
+/** `exportDdl` with the text left to `write` (F15): the same tables, names, types and issues in another language. */
+export function exportPhysical(
+  model: ReadonlyModel,
+  dialect: DdlDialect,
+  write: (physical: Physical) => string,
   positions?: FilePositions,
 ): DdlExport {
   const dir = field(model, 'dir');
@@ -145,7 +181,13 @@ export function exportDdl(
     );
   }
   try {
-    return exportChecked(model, checked.dialect, manifestFile, positions);
+    return exportChecked(
+      model,
+      checked.dialect,
+      write,
+      manifestFile,
+      positions,
+    );
   } catch (error) {
     if (error instanceof DialectFault) return fault(error.message);
     throw error;
@@ -155,6 +197,7 @@ export function exportDdl(
 function exportChecked(
   model: ReadonlyModel,
   dialect: CheckedDialect,
+  write: (physical: Physical) => string,
   manifestFile: string,
   positions: FilePositions | undefined,
 ): DdlExport {
@@ -367,24 +410,15 @@ function exportChecked(
     return { text: '', issues: finished, counts: zero() };
   }
 
-  const pieces = [header(readText(manifestData, 'id') ?? '', dialect.id)];
-  for (const { table } of tables) {
-    pieces.push('\n');
-    for (const statement of dialect.createTable(table)) {
-      pieces.push(statement, ';\n');
-    }
-  }
-  for (const foreignKey of foreignKeys) {
-    pieces.push('\n');
-    for (const statement of dialect.addForeignKey(foreignKeyCopy(foreignKey))) {
-      pieces.push(statement, ';\n');
-    }
-  }
-  let length = 0;
-  for (const piece of pieces) length += piece.length;
-  note('ddl-text', length);
+  const text = write({
+    modelId: readText(manifestData, 'id') ?? '',
+    dialect,
+    tables: tables.map(({ table }) => table),
+    foreignKeys,
+  });
+  note('ddl-text', text.length);
   return {
-    text: pieces.join(''),
+    text,
     issues: finished,
     counts: {
       ...zero(),

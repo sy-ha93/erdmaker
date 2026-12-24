@@ -34,6 +34,20 @@ export type {
   DdlImportIssueCode,
   DdlImportOptions,
 } from './ddl-import/types.js';
+export { exportDbml } from './dbml/export.js';
+export {
+  importDbml,
+  type DbmlImport,
+  type DbmlImportIssue,
+  type DbmlImportOptions,
+} from './dbml/import.js';
+export {
+  type DocsExport,
+  type DocsOptions,
+  exportDocs,
+} from './docs/export.js';
+export { docsTemplate } from './docs/template.js';
+export { exportMermaid, type MermaidOptions } from './mermaid/export.js';
 export { listReservedFiles } from './command/paths.js';
 export { commandSchemas } from './command/schemas.js';
 export { rolenameNeeds } from './command/sync/needs.js';

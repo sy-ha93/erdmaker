@@ -1,10 +1,26 @@
-import { importDdl, slugify, type ReadonlyModel } from '@erdmaker/core';
+import {
+  ddlDialects,
+  exportDbml,
+  exportDdl,
+  exportMermaid,
+  importDbml,
+  importDdl,
+  slugify,
+  type DbmlImportIssue,
+  type DdlExport,
+  type DdlImport,
+  type DdlImportIssue,
+  type ReadonlyModel,
+} from '@erdmaker/core';
 
 /** The dialects of the DDL dialog (ddl-screen FR-01). */
 export type Dialect = 'postgresql' | 'mysql';
 
 const isDialect = (name: string): name is Dialect =>
   name === 'postgresql' || name === 'mysql';
+
+/** What the dialog exports (F15); the first two it imports too. */
+export type Format = 'ddl' | 'dbml' | 'mermaid' | 'excel';
 
 /** The first of the model's targets that is one of the two; else PostgreSQL. */
 export function dialectOf(model: ReadonlyModel | undefined): Dialect {
@@ -18,15 +34,64 @@ export function dialectOf(model: ReadonlyModel | undefined): Dialect {
 export const guessDialect = (text: string): Dialect =>
   /`|\bengine\s*=/i.test(text) ? 'mysql' : 'postgresql';
 
-/** The name the exported text is saved under. */
-export const ddlFileName = (model: ReadonlyModel, dialect: Dialect): string =>
-  `${model.manifest?.data.id ?? 'model'}.${dialect}.sql`;
+/** Whether the text is DBML: an element that opens a block. */
+export const isDbml = (text: string): boolean =>
+  /^\s*(?:table|project|enum|ref|tablegroup)\b[^;(]*\{/im.test(text);
 
-/** `importDdl` with the model named as the CLI names it (its FR-13). */
-export function readDdl(text: string, dialect: Dialect, name: string) {
+/** The DBMS a DBML text names; PostgreSQL when it names none, as the core reads it. */
+export const dbmlDialect = (text: string): Dialect =>
+  /database_type\s*:\s*'(?:mysql|mariadb)/i.test(text) ? 'mysql' : 'postgresql';
+
+/** The name the exported file is saved under. */
+export function exportFileName(
+  model: ReadonlyModel,
+  format: Format,
+  dialect: Dialect,
+): string {
+  const id = model.manifest?.data.id ?? 'model';
+  return `${id}.${{ ddl: `${dialect}.sql`, dbml: 'dbml', mermaid: 'mmd', excel: 'xlsx' }[format]}`;
+}
+
+export interface ExportedText {
+  text: string;
+  issues: DdlExport['issues'];
+  /** Of the DDL and the DBML. */
+  counts?: DdlExport['counts'];
+}
+
+/** The open model as a text in `format`. */
+export function exportText(
+  model: ReadonlyModel,
+  format: Exclude<Format, 'excel'>,
+  dialect: Dialect,
+  names: 'logical' | 'physical',
+): ExportedText {
+  if (format === 'ddl') return exportDdl(model, ddlDialects[dialect]);
+  if (format === 'dbml') return exportDbml(model, dialect);
+  return { text: exportMermaid(model, { names, dialect }), issues: [] };
+}
+
+export interface ReadText {
+  model?: DdlImport['model'];
+  issues: readonly (DdlImportIssue | DbmlImportIssue)[];
+  counts: Omit<DdlImport['counts'], 'statements'>;
+  /** Statements of a DDL that were not read. */
+  skipped: number;
+}
+
+/** The core's import with the model named as the CLI names it (its FR-13). */
+export function readText(
+  text: string,
+  format: 'ddl' | 'dbml',
+  dialect: Dialect,
+  name: string,
+): ReadText {
   const modelName = name.trim() || 'model';
-  return importDdl(text, dialect, {
-    modelName,
-    modelId: slugify(modelName) || 'model',
-  });
+  const options = { modelName, modelId: slugify(modelName) || 'model' };
+  if (format === 'dbml') {
+    return { ...importDbml(text, { ...options, dialect }), skipped: 0 };
+  }
+  const result = importDdl(text, dialect, options);
+  const { unparsed, unsupported } = result.counts.statements;
+  return { ...result, skipped: unparsed + unsupported };
 }

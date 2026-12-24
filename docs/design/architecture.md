@@ -54,8 +54,8 @@ flowchart LR
 
 | 패키지 | 하는 일 | 들어오는 길 | 주된 의존성 |
 | --- | --- | --- | --- |
-| `packages/core` | 모델 읽기·쓰기, 검증, 명령과 실행 취소, 사전 조회와 준수 검사, DDL 내보내기·가져오기 | `@erdmaker/core`(브라우저·Node), `@erdmaker/core/node`(Node 어댑터) | Ajv, YAML 파서 |
-| `packages/cli` | `validate`, `check-naming`, `export ddl`, `import ddl`, `diff` | 실행 파일 `erdmaker` | core |
+| `packages/core` | 모델 읽기·쓰기, 검증, 명령과 실행 취소, 사전 조회와 준수 검사, DDL·DBML 내보내기·가져오기, Mermaid, 엑셀 정의서 | `@erdmaker/core`(브라우저·Node), `@erdmaker/core/node`(Node 어댑터) | Ajv, YAML 파서, fflate |
+| `packages/cli` | `validate`, `check-naming`, `export`(ddl, dbml, mermaid, docs, template), `import`(ddl, dbml), `diff` | 실행 파일 `erdmaker` | core |
 | `packages/mcp` | 도구 29개의 stdio 서버, 변경안 파일, 브라우저용 도구 상자 | 실행 파일 `erdmaker-mcp`, `@erdmaker/mcp`, `@erdmaker/mcp/toolbox`, `@erdmaker/mcp/changeset` | core, `@modelcontextprotocol/server` |
 | `packages/web` | 뷰어, 편집, 저장, 비교와 변경안, AI 대화 | 브라우저 | core, mcp/toolbox, mcp/changeset, isomorphic-git, React, React Flow, zustand, elkjs, `@anthropic-ai/sdk` |
 
@@ -139,7 +139,7 @@ flowchart TB
 ## 9. 알려진 한계
 
 - 폴더를 편집하려면 Chrome이나 Edge가 필요하다.
-- 엑셀·이미지 내보내기는 아직 없다(F15, F16).
+- 이미지 내보내기는 아직 없다(F16).
 - 화면의 버전 비교는 `.git` 폴더가 있는 폴더를 열었을 때만 된다(워크트리와 서브모듈은 CLI로 한다).
 - 관계선이 상자 뒤로 지날 수 있다.
 - 모델 사이의 관계는 두지 않는다.

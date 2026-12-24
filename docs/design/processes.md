@@ -15,8 +15,8 @@
 | 7 | 키의 전파 | 부모 키를 고침 | 자식과 손자가 따라 바뀐다 |
 | 8 | AI 대화 | 말을 보냄 | 제안이 생기고 사람이 적용한다 |
 | 9 | MCP 편집 | 에이전트가 도구를 부름 | 변경안이 생기고 적용한다 |
-| 10 | DDL 가져오기 | `erdmaker import ddl`, 화면의 "DDL에서 만들기" | 새 모델 폴더 |
-| 11 | DDL 내보내기 | `erdmaker export ddl`, 화면의 "DDL", MCP `generate_ddl` | SQL |
+| 10 | DDL 가져오기 | `erdmaker import ddl`, 화면의 "DDL·DBML에서 만들기" | 새 모델 폴더 |
+| 11 | DDL 내보내기 | `erdmaker export ddl`, 화면의 "내보내기", MCP `generate_ddl` | SQL |
 | 12 | 검증과 준수 검사 | `validate`, `check-naming`, 화면의 편집 | 문제 목록과 종료 코드 |
 | 13 | 개발과 병합 | 기능 하나 | `main`에 커밋 하나 |
 | 14 | 버전 비교 | 화면의 "변경 내역", `erdmaker diff` | 차이의 목록과 캔버스의 표시 |

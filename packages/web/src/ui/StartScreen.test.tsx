@@ -51,7 +51,9 @@ describe('AC-16·AC-09 시작 화면', () => {
       '예제 모델 열기',
     );
     expect(screen.getByText('폴더를 이 창에 끌어놓아도 됩니다')).toBeTruthy();
-    expect(screen.getByTestId('open-ddl').textContent).toBe('DDL에서 만들기');
+    expect(screen.getByTestId('open-ddl').textContent).toBe(
+      'DDL·DBML에서 만들기',
+    );
     expect(screen.getAllByRole('button')).toHaveLength(3);
   });
 
