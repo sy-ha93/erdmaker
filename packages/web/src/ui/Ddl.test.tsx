@@ -14,7 +14,7 @@ import {
   tearDownApps,
 } from '../testing/app';
 import { fakeHandle, setUpController } from '../testing/controller';
-import { guessDialect } from '../view/ddl';
+import { dbmlDialect, guessDialect, isDbml } from '../view/ddl';
 import { App } from './App';
 
 vi.mock('./canvas/Canvas', () => ({
@@ -160,6 +160,117 @@ describe('DDL 가져오기 (ddl-screen)', () => {
     fireEvent.click(by('ddl-create'));
     await waitFor(() => expect(h.store.getState().folder?.name).toBe('teams'));
     change(() => undefined);
+  });
+});
+
+describe('DBML·Mermaid·엑셀 (F15)', () => {
+  /** What the browser is given to save. */
+  function saved() {
+    const files: { name: string; blob: Blob }[] = [];
+    let last: Blob | undefined;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      last = blob as Blob;
+      return 'blob:x';
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      files.push({ name: this.download, blob: last! });
+    });
+    return files;
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  test('the open model as DBML and as Mermaid with either names', async () => {
+    const h = await openApp();
+    renderWith(h, <App store={h.store} />);
+    const files = saved();
+    fireEvent.click(by('open-ddl'));
+    fireEvent.click(by('ddl-format-dbml'));
+    expect(text('ddl-text')).toContain('Table CUSTOMER {');
+    expect(by('ddl-counts').textContent).toContain('테이블 10');
+    fireEvent.click(by('ddl-download'));
+    fireEvent.click(by('ddl-format-mermaid'));
+    expect(screen.queryByTestId('ddl-dialect-mysql')).toBeNull();
+    expect(text('ddl-text')).toContain('["고객"]');
+    fireEvent.click(by('ddl-names-physical'));
+    expect(text('ddl-text')).toContain('["CUSTOMER"]');
+    fireEvent.click(by('ddl-download'));
+    expect(files.map(({ name }) => name)).toEqual(['shop.dbml', 'shop.mmd']);
+  });
+
+  test('the workbook: the built-in template, a chosen one, and one that is none', async () => {
+    const h = await openApp();
+    renderWith(h, <App store={h.store} />);
+    const files = saved();
+    fireEvent.click(by('open-ddl'));
+    fireEvent.click(by('ddl-format-excel'));
+    fireEvent.click(by('ddl-download'));
+    expect(by('dialog-ddl').textContent).toContain(
+      '테이블 10개, 컬럼 35개를 담았습니다',
+    );
+    fireEvent.click(by('excel-template-download'));
+    expect(files.map(({ name }) => name)).toEqual([
+      'shop.xlsx',
+      'erdmaker-template.xlsx',
+    ]);
+    const give = (file: File) =>
+      fireEvent.change(by('excel-template-input'), {
+        target: { files: [file] },
+      });
+    give(new File(['x'], 'bad.xlsx'));
+    await waitFor(() =>
+      expect(by('excel-template').textContent).toContain('bad.xlsx'),
+    );
+    fireEvent.click(by('ddl-download'));
+    expect(by('ddl-issues').textContent).toContain('not an .xlsx file');
+    expect(files).toHaveLength(2);
+    give(new File([files[1]!.blob], 'own.xlsx'));
+    await waitFor(() =>
+      expect(by('excel-template').textContent).toContain('own.xlsx'),
+    );
+    expect(screen.queryByTestId('ddl-issues')).toBeNull();
+    fireEvent.click(by('ddl-download'));
+    expect(files).toHaveLength(3);
+    fireEvent.click(by('excel-template-reset'));
+    expect(by('excel-template').textContent).toContain('기본 서식');
+  });
+
+  test('a DBML file is known, read in the DBMS it names, and made', async () => {
+    const h = atStart();
+    fireEvent.click(by('open-ddl'));
+    fireEvent.change(by('ddl-file-input'), {
+      target: {
+        files: [
+          new File(
+            [
+              "Project p { database_type: 'MySQL' }\nTable team { id int [pk] }\n",
+            ],
+            'team.dbml',
+          ),
+        ],
+      },
+    });
+    await waitFor(() => expect(text('ddl-input')).toContain('Table team'));
+    expect(by('ddl-format-dbml').getAttribute('aria-checked')).toBe('true');
+    expect(by('ddl-dialect-mysql').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(by('ddl-read'));
+    expect(by('ddl-counts').textContent).toContain('엔터티 1');
+    const root = fakeHandle('team');
+    h.adapters.set(root, createMemoryFileSystem({}));
+    h.picks.push(root);
+    fireEvent.click(by('ddl-create'));
+    await waitFor(() => expect(h.store.getState().status).toBe('ready'));
+    expect(h.store.getState().loaded!.model.entities).toHaveLength(1);
+  });
+
+  test('isDbml and dbmlDialect', () => {
+    expect(isDbml('// x\nTable a.b as c {\n')).toBe(true);
+    expect(isDbml(SQL)).toBe(false);
+    expect(isDbml('CREATE TABLE `a` (b int);')).toBe(false);
+    expect(dbmlDialect("Project { database_type: 'MariaDB' }")).toBe('mysql');
+    expect(dbmlDialect('Table a { id int }')).toBe('postgresql');
   });
 });
 

@@ -27,7 +27,8 @@
 | 화면의 DDL | #20 | 12-24 | 가져오기, 내보내기, 관문 M2 | [스펙과 결정](../specs/ddl-screen.md) |
 | F13 사전 화면 | #21 | 12-24 | 사전 탭, 이름 채우기, 준수 검사 | [스펙과 결정](../specs/dictionary-ui.md) |
 | F14 모델 비교 | #22 | 12-24 | `erdmaker diff`, Git의 버전 읽기 | [스펙과 결정](../specs/model-diff.md) |
-| F14 화면의 비교 | | | 변경 내역 탭, 캔버스 표시, 변경안 받기 | [스펙과 결정](../specs/changeset-review.md) |
+| F14 화면의 비교 | #23 | 12-24 | 변경 내역 탭, 캔버스 표시, 변경안 받기 | [스펙과 결정](../specs/changeset-review.md) |
+| F15 산출물 | #24 | 12-24 | 엑셀 정의서와 서식, DBML, Mermaid | [스펙과 결정](../specs/export-docs.md) |
 
 캔버스 모양 뒤로는 분석과 계획 문서를 따로 만들지 않았다. 스펙과 결정 기록만 있다.
 
@@ -63,4 +64,4 @@
 
 ## 5. 남은 차례
 
-F15 엑셀·DBML·Mermaid → F16 이미지와 HTML 뷰어 → 릴리스. 범위는 [백로그](../stage1-backlog.md)다.
+F16 이미지와 HTML 뷰어 → 릴리스. 범위는 [백로그](../stage1-backlog.md)다.

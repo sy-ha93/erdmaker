@@ -82,6 +82,9 @@ else console.error(result.code, result.message);
 | `exportDdl(model, dialect)` | `text`(SQL), `issues`, `counts`. 오류가 있으면 `text`가 빈 글이다 |
 | `importDdl(text, dialect, { modelId, modelName, subjectAreas })` | `model`(오류가 없을 때), `issues`, `counts` |
 | `ddlDialects.mysql`, `ddlDialects.postgresql` | 내장 방언. `DdlDialect`를 구현하면 다른 방언을 넘길 수 있다 |
+| `exportDbml(model, dialect?)`, `importDbml(text, { dialect, modelId, … })` | DDL의 둘과 같은 꼴. 문제의 자리는 DBML의 줄과 칸 |
+| `exportMermaid(model, { names, dialect })` | Mermaid `erDiagram` 글 |
+| `exportDocs(model, { template, dialect, date })`, `docsTemplate()` | 엑셀 파일의 `bytes`(서식에 문제가 없을 때), `problems`, `counts`. 기본 서식 |
 | `exportDdlProject(fs, dir, dialect)` | 프로젝트의 모델마다 내보내기 |
 
 ## 2. 코어 명령의 동작
@@ -139,6 +142,11 @@ else console.error(result.code, result.message);
 | `erdmaker check-naming <dir>` | 사전 준수율과 위반을 낸다 | 검증 오류 없음(위반은 상관없다) | 검증 오류 | 검사하지 못함 |
 | `erdmaker export ddl <dir> --dialect <mysql\|postgresql>` | DDL을 표준 출력에 쓴다 | 썼다 | 오류가 있어 쓰지 않았다 | 내보내지 못함 |
 | `erdmaker import ddl <file> --dialect <…> --out <dir> [--no-subject-areas]` | DDL 파일에서 새 모델 폴더를 만든다 | 만들었다 | 오류가 있어 만들지 않았다 | 가져오지 못함 |
+| `erdmaker export docs <dir> --out <file.xlsx> [--template <file.xlsx>] [--dialect <…>]` | 엑셀 정의서와 용어사전을 쓴다(덮어쓴다) | 썼다 | 모델이나 서식의 오류 | 내보내지 못함 |
+| `erdmaker export template --out <file.xlsx>` | 기본 서식 파일을 쓴다(덮어쓴다) | 썼다 | | 쓰지 못함 |
+| `erdmaker export dbml <dir> [--dialect <…>]` | DBML을 표준 출력에 쓴다 | 썼다 | 오류가 있어 쓰지 않았다 | 내보내지 못함 |
+| `erdmaker export mermaid <dir> [--names <logical\|physical>] [--dialect <…>]` | Mermaid를 표준 출력에 쓴다 | 썼다 | 검증 오류 | 내보내지 못함 |
+| `erdmaker import dbml <file> --out <dir> [--dialect <…>] [--no-subject-areas]` | DBML 파일에서 새 모델 폴더를 만든다 | 만들었다 | 오류가 있어 만들지 않았다 | 가져오지 못함 |
 
 문제는 표준 오류에 `파일:줄:칸: 문구 [규칙]` 한 줄씩 나온다. 인자의 자세한 규칙과 문구는 [CLAUDE.md의 "명령"](../../CLAUDE.md)에 있다.
 

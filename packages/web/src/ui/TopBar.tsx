@@ -68,8 +68,8 @@ export function TopBar() {
       />
       <BarButton
         id="open-ddl"
-        label="DDL"
-        title="DDL 내보내기·가져오기"
+        label="내보내기"
+        title="DDL·DBML·Mermaid·엑셀 내보내기, DDL·DBML 가져오기"
         icon={<CodeIcon />}
         onClick={() => setDdl('export')}
       />

@@ -59,6 +59,20 @@ erdmaker export ddl ./mydb --dialect mysql > schema.sql
 - 경고는 표준 오류로 나온다. 타입을 비슷한 것으로 바꾼 자리를 확인한다.
 - 같은 모델이면 결과가 바이트까지 같다. 저장소에 함께 두고 차이를 볼 수 있다.
 
+### 정의서와 다른 형식
+
+```bash
+erdmaker export docs ./mydb --out mydb.xlsx                          # 테이블·컬럼·엔터티 정의서, 용어사전
+erdmaker export template --out template.xlsx                         # 기본 서식. 엑셀에서 고친다
+erdmaker export docs ./mydb --out mydb.xlsx --template template.xlsx # 고친 서식으로
+erdmaker export dbml ./mydb > mydb.dbml
+erdmaker export mermaid ./mydb > mydb.mmd                            # 물리명은 --names physical
+erdmaker import dbml mydb.dbml --out ./newdb                         # 새 폴더에
+```
+
+- `--out`의 엑셀 파일은 있으면 덮어쓴다.
+- 서식에서 쓸 수 있는 `{{…}}`의 이름은 [스펙](../specs/export-docs.md)의 표에 있다. 이름이 틀리면 시트와 칸을 알려 준다.
+
 ## 5. CI에 붙이기
 
 종료 코드는 0 성공, 1 모델의 오류, 2 실행하지 못함이다. 두 저장소를 받아 검사하는 GitHub Actions 예다(npm에 올리기 전의 방법이고, 이 예를 실제로 돌려 보지는 않았다).

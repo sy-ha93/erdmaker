@@ -26,7 +26,7 @@ const GOLDEN_DIR = join(REPO_DIR, 'packages/core/src/ddl/golden');
 
 const USAGE = 'Usage: erdmaker export ddl <dir> --dialect <mysql|postgresql>';
 const COMMANDS_USAGE =
-  'Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql> | erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas] | erdmaker diff <a> [<b>]';
+  'Usage: erdmaker <validate|check-naming> <dir> | erdmaker export ddl <dir> --dialect <mysql|postgresql> | erdmaker export dbml <dir> [--dialect <mysql|postgresql>] | erdmaker export mermaid <dir> [--names <logical|physical>] [--dialect <mysql|postgresql>] | erdmaker export docs <dir> --out <file.xlsx> [--template <file.xlsx>] [--dialect <mysql|postgresql>] | erdmaker export template --out <file.xlsx> | erdmaker import ddl <file> --dialect <mysql|postgresql> --out <dir> [--no-subject-areas] | erdmaker import dbml <file> --out <dir> [--dialect <mysql|postgresql>] [--no-subject-areas] | erdmaker diff <a> [<b>]';
 const MANIFEST = 'formatVersion: "0.1"\nid: m\nname: M\n';
 
 let bin = '';
@@ -494,8 +494,6 @@ describe('export ddl', () => {
   });
 
   test.each([
-    ['export alone', ['export']],
-    ['export of something else', ['export', 'sql', 'x']],
     ['export ddl alone', ['export', 'ddl']],
     ['two folders', ['export', 'ddl', 'a', 'b', '--dialect', 'mysql']],
     ['no --dialect', ['export', 'ddl', 'a']],
@@ -527,13 +525,22 @@ describe('export ddl', () => {
       'a usage error and an unknown dialect',
       ['export', 'ddl', 'a', 'b', '--dialect', 'oracle'],
     ],
-    ['export DDL in capitals', ['export', 'DDL', 'a', '--dialect', 'mysql']],
   ])('%s: 2 and the usage of export ddl', async (_name, args) => {
     expect(await runText(...args)).toEqual({
       code: 2,
       stdout: '',
       stderr: `${USAGE}\n`,
     });
+  });
+
+  test.each([
+    ['export alone', ['export']],
+    ['export of something else', ['export', 'sql', 'x']],
+    ['export DDL in capitals', ['export', 'DDL', 'a', '--dialect', 'mysql']],
+  ])('%s: 2 and the usage of each kind of export', async (_name, args) => {
+    const { code, stdout, stderr } = await runText(...args);
+    expect({ code, stdout }).toEqual({ code: 2, stdout: '' });
+    expect(stderr.startsWith(`${USAGE} | erdmaker export dbml `)).toBe(true);
   });
 
   test.each([

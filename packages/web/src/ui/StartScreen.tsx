@@ -63,7 +63,7 @@ export function StartScreen() {
             data-testid="open-ddl"
             onClick={() => setDdl('import')}
           >
-            DDL에서 만들기
+            DDL·DBML에서 만들기
           </button>
         </div>
         <p className="start-hint">폴더를 이 창에 끌어놓아도 됩니다</p>
