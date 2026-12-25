@@ -2648,6 +2648,7 @@ textarea.input {
   padding: 0;
 }
 
+.left-panel .button.small,
 .right-panel-body .button.small {
   min-height: 24px;
 }
