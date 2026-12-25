@@ -85,6 +85,7 @@ else console.error(result.code, result.message);
 | `exportDbml(model, dialect?)`, `importDbml(text, { dialect, modelId, … })` | DDL의 둘과 같은 꼴. 문제의 자리는 DBML의 줄과 칸 |
 | `exportMermaid(model, { names, dialect })` | Mermaid `erDiagram` 글 |
 | `exportDocs(model, { template, dialect, date })`, `docsTemplate()` | 엑셀 파일의 `bytes`(서식에 문제가 없을 때), `problems`, `counts`. 기본 서식 |
+| `ddlPrerequisites(model, dialect)` | DDL이 쓰지만 만들지 않는 스키마와 사용자 타입, 먼저 실행할 SQL |
 | `exportDdlProject(fs, dir, dialect)` | 프로젝트의 모델마다 내보내기 |
 
 ### 비교

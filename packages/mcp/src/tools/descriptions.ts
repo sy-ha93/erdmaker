@@ -25,7 +25,7 @@ export const DESCRIPTIONS: Readonly<Record<ToolName, string>> = Object.freeze({
   update_entity:
     'Changes fields of an entity with set and clears optional ones with unset: names, definition, note, scope, table name and schema. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
   update_attribute:
-    'Changes an attribute with set and unset (type, domain, nullable, default, names, definition and so on), puts it in or takes it out of the primary key, or moves it before another. A key change is carried to the children. An attribute migrated from a parent takes its name and type from there: change the parent, or the rolename with update_relationship. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
+    'Changes an attribute with set and unset (type, domain, nullable, default, names, definition and so on), puts it in or takes it out of the primary key, or moves it before another. Changing the type or domain drops the DBMS types (physical.types) made for the old one, which may hold AUTO_INCREMENT, COLLATE and the like, unless the call sets them too. A key change is carried to the children. An attribute migrated from a parent takes its name and type from there: change the parent, or the rolename with update_relationship. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
   update_relationship:
     'Changes a relationship: kind, cardinality, the parent key it refers to, referential actions, names and rolenames. The migrated attributes of the child follow. To change its parent or child, delete it and create another. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.',
   create_key:
@@ -61,5 +61,5 @@ export const DESCRIPTIONS: Readonly<Record<ToolName, string>> = Object.freeze({
   check_naming:
     'Checks the attributes of a model against the standard dictionary (words, terms, domains) and gives the rate of those that comply and the violations, paged. Needs a model without validation errors. Writes nothing. Call lookup_term for a name that does not comply.',
   generate_ddl:
-    'Generates the DDL (CREATE TABLE, keys, foreign keys) of a model for MySQL or PostgreSQL, in pages of lines (startLine, maxLines). Needs a model without validation errors. Writes no file: the text is in the result. Join the pages in order for the whole text.',
+    'Generates the DDL (CREATE TABLE, keys, foreign keys) of a model for MySQL or PostgreSQL, in pages of lines (startLine, maxLines). Needs a model without validation errors. Writes no file: the text is in the result. prerequisites names the schemas and types the database must have first. Join the pages in order for the whole text.',
 });

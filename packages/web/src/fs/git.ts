@@ -17,6 +17,9 @@ import {
 import { locate, normalizeSegments } from './path';
 
 /** A version to compare with: a branch, a remote's branch or a tag. */
+/** Whether an entry of a folder is the repository's own. */
+export const isGitFolder = (name: string): boolean => name === '.git';
+
 export interface GitVersion {
   /** The full name: `refs/heads/main`, or `HEAD`. */
   ref: string;

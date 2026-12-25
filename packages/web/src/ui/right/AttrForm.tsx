@@ -1,10 +1,17 @@
 import type { ReadonlyModel } from '@erdmaker/core';
 import { useId } from 'react';
 import {
+  attributeDbms,
   attributeFieldCommand,
+  dbmsTypeCommand,
+  defaultCommand,
+  defaultText,
   deleteAttributeCommand,
   notNullCommand,
   typeCommand,
+  validValuesCommand,
+  validValuesEditable,
+  validValuesText,
   type AttributeField,
 } from '../../view/edit-commands';
 import type { Attribute, Entity } from '../../view/names';
@@ -28,9 +35,6 @@ const ATTRIBUTE_SCOPES = [
   ['logical', '논리 전용'],
   ['physical', '물리 전용'],
 ] as const;
-
-const defaultText = (value: NonNullable<Attribute['default']>) =>
-  typeof value === 'object' ? value.expression : String(value);
 
 /** The term's name and ID, or its ID when the dictionary lacks it. */
 function termText(model: ReadonlyModel, term: string): string {
@@ -60,8 +64,8 @@ function migratedText(
 
 /**
  * The chosen attribute's form under the table (FR-14): its ID, names,
- * scope, type, NOT NULL, definition and note, and what is only read: the
- * default, the valid values, the term, the physical type and where a
+ * scope, type, DBMS types, default, NOT NULL, valid values, definition and
+ * note, and what is only read: the term, the physical type and where a
  * migrated attribute comes from. A migrated attribute's scope and type are
  * locked, and its names and NOT NULL as `attributeEdits` says (F11).
  */
@@ -171,6 +175,43 @@ export function AttrForm({
             </>
           )}
         </FormField>
+        {attributeDbms(model, attribute).map((dbms) => (
+          <FormField key={dbms} label={`DBMS 타입 (${dbms})`}>
+            {(id) => (
+              <EditableCell
+                id={id}
+                kind="field"
+                testId={`attr-field-type-${dbms}`}
+                label={`DBMS 타입 (${dbms})`}
+                value={attribute.physical?.types?.[dbms] ?? ''}
+                placeholder="비우면 타입에서 정합니다"
+                disabled={migrated}
+                title={lockTitle}
+                toEdit={(next) =>
+                  dbmsTypeCommand(entity.id, attribute, dbms, next)
+                }
+                target={{ entity: entity.id, attribute: attribute.id }}
+              />
+            )}
+          </FormField>
+        ))}
+        <FormField label="기본값">
+          {(id) => (
+            <EditableCell
+              id={id}
+              kind="field"
+              testId="attr-field-default"
+              errorTestId="attr-field-default-error"
+              label="기본값"
+              value={defaultText(attribute.default)}
+              placeholder="값, 또는 =SQL 식 (예: =CURRENT_TIMESTAMP)"
+              toEdit={(next) =>
+                defaultCommand(model, entity.id, attribute, next)
+              }
+              target={{ entity: entity.id, attribute: attribute.id }}
+            />
+          )}
+        </FormField>
         <FormField label="NOT NULL">
           {(id) => (
             <Check
@@ -183,6 +224,25 @@ export function AttrForm({
                 const command = notNullCommand(entity.id, attribute, checked);
                 if (command !== null) void execute(command);
               }}
+            />
+          )}
+        </FormField>
+        <FormField label="허용값">
+          {(id) => (
+            <EditableCell
+              id={id}
+              kind="text"
+              testId="attr-field-values"
+              errorTestId="attr-field-values-error"
+              label="허용값"
+              value={validValuesText(attribute.validValues)}
+              placeholder="한 줄에 하나씩. 예: Y: 사용"
+              // A value with a colon or a line break would read back as another.
+              disabled={!validValuesEditable(attribute.validValues)}
+              toEdit={(next) =>
+                validValuesCommand(model, entity.id, attribute, next)
+              }
+              target={{ entity: entity.id, attribute: attribute.id }}
             />
           )}
         </FormField>
@@ -237,21 +297,6 @@ function AttrFacts({
   attribute: Attribute;
 }) {
   const facts: [string, string][] = [];
-  if (attribute.default !== undefined) {
-    facts.push(['기본값', defaultText(attribute.default)]);
-  }
-  if (attribute.validValues !== undefined) {
-    facts.push([
-      '허용값',
-      attribute.validValues
-        .map((item) =>
-          item.meaning === undefined
-            ? String(item.value)
-            : `${String(item.value)} ${item.meaning}`,
-        )
-        .join(', '),
-    ]);
-  }
   if (attribute.term !== undefined) {
     facts.push(['용어', termText(model, attribute.term)]);
   }

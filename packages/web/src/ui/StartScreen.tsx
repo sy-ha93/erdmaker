@@ -62,6 +62,14 @@ export function StartScreen() {
           <button
             type="button"
             className="button"
+            data-testid="new-model"
+            onClick={() => setDdl('new')}
+          >
+            새 모델 만들기
+          </button>
+          <button
+            type="button"
+            className="button"
             data-testid="open-ddl"
             onClick={() => setDdl('import')}
           >

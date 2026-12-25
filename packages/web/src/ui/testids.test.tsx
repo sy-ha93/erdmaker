@@ -389,7 +389,7 @@ describe('AC-25 data-testid', () => {
     fireEvent.click(screen.getByTestId('attr-row-ord_dtm-type'));
     const input = screen.getByTestId('attr-row-ord_dtm-type');
     expect(input.hasAttribute('data-editing')).toBe(false);
-    fireEvent.change(input, { target: { value: 'varchar(10)' } });
+    fireEvent.change(input, { target: { value: 'nope' } });
     expect(input.getAttribute('data-editing')).toBe('true');
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(missing(['attr-row-ord_dtm-type-error'])).toEqual([]);

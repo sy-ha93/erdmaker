@@ -18,6 +18,37 @@ interface Row {
 
 const ROWS: readonly Row[] = [
   {
+    name: 'a new type drops the DBMS types of the old one (U-01)',
+    tool: 'update_attribute',
+    input: {
+      entity: 'product',
+      id: 'spec',
+      set: { type: { base: 'string', length: 300 } },
+    },
+    added: [
+      {
+        type: 'attribute.update',
+        entity: 'product',
+        id: 'spec',
+        set: { type: { base: 'string', length: 300 } },
+        unset: ['physical.types'],
+      },
+    ],
+  },
+  {
+    name: "a domain's new type drops its DBMS types",
+    tool: 'update_domain',
+    input: { id: 'number', set: { type: { base: 'decimal', precision: 20 } } },
+    added: [
+      {
+        type: 'domain.update',
+        id: 'number',
+        set: { type: { base: 'decimal', precision: 20 } },
+        unset: ['physicalTypes'],
+      },
+    ],
+  },
+  {
     name: 'a type and a default of an attribute',
     tool: 'update_attribute',
     input: {

@@ -539,6 +539,7 @@ export function createController(deps: ControllerDeps): Controller {
       resolveUnsaved: (choice) => resolveUnsaved(choice),
       closeToast: () => editing.closeToast(),
       refuse: (message) => editing.refuse(message),
+      tell: (message) => editing.tell(message),
       readVersions: settled(() => readVersions()),
       compareWith: settled((ref: string, name: string) =>
         compareWith(ref, name),

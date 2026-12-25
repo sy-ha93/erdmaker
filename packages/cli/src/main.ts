@@ -5,6 +5,7 @@ import {
   type DdlProjectResult,
   ddlDialects,
   diffProjects,
+  type DdlPrerequisites,
   exportDdlProject,
   type FileSystemAdapter,
   importDdl,
@@ -71,6 +72,22 @@ const IMPORT_KINDS = [IMPORT_USAGE, IMPORT_DBML_USAGE]
   .join(' | ');
 /** The usage without a command, or with one it does not know. */
 const USAGE = `Usage: erdmaker <validate|check-naming> <dir> | ${EXPORT_KINDS} | ${IMPORT_KINDS} | ${withoutUsage(DIFF_USAGE)}`;
+/** What `--help` prints: a line for each command. */
+const HELP = [
+  'Usage: erdmaker <command>',
+  '',
+  ...[
+    'Usage: erdmaker validate <dir>',
+    'Usage: erdmaker check-naming <dir>',
+    EXPORT_USAGE,
+    ...Object.values(DOCUMENT_USAGE),
+    IMPORT_USAGE,
+    IMPORT_DBML_USAGE,
+    DIFF_USAGE,
+  ].map((line) => `  ${withoutUsage(line)}`),
+  '',
+  '<dir> is a model folder (with model.yaml) or a project folder with models in it.',
+];
 const COMMAND_USAGE = {
   validate: 'Usage: erdmaker validate <dir>',
   'check-naming': 'Usage: erdmaker check-naming <dir>',
@@ -174,6 +191,22 @@ export function okLines(project: ProjectResult): string[] {
  * error of either, an empty line and `<n> error(s)` and 1; otherwise the
  * DDL on stdout as it is (not through `oneLine`) and 0.
  */
+/** What the database must have before the DDL runs, one line each. */
+function prerequisiteLines(needs: DdlPrerequisites | undefined): string[] {
+  const { sql, types } = needs ?? { sql: '', types: [] };
+  return [
+    ...sql
+      .split('\n')
+      .filter((line) => line !== '')
+      .map(
+        (line) => `note: the DDL does not make this schema; run first: ${line}`,
+      ),
+    ...types.map(
+      (type) => `note: the DDL does not make the type ${type}; make it first`,
+    ),
+  ];
+}
+
 async function exportDdlMain(
   args: readonly string[],
   output: Output,
@@ -222,6 +255,7 @@ async function exportDdlMain(
     err(`${errors} error(s)`);
     return 1;
   }
+  for (const line of prerequisiteLines(passed!.prerequisites)) err(line);
   // Without errors the one model passed, and a model without errors of its
   // own always has its export. The text ends with a line feed, and `cli`
   // writes one after each line, so the bytes are the text's.
@@ -476,6 +510,10 @@ export async function main(
   const out = (line: string) => output.out(oneLine(line));
   const err = (line: string) => output.err(oneLine(line));
   const [command, dir, ...rest] = args;
+  if (command === '--help' || command === '-h' || command === 'help') {
+    for (const line of HELP) out(line);
+    return 0;
+  }
   if (command === undefined) {
     err(USAGE);
     return 2;

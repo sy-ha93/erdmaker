@@ -155,10 +155,62 @@ function setCommand(type: string, input: Json, target: Json): Command[] {
   ];
 }
 
+/**
+ * A new type or domain drops the DBMS types written for the old one, unless
+ * the call names them itself: they win over it in the DDL, so the change
+ * would do nothing there.
+ */
+function withoutOldTypes(input: Json, view: ReadonlyModel): Json {
+  const set = (input.set ?? {}) as Json;
+  const unset = (input.unset ?? []) as string[];
+  const retyped =
+    ['type', 'domain'].some((key) => set[key] !== undefined) ||
+    ['type', 'domain'].some((key) => unset.includes(key));
+  const named =
+    (set.physical as Json | undefined)?.types !== undefined ||
+    unset.includes('physical') ||
+    unset.includes('physical.types');
+  if (!retyped || named) return input;
+  const attribute = view.entities
+    .find((item) => item.data.id === input.entity)
+    ?.data.attributes?.find((item) => item.id === input.id);
+  // A migrated one is the core's to refuse for its type alone.
+  if (
+    attribute?.physical?.types === undefined ||
+    (attribute.migratedFrom?.length ?? 0) > 0
+  ) {
+    return input;
+  }
+  return { ...input, unset: [...unset, 'physical.types'] };
+}
+
+/** As `withoutOldTypes`, of a domain and its `physicalTypes`. */
+function withoutOldDomainTypes(input: Json, view: ReadonlyModel): Json {
+  const set = (input.set ?? {}) as Json;
+  const unset = (input.unset ?? []) as string[];
+  if (
+    set.type === undefined ||
+    set.physicalTypes !== undefined ||
+    unset.includes('physicalTypes')
+  ) {
+    return input;
+  }
+  const domain = view.dictionaries
+    .flatMap(({ data }) => data.domains ?? [])
+    .find((item) => item.id === input.id);
+  return domain?.physicalTypes === undefined
+    ? input
+    : { ...input, unset: [...unset, 'physicalTypes'] };
+}
+
 /** The commands of an `update_attribute`: its fields, the primary key, its place. */
 function attributeChanges(input: Json, view: ReadonlyModel): Command[] {
   const { entity, id } = input;
-  const commands = setCommand('attribute.update', input, { entity, id });
+  const commands = setCommand(
+    'attribute.update',
+    withoutOldTypes(input, view),
+    { entity, id },
+  );
   const key = primaryKeyOf(view, entity);
   if (input.primaryKey === true && key === undefined) {
     commands.push({
@@ -221,7 +273,9 @@ function newCommands(
   run: Run,
 ): Final {
   if (isDirect(tool)) {
-    return finish([{ type: DIRECT[tool], ...fieldsOf(input) }], run);
+    const given =
+      tool === 'update_domain' ? withoutOldDomainTypes(input, view) : input;
+    return finish([{ type: DIRECT[tool], ...fieldsOf(given) }], run);
   }
   switch (tool) {
     case 'create_entity': {

@@ -174,6 +174,8 @@ export interface Editing {
    * whose target went away under it (FR-04 "편집 중인 칸").
    */
   refuse(message: string): void;
+  /** Something an edit did besides, shown as the toast. */
+  tell(message: string): void;
   /** `M`: the editor's model, else the model read last; `undefined` with no model. */
   model(): ReadonlyModel | undefined;
   /** The disk text record of the model on screen. */
@@ -297,15 +299,15 @@ export function createEditing(deps: EditingDeps): Editing {
     if (store.getState().toast !== null) store.setState({ toast: null });
   }
 
-  /** A new refusal replaces the toast and its timer (FR-16). */
-  function toast(message: string): void {
+  const toast = (message: string): void =>
+    tell(`고치지 못했습니다: ${refusalText(message)}`);
+
+  /** A new message replaces the toast and its timer (FR-16). */
+  function tell(message: string): void {
     if (toastTimer !== undefined) clock.clearTimeout(toastTimer);
     toastSeq += 1;
     store.setState({
-      toast: {
-        message: `고치지 못했습니다: ${refusalText(message)}`,
-        seq: toastSeq,
-      },
+      toast: { message, seq: toastSeq },
     });
     toastTimer = clock.setTimeout(() => {
       toastTimer = undefined;
@@ -638,6 +640,7 @@ export function createEditing(deps: EditingDeps): Editing {
 
     closeToast: clearToast,
     refuse: toast,
+    tell,
 
     model: () => editor?.model ?? shown,
     record: () => record,

@@ -565,7 +565,7 @@ interface DdlForeignKey {
 3. **`--dialect`가 없을 때 `targets`의 첫 항목 쓰기**와 `targets`에 없는 방언의 경고.
 4. **`--out <file>`과 여러 모델의 내보내기.**
 5. **MySQL의 엔진·문자 집합·콜레이션.** 형식에 적을 자리가 생기면 행 크기와 키 길이도 볼 수 있다.
-6. **`CREATE SCHEMA`를 내는 선택 인자**와 `linked` 테이블을 개발용으로 함께 만드는 선택 인자. 접속의 기본 스키마를 인자로 받아 `ambiguous-schema`를 오류나 통과로 가르는 것.
+6. **`CREATE SCHEMA`를 내는 선택 인자**(2026-12-25부터 글은 그대로 두고 `ddlPrerequisites`가 필요한 것을 알린다: [user-review](./user-review.md))와 `linked` 테이블을 개발용으로 함께 만드는 선택 인자. 접속의 기본 스키마를 인자로 받아 `ambiguous-schema`를 오류나 통과로 가르는 것.
 7. **PostgreSQL에서 인용을 줄이는 선택**(소문자로 접어도 되는 모델용). MySQL의 `boolean`과 `uuid`를 다른 타입으로 내는 선택.
 8. **만든 이름의 모양.** 지금은 `<테이블명>_<ID>`이고 예제가 손으로 적은 이름은 `PK_CUSTOMER` 꼴이라 한 글에 두 모양이 섞인다.
 9. **오류가 있어도 나머지를 내는 길**과 다른 버전(PostgreSQL 16, MySQL 8.0)의 CI.

@@ -1,6 +1,7 @@
 import {
   checkNaming,
   ddlDialects,
+  ddlPrerequisites,
   exportDdl,
   validateProject,
   type Issue,
@@ -173,6 +174,8 @@ const generateDdlTool: ToolDefinition = {
     const warnings = exported.issues.filter(
       (issue) => issue.severity === 'warning',
     );
+    // What the database must have before this text runs.
+    const before = ddlPrerequisites(view.model, ddlDialects[dialect]);
     const lines = linesOf(exported.text);
     const startLine = (input.startLine as number | undefined) ?? 1;
     const maxLines =
@@ -193,6 +196,9 @@ const generateDdlTool: ToolDefinition = {
       counts: exported.counts,
       warnings: warnings.slice(0, MAX_WARNINGS),
       warningTotal: warnings.length,
+      ...(before.schemas.length + before.types.length > 0
+        ? { prerequisites: before }
+        : {}),
       text: shown.length === 0 ? '' : `${shown.join('\n')}\n`,
     });
   },

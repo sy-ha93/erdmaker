@@ -1,3 +1,4 @@
+import { isGitFolder } from '../fs/git';
 import {
   writeModel,
   type FileSystemAdapter,
@@ -21,7 +22,7 @@ const alone = <T>(work: () => Promise<T>): Promise<T> => {
 };
 
 /**
- * Writes a new model into the root of `fs`, which must hold nothing at all:
+ * Writes a new model into the root of `fs`, which must hold nothing but `.git`:
  * a model never mixes with files already there, as in the CLI's import.
  */
 export const createModelFolder = (
@@ -34,7 +35,8 @@ async function writeInto(
   model: ReadonlyModel,
 ): Promise<CreateResult> {
   try {
-    if ((await fs.list('')).length > 0) {
+    // A new repository's own folder does not count: the screen never reads it.
+    if ((await fs.list('')).some((entry) => !isGitFolder(entry.name))) {
       return {
         ok: false,
         reason: 'not-empty',

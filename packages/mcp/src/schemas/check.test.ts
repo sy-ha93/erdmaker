@@ -76,7 +76,7 @@ describe('입력 검사 (FR-11, 부록 C.3)', () => {
 
   test('create_entity { name: 3, bogus: 1 }: the first message in code unit order', () => {
     expect(checkInput('create_entity', { name: 3, bogus: 1 })).toBe(
-      '/ must NOT have additional properties',
+      '/ must NOT have additional properties: "bogus"',
     );
   });
 
@@ -101,7 +101,7 @@ describe('입력 검사 (FR-11, 부록 C.3)', () => {
 
   test.each(TOOL_NAMES)('%s: an unknown key does not pass', (tool) => {
     expect(checkInput(tool, { ...VALID[tool], bogus: 1 })).toBe(
-      '/ must NOT have additional properties',
+      '/ must NOT have additional properties: "bogus"',
     );
   });
 
@@ -301,12 +301,12 @@ describe('입력 검사 (FR-11, 부록 C.3)', () => {
   test('create_entity { bogus: 1 }: the first in code unit order, not in locale order', () => {
     // Code units put "NOT" (N) before "have" (h); a locale order would not.
     expect(checkInput('create_entity', { bogus: 1 })).toBe(
-      '/ must NOT have additional properties',
+      '/ must NOT have additional properties: "bogus"',
     );
     expect(
       [
         "/ must have required property 'name'",
-        '/ must NOT have additional properties',
+        '/ must NOT have additional properties: "bogus"',
       ].sort((a, b) => a.localeCompare(b))[0],
     ).toBe("/ must have required property 'name'");
   });

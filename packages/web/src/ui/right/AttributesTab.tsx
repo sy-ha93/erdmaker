@@ -56,7 +56,7 @@ export function AttributesTab() {
           attribute={attribute}
         />
       )}
-      <KeyList entity={entity} />
+      <KeyList key={`keys/${entity.id}`} entity={entity} />
       <RelationshipList model={model} entity={entity.id} />
     </div>
   );

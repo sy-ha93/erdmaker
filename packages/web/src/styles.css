@@ -2648,6 +2648,7 @@ textarea.input {
   padding: 0;
 }
 
+.left-panel .button.small,
 .right-panel-body .button.small {
   min-height: 24px;
 }
@@ -3148,4 +3149,81 @@ button.change-row:focus-visible {
 
 .edge.is-removed .edge-issue circle {
   fill: var(--danger-text);
+}
+
+/* The unique keys and indexes, and their form. */
+.key-attributes {
+  flex: 1;
+  color: var(--muted-foreground);
+}
+
+.key-form {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 8px;
+  padding: 8px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.key-columns {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tree-manage {
+  margin: 4px 0 8px;
+}
+
+/* The subject areas dialog. */
+.area-list {
+  display: grid;
+  gap: 8px;
+  max-height: 50vh;
+  margin: 0 0 16px;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.area-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.area-line > .editable,
+.area-line > .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.area-line > .select {
+  width: auto;
+}
+
+/* In a form, the button would let the text wrap one letter a line. */
+.area-line > .button {
+  flex: none;
+}
+
+.ddl-needs {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--warning-back);
+  color: var(--warning-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ddl-needs p,
+.ddl-needs pre {
+  margin: 0;
+}
+
+.ddl-needs pre {
+  max-height: 96px;
+  overflow: auto;
 }

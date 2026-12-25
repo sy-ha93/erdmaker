@@ -133,6 +133,8 @@ export interface AppActions {
    * draft whose target an outside change, an undo or MCP took away).
    */
   refuse(message: string): void;
+  /** Shows what an edit did besides, as the toast. */
+  tell(message: string): void;
   /** Reads the repository's branches and tags (F14). */
   readVersions(): Promise<void>;
   /** Compares the open model with the version `ref`, called `name` (F14). */
@@ -273,8 +275,8 @@ export interface AppState extends AppActions {
    * `dialog`: those stop edits (decision 25), and this one's choice is one.
    */
   deleting: string | null;
-  /** The DDL dialog's side, or `null` when closed (ddl-screen). */
-  ddl: 'export' | 'import' | null;
+  /** The DDL dialog's side, `new` for the new model dialog, or `null` when closed (ddl-screen). */
+  ddl: 'export' | 'import' | 'new' | null;
   /** The relationship whose rolenames the dialog asks for, or `null` (F11). */
   relating: Relating | null;
   /** The comparison on the canvas, or `null` (F14); no edit is taken meanwhile. */
@@ -328,7 +330,7 @@ export interface AppState extends AppActions {
   /** Back to the model as it is. */
   endCompare(): void;
   /** Opens the DDL dialog on a side, or closes it. */
-  setDdl(ddl: 'export' | 'import' | null): void;
+  setDdl(ddl: 'export' | 'import' | 'new' | null): void;
   /** Asks the canvas to fit the open tab (the top bar's "화면 맞춤"). */
   fitView(): void;
   /** What the canvas's viewport is at (FR-14 "단계"). */
@@ -529,6 +531,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
           set({ toast: null });
         }),
       refuse: actions.refuse ?? (() => undefined),
+      tell: actions.tell ?? (() => undefined),
       readVersions: actions.readVersions ?? nothing,
       compareWith: actions.compareWith ?? nothing,
       refreshChangesets: actions.refreshChangesets ?? nothing,

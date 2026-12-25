@@ -22,7 +22,8 @@ export const NAME_EMPTY = '논리명은 비울 수 없습니다';
 
 /** A text field's commit: a command, an error under the field, or nothing to do (`{}`). */
 export type FieldEdit =
-  | { command: Command; error?: never }
+  /** `notice`: what the command does besides, to tell once it is done. */
+  | { command: Command; notice?: string; error?: never }
   | { error: string; command?: never }
   | { command?: never; error?: never };
 
@@ -233,6 +234,232 @@ const sameType = (a: Attribute['type'], b: Attribute['type']) =>
   a?.precision === b?.precision &&
   a?.scale === b?.scale;
 
+type Types = Readonly<Record<string, string>>;
+
+const sameTexts = (a: Types | undefined, b: Types) =>
+  a !== undefined &&
+  Object.keys(a).length === Object.keys(b).length &&
+  Object.entries(b).every(([dbms, text]) => a[dbms] === text);
+
+/** What goes with the old type, told: an `AUTO_INCREMENT` or a `COLLATE` may be in it. */
+export function droppedTypes(
+  old: Types | undefined,
+  next: Types = {},
+): { notice?: string } {
+  const gone = Object.entries(old ?? {}).filter(
+    ([dbms, text]) => next[dbms] !== text,
+  );
+  if (gone.length === 0) return {};
+  const list = gone.map(([dbms, text]) => `${dbms} ${text}`).join(', ');
+  return {
+    notice: `전 타입에 적혀 있던 DBMS 타입(${list})은 뺐습니다. 필요한 옵션은 DBMS 타입 칸에 적으세요`,
+  };
+}
+
+/** The DBMSs an attribute may have a type of its own for: the model's (both we know, with none), and those it has. */
+export function attributeDbms(
+  model: ReadonlyModel,
+  attribute: Attribute,
+): string[] {
+  const targets = (model.manifest?.data.targets ?? []).map(({ dbms }) => dbms);
+  return [
+    ...new Set([
+      ...(targets.length === 0 ? ['postgresql', 'mysql'] : targets),
+      ...Object.keys(attribute.physical?.types ?? {}),
+    ]),
+  ];
+}
+
+/** A DBMS type field: the text goes into the DDL as it is; blank leaves it to the type. */
+export function dbmsTypeCommand(
+  entity: string,
+  attribute: Attribute,
+  dbms: string,
+  text: string,
+): FieldEdit {
+  const now: Types = attribute.physical?.types ?? {};
+  const next = text.trim();
+  if (next === (now[dbms] ?? '')) return NOTHING;
+  const types = Object.fromEntries(
+    Object.entries({ ...now, [dbms]: next }).filter(([, type]) => type !== ''),
+  );
+  const update = {
+    type: 'attribute.update',
+    entity,
+    id: attribute.id,
+  } as const;
+  return {
+    command:
+      Object.keys(types).length === 0
+        ? { ...update, unset: ['physical.types'] }
+        : { ...update, set: { physical: { types } } },
+  };
+}
+
+type Default = NonNullable<Attribute['default']>;
+
+/** The text of a default: `=` and an SQL expression, else a value, quoted where it would read as another. */
+export function defaultText(value: Default | undefined): string {
+  if (value === undefined) return '';
+  if (typeof value === 'object') return `=${value.expression}`;
+  if (typeof value !== 'string') return String(value);
+  return value.trim() !== value || /^(?:$|[='])/.test(value)
+    ? `'${value.replaceAll("'", "''")}'`
+    : value;
+}
+
+/** The base of the attribute's type, or of its domain's. */
+function baseOf(model: ReadonlyModel, attribute: Attribute) {
+  if (attribute.domain === undefined) return attribute.type?.base;
+  return model.dictionaries
+    .flatMap(({ data }) => data.domains ?? [])
+    .find(({ id }) => id === attribute.domain)?.type?.base;
+}
+
+const NUMERIC = new Set(['integer', 'decimal', 'float']);
+
+/** A value as the attribute's type holds it: a number, a boolean, else the text. */
+function valueOf(
+  base: string | undefined,
+  text: string,
+): string | number | boolean {
+  if (
+    base !== undefined &&
+    NUMERIC.has(base) &&
+    /^-?\d+(?:\.\d+)?$/.test(text) &&
+    // As written: `0010` and digits a number cannot hold stay a text.
+    String(Number(text)) === text
+  ) {
+    return Number(text);
+  }
+  if (base === 'boolean' && /^(?:true|false)$/i.test(text)) {
+    return text.toLowerCase() === 'true';
+  }
+  return text;
+}
+
+/** The default field: blank for none, `=now()` an expression, `'…'` a text as it is. */
+export function defaultCommand(
+  model: ReadonlyModel,
+  entity: string,
+  attribute: Attribute,
+  text: string,
+): FieldEdit {
+  const given = text.trim();
+  if (given === defaultText(attribute.default)) return NOTHING;
+  const update = {
+    type: 'attribute.update',
+    entity,
+    id: attribute.id,
+  } as const;
+  if (given === '') return { command: { ...update, unset: ['default'] } };
+  let value: Default;
+  if (given.startsWith('=')) {
+    const expression = given.slice(1).trim();
+    if (expression === '') return { error: '= 뒤에 SQL 식을 적어 주세요' };
+    value = { expression };
+  } else if (/^'(?:[^']|'')*'$/.test(given)) {
+    value = given.slice(1, -1).replaceAll("''", "'");
+  } else {
+    value = valueOf(baseOf(model, attribute), given);
+  }
+  return { command: { ...update, set: { default: value } } };
+}
+
+type ValidValues = NonNullable<Attribute['validValues']>;
+
+/** The valid values, one a line: `값: 뜻`. */
+export const validValuesText = (values: ValidValues | undefined): string =>
+  (values ?? [])
+    .map(({ value, meaning }) =>
+      meaning === undefined ? String(value) : `${String(value)}: ${meaning}`,
+    )
+    .join('\n');
+
+/** Whether the text reads back as the values: not with a colon or a line break in one. */
+export const validValuesEditable = (values: ValidValues | undefined): boolean =>
+  (values ?? []).every(
+    ({ value, meaning }) =>
+      !/[:\n]|^\s|\s$|^$/.test(String(value)) &&
+      !/\n|^\s|\s$|^$/.test(meaning ?? '뜻'),
+  );
+
+export function validValuesCommand(
+  model: ReadonlyModel,
+  entity: string,
+  attribute: Attribute,
+  text: string,
+): FieldEdit {
+  const update = {
+    type: 'attribute.update',
+    entity,
+    id: attribute.id,
+  } as const;
+  const lines = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  if (lines.join('\n') === validValuesText(attribute.validValues)) {
+    return NOTHING;
+  }
+  if (lines.length === 0) {
+    return { command: { ...update, unset: ['validValues'] } };
+  }
+  const base = baseOf(model, attribute);
+  const values: { value: string | number | boolean; meaning?: string }[] = [];
+  for (const line of lines) {
+    const colon = line.indexOf(':');
+    const value = (colon < 0 ? line : line.slice(0, colon)).trim();
+    const meaning = colon < 0 ? '' : line.slice(colon + 1).trim();
+    if (value === '') return { error: `값이 없는 줄입니다: ${line}` };
+    // A value kept keeps its kind: a text of digits is not made a number.
+    const kept = attribute.validValues?.find(
+      (item) => String(item.value) === value,
+    );
+    values.push({
+      value: kept?.value ?? valueOf(base, value),
+      ...(meaning === '' ? {} : { meaning }),
+    });
+  }
+  return { command: { ...update, set: { validValues: values } } };
+}
+
+type Key = NonNullable<Entity['keys']>[number];
+
+/** An alternate key's or an index's form: made with no `key`, else changed. */
+export function keyCommand(
+  entity: string,
+  key: Key | undefined,
+  fields: {
+    kind: 'alternate' | 'inversion';
+    attributes: readonly string[];
+    physicalName: string;
+  },
+): Command | null {
+  const { kind, attributes } = fields;
+  const name = fields.physicalName.trim();
+  const physical = name === '' ? {} : { physical: { name } };
+  if (key === undefined) {
+    return { type: 'key.create', entity, kind, attributes, ...physical };
+  }
+  const sameAttributes =
+    key.attributes.length === attributes.length &&
+    key.attributes.every((id, at) => id === attributes[at]);
+  const before = key.physical?.name ?? '';
+  if (key.kind === kind && sameAttributes && before === name) return null;
+  return {
+    type: 'key.update',
+    entity,
+    id: key.id,
+    set: {
+      ...(key.kind === kind ? {} : { kind }),
+      ...(sameAttributes ? {} : { attributes }),
+      ...(before === name ? {} : physical),
+    },
+    ...(name === '' && before !== '' ? { unset: ['physical.name'] } : {}),
+  };
+}
+
 /**
  * The type cell (decision 11, appendix C.3): a domain or a logical type,
  * each unsetting the other (the format holds one of them), or neither. The
@@ -254,6 +481,10 @@ export function typeCommand(
     id: attribute.id,
   } as const;
   if (text.trim() === typeEditText(model, attribute).trim()) return NOTHING;
+  // The DBMS types were written for the old type and win over the new one in
+  // the DDL: they go with it.
+  const old = attribute.physical?.types;
+  const stale = old === undefined ? [] : (['physical.types'] as const);
   const edit = parseTypeText(model, text);
   switch (edit.kind) {
     case 'invalid':
@@ -261,7 +492,10 @@ export function typeCommand(
     case 'clear':
       return attribute.domain === undefined && attribute.type === undefined
         ? NOTHING
-        : { command: { ...update, unset: ['domain', 'type'] } };
+        : {
+            command: { ...update, unset: ['domain', 'type', ...stale] },
+            ...droppedTypes(old),
+          };
     case 'domain':
       return attribute.domain === edit.domain && attribute.type === undefined
         ? NOTHING
@@ -269,15 +503,27 @@ export function typeCommand(
             command: {
               ...update,
               set: { domain: edit.domain },
-              unset: ['type'],
+              unset: ['type', ...stale],
             },
+            ...droppedTypes(old),
           };
     case 'type':
       return attribute.domain === undefined &&
-        sameType(attribute.type, edit.type)
+        sameType(attribute.type, edit.type) &&
+        (edit.types === undefined || sameTexts(old, edit.types))
         ? NOTHING
         : {
-            command: { ...update, set: { type: edit.type }, unset: ['domain'] },
+            command: {
+              ...update,
+              set: {
+                type: edit.type,
+                ...(edit.types === undefined
+                  ? {}
+                  : { physical: { types: edit.types } }),
+              },
+              unset: ['domain', ...(edit.types === undefined ? stale : [])],
+            },
+            ...droppedTypes(old, edit.types),
           };
   }
 }
@@ -496,4 +742,31 @@ export function lostDraftMessage(
       ? `${chars.slice(0, LOST_TEXT_LIMIT).join('')}…`
       : line;
   return `${refusalText(missing)} — 적은 글 "${quoted}"은 저장하지 않았습니다`;
+}
+
+type Area = ReadonlyModel['subjectAreas'][number]['data'];
+
+/** A new, empty subject area; blank text gives none. */
+export const newAreaCommand = (name: string): Command | null =>
+  name.trim() === '' ? null : { type: 'subjectArea.create', name: name.trim() };
+
+/** A subject area's name, or its group (`''` takes it out of one). */
+export function areaFieldCommand(
+  area: Area,
+  field: 'name' | 'group',
+  value: string,
+): FieldEdit {
+  const update = { type: 'subjectArea.update', id: area.id } as const;
+  if (value === (area[field] ?? '')) return NOTHING;
+  if (field === 'name') {
+    return value.trim() === ''
+      ? { error: '주제영역 이름은 비울 수 없습니다' }
+      : { command: { ...update, set: { name: value } } };
+  }
+  return {
+    command:
+      value === ''
+        ? { ...update, unset: ['group'] }
+        : { ...update, set: { group: value } },
+  };
 }

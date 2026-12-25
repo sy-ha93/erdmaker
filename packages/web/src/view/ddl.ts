@@ -1,5 +1,6 @@
 import {
   ddlDialects,
+  ddlPrerequisites,
   exportDbml,
   exportDdl,
   exportMermaid,
@@ -9,6 +10,7 @@ import {
   type DbmlImportIssue,
   type DdlExport,
   type DdlImport,
+  type DdlPrerequisites,
   type DdlImportIssue,
   type ReadonlyModel,
 } from '@erdmaker/core';
@@ -69,6 +71,8 @@ export function exportFileName(
 export interface ExportedText {
   text: string;
   issues: DdlExport['issues'];
+  /** What the database must have before the DDL runs. */
+  prerequisites?: DdlPrerequisites;
   /** Of the DDL and the DBML. */
   counts?: DdlExport['counts'];
 }
@@ -80,7 +84,12 @@ export function exportText(
   dialect: Dialect,
   names: 'logical' | 'physical',
 ): ExportedText {
-  if (format === 'ddl') return exportDdl(model, ddlDialects[dialect]);
+  if (format === 'ddl') {
+    return {
+      ...exportDdl(model, ddlDialects[dialect]),
+      prerequisites: ddlPrerequisites(model, ddlDialects[dialect]),
+    };
+  }
   if (format === 'dbml') return exportDbml(model, dialect);
   return { text: exportMermaid(model, { names, dialect }), issues: [] };
 }

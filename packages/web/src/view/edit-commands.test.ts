@@ -441,9 +441,9 @@ describe('이름·타입 칸의 명령 (FR-13, 부록 C.2)', () => {
       },
     });
     expect(typeCommand(model, 'address', addr, 'string(200)')).toEqual({});
-    expect(typeCommand(model, 'address', addr, 'text')).toEqual({
+    expect(typeCommand(model, 'address', addr, 'nope')).toEqual({
       error:
-        '타입을 읽지 못했습니다. 예: string(100), decimal(12,2), 또는 도메인 이름',
+        '타입을 읽지 못했습니다. 예: varchar(100), bigint, decimal(12,2), 또는 도메인 이름',
     });
     const dtm = attributeOf(model, 'order', 'ord_dtm');
     expect(typeCommand(model, 'order', dtm, '일시')).toEqual({});

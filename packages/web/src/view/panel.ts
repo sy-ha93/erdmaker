@@ -27,30 +27,6 @@ export function keyMarks(entity: Entity, attribute: Attribute): string {
   return marks.join(' ');
 }
 
-/** A key of the key list (FR-15): the alternate and inversion keys. */
-export interface KeyLine {
-  id: string;
-  kind: 'AK' | 'IE';
-  /** The logical names of its attributes, or the IDs not found. */
-  attributes: string[];
-}
-
-export function keyLines(entity: Entity): KeyLine[] {
-  const name = (id: string) =>
-    entity.attributes.find((attribute) => attribute.id === id)?.name ?? id;
-  return (entity.keys ?? []).flatMap((key) =>
-    key.kind === 'primary'
-      ? []
-      : [
-          {
-            id: key.id,
-            kind: key.kind === 'alternate' ? ('AK' as const) : ('IE' as const),
-            attributes: key.attributes.map(name),
-          },
-        ],
-  );
-}
-
 /** One row of the relationship list (FR-15, P-37). */
 export interface RelationshipLine {
   id: string;

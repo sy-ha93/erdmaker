@@ -89,8 +89,17 @@ export function followCommand(
     set,
     // The format holds a domain or a type of its own, not both.
     ...('domain' in set && attribute.type !== undefined
-      ? { unset: ['type'] as const }
-      : {}),
+      ? {
+          unset: [
+            'type' as const,
+            ...(attribute.physical?.types === undefined
+              ? []
+              : (['physical.types'] as const)),
+          ],
+        }
+      : 'domain' in set && attribute.physical?.types !== undefined
+        ? { unset: ['physical.types'] as const }
+        : {}),
   };
 }
 
@@ -131,6 +140,8 @@ export function withNaming(
     to.domain !== undefined &&
     to.domain !== attribute.domain &&
     attribute.type === undefined &&
+    // Its own DBMS type would win over the domain's in the DDL.
+    attribute.physical?.types === undefined &&
     (attribute.domain === undefined ||
       before.some((candidate) => candidate.domain === attribute.domain));
   // The term of the old name is not the new one's: words made this name.

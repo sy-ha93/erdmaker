@@ -118,9 +118,9 @@ describe('단어사전 (F13)', () => {
     click('dictionary-kind-domain');
     click('dictionary-new');
     type('dictionary-new-name', '전화번호');
-    type('dictionary-new-type', 'varchar');
+    type('dictionary-new-type', 'nope');
     click('dictionary-create');
-    expect(by('dictionary-new-error').textContent).toContain('string(100)');
+    expect(by('dictionary-new-error').textContent).toContain('varchar(100)');
     type('dictionary-new-type', 'string(20)');
     click('dictionary-create');
     await waitFor(() => by('dictionary-field-type-mysql'));

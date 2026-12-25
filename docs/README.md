@@ -44,6 +44,7 @@
 | [stage1-backlog.md](./stage1-backlog.md) | 1단계 기능 16개의 범위, 수용 기준, 일정, 진행 기록 |
 | [format-v0.md](./format-v0.md) | 모델 파일의 형식, 검증 규칙, 쓰기 규칙 |
 | [CLAUDE.md](../CLAUDE.md) | 명령의 정확한 동작, 디자인 시스템, 작업 방식. AI 도구도 읽는다 |
+| [analysis/user-review.md](./analysis/user-review.md) | 1단계를 사용자의 입장에서 검수한 기록. 단계별 경위·결과·수정·제안, 고친 것과 남긴 것 |
 | `specs/` | 기능마다의 정확한 규칙과 수용 기준. `-appendix`는 문구와 표 |
 | `analysis/` | 만들기 전에 조사한 것 |
 | `plans/` | 구현 단계와 잰 값 |
@@ -51,4 +52,4 @@
 
 ## 5. 어느 것이 맞나
 
-문서끼리 다르면 이 차례로 믿는다: 코드와 JSON Schema → `specs/`와 `format-v0.md` → `design/` → `manual/`. `analysis/`와 `plans/`는 그때의 기록이라 고치지 않는다.
+문서끼리 다르면 이 차례로 믿는다: 코드와 JSON Schema → `specs/`와 `format-v0.md` → `design/` → `manual/`. `analysis/`와 `plans/`는 그때의 기록이라 고치지 않는다(`user-review.md`의 처리 칸만 고친다).

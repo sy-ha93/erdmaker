@@ -281,7 +281,7 @@ export function DomainFields({
         field="type"
         label="논리 타입"
         value={logicalTypeText(domain.type)}
-        toEdit={(next) => domainTypeEdit(domain, next)}
+        toEdit={(next) => domainTypeEdit(model, domain, next)}
       />
       {dbmsNames(model, domain).map((dbms) => (
         <ItemField

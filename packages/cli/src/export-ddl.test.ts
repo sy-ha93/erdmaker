@@ -731,3 +731,28 @@ describe('export ddl: the issue line', () => {
     ).toBe('entities/e.yaml: warning: x [nullable-primary-key]');
   });
 });
+
+describe('what the database must have first (U-05), and --help (U-25)', () => {
+  test('a schema and a type of the user’s own are notes, with exit 0', async () => {
+    const dir = join(base, 'needs');
+    const sql = join(base, 'needs.sql');
+    await writeFile(
+      sql,
+      'CREATE TABLE billing.invoice (id int PRIMARY KEY, s public.order_status);',
+    );
+    await run('import', 'ddl', sql, '--dialect', 'postgresql', '--out', dir);
+    const result = await run('export', 'ddl', dir, '--dialect', 'postgresql');
+    expect(result.code).toBe(0);
+    expect(result.stderr.trim().split('\n')).toEqual([
+      'note: the DDL does not make this schema; run first: CREATE SCHEMA IF NOT EXISTS "billing";',
+      'note: the DDL does not make the type public.order_status; make it first',
+    ]);
+  });
+
+  test('--help lists the commands on stdout', async () => {
+    const result = await run('--help');
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(result.stdout.toString()).toContain('  erdmaker validate <dir>\n');
+  });
+});
