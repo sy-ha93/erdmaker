@@ -94,6 +94,7 @@ else console.error(result.code, result.message);
 | --- | --- |
 | `planDdlMerge(model, imported, dialect, { renames })` | 물리 구조의 다른 것(`items`)과 이름이 바뀐 후보(`candidates`) |
 | `ddlMergeCommand(model, imported, dialect, { renames, chosen, subjectArea })` | 고른 것을 옮기는 `batch` 하나 |
+| `ddlAlter(before, after, dialect)` | `ALTER` 초안의 `text`, `statements`, `commented`, `warnings`, 두 쪽의 `issues` |
 | `diffModels(before, after)` | ID로 짝지어 추가·삭제·변경의 `items`와 `counts`를 낸다. 배치는 견주지 않는다 |
 | `diffProjects` | 어댑터의 폴더 둘을 모델 `id`로 짝지어 비교한다. 읽지 못한 파일이 있으면 비교하지 않고 알린다 |
 

@@ -63,9 +63,15 @@ function repository(): { files: ByteFiles; summary: string } {
     );
     write(
       'models/shop/entities/coupon.yaml',
-      'id: coupon\nname: 쿠폰\nattributes:\n  - id: no\n    name: 번호\n',
+      'id: coupon\nname: 쿠폰\nattributes:\n  - id: no\n    name: 번호\n    type:\n      base: integer\n',
     );
     rmSync(join(base, 'models/shop/entities/product_tag.yaml'));
+    for (const path of ['subject-areas/catalog.yaml', 'layouts/catalog.json']) {
+      const lines = example[path].split('\n');
+      const left = lines.filter((line) => !line.includes('product_tag'));
+      expect(left).toHaveLength(lines.length - 1);
+      write(`models/shop/${path}`, left.join('\n'));
+    }
     for (const name of readdirSync(join(base, 'models/shop/relationships'))) {
       const path = join(base, 'models/shop/relationships', name);
       if (readFileSync(path, 'utf8').includes('product_tag')) rmSync(path);
@@ -149,6 +155,14 @@ test('main compared: what the CLI says, marked on the canvas, no file changed', 
   ).toBe(true);
   // Read only while comparing.
   await expect(page.getByTestId('undo')).toBeDisabled();
+
+  await page.getByTestId('compare-alter').click();
+  await expect(page.getByTestId('alter-text')).toHaveValue(/varchar\(100\)/);
+  await expect(page.getByTestId('alter-text')).toHaveValue(
+    /^-- DROP TABLE "PRODUCT_TAG";$/m,
+  );
+  await expect(page.getByTestId('alter-warnings')).toContainText('줄어듭니다');
+  await page.getByTestId('alter-close').click();
 
   await page.getByTestId('compare-end').click();
   await expect(page.getByTestId('compare-band')).toHaveCount(0);

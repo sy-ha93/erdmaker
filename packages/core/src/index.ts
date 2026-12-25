@@ -140,6 +140,12 @@ export {
   planDdlMerge,
   withNeeds,
 } from './ddl-merge/plan.js';
+export { ddlAlter } from './ddl-alter/alter.js';
+export type {
+  AlterWarning,
+  AlterWarningCode,
+  DdlAlter,
+} from './ddl-alter/types.js';
 export {
   ddlMergeCommand,
   type MergeCommandOptions,

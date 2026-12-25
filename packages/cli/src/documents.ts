@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import {
+  ddlAlter,
   type DdlExport,
   docsTemplate,
   exportDbml,
@@ -30,14 +31,16 @@ import {
   severalModels,
   writeClaimed,
 } from './common.js';
+import { openSides } from './sides.js';
 
-/** The usage of the commands of F15. */
+/** The usage of the commands of F15 and `export alter`. */
 export const DOCUMENT_USAGE = {
   dbml: 'Usage: erdmaker export dbml <dir> [--dialect <mysql|postgresql>]',
   mermaid:
     'Usage: erdmaker export mermaid <dir> [--names <logical|physical>] [--dialect <mysql|postgresql>]',
   docs: 'Usage: erdmaker export docs <dir> --out <file.xlsx> [--template <file.xlsx>] [--dialect <mysql|postgresql>]',
   template: 'Usage: erdmaker export template --out <file.xlsx>',
+  alter: 'Usage: erdmaker export alter <a> [<b>] --dialect <mysql|postgresql>',
 } as const;
 export type DocumentKind = keyof typeof DOCUMENT_USAGE;
 export const IMPORT_DBML_USAGE =
@@ -128,12 +131,10 @@ function readOnce(fs: FileSystemAdapter): FileSystemAdapter {
 /** The one model in `dir`, its issues told; `undefined` with the number of errors when it has some. */
 async function readOne(
   dir: string,
-  open: Open,
+  adapter: FileSystemAdapter,
   err: (line: string) => void,
 ): Promise<{ loaded: LoadResult } | { errors: number }> {
-  const problem = await folderProblem(dir);
-  if (problem !== undefined) throw new Refused(problem);
-  const fs = readOnce(open(dir));
+  const fs = readOnce(adapter);
   let project: ProjectResult;
   try {
     project = await validateProject(fs, '');
@@ -183,6 +184,55 @@ function today(): string {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
+/**
+ * `erdmaker export alter <a> [<b>]` (`docs/specs/ddl-alter.md`): the draft
+ * that makes a database of `a` one of `b` (the current folder when absent),
+ * each a folder or a version Git has, as `diff` reads them. The draft goes to
+ * stdout and its warnings to stderr; nothing is run.
+ */
+async function exportAlter(
+  names: readonly string[],
+  dialect: Dialect,
+  output: Output,
+  open: Open,
+): Promise<number> {
+  const err = (line: string) => output.err(oneLine(line));
+  const [a, b = '.'] = names;
+  if (a === undefined || names.length > 2) {
+    throw new Refused(DOCUMENT_USAGE.alter);
+  }
+  const sides = await openSides([a, b], open);
+  if ('problem' in sides) throw new Refused(sides.problem);
+  const read = async (name: string, fs: FileSystemAdapter) =>
+    readOne(name, fs, (line) => err(line === '' ? '' : `${name}: ${line}`));
+  const before = await read(a, sides.before);
+  const after = await read(b, sides.after);
+  if ('errors' in before || 'errors' in after) {
+    return failed(
+      ('errors' in before ? before.errors : 0) +
+        ('errors' in after ? after.errors : 0),
+      err,
+    );
+  }
+  const draft = ddlAlter(before.loaded.model, after.loaded.model, dialect);
+  let errors = 0;
+  for (const [name, issues] of [
+    [a, draft.issues.before],
+    [b, draft.issues.after],
+  ] as const) {
+    for (const issue of issues) {
+      if (issue.severity !== 'error') continue;
+      errors += 1;
+      err(`${name}: ${ddlIssueLine(issue)}`);
+    }
+  }
+  if (errors > 0) return failed(errors, err);
+  for (const { code, message } of draft.warnings) {
+    err(`warning: ${message} [${code}]`);
+  }
+  return print(draft.text, output);
+}
+
 async function exportDocument(
   kind: DocumentKind,
   args: readonly string[],
@@ -200,6 +250,7 @@ async function exportDocument(
       mermaid: ['--dialect', '--names'],
       docs: ['--dialect', '--out', '--template'],
       template: ['--out'],
+      alter: ['--dialect'],
     }[kind],
   );
   const file = options.get('--out');
@@ -208,6 +259,11 @@ async function exportDocument(
     await save(file, docsTemplate());
     out(`Wrote: the built-in template to ${file}`);
     return 0;
+  }
+  if (kind === 'alter') {
+    const dialect = dialectOf(options, usage);
+    if (dialect === undefined) throw new Refused(usage);
+    return exportAlter(rest, dialect, output, open);
   }
   const [dir] = rest;
   if (dir === undefined || rest.length > 1) throw new Refused(usage);
@@ -234,7 +290,9 @@ async function exportDocument(
       );
     }
   }
-  const read = await readOne(dir, open, err);
+  const problem = await folderProblem(dir);
+  if (problem !== undefined) throw new Refused(problem);
+  const read = await readOne(dir, open(dir), err);
   if ('errors' in read) return failed(read.errors, err);
   const { model, positions } = read.loaded;
   const given = dialect === undefined ? {} : { dialect };

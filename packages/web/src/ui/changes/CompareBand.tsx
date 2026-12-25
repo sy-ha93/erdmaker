@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import type { AppState } from '../../state/store';
 import {
+  comparedModels,
   comparisonOf,
   evaluateChangeset,
   summaryText,
 } from '../../view/compare';
+import { AlterDialog } from '../dialogs/Alter';
 import { UNTITLED } from './untitled';
 import { focusNext } from '../right/focus-next';
 import { useApp } from '../store-context';
@@ -43,6 +46,7 @@ export function CompareBand() {
             : summaryText(comparison.diff)}
         </span>
         <span className="compare-note">비교하는 동안은 고칠 수 없습니다</span>
+        {comparison !== null && <Alter />}
         <button
           type="button"
           className="button small"
@@ -56,5 +60,32 @@ export function CompareBand() {
         </button>
       </div>
     )
+  );
+}
+
+/** The draft that takes the database from one side to the other. */
+function Alter() {
+  const compare = useApp((state) => state.compare);
+  const loaded = useApp((state) => state.loaded);
+  const changesets = useApp((state) => state.changesets);
+  const takenFiles = useApp((state) => state.takenFiles);
+  const [open, setOpen] = useState(false);
+  const models = open
+    ? comparedModels({ compare, loaded, changesets, takenFiles })
+    : null;
+  return (
+    <>
+      <button
+        type="button"
+        className="button small"
+        data-testid="compare-alter"
+        onClick={() => setOpen(true)}
+      >
+        ALTER 초안
+      </button>
+      {models !== null && (
+        <AlterDialog {...models} onClose={() => setOpen(false)} />
+      )}
+    </>
   );
 }

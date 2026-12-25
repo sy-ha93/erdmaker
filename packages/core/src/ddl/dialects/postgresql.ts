@@ -110,17 +110,20 @@ function defaultText(value: NonNullable<DdlColumn['default']>): string {
   }
 }
 
+/** A column as `CREATE TABLE` and `ADD COLUMN` have it. */
+function columnLine(column: DdlColumn): string {
+  let line = `${quote(column.name)} ${column.type}`;
+  if (column.notNull) line += ' NOT NULL';
+  if (column.default !== undefined) {
+    line += ` DEFAULT ${defaultText(column.default)}`;
+  }
+  return line;
+}
+
 function createTable(table: DdlTable): string[] {
   const name = qualified(table);
   const lines: string[] = [];
-  for (const column of table.columns) {
-    let line = `  ${quote(column.name)} ${column.type}`;
-    if (column.notNull) line += ' NOT NULL';
-    if (column.default !== undefined) {
-      line += ` DEFAULT ${defaultText(column.default)}`;
-    }
-    lines.push(line);
-  }
+  for (const column of table.columns) lines.push(`  ${columnLine(column)}`);
   if (table.primaryKey !== undefined) {
     lines.push(
       `  CONSTRAINT ${quote(table.primaryKey.name)} PRIMARY KEY (${list(table.primaryKey.columns)})`,
@@ -182,6 +185,17 @@ const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
   'cmax',
   'ctid',
 ]);
+
+/** The words `ALTER` shares with `CREATE` (`ddl-alter/`). */
+export const postgresqlWords = {
+  quote,
+  qualified,
+  literal,
+  list,
+  defaultText,
+  columnLine,
+  serials: SERIALS,
+};
 
 /** The built-in PostgreSQL 17 dialect (F06). */
 export const postgresql: DdlDialect = {

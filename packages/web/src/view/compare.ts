@@ -278,6 +278,23 @@ export function comparisonOf(state: Shown): Comparison | null {
   return result.ok ? comparisonFor(model, result.after, model) : null;
 }
 
+/** The two models the comparison on screen is of, or `null` with none. */
+export function comparedModels(
+  state: Shown,
+): { before: ReadonlyModel; after: ReadonlyModel } | null {
+  const { compare, loaded, changesets, takenFiles } = state;
+  if (compare === null || loaded === null || comparisonOf(state) === null) {
+    return null;
+  }
+  const { model } = loaded;
+  if (compare.kind === 'version') {
+    return { before: compare.before, after: model };
+  }
+  const file = changesets.find(({ id }) => id === compare.id)!;
+  const result = evaluateChangeset(model, file.id, file.text, takenFiles);
+  return result.ok ? { before: model, after: result.after } : null;
+}
+
 /** The model the canvas draws: the comparison's while there is one. */
 export const shownModel = (state: Shown): ReadonlyModel | undefined =>
   comparisonOf(state)?.model ?? state.loaded?.model;
