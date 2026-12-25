@@ -1,5 +1,5 @@
 import { field } from '../../validate/plain.js';
-import type { Refusal } from '../find.js';
+import { findEntity, findMember, type Refusal } from '../find.js';
 import {
   type LinkView,
   linkSync,
@@ -8,6 +8,7 @@ import {
   type Sync,
 } from '../sync/links.js';
 import { frozenBy, pairKey } from '../sync/reconcile.js';
+import { NAME_FIELDS, sameValue, valueOf } from '../sync/values.js';
 import { noteWork } from '../work.js';
 import type { Working } from '../working.js';
 
@@ -234,6 +235,93 @@ export function rolenameRefusal(
     }
   }
   return undefined;
+}
+
+/**
+ * Makes attributes the child has already the targets of the new link `link`
+ * (`adopt`, by parent attribute id): writes the origin on each, and
+ * `rolenamed` where its names are not the source's, so the phase finds the
+ * pair held. The parent attributes were checked by `rolenameRefusal`.
+ */
+export function adoptTargets(
+  working: Working,
+  link: string,
+  parent: string,
+  child: string,
+  adopt: ReadonlyMap<string, string>,
+): Refusal | undefined {
+  const used = new Set<string>();
+  const from = findEntity(working, parent);
+  const to = findEntity(working, child);
+  if (!from.ok) return from;
+  if (!to.ok) return to;
+  for (const [attribute, target] of adopt) {
+    if (used.has(target)) {
+      return refusal(
+        'validation',
+        `${BROKEN}attribute "${target}" of entity "${child}" is adopted twice by relationship "${link}"`,
+      );
+    }
+    used.add(target);
+    const found = findMember(working, to.position, child, 'attributes', target);
+    if (!found.ok) return found;
+    const source = working.onlyAttribute(from.position, attribute);
+    const data = working.ownMember<Record<string, unknown>>(
+      to.position,
+      'attributes',
+      found.position,
+    );
+    const origins: unknown[] = [];
+    const before = data.migratedFrom;
+    if (Array.isArray(before)) {
+      for (const one of before) {
+        noteWork('reconcile', 1);
+        origins.push(one);
+      }
+    }
+    origins.push({ relationship: link, attribute });
+    data.migratedFrom = origins;
+    for (const name of NAME_FIELDS) {
+      if (!sameValue(name, valueOf(source, name), valueOf(data, name))) {
+        data.rolenamed = true;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Takes the origins of the link `id`, which is gone, from the attributes of
+ * `child` (`keepAttributes`). One without another becomes the child's own;
+ * the others stay targets of theirs. All keep their places in the keys.
+ */
+export function releaseTargets(
+  working: Working,
+  id: string,
+  child: string | undefined,
+): void {
+  if (child === undefined) return;
+  for (const entity of working.positions('entities', child)) {
+    const list = field(working.item('entities', entity).data, 'attributes');
+    if (!Array.isArray(list)) continue;
+    for (let p = 0; p < list.length; p += 1) {
+      noteWork('reconcile', 1);
+      const origins = originsOf(list[p]);
+      const left = origins.filter((one) => one.relationship !== id); // work-ok: the origins of one attribute
+      if (left.length === origins.length) continue;
+      const data = working.ownMember<Record<string, unknown>>(
+        entity,
+        'attributes',
+        p,
+      );
+      if (left.length > 0) {
+        data.migratedFrom = left;
+        continue;
+      }
+      delete data.migratedFrom;
+      delete data.rolenamed;
+    }
+  }
 }
 
 /**

@@ -155,6 +155,7 @@ const APPENDIX_A: Record<
       'physical',
       'ext',
       'rolenames',
+      'adopt',
     ],
   },
   'relationship.update': {
@@ -187,7 +188,7 @@ const APPENDIX_A: Record<
       'ext',
     ],
   },
-  'relationship.delete': { required: ['id'], optional: [] },
+  'relationship.delete': { required: ['id'], optional: ['keepAttributes'] },
   'subtype.create': {
     required: ['supertype', 'members'],
     optional: [
@@ -415,7 +416,13 @@ const DICTIONARY_BRANCH_FIELDS = [
 ];
 
 /** The fields of the link commands with no place in the format (F04 FR-01, analysis 3.2). */
-const OWN_FIELDS = new Set(['rolenames', 'clearRolenames', 'resync']);
+const OWN_FIELDS = new Set([
+  'rolenames',
+  'clearRolenames',
+  'resync',
+  'adopt',
+  'keepAttributes',
+]);
 
 /** The commands on one member of a subtype. */
 const MEMBER_COMMANDS: ReadonlySet<CommandType> = new Set([
@@ -720,7 +727,17 @@ describe('명령 스키마', () => {
           expect(schema, `${type} ${pointer}`).toEqual(
             rolenamesSchema(type === 'relationship.create'),
           );
-        } else if (field === 'resync' || field === 'resetEdges') {
+        } else if (field === 'adopt') {
+          expect(schema, `${type} ${pointer}`).toEqual({
+            type: 'object',
+            propertyNames: { $ref: `${COMMON}id` },
+            additionalProperties: { $ref: `${COMMON}id` },
+          });
+        } else if (
+          field === 'resync' ||
+          field === 'resetEdges' ||
+          field === 'keepAttributes'
+        ) {
           expect(schema, `${type} ${pointer}`).toEqual({ const: true });
         } else if (DICTIONARY_KINDS.has(type) && field === 'file') {
           expect(at, pointer).toBeUndefined();
@@ -856,8 +873,10 @@ describe('명령 스키마', () => {
         'layout.display',
         'layout.nodes',
         'layout.resetEdges',
+        'relationship.adopt',
         'relationship.cardinality',
         'relationship.definition',
+        'relationship.keepAttributes',
         'relationship.kind',
         'relationship.name',
         'relationship.physical',
@@ -905,7 +924,7 @@ describe('명령 스키마', () => {
       {
         ...manyToMany,
         then: {
-          properties: { ...propertiesOf(then), rolenames: false },
+          properties: { ...propertiesOf(then), rolenames: false, adopt: false },
         },
       },
     ]);

@@ -612,8 +612,14 @@ export const commandSchemas: { readonly [T in CommandType]: CommandSchema } =
         id: ID,
         ...RELATIONSHIP_FIELDS,
         rolenames: rolenames(true),
+        adopt: { type: 'object', propertyNames: ID, additionalProperties: ID },
       },
-      { allOf: [IDENTIFYING_RULE, manyToManyRule({ rolenames: false })] },
+      {
+        allOf: [
+          IDENTIFYING_RULE,
+          manyToManyRule({ rolenames: false, adopt: false }),
+        ],
+      },
     ),
     'relationship.update': command('relationship.update', ['id'], {
       id: ID,
@@ -647,7 +653,10 @@ export const commandSchemas: { readonly [T in CommandType]: CommandSchema } =
       rolenames: rolenames(false),
       resync: { const: true },
     }),
-    'relationship.delete': command('relationship.delete', ['id'], { id: ID }),
+    'relationship.delete': command('relationship.delete', ['id'], {
+      id: ID,
+      keepAttributes: { const: true },
+    }),
     'subtype.create': command('subtype.create', ['supertype', 'members'], {
       supertype: ID,
       members: SUBTYPE_MEMBERS,

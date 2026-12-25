@@ -130,6 +130,7 @@
 ### FR-06 삭제와 연쇄
 
 - 처리가 링크 항목을 고칠 때는 그 안의 기록(`physical`, `cardinality`, `members`와 멤버)을 사본으로 바꾼 뒤 고친다. 시작 모델과 객체를 나누지 않는다(F03 FR-02).
+- **`relationship.create`의 `adopt`와 `relationship.delete`의 `keepAttributes`**(2026-12-26): 있는 속성을 외래 키로 쓰고, 관계를 지워도 속성을 남긴다. [DB와 합치기](./ddl-merge.md)의 FR-01.
 - **`relationship.delete`**: 관계 항목을 없애고, 모든 배치의 `edges`에서 그 ID의 엣지를 빼고(`R09`가 엣지는 실제 링크만 가리키게 한다. 그래서 비게 된 `edges`는 키째 지운다), 자식을 표시한다. 이주 속성은 맞추기가 정리한다: 그 링크의 출처가 떼어지고, 출처가 남지 않은 속성은 롤네임 속성까지 지워지며(사용자가 만든 키에서도 빠진다), 단일화된 속성은 남은 출처로 값·`nullable`·PK 소속이 다시 정해진다.
 - **`subtype.removeMember`**, **`subtype.delete`**: 멤버마다 같다(엣지는 멤버 ID의 것). 마지막 멤버를 빼면 묶음도 지운다(형식이 멤버 하나 이상을 요구한다).
 - **`entity.delete`**: F03의 연쇄에 더해, 그 엔터티가 `parent`나 `child`인 관계를 위와 같이 지우고, `supertype`인 서브타입을 지우고, 멤버로 든 서브타입에서 그 멤버를 빼고, `resolvedBy`가 그 엔터티인 다대다에서 `resolvedBy`를 지운다.

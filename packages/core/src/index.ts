@@ -131,3 +131,16 @@ export {
 export { validateModel } from './validate/index.js';
 export { writeModel } from './model/write.js';
 export { ddlTypes } from './ddl/type-texts.js';
+export {
+  type MergeCandidate,
+  type MergeItem,
+  type MergeOptions,
+  type MergePlan,
+  type MergeRename,
+  planDdlMerge,
+  withNeeds,
+} from './ddl-merge/plan.js';
+export {
+  ddlMergeCommand,
+  type MergeCommandOptions,
+} from './ddl-merge/command.js';

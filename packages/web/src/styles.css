@@ -3234,3 +3234,78 @@ button.change-row:focus-visible {
     display: none;
   }
 }
+
+/* Merging a changed database (docs/specs/ddl-merge.md) */
+.merge-renames {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.merge-renames legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+}
+
+.merge-renames .merge-row {
+  clear: both;
+}
+
+.merge-list {
+  max-height: min(400px, 45vh);
+  margin: 0;
+  padding: 4px 12px;
+  overflow-y: auto;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  list-style: none;
+}
+
+.merge-list:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--primary),
+    0 0 0 3px var(--focus-ring);
+}
+
+.merge-table {
+  padding: 8px 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 80px;
+}
+
+.merge-table + .merge-table {
+  border-top: 1px solid var(--border);
+}
+
+.merge-table h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.merge-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 0;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.merge-row .change-part {
+  flex: none;
+  max-width: 45%;
+  overflow-wrap: anywhere;
+}
+
+.merge-fields {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -35,18 +35,19 @@ import { problemText, templateText } from '../../view/issue-text';
 import { useGoToIssue } from '../go-to-issue';
 import { Segment } from '../Segment';
 import { useApp } from '../store-context';
+import { MergeDialog } from './Merge';
 import { Modal } from './Modal';
 import { NewModelDialog } from './NewModel';
 
 /** The most problems listed; the rest are counted. */
 const ISSUES_SHOWN = 100;
 
-const DIALECTS: readonly { value: Dialect; label: string }[] = [
+export const DIALECTS: readonly { value: Dialect; label: string }[] = [
   { value: 'postgresql', label: 'PostgreSQL' },
   { value: 'mysql', label: 'MySQL' },
 ];
 
-const TEXT_FORMATS = [
+export const TEXT_FORMATS = [
   { value: 'ddl', label: 'DDL' },
   { value: 'dbml', label: 'DBML' },
 ] as const;
@@ -57,7 +58,7 @@ const FORMATS = [
   { value: 'image', label: '그림' },
   { value: 'html', label: 'HTML 뷰어' },
 ] as const;
-const FORMAT_LABEL: Record<Format, string> = {
+export const FORMAT_LABEL: Record<Format, string> = {
   ddl: 'DDL',
   dbml: 'DBML',
   mermaid: 'Mermaid',
@@ -66,7 +67,7 @@ const FORMAT_LABEL: Record<Format, string> = {
   html: 'HTML 뷰어',
 };
 
-const TITLE = '내보내기·가져오기';
+export const TITLE = '내보내기·가져오기';
 
 const XLSX =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -88,22 +89,24 @@ export function DdlDialog() {
   const loaded = useApp((state) => state.loaded !== null);
   if (mode === null) return null;
   if (mode === 'new') return <NewModelDialog />;
+  if (mode === 'merge' && loaded) return <MergeDialog />;
   return mode === 'export' && loaded ? <ExportDialog /> : <ImportDialog />;
 }
 
 /** Export or import; only with a model open are there both. */
-function Mode({ locked = false }: { locked?: boolean }) {
+export function Mode({ locked = false }: { locked?: boolean }) {
   const mode = useApp((state) => state.ddl);
   const loaded = useApp((state) => state.loaded !== null);
   const setDdl = useApp((state) => state.setDdl);
   if (!loaded || mode === null || mode === 'new') return null;
   return (
-    <Segment<'export' | 'import'>
+    <Segment<'export' | 'import' | 'merge'>
       label="할 일"
       prefix="ddl-mode"
       choices={[
         { value: 'export', label: '내보내기' },
-        { value: 'import', label: '가져오기' },
+        { value: 'import', label: '새 모델로 가져오기' },
+        { value: 'merge', label: 'DB와 합치기' },
       ]}
       value={mode}
       locked={locked}
@@ -132,7 +135,7 @@ function ProblemText({ problem }: { problem: Problem }) {
 }
 
 /** Errors first, each with its place. */
-function Problems({
+export function Problems({
   issues,
   goes = false,
 }: {
@@ -803,28 +806,26 @@ function ViewerExport({ bar }: { bar: ReactNode }) {
   );
 }
 
-function ImportDialog() {
-  const setDdl = useApp((state) => state.setDdl);
-  const createModel = useApp((state) => state.createModel);
+/** A DDL or DBML given as a text or a file, and what it is taken for. */
+export function useSource(
+  start: Dialect,
+  /** Anything given anew makes what was read stale. */
+  again: () => void,
+  onFile?: (name: string) => void,
+) {
   const [text, setText] = useState('');
-  const [name, setName] = useState('');
   const [format, setFormat] = useState<'ddl' | 'dbml'>('ddl');
-  const [dialect, setDialect] = useState<Dialect>('postgresql');
-  const [read, setRead] = useState<ReadText | null>(null);
+  const [dialect, setDialect] = useState<Dialect>(start);
   const [problem, setProblem] = useState<string | null>(null);
-  const [writing, setWriting] = useState(false);
   const [reading, setReading] = useState(false);
   /** Counts the files chosen: only the last one is taken. */
   const asked = useRef(0);
-  const file = useRef<HTMLInputElement>(null);
-  /** Anything given anew makes what was read stale. */
-  const again = () => {
-    setRead(null);
+  const anew = () => {
     setProblem(null);
-  };
-
-  const take = async (chosen: File) => {
     again();
+  };
+  const take = async (chosen: File) => {
+    anew();
     asked.current += 1;
     const mine = asked.current;
     setReading(true);
@@ -832,12 +833,12 @@ function ImportDialog() {
       const bytes = await chosen.arrayBuffer();
       if (mine !== asked.current) return;
       const given = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      again();
+      anew();
       setText(given);
       const dbml = /\.dbml$/i.test(chosen.name) || isDbml(given);
       setFormat(dbml ? 'dbml' : 'ddl');
       setDialect(dbml ? dbmlDialect(given) : guessDialect(given));
-      setName((now) => now || chosen.name.replace(/\.[^.]*$/, ''));
+      onFile?.(chosen.name);
     } catch (error) {
       if (mine !== asked.current) return;
       setProblem(
@@ -849,42 +850,58 @@ function ImportDialog() {
       if (mine === asked.current) setReading(false);
     }
   };
-  const create = async () => {
-    if (read?.model === undefined || writing || reading) return;
-    setProblem(null);
-    setWriting(true);
-    // No await before it: the folder picker needs this click's activation.
-    const result = await createModel(read.model);
-    setWriting(false);
-    if (!result.ok && result.reason !== 'cancelled') setProblem(result.message);
+  return {
+    text,
+    format,
+    dialect,
+    problem,
+    reading,
+    setProblem,
+    take,
+    setText: (value: string) => {
+      setText(value);
+      anew();
+    },
+    setFormat: (value: 'ddl' | 'dbml') => {
+      setFormat(value);
+      anew();
+    },
+    setDialect: (value: Dialect) => {
+      setDialect(value);
+      anew();
+    },
   };
-  const close = () => {
-    if (!writing) setDdl(null);
-  };
+}
+type Source = ReturnType<typeof useSource>;
 
+/** The bar and the text of a source. */
+export function SourceInput({
+  source,
+  busy,
+  label,
+}: {
+  source: Source;
+  busy: boolean;
+  label: string;
+}) {
+  const file = useRef<HTMLInputElement>(null);
   return (
-    <Modal testId="dialog-ddl" wide title={TITLE} onEscape={close}>
+    <>
       <div className="ddl-bar">
-        <Mode locked={writing} />
+        <Mode locked={busy} />
         <Segment<'ddl' | 'dbml'>
           label="형식"
           prefix="ddl-format"
           choices={TEXT_FORMATS}
-          value={format}
-          onChoose={(value) => {
-            setFormat(value);
-            again();
-          }}
+          value={source.format}
+          onChoose={source.setFormat}
         />
         <Segment
           label="DBMS"
           prefix="ddl-dialect"
           choices={DIALECTS}
-          value={dialect}
-          onChoose={(value) => {
-            setDialect(value);
-            again();
-          }}
+          value={source.dialect}
+          onChoose={source.setDialect}
         />
         <button
           type="button"
@@ -904,23 +921,57 @@ function ImportDialog() {
             const chosen = event.target.files?.[0];
             // The same file chosen again is read again.
             event.target.value = '';
-            if (chosen !== undefined) void take(chosen);
+            if (chosen !== undefined) void source.take(chosen);
           }}
         />
       </div>
       <textarea
         className="input ddl-text"
         data-testid="ddl-input"
-        aria-label={`가져올 ${FORMAT_LABEL[format]}`}
-        placeholder={format === 'ddl' ? 'CREATE TABLE …' : 'Table … {'}
+        aria-label={`${label} ${FORMAT_LABEL[source.format]}`}
+        placeholder={source.format === 'ddl' ? 'CREATE TABLE …' : 'Table … {'}
         spellCheck={false}
-        readOnly={reading || writing}
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-          again();
-        }}
+        readOnly={source.reading || busy}
+        value={source.text}
+        onChange={(event) => source.setText(event.target.value)}
       />
+    </>
+  );
+}
+
+function ImportDialog() {
+  const setDdl = useApp((state) => state.setDdl);
+  const createModel = useApp((state) => state.createModel);
+  const [name, setName] = useState('');
+  const [read, setRead] = useState<ReadText | null>(null);
+  const [writing, setWriting] = useState(false);
+  const source = useSource(
+    'postgresql',
+    () => setRead(null),
+    (chosen) => setName((now) => now || chosen.replace(/\.[^.]*$/, '')),
+  );
+  const { text, format, dialect, problem, reading, setProblem } = source;
+  const again = () => {
+    setRead(null);
+    setProblem(null);
+  };
+
+  const create = async () => {
+    if (read?.model === undefined || writing || reading) return;
+    setProblem(null);
+    setWriting(true);
+    // No await before it: the folder picker needs this click's activation.
+    const result = await createModel(read.model);
+    setWriting(false);
+    if (!result.ok && result.reason !== 'cancelled') setProblem(result.message);
+  };
+  const close = () => {
+    if (!writing) setDdl(null);
+  };
+
+  return (
+    <Modal testId="dialog-ddl" wide title={TITLE} onEscape={close}>
+      <SourceInput source={source} busy={writing} label="가져올" />
       <label className="ddl-name">
         <span className="field-label">모델 이름</span>
         <input

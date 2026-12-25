@@ -113,6 +113,11 @@ const RULES: readonly Rule[] = [
       `관계 "${link}"에 오류가 있어 속성을 고칠 수 없습니다. 관계를 먼저 고치거나 지우세요: "${entity}.${id}"`,
   ),
   rule(
+    `attribute ${Q} of entity ${Q} is adopted twice by relationship ${Q}`,
+    (id, entity, link) =>
+      `관계 "${link}"가 속성 하나를 두 번 외래 키로 쓰려 합니다: "${entity}.${id}"`,
+  ),
+  rule(
     `attribute ${Q} of entity ${Q} is shared by relationships (.*): set (its names|the cardinality) .*`,
     (id, entity, links, what) =>
       `여러 관계(${links})가 함께 쓰는 속성입니다. ${what === 'its names' ? '이름은 관계의 롤네임으로' : 'NOT NULL은 관계의 필수 여부로'} 고치세요: "${entity}.${id}"`,

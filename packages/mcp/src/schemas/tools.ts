@@ -297,6 +297,8 @@ const RELATIONSHIP_TEXTS: Readonly<Record<string, string>> = {
     'both (logical and physical, the default), logical (logical model only) or physical (physical model only).',
   physical: 'Physical side: the name of the foreign key constraint.',
   ext: 'Free-form data kept as it is.',
+  adopt:
+    'Attributes of the child that are there already and become the foreign key, by parent attribute id: { "<parent attribute id>": "<child attribute id>" }. Each keeps its id, names and place and takes the type of the parent attribute. Parent attributes left out migrate as new attributes.',
   rolenames:
     'Rolenames by parent attribute id: the name the migrated attribute takes in the child.',
 };

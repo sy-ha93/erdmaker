@@ -232,6 +232,12 @@ export interface RelationshipCreateCommand extends RelationshipFields {
   id?: string;
   /** By parent attribute id; `id` is the new target's (F04 FR-05). */
   rolenames?: Readonly<Record<string, RolenameInput & { id?: string }>>;
+  /**
+   * Attributes of the child that are there already and become the targets,
+   * by parent attribute id. One keeps its id, place and names, and takes the
+   * parent's type.
+   */
+  adopt?: Readonly<Record<string, string>>;
 }
 
 export interface RelationshipUpdateCommand {
@@ -261,6 +267,8 @@ export interface RelationshipUpdateCommand {
 export interface RelationshipDeleteCommand {
   type: 'relationship.delete';
   id: string;
+  /** The attributes it migrated stay, and stay in the child's keys. */
+  keepAttributes?: true;
 }
 
 /** Fields every subtype command may set (F04 appendix A). */
