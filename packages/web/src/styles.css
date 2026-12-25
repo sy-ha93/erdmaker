@@ -3357,10 +3357,10 @@ button.change-row:focus-visible {
 }
 
 .import-source summary {
-  min-height: 24px;
+  padding: 4px 0;
   color: var(--muted-foreground);
   font-size: 12px;
-  line-height: 24px;
+  line-height: 16px;
   cursor: pointer;
 }
 
