@@ -26,6 +26,7 @@
 | 18 | 자동 배치 | 탭 줄의 "자동 배치" | 그 탭의 상자 자리가 바뀐다 |
 | 19 | DB와 합치기 | "내보내기" 안의 "DB와 합치기" | 고른 차이가 모델에 들어간다 |
 | 20 | `ALTER` 초안 | 비교 중 "ALTER 초안", `erdmaker export alter` | 실행하지 않은 SQL |
+| 21 | 사전 주고받기 | 단어사전 탭의 "엑셀·CSV로 주고받기" | 사전 파일이 바뀐다 |
 
 ## 1. 폴더 열기
 
@@ -264,3 +265,12 @@ flowchart TB
 5. 사람이 확인하고 DB에서 직접 실행한다.
 
 규칙: [ddl-alter](../specs/ddl-alter.md)
+
+## 21. 사전 주고받기
+
+1. 파일을 시트와 행으로 읽는다(`readSheets`). 엑셀은 코어의 `readWorkbook`, CSV는 인코딩과 구분자를 알아낸다.
+2. 머리글로 종류와 열을 잡는다(`guessChoices`). 사람이 바꿀 수 있다.
+3. 줄마다 추가, 고침, 같음, 건너뜀, 오류를 정한다(`planImport`). 단어, 도메인, 용어의 차례다.
+4. "넣기"를 누르면 `batch` 하나로 실행하고 사전 파일을 쓴다.
+
+규칙: [dictionary-import](../specs/dictionary-import.md)

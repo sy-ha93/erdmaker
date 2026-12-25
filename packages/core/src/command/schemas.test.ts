@@ -957,7 +957,7 @@ describe('명령 스키마', () => {
       type: 'array',
       items: { type: 'object' },
       minItems: 1,
-      maxItems: 1000,
+      maxItems: 20_000,
     });
     // A sub-command that breaks its own schema passes the envelope.
     expect(

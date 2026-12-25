@@ -344,6 +344,24 @@ function valueOf(
   return text;
 }
 
+/** A default as written: `=now()` an expression, `'…'` a text as it is, else a value of the type. */
+export function readDefault(
+  base: string | undefined,
+  given: string,
+): { value: Default } | { error: string } {
+  if (given.startsWith('=')) {
+    const expression = given.slice(1).trim();
+    return expression === ''
+      ? { error: '= 뒤에 SQL 식을 적어 주세요' }
+      : { value: { expression } };
+  }
+  return {
+    value: /^'(?:[^']|'')*'$/.test(given)
+      ? given.slice(1, -1).replaceAll("''", "'")
+      : valueOf(base, given),
+  };
+}
+
 /** The default field: blank for none, `=now()` an expression, `'…'` a text as it is. */
 export function defaultCommand(
   model: ReadonlyModel,
@@ -359,17 +377,10 @@ export function defaultCommand(
     id: attribute.id,
   } as const;
   if (given === '') return { command: { ...update, unset: ['default'] } };
-  let value: Default;
-  if (given.startsWith('=')) {
-    const expression = given.slice(1).trim();
-    if (expression === '') return { error: '= 뒤에 SQL 식을 적어 주세요' };
-    value = { expression };
-  } else if (/^'(?:[^']|'')*'$/.test(given)) {
-    value = given.slice(1, -1).replaceAll("''", "'");
-  } else {
-    value = valueOf(baseOf(model, attribute), given);
-  }
-  return { command: { ...update, set: { default: value } } };
+  const read = readDefault(baseOf(model, attribute), given);
+  return 'error' in read
+    ? read
+    : { command: { ...update, set: { default: read.value } } };
 }
 
 type ValidValues = NonNullable<Attribute['validValues']>;
@@ -401,17 +412,37 @@ export function validValuesCommand(
     entity,
     id: attribute.id,
   } as const;
-  const lines = text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
+  const lines = linesOf(text);
   if (lines.join('\n') === validValuesText(attribute.validValues)) {
     return NOTHING;
   }
   if (lines.length === 0) {
     return { command: { ...update, unset: ['validValues'] } };
   }
-  const base = baseOf(model, attribute);
+  const read = readValidValues(
+    baseOf(model, attribute),
+    lines,
+    attribute.validValues,
+  );
+  return 'error' in read
+    ? read
+    : { command: { ...update, set: { validValues: read.values } } };
+}
+
+export const linesOf = (text: string): string[] =>
+  text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+
+/** Lines of `값: 뜻` as values of the type; one `before` had keeps its kind. */
+export function readValidValues(
+  base: string | undefined,
+  lines: readonly string[],
+  before: ValidValues | undefined,
+):
+  | { values: { value: string | number | boolean; meaning?: string }[] }
+  | { error: string } {
   const values: { value: string | number | boolean; meaning?: string }[] = [];
   for (const line of lines) {
     const colon = line.indexOf(':');
@@ -419,15 +450,13 @@ export function validValuesCommand(
     const meaning = colon < 0 ? '' : line.slice(colon + 1).trim();
     if (value === '') return { error: `값이 없는 줄입니다: ${line}` };
     // A value kept keeps its kind: a text of digits is not made a number.
-    const kept = attribute.validValues?.find(
-      (item) => String(item.value) === value,
-    );
+    const kept = before?.find((item) => String(item.value) === value);
     values.push({
       value: kept?.value ?? valueOf(base, value),
       ...(meaning === '' ? {} : { meaning }),
     });
   }
-  return { command: { ...update, set: { validValues: values } } };
+  return { values };
 }
 
 type Key = NonNullable<Entity['keys']>[number];

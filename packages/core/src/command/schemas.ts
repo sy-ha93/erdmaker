@@ -355,6 +355,9 @@ const DOMAIN_FIELDS = {
   ext: EXT,
 };
 
+/** The most commands of a `batch`: a dictionary read from a workbook is one. */
+export const MAX_BATCH = 20_000;
+
 /** A command record: `type` first, then the fields of spec appendix A. */
 function command(
   type: CommandType,
@@ -771,7 +774,7 @@ export const commandSchemas: { readonly [T in CommandType]: CommandSchema } =
         type: 'array',
         items: { type: 'object' },
         minItems: 1,
-        maxItems: 1000,
+        maxItems: MAX_BATCH,
       },
     }),
   });

@@ -101,8 +101,8 @@ const attributesOf = (model: ReadonlyModel, ids: readonly string[]) => {
 const orderKey = (model: ReadonlyModel, id: string): KeyData =>
   orderOf(model).keys!.find((key) => key.id === id)!;
 
-const MAX_VALUES = 100_000;
-const MAX_TEXT = 1_000_000;
+const MAX_VALUES = 200_000;
+const MAX_TEXT = 4_000_000;
 
 /** An object `levels` levels deep: `{ a: { a: … {} } }`, the innermost key named `last`. */
 export function nested(levels: number, last = 'a'): Record<string, unknown> {
@@ -146,7 +146,7 @@ class Rows extends Array<unknown> {}
 
 const LONG_KEY = 'k'.repeat(600);
 
-/** The text of `"entity.create"`, `"type"`, `"name"`: the rest of a 1000000 text total goes in `name`. */
+/** The text of `"entity.create"`, `"type"`, `"name"`: the rest of a 4000000 text total goes in `name`. */
 const NAME_FOR_TEXT =
   MAX_TEXT - 'type'.length - 'entity.create'.length - 'name'.length;
 
@@ -329,34 +329,34 @@ export const REJECTED_INPUTS: readonly RejectedInput[] = [
     message: 'command is nested more than 32 levels deep',
   },
   {
-    name: '100001 values',
+    name: '200001 values',
     step: 'copy',
     input: () => withExt(manyKeys(MAX_VALUES - 2, 0)),
-    message: 'command has more than 100000 values',
+    message: 'command has more than 200000 values',
   },
   {
-    name: '1000001 characters of text',
+    name: '4000001 characters of text',
     step: 'copy',
     input: () => ({
       type: 'entity.create',
       name: 'n'.repeat(NAME_FOR_TEXT + 1),
     }),
-    message: 'command has more than 1000000 characters of text',
+    message: 'command has more than 4000000 characters of text',
   },
   {
-    name: '100001 keys whose values are all undefined',
+    name: '200001 keys whose values are all undefined',
     step: 'copy',
     input: () => withExt(manyKeys(MAX_VALUES - 2, undefined)),
-    message: 'command has more than 100000 values',
+    message: 'command has more than 200000 values',
   },
   {
     name: 'too many values, then a Date',
     step: 'copy',
     input: () => withExt({ ...manyKeys(MAX_VALUES - 2, 0), d: new Date(0) }),
-    message: 'command has more than 100000 values',
+    message: 'command has more than 200000 values',
   },
   {
-    name: 'the container at level 33 is also the 100001st value',
+    name: 'the container at level 33 is also the 200001st value',
     step: 'copy',
     // type, name, ext, 99967 keys, then the 31 keys down to level 33.
     input: () =>
@@ -477,16 +477,16 @@ export const REJECTED_INPUTS: readonly RejectedInput[] = [
     message: '/commands must NOT have fewer than 1 items',
   },
   {
-    name: 'a batch of 1001 commands',
+    name: 'a batch of 20001 commands',
     step: 'schema',
     input: () => ({
       type: 'batch',
-      commands: Array.from({ length: 1001 }, () => ({
+      commands: Array.from({ length: 20_001 }, () => ({
         type: 'entity.delete',
         id: 'a',
       })),
     }),
-    message: '/commands must NOT have more than 1000 items',
+    message: '/commands must NOT have more than 20000 items',
   },
   {
     name: 'a batch holding a number',
@@ -514,12 +514,12 @@ export const ACCEPTED_INPUTS: readonly AcceptedInput[] = [
     copy: () => withExt(nested(31)),
   },
   {
-    name: 'exactly 100000 values',
+    name: 'exactly 200000 values',
     input: () => withExt(manyKeys(MAX_VALUES - 3, 0)),
     copy: () => withExt(manyKeys(MAX_VALUES - 3, 0)),
   },
   {
-    name: 'exactly 1000000 characters of text',
+    name: 'exactly 4000000 characters of text',
     input: () => ({ type: 'entity.create', name: 'n'.repeat(NAME_FOR_TEXT) }),
     copy: () => ({ type: 'entity.create', name: 'n'.repeat(NAME_FOR_TEXT) }),
   },

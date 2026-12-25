@@ -188,10 +188,10 @@ const CASES = TOOLS.flatMap(([tool, required]) =>
   COMMON.map((row) => [tool, row.code, required, row] as const),
 );
 
-const HUGE = hugeText(1_000_001);
+const HUGE = hugeText(4_000_001);
 const TOO_LONG = {
   code: 'invalid-command',
-  message: 'command has more than 1000000 characters of text',
+  message: 'command has more than 4000000 characters of text',
 };
 const ORDERS_TAKEN =
   'table name "ORDERS" is already used by "order" in the same schema';

@@ -35,6 +35,7 @@ import { problemText, templateText } from '../../view/issue-text';
 import { useGoToIssue } from '../go-to-issue';
 import { Segment } from '../Segment';
 import { useApp } from '../store-context';
+import { DictionaryDialog } from './Dictionary';
 import { MergeDialog } from './Merge';
 import { Modal } from './Modal';
 import { NewModelDialog } from './NewModel';
@@ -69,7 +70,7 @@ export const FORMAT_LABEL: Record<Format, string> = {
 
 export const TITLE = '내보내기·가져오기';
 
-const XLSX =
+export const XLSX =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /** Gives `content` to the browser as a file to save. */
@@ -90,6 +91,7 @@ export function DdlDialog() {
   if (mode === null) return null;
   if (mode === 'new') return <NewModelDialog />;
   if (mode === 'merge' && loaded) return <MergeDialog />;
+  if (mode === 'dictionary' && loaded) return <DictionaryDialog />;
   return mode === 'export' && loaded ? <ExportDialog /> : <ImportDialog />;
 }
 
@@ -98,7 +100,9 @@ export function Mode({ locked = false }: { locked?: boolean }) {
   const mode = useApp((state) => state.ddl);
   const loaded = useApp((state) => state.loaded !== null);
   const setDdl = useApp((state) => state.setDdl);
-  if (!loaded || mode === null || mode === 'new') return null;
+  if (!loaded || mode === null || mode === 'new' || mode === 'dictionary') {
+    return null;
+  }
   return (
     <Segment<'export' | 'import' | 'merge'>
       label="할 일"
@@ -328,6 +332,13 @@ function ExportDialog() {
   );
 }
 
+/** The day here, as `2026-12-26`. */
+export function today(): string {
+  const now = new Date();
+  const two = (part: number) => String(part).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
 /** Copying the text of a dialog's text area, and what came of it. */
 export function useCopy() {
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
@@ -468,11 +479,9 @@ function ExcelExport({
   };
   const save = () => {
     if (reading) return;
-    const now = new Date();
-    const two = (part: number) => String(part).padStart(2, '0');
     const { bytes, problems, counts } = exportDocs(model, {
       dialect,
-      date: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`,
+      date: today(),
       ...(template === null ? {} : { template: template.bytes }),
     });
     setProblems(

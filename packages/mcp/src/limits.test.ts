@@ -22,7 +22,7 @@ async function search(): Promise<number> {
       commands: [{ type: 'entity.create', name: 'x', note: hugeText(n) }],
     }).ok;
   let low = 0;
-  let high = 1_000_001;
+  let high = 4_000_001;
   while (high - low > 1) {
     const middle = Math.floor((low + high) / 2);
     if (takes(middle)) low = middle;
@@ -47,8 +47,8 @@ describe('AC-19 한도', () => {
     open = [];
   });
 
-  test('the longest note the core takes before the id is written in is 999,957', async () => {
-    expect(await longestNote()).toBe(999_957);
+  test('the longest note the core takes before the id is written in is 3,999,957', async () => {
+    expect(await longestNote()).toBe(3_999_957);
   });
 
   test('create_entity with that note: invalid-command once its id is written in, and no changeset file', async () => {
@@ -60,7 +60,7 @@ describe('AC-19 한도', () => {
     expect(result.structuredContent).toEqual({
       error: {
         code: 'invalid-command',
-        message: 'command has more than 1000000 characters of text',
+        message: 'command has more than 4000000 characters of text',
       },
     });
     expect(c.fs.counts.writeText).toBe(0);
@@ -82,7 +82,7 @@ describe('AC-19 한도', () => {
       {
         type: 'entity.create',
         name: 'x',
-        note: hugeText(999_947),
+        note: hugeText(3_999_947),
         id: 'x',
       },
     ]);
@@ -93,8 +93,8 @@ describe('AC-19 한도', () => {
     });
   });
 
-  test('a changeset of 1,000 commands and one more: invalid-command, the file as it was', async () => {
-    const commands = Array.from({ length: 1000 }, (_, i) => ({
+  test('a changeset of 20,000 commands and one more: invalid-command, the file as it was', async () => {
+    const commands = Array.from({ length: 20_000 }, (_, i) => ({
       type: 'entity.update',
       id: 'tag',
       set: { name: `태그${i}` },
@@ -110,7 +110,7 @@ describe('AC-19 한도', () => {
     expect(result.structuredContent).toEqual({
       error: {
         code: 'invalid-command',
-        message: '/commands must NOT have more than 1000 items',
+        message: '/commands must NOT have more than 20000 items',
       },
     });
     expect(await c.fs.readText(changesetFile(D_ID))).toBe(text);

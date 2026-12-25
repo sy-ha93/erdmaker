@@ -44,7 +44,7 @@ const ENTITIES: Readonly<Record<string, string>> = {
   apos: "'",
 };
 
-const decode = (text: string): string =>
+export const decode = (text: string): string =>
   text.replace(
     /&(?:#x([0-9a-fA-F]+)|#(\d+)|(\w+));/g,
     (all, hex, dec, name) => {
@@ -79,9 +79,9 @@ function cellText(text: string): string {
   );
 }
 
-const ATTRIBUTES = `(?:[^>"']|"[^"]*"|'[^']*')*?`;
+export const ATTRIBUTES = `(?:[^>"']|"[^"]*"|'[^']*')*?`;
 
-const attribute = (tag: string, name: string): string | undefined => {
+export const attribute = (tag: string, name: string): string | undefined => {
   const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(
     tag,
   );
@@ -97,7 +97,7 @@ const without = (attributes: string, ...names: string[]): string =>
   );
 
 /** The text of a string item: its runs joined, the reading aids left out. */
-function itemText(xml: string): string {
+export function itemText(xml: string): string {
   let text = '';
   const plain = xml.replace(/<rPh\b[^]*?<\/rPh>/g, '');
   for (const [, inside] of plain.matchAll(/<t(?:\s[^>]*)?>([^]*?)<\/t>/g)) {
@@ -304,7 +304,7 @@ function movedFormula(
 const directory = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 
 /** The parts `path` points at: id, type and path in the package. */
-function relationsOf(
+export function relationsOf(
   read: (path: string) => string | undefined,
   path: string,
 ): { id: string; type: string; target: string }[] {
@@ -328,11 +328,11 @@ function relationsOf(
   });
 }
 
-const SHEET_DATA = new RegExp(
+export const SHEET_DATA = new RegExp(
   `^([^]*?)<sheetData(?:\\s${ATTRIBUTES})?(?:/>|>([^]*?)</sheetData>)([^]*)$`,
 );
-const ROWS = new RegExp(`<row\\b(${ATTRIBUTES})(?:/>|>([^]*?)</row>)`, 'g');
-const CELLS = new RegExp(`<c\\b(${ATTRIBUTES})(?:/>|>([^]*?)</c>)`, 'g');
+export const ROWS = new RegExp(`<row\\b(${ATTRIBUTES})(?:/>|>([^]*?)</row>)`, 'g');
+export const CELLS = new RegExp(`<c\\b(${ATTRIBUTES})(?:/>|>([^]*?)</c>)`, 'g');
 const FORMULA = new RegExp(`<f\\b(${ATTRIBUTES})(?:/>|>([^]*?)</f>)`);
 
 /** `A` for 1. */
@@ -344,7 +344,7 @@ export function columnName(number: number): string {
   return name;
 }
 
-function columnNumber(name: string): number {
+export function columnNumber(name: string): number {
   let number = 0;
   for (const letter of name) number = number * 26 + letter.charCodeAt(0) - 64;
   return number;
@@ -655,6 +655,45 @@ export function pack(parts: Readonly<Record<string, Uint8Array>>): Uint8Array {
   return zipSync(parts, { level: 6, mtime: WRITTEN });
 }
 
+/** The parts of an `.xlsx` file, and its workbook. */
+export function unpack(file: Uint8Array):
+  | {
+      ok: true;
+      parts: Record<string, Uint8Array>;
+      read: (path: string) => string | undefined;
+      workbookPath: string;
+      workbook: string;
+      relations: ReturnType<typeof relationsOf>;
+    }
+  | { ok: false; problem: 'not-xlsx' | 'too-large' } {
+  let parts: Record<string, Uint8Array>;
+  let unpacked = 0;
+  try {
+    parts = unzipSync(file, {
+      filter: ({ originalSize }) => {
+        unpacked += originalSize;
+        return unpacked <= UNPACKED_LIMIT;
+      },
+    });
+  } catch {
+    return { ok: false, problem: 'not-xlsx' };
+  }
+  if (unpacked > UNPACKED_LIMIT) return { ok: false, problem: 'too-large' };
+  const read = (path: string) => {
+    const part = Object.hasOwn(parts, path) ? parts[path] : undefined;
+    return part === undefined ? undefined : strFromU8(part);
+  };
+  const workbookPath =
+    relationsOf(read, '').find(({ type }) => type === 'officeDocument')
+      ?.target ?? 'xl/workbook.xml';
+  const workbook = read(workbookPath);
+  if (workbook === undefined || !workbook.includes('<sheets')) {
+    return { ok: false, problem: 'not-xlsx' };
+  }
+  const relations = relationsOf(read, workbookPath);
+  return { ok: true, parts, read, workbookPath, workbook, relations };
+}
+
 /**
  * The workbook `template` with its `{{…}}` filled (F15). A row naming items
  * of a list stands once for each; neighbouring rows of one list repeat
@@ -665,31 +704,16 @@ export function fillTemplate(
   data: TemplateData,
 ): { bytes?: Uint8Array; problems: TemplateProblem[] } {
   const refused = (message: string) => ({ problems: [{ message }] });
-  let parts: Record<string, Uint8Array>;
-  let unpacked = 0;
-  try {
-    parts = unzipSync(template, {
-      filter: ({ originalSize }) => {
-        unpacked += originalSize;
-        return unpacked <= UNPACKED_LIMIT;
-      },
-    });
-  } catch {
-    return refused('the template is not an .xlsx file');
+  const opened = unpack(template);
+  if (!opened.ok) {
+    return refused(
+      opened.problem === 'too-large'
+        ? 'the template is too large'
+        : 'the template is not an .xlsx file',
+    );
   }
-  if (unpacked > UNPACKED_LIMIT) return refused('the template is too large');
-  const read = (path: string) => {
-    const part = Object.hasOwn(parts, path) ? parts[path] : undefined;
-    return part === undefined ? undefined : strFromU8(part);
-  };
-  const workbookPath =
-    relationsOf(read, '').find(({ type }) => type === 'officeDocument')
-      ?.target ?? 'xl/workbook.xml';
-  let workbook = read(workbookPath);
-  if (workbook === undefined || !workbook.includes('<sheets')) {
-    return refused('the template is not an .xlsx file');
-  }
-  const relations = relationsOf(read, workbookPath);
+  const { parts, read, workbookPath, relations } = opened;
+  let { workbook } = opened;
   const strings = relations.find(({ type }) => type === 'sharedStrings');
   const items = strings === undefined ? '' : (read(strings.target) ?? '');
   const filler = new Template(
