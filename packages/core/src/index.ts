@@ -51,6 +51,12 @@ export {
   exportDocs,
 } from './docs/export.js';
 export { docsTemplate } from './docs/template.js';
+export {
+  readWorkbook,
+  type WorkbookRead,
+  type WorkbookRow,
+  type WorkbookSheet,
+} from './docs/workbook.js';
 export { exportMermaid, type MermaidOptions } from './mermaid/export.js';
 export { listReservedFiles } from './command/paths.js';
 export { commandSchemas } from './command/schemas.js';

@@ -18,6 +18,7 @@ export function DictionaryList() {
   const model = useApp((state) => state.loaded?.model);
   const { kind, item } = useApp((state) => state.dictionary);
   const open = useApp((state) => state.openDictionary);
+  const setDdl = useApp((state) => state.setDdl);
   const editable = useApp(canEdit);
   const [query, setQuery] = useState('');
   const rows = useMemo(
@@ -66,6 +67,14 @@ export function DictionaryList() {
           추가
         </button>
       </div>
+      <button
+        type="button"
+        className="button small"
+        data-testid="dictionary-import"
+        onClick={() => setDdl('dictionary')}
+      >
+        엑셀·CSV로 주고받기
+      </button>
       {rows.length === 0 && (
         <p className="search-empty" data-testid="dictionary-empty">
           {query.trim() === '' ? `${label} 없음` : '찾은 것이 없습니다'}

@@ -212,7 +212,7 @@ function sheetXml({ name, about, columns }: SheetPlan, first: boolean): string {
 }
 
 /** The parts of the built-in template. */
-function parts(): Record<string, string> {
+function parts(sheets: readonly SheetPlan[]): Record<string, string> {
   const relation = (id: number | string, type: string, target: string) =>
     `<Relationship Id="rId${id}" Type="${DOCUMENT}/${type}" Target="${target}"/>`;
   const relations = (inside: string) =>
@@ -220,7 +220,7 @@ function parts(): Record<string, string> {
   const TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   const override = (path: string, type: string) =>
     `<Override PartName="/xl/${path}" ContentType="${TYPE}.${type}+xml"/>`;
-  const names = SHEETS.map(({ name, columns }, k) => {
+  const names = sheets.map(({ name, columns }, k) => {
     const last = columnName(columns.length);
     return (
       `<definedName name="_xlnm._FilterDatabase" localSheetId="${k}" hidden="1">'${name}'!$A$${HEAD}:$${last}$${HEAD + 1}</definedName>` +
@@ -234,35 +234,47 @@ function parts(): Record<string, string> {
       `<Default Extension="xml" ContentType="application/xml"/>` +
       override('workbook.xml', 'sheet.main') +
       override('styles.xml', 'styles') +
-      SHEETS.map((_, k) =>
+      sheets.map((_, k) =>
         override(`worksheets/sheet${k + 1}.xml`, 'worksheet'),
       ).join('') +
       `</Types>`,
     '_rels/.rels': relations(relation(1, 'officeDocument', 'xl/workbook.xml')),
     'xl/workbook.xml':
       `${XML}<workbook xmlns="${MAIN}" xmlns:r="${DOCUMENT}"><bookViews><workbookView/></bookViews><sheets>` +
-      SHEETS.map(
+      sheets.map(
         ({ name }, k) =>
           `<sheet name="${name}" sheetId="${k + 1}" r:id="rId${k + 1}"/>`,
       ).join('') +
       `</sheets><definedNames>${names}</definedNames></workbook>`,
     'xl/_rels/workbook.xml.rels': relations(
-      SHEETS.map((_, k) =>
+      sheets.map((_, k) =>
         relation(k + 1, 'worksheet', `worksheets/sheet${k + 1}.xml`),
-      ).join('') + relation(SHEETS.length + 1, 'styles', 'styles.xml'),
+      ).join('') + relation(sheets.length + 1, 'styles', 'styles.xml'),
     ),
     'xl/styles.xml': STYLES,
   };
-  SHEETS.forEach((sheet, k) => {
+  sheets.forEach((sheet, k) => {
     out[`xl/worksheets/sheet${k + 1}.xml`] = sheetXml(sheet, k === 0);
   });
   return out;
 }
 
-/** The built-in template as an `.xlsx` file, to change and give to `exportDocs`. */
-export const docsTemplate = (): Uint8Array =>
+/** The sheets of the dictionary: what an import reads back. */
+const DICTIONARY = new Set(['용어사전', '단어', '도메인']);
+
+/**
+ * The built-in template as an `.xlsx` file, to change and give to
+ * `exportDocs`: every sheet, or those of the dictionary alone.
+ */
+export const docsTemplate = (sheets: 'all' | 'dictionary' = 'all'): Uint8Array =>
   pack(
     Object.fromEntries(
-      Object.entries(parts()).map(([path, xml]) => [path, strToU8(xml)]),
+      Object.entries(
+        parts(
+          sheets === 'all'
+            ? SHEETS
+            : SHEETS.filter(({ name }) => DICTIONARY.has(name)),
+        ),
+      ).map(([path, xml]) => [path, strToU8(xml)]),
     ),
   );
