@@ -127,11 +127,6 @@ test.describe('F10 속성 표의 칸 (FR-13·20, AC-08)', () => {
     await whenIdle(page);
     expect(await logSince(page, mark + 1)).toEqual([
       done(mark + 2, {
-        type: 'layout.update',
-        subjectArea: 'sales',
-        set: { display: { names: 'physical' } },
-      }),
-      done(mark + 3, {
         type: 'attribute.update',
         entity: 'order',
         id: 'ord_dtm',
@@ -142,7 +137,7 @@ test.describe('F10 속성 표의 칸 (FR-13·20, AC-08)', () => {
     expect(fileChanges(named, after)).toEqual({
       added: [],
       removed: [],
-      changed: ['entities/order.yaml', 'layouts/sales.json'],
+      changed: ['entities/order.yaml'],
     });
     expect((await attributeIn(after, 'order', 'ord_dtm'))?.physical).toEqual({
       name: 'ORDER_DTM',

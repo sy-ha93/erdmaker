@@ -109,7 +109,7 @@ interface RememberedState {
 }
 ```
 
-`display[tab].names`는 사용자의 전환과 드러내기(FR-14의 2번)가 똑같이 바꾼다. **F10부터 `display`는 쓰지도 읽지도 않는다**(읽어도 무시한다. 버전 1 그대로이고 그 키는 없어도 맞는 모양이다). 탭의 표시 설정은 배치 파일의 `display`와 이 창의 덮어쓰기로 정한다([F10 스펙](./canvas-edit-entity.md) FR-12). `version`이 다르거나 모양이 틀리면 버리고 처음부터다. IndexedDB를 못 쓰면(거부) 기억 없이 돈다(오류를 띄우지 않는다).
+`display[tab].names`는 사용자의 전환과 드러내기(FR-14의 2번)가 똑같이 바꾼다. 2026-12-26부터 다시 쓰고 읽는다([보기 설정](./view-settings.md)). 그 전에는 F10부터 `display`를 쓰지도 읽지도 않았다(읽어도 무시한다. 버전 1 그대로이고 그 키는 없어도 맞는 모양이다). 탭의 표시 설정은 배치 파일의 `display`와 이 창의 덮어쓰기로 정한다([F10 스펙](./canvas-edit-entity.md) FR-12). `version`이 다르거나 모양이 틀리면 버리고 처음부터다. IndexedDB를 못 쓰면(거부) 기억 없이 돈다(오류를 띄우지 않는다).
 
 ## D. `data-testid` (FR-10~16, AC-25)
 

@@ -912,10 +912,6 @@ describe('속성 표의 칸 (F10 FR-13, AC-08·09·22·23)', () => {
   test('the physical name cell: blank opens blank under the ID, Enter runs nothing; a name sets physical.name', async () => {
     const h = await withOrder();
     change(() => h.store.getState().setNames('physical'));
-    // The names setting itself is a layout command (F10 FR-12).
-    expect(executes(h).map((entry) => entry.command)).toMatchObject([
-      { type: 'layout.update' },
-    ]);
     fireEvent.keyDown(screen.getByTestId('attr-row-total_amt-name'), {
       key: 'Enter',
     });
@@ -928,7 +924,7 @@ describe('속성 표의 칸 (F10 FR-13, AC-08·09·22·23)', () => {
       fireEvent.keyDown(input, { key: 'Enter' });
       await Promise.resolve();
     });
-    expect(executes(h)).toHaveLength(1);
+    expect(executes(h)).toHaveLength(0);
     await enterIn(h, 'attr-row-total_amt-name', 'TOTAL_AMT');
     expect(attributeNow(h, 'order', 'total_amt').physical?.name).toBe(
       'TOTAL_AMT',
@@ -1975,11 +1971,7 @@ describe('단계 3 리뷰 1회차 (F10 FR-09·10·13·14·16, 결정 9)', () => 
     expect(attributeNow(h, 'order', 'ord_dtm').physical?.name).toBe(
       physicalBefore,
     );
-    expect(
-      executes(h).filter(
-        (entry) => (entry.command as Command).type !== 'layout.update',
-      ),
-    ).toHaveLength(0);
+    expect(executes(h)).toHaveLength(0);
     expect(screen.getByTestId('attr-row-ord_dtm-name-error').textContent).toBe(
       '논리명은 비울 수 없습니다',
     );
@@ -2474,11 +2466,7 @@ describe('단계 3 리뷰 3회차 (F10 FR-04, 결정 9)', () => {
       await Promise.resolve();
     });
     await act(() => h.settle());
-    expect(
-      executes(h).filter(
-        (entry) => (entry.command as Command).type !== 'layout.update',
-      ),
-    ).toHaveLength(1);
+    expect(executes(h)).toHaveLength(1);
     expect(attributeNow(h, 'order', 'ord_dtm').domain).toBe('code');
   });
 
@@ -2496,11 +2484,7 @@ describe('단계 3 리뷰 3회차 (F10 FR-04, 결정 9)', () => {
       attributeNow(h, 'order', 'ord_dtm').physical!.name,
     );
     fireEvent.keyDown(input, { key: 'Escape' });
-    expect(
-      executes(h).filter(
-        (e) => (e.command as Command).type !== 'layout.update',
-      ),
-    ).toHaveLength(0);
+    expect(executes(h)).toHaveLength(0);
   });
 });
 
@@ -2522,10 +2506,7 @@ describe('단계 3 리뷰 4회차 (F10 FR-04, 결정 9)', () => {
   });
   const nameCell = () =>
     screen.getByTestId('attr-row-ord_dtm-name') as HTMLInputElement;
-  const noLayout = (h: Harness) =>
-    executes(h).filter(
-      (entry) => (entry.command as Command).type !== 'layout.update',
-    );
+  const noLayout = (h: Harness) => executes(h);
   const toast = (h: Harness) => h.store.getState().toast?.message ?? null;
 
   test('FR-04: a draft the model comes to equal is no draft; the next change shows in the input and a blur gives no command', async () => {

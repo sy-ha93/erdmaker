@@ -706,9 +706,10 @@ describe('마지막 Codex 리뷰', () => {
       names: 'logical',
       level: 'attribute',
     });
-    // Saved into the layout of the area constructor (F10 FR-12), read back below.
     h.store.getState().setLevel('key');
-    expect(h.store.getState().display).toEqual({});
+    expect(h.store.getState().display).toEqual({
+      constructor: { level: 'key' },
+    });
     h.store.getState().openTab('a');
     h.store.getState().revealEntity('constructor');
     expect(h.store.getState()).toMatchObject({
@@ -717,7 +718,7 @@ describe('마지막 Codex 리뷰', () => {
       selection: { entity: 'constructor' },
     });
     await h.settle();
-    // The memory was written and reads back the same tabs; the level is the layout's.
+    // The memory was written and reads back the same tabs and level.
     await h.openPicked(root);
     expect(h.store.getState()).toMatchObject({
       tabs: ['a', 'constructor'],

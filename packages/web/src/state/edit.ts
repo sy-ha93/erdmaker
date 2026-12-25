@@ -154,11 +154,6 @@ export interface Editing {
     command: unknown,
     origin: EditOrigin,
   ): Promise<EditResult>;
-  /**
-   * Runs a screen's command at once when it can be taken without asking
-   * (granted, editable); `null` otherwise, and nothing is asked (F10 FR-12).
-   */
-  runGranted(command: unknown): EditResult | null;
   retry(): Promise<void>;
   /**
    * "버리고 옮기기" (FR-06): the edits not written are dropped now, before
@@ -575,11 +570,6 @@ export function createEditing(deps: EditingDeps): Editing {
         if (editor !== ed || !editable()) return notEditable();
         return apply(kind, command, origin);
       });
-    },
-
-    runGranted(command) {
-      if (!editable() || permission !== 'granted') return null;
-      return apply('execute', command, 'ui');
     },
 
     retry() {

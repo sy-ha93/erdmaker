@@ -111,17 +111,11 @@ describe('상단 바', () => {
     ).toBe(false);
     fireEvent.click(screen.getByTestId('names-physical'));
     fireEvent.click(screen.getByTestId('level-key'));
-    // Writable: saved into catalog's layout, not kept as this window's (F10 FR-12).
     await h.settle();
-    expect(h.store.getState().display).toEqual({});
-    expect(
-      h.store
-        .getState()
-        .loaded?.model.layouts.find(
-          (layout) => layout.data.subjectArea === 'catalog',
-        )?.data.display,
-    ).toEqual({ names: 'physical', level: 'key' });
-    expect(h.store.getState().edit.save).toBe('saved');
+    expect(h.store.getState().display).toEqual({
+      catalog: { names: 'physical', level: 'key' },
+    });
+    expect(h.controller.commands().map((line) => line.kind)).toEqual(['reset']);
     expect(checked('names-physical')).toBe('true');
     expect(checked('level-key')).toBe('true');
   });

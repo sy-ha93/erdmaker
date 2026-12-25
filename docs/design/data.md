@@ -156,10 +156,10 @@ IndexedDB `erdmaker`, 저장소 `kv`. 키 셋이다.
 | 키 | 값 | 비고 |
 | --- | --- | --- |
 | `folder` | 고른 폴더의 핸들이나 OPFS 폴더 이름 | "다시 열기"에 쓴다. 경로는 브라우저가 알려 주지 않는다 |
-| `state` | `version`, `lastModel`, `rightPanelWidth`, `rightPanelOpen`(닫았을 때만), 모델마다의 이름·열린 탭·고른 탭·스키마 필터 | 모양이 틀리면 통째로 버린다 |
+| `state` | `version`, `lastModel`, `rightPanelWidth`, `rightPanelOpen`(닫았을 때만), 모델마다의 이름·열린 탭·고른 탭·스키마 필터·탭의 보기(`display`) | 모양이 틀리면 통째로 버린다 |
 | `chat` | 제공자, 모델, 주소, `keepKeys`, 키 | 키는 저장을 켰을 때만 |
 
-기억하지 않는 것: 확대 비율, 스크롤, 고른 것, 대화 내용. 표시 설정(논리명·물리명, 표시 수준)은 배치 파일에 있다.
+기억하지 않는 것: 확대 비율, 스크롤, 고른 것, 대화 내용. 보기(논리명·물리명, 표시 수준)의 기본값은 배치 파일에 있고, 바꾼 것은 `display`에 있다([스펙](../specs/view-settings.md)).
 
 ## 8. 메모리의 구조
 

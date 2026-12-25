@@ -1356,26 +1356,42 @@ describe('AC-15 표시 설정 (FR-12)', () => {
     }
   });
 
-  test('prompt: the segments change this window only; no command, no request, no memory', async () => {
-    const h = setUp();
-    const { root, disk } = await openShop(h, example(), undefined, 'prompt');
-    const before = await disk.readText('layouts/catalog.json');
-    app(h).setNames('physical');
-    app(h).setLevel('key');
-    expect(shown(h)).toEqual({ names: 'physical', level: 'key' });
-    expect(app(h).display).toEqual({
-      catalog: { names: 'physical', level: 'key' },
-    });
-    await h.settle();
-    expect(executes(h)).toEqual([]);
-    expect(h.writeRequests).toEqual([]);
-    expect(await disk.readText('layouts/catalog.json')).toBe(before);
-    const memory = (await h.kv.get(STATE_KEY)) as RememberedState;
-    expect(memory.models['']).not.toHaveProperty('display');
-    expect(root.name).toBe('shop');
+  test('the segments change this browser only, with write permission or without: no command, no request, remembered', async () => {
+    for (const permission of ['prompt', 'granted'] as const) {
+      const h = setUp();
+      const { disk } = await openShop(h, example(), undefined, permission);
+      const before = await disk.readText('layouts/catalog.json');
+      app(h).setNames('physical');
+      app(h).setLevel('key');
+      expect(shown(h)).toEqual({ names: 'physical', level: 'key' });
+      const display = { catalog: { names: 'physical', level: 'key' } };
+      expect(app(h).display).toEqual(display);
+      await h.settle();
+      expect(executes(h)).toEqual([]);
+      expect(app(h).edit.canUndo).toBe(false);
+      expect(h.writeRequests).toEqual([]);
+      expect(await disk.readText('layouts/catalog.json')).toBe(before);
+      const memory = (await h.kv.get(STATE_KEY)) as RememberedState;
+      expect(memory.models['']!.display).toEqual(display);
+      // The layout's own value again leaves nothing to remember.
+      app(h).setNames('logical');
+      app(h).setLevel('attribute');
+      expect(app(h).display).toEqual({});
+    }
   });
 
-  test('an old memory with display is read and its display ignored', async () => {
+  test('a closed tab opens again as it was shown', async () => {
+    const h = setUp();
+    await openShop(h);
+    app(h).openTab('sales');
+    app(h).setLevel('key');
+    app(h).closeTab('sales');
+    expect(shown(h)).toEqual({ names: 'logical', level: 'attribute' });
+    app(h).openTab('sales');
+    expect(shown(h)).toEqual({ names: 'logical', level: 'key' });
+  });
+
+  test('what is remembered is shown over the layout', async () => {
     const root = fakeHandle('shop');
     const kv = createMemoryKeyValueStore({
       [FOLDER_KEY]: { kind: 'picked', name: 'shop', handle: root },
@@ -1397,9 +1413,9 @@ describe('AC-15 표시 설정 (FR-12)', () => {
     expect(app(h)).toMatchObject({
       tabs: ['catalog', 'sales'],
       activeTab: 'sales',
-      names: 'logical',
-      level: 'attribute',
-      display: {},
+      names: 'physical',
+      level: 'key',
+      display: { sales: { names: 'physical', level: 'key' } },
     });
   });
 
@@ -1413,10 +1429,11 @@ describe('AC-15 표시 설정 (FR-12)', () => {
     expect(app(h)).toMatchObject({ names: 'logical', display: {} });
   });
 
-  test('granted: names on a tab whose layout has no display: one layout.update, written to its layout', async () => {
+  test('saveDisplay: one layout.update of what differs, and the browser keeps nothing of its own', async () => {
     const h = setUp();
     const { disk } = await openShop(h);
     app(h).setNames('physical');
+    await app(h).saveDisplay();
     expect(executes(h)).toEqual([
       expect.objectContaining({
         origin: 'ui',
@@ -1435,64 +1452,40 @@ describe('AC-15 표시 설정 (FR-12)', () => {
     expect(
       JSON.parse(await disk.readText('layouts/catalog.json')).display,
     ).toEqual({ names: 'physical' });
-    // The same value again does nothing.
-    app(h).setNames('physical');
-    expect(executes(h)).toHaveLength(1);
+    await app(h).undo();
+    expect(app(h).names).toBe('logical');
   });
 
-  test('granted: the level on party makes layouts/party.json with no nodes', async () => {
+  test('saveDisplay on party makes layouts/party.json with no nodes; the whole model has no subjectArea', async () => {
     const h = setUp();
     const { disk } = await openShop(h);
     app(h).openTab('party');
     app(h).setLevel('key');
-    await h.settle();
-    expect(JSON.parse(await disk.readText('layouts/party.json'))).toMatchObject(
-      {
-        subjectArea: 'party',
-        display: { level: 'key' },
-        nodes: {},
-      },
-    );
-    expect(app(h).level).toBe('key');
-  });
-
-  test("granted: the whole model's tab has no subjectArea in its command", async () => {
-    const h = setUp();
-    const { disk } = await openShop(h);
+    await app(h).saveDisplay();
     app(h).openTab('*');
     app(h).setNames('physical');
-    expect(executes(h).at(-1)).toMatchObject({
-      command: {
-        type: 'layout.update',
-        set: { display: { names: 'physical' } },
-      },
-    });
+    await app(h).saveDisplay();
+    await h.settle();
+    expect(JSON.parse(await disk.readText('layouts/party.json'))).toMatchObject(
+      { subjectArea: 'party', display: { level: 'key' }, nodes: {} },
+    );
     expect(
       (executes(h).at(-1) as { command: object }).command,
     ).not.toHaveProperty('subjectArea');
-    await h.settle();
     expect(
       JSON.parse(await disk.readText('layouts/_model.json')).display,
     ).toEqual({ names: 'physical' });
   });
 
-  test("a reveal turns the names by override only; the level saved keeps the reveal's names", async () => {
+  test('a reveal turns the names in this browser only', async () => {
     const h = setUp();
     const { disk } = await openShop(h);
     const before = await disk.readText('layouts/catalog.json');
     app(h).revealEntity('product_tag');
-    expect(app(h).names).toBe('physical');
     expect(app(h).display).toEqual({ catalog: { names: 'physical' } });
     await h.settle();
     expect(executes(h)).toEqual([]);
     expect(await disk.readText('layouts/catalog.json')).toBe(before);
-    app(h).setLevel('key');
-    expect(shown(h)).toEqual({ names: 'physical', level: 'key' });
-    expect(app(h).display).toEqual({ catalog: { names: 'physical' } });
-    await h.settle();
-    expect(
-      JSON.parse(await disk.readText('layouts/catalog.json')).display,
-    ).toEqual({ level: 'key' });
   });
 
   test('not editable (folder lost): the override only, even with write permission', async () => {
@@ -1503,15 +1496,6 @@ describe('AC-15 표시 설정 (FR-12)', () => {
     app(h).setNames('physical');
     expect(app(h).names).toBe('physical');
     expect(executes(h)).toEqual([]);
-  });
-
-  test("undo of a display edit brings the layout's value back", async () => {
-    const h = setUp();
-    await openShop(h);
-    app(h).setNames('physical');
-    await h.settle();
-    await app(h).undo();
-    expect(app(h).names).toBe('logical');
   });
 });
 
