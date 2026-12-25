@@ -239,7 +239,7 @@ describe('실제 DB: PostgreSQL 예제', () => {
 
   test('comments every table and column with its logical name', async () => {
     const comments = await commentsOf('public');
-    expect(comments).toEqual(modelComments(model));
+    expect(comments).toEqual(modelComments(model, null));
     expect(Object.keys(comments)).toHaveLength(45);
   });
 
@@ -320,7 +320,7 @@ describe('실제 DB: PostgreSQL 표 모델', () => {
 
   test('keeps every comment to the character', async () => {
     const comments = await commentsOf('public');
-    expect(comments).toEqual(modelComments(model));
+    expect(comments).toEqual(modelComments(model, null));
     expect(comments.texts).toBe(entityOf(model, 'texts').name);
     expect(comments.texts).toContain('\r\n');
   });
