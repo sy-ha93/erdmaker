@@ -102,9 +102,10 @@ function only(model: ReadonlyModel, name: string): Candidate | undefined {
 
 /**
  * A new logical name's command with what the dictionary says of that name:
- * the term, the physical name and the domain. Only what is empty, or what the
- * dictionary gave the old name, is filled: a column's name or type someone
- * wrote is not changed unasked (the check tells of it, with a button).
+ * the term, the physical name and the domain. A physical name is filled only
+ * where there is none: the column may be in a live database. A domain is, too,
+ * where the dictionary gave the old name's; a type someone wrote stays. The
+ * check tells of what then differs, with a button.
  * Several candidates fill nothing: the user picks one.
  */
 export function withNaming(
@@ -124,12 +125,8 @@ export function withNaming(
     name: attribute.name,
     ...(attribute.term === undefined ? {} : { term: attribute.term }),
   }).candidates;
-  const physical = attribute.physical?.name;
   const fillsPhysical =
-    to.physical !== undefined &&
-    to.physical !== physical &&
-    (physical === undefined ||
-      before.some((candidate) => candidate.physicalName === physical));
+    to.physical !== undefined && attribute.physical?.name === undefined;
   const fillsDomain =
     to.domain !== undefined &&
     to.domain !== attribute.domain &&

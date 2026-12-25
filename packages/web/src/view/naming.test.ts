@@ -68,7 +68,7 @@ describe('이름을 적으면 사전이 채운다 (F13)', () => {
     });
   });
 
-  test("a column's own name and type stay; the dictionary's of the old name go", async () => {
+  test("a physical name and a type stay; the dictionary's domain of the old name goes", async () => {
     const own = bare({
       physical: { name: 'C_NO' },
       type: { base: 'string', length: 10 },
@@ -86,7 +86,6 @@ describe('이름을 적으면 사전이 채운다 (F13)', () => {
     expect(set(await rename(given, '고객명'))).toEqual({
       name: '고객명',
       term: 'cust_nm',
-      physical: { name: 'CUST_NM' },
       domain: 'name',
     });
   });
