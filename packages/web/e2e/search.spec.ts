@@ -56,14 +56,14 @@ async function searchFor(page: Page, text: string): Promise<void> {
   await whenIdle(page);
 }
 
-/** The copy with a logical-only entity, catalog turned to physical names. */
+/** The copy with a logical-only entity, catalog turned to physical names in its file. */
 async function physicalCopy(page: Page): Promise<void> {
   await page.goto('/');
   await openLogicalCopy(page);
   await expect.poll(async () => (await idleState(page)).status).toBe('ready');
   await page.getByTestId('names-physical').click();
+  await page.getByTestId('save-display').click();
   await whenIdle(page);
-  // Saved into catalog's layout (F10 FR-12).
   expect(
     await layoutDisplayIn(page, LOGICAL_COPY, 'layouts/catalog.json'),
   ).toEqual({ names: 'physical' });
@@ -143,7 +143,7 @@ test.describe('AC-21·AC-28 검색과 목록', () => {
     );
   });
 
-  test('AC-28 (1): the list row of product_tag in logical names turns catalog physical in this window only (F10 FR-12)', async ({
+  test('AC-28 (1): the list row of product_tag in logical names turns catalog physical, in this browser only', async ({
     page,
   }) => {
     await openExample(page);
@@ -156,7 +156,7 @@ test.describe('AC-21·AC-28 검색과 목록', () => {
     );
     await reopen(page);
     expect((await idleState(page)).activeTab).toBe('catalog');
-    expect(await checkedNames(page)).toBe('logical');
+    expect(await checkedNames(page)).toBe('physical');
   });
 
   test('AC-28 (2): the search result of product_tag in logical names does the same', async ({
@@ -168,22 +168,22 @@ test.describe('AC-21·AC-28 검색과 목록', () => {
     await expectRevealed(page, 'product_tag', 'catalog', 'physical');
     await whenIdle(page);
     await reopen(page);
-    expect(await checkedNames(page)).toBe('logical');
+    expect(await checkedNames(page)).toBe('physical');
   });
 
-  test('AC-28 (3): in the copy, the list row of the logical-only entity turns a physical tab logical in this window only', async ({
+  test('AC-28 (3): in the copy, the list row of the logical-only entity turns a physical tab logical, in this browser only', async ({
     page,
   }) => {
     await physicalCopy(page);
     await page.getByTestId(`entity-row-${LOGICAL_ONLY}`).click();
     await expectRevealed(page, LOGICAL_ONLY, 'catalog', 'logical');
     await whenIdle(page);
-    // The turn was this window's; the layout still says physical.
+    // The file still says physical; this browser opens the tab as it was left.
     expect(
       await layoutDisplayIn(page, LOGICAL_COPY, 'layouts/catalog.json'),
     ).toEqual({ names: 'physical' });
     await reopen(page);
-    expect(await checkedNames(page)).toBe('physical');
+    expect(await checkedNames(page)).toBe('logical');
   });
 
   test('AC-28 (4): in the copy, its search result does the same', async ({
@@ -194,12 +194,12 @@ test.describe('AC-21·AC-28 검색과 목록', () => {
     await page.getByTestId(`search-result-entity-${LOGICAL_ONLY}`).click();
     await expectRevealed(page, LOGICAL_ONLY, 'catalog', 'logical');
     await whenIdle(page);
-    // The turn was this window's; the layout still says physical.
+    // The file still says physical; this browser opens the tab as it was left.
     expect(
       await layoutDisplayIn(page, LOGICAL_COPY, 'layouts/catalog.json'),
     ).toEqual({ names: 'physical' });
     await reopen(page);
-    expect(await checkedNames(page)).toBe('physical');
+    expect(await checkedNames(page)).toBe('logical');
   });
 
   test('AC-28 (5): order, of both scopes, keeps the names setting through the list and the search', async ({

@@ -202,7 +202,7 @@ describe('AC-15 주소: 부록 B의 표', () => {
     expect(h.store.getState().tabs).toEqual(['catalog']);
   });
 
-  test('AC-15: #/m/shop/area/catalog/table/product_tag turns catalog to physical names in this window only (F10 FR-12)', async () => {
+  test('AC-15: #/m/shop/area/catalog/table/product_tag turns catalog to physical names in this browser only', async () => {
     const h = await open('#/m/shop/area/catalog/table/product_tag');
     expect(view(h)).toMatchObject({
       activeTab: 'catalog',
@@ -214,7 +214,9 @@ describe('AC-15 주소: 부록 B의 표', () => {
       catalog: { names: 'physical' },
     });
     const memory = (await h.kv.get(STATE_KEY)) as RememberedState;
-    expect(memory.models.shop).not.toHaveProperty('display');
+    expect(memory.models.shop!.display).toEqual({
+      catalog: { names: 'physical' },
+    });
     expect(h.controller.commands().map((line) => line.kind)).toEqual(['reset']);
   });
 

@@ -32,7 +32,7 @@ import {
   type RevealOptions,
 } from './reveal';
 import { own, withOwn } from './own';
-import { layoutDisplay, tabDisplay } from './tabs';
+import { ALL_TAB, layoutDisplay, tabDisplay } from './tabs';
 
 /** Which screen the app is on (FR-08). */
 export type Status =
@@ -222,9 +222,10 @@ export interface AppState extends AppActions {
   tabs: string[];
   activeTab: string | null;
   /**
-   * This window's overrides of a tab's names and level, by tab (F10 FR-12):
-   * not remembered, gone when another model or folder opens. A tab shows
-   * its layout's `display` under its override (`tabDisplay`).
+   * What this browser shows of a tab's names and level, by tab: remembered
+   * for the model, never written to its files but by `saveDisplay`. A tab
+   * shows its layout's `display` under its override (`tabDisplay`).
+   * docs/specs/view-settings.md.
    */
   display: Record<string, TabDisplay>;
   selection: { entity: string; attribute?: string } | null;
@@ -319,6 +320,8 @@ export interface AppState extends AppActions {
   openDictionary(kind: DictionaryKind, item: DictionaryView['item']): void;
   setNames(names: Names): void;
   setLevel(level: Level): void;
+  /** Writes the open tab's names and level into its layout, the default everyone starts from. */
+  saveDisplay(): Promise<void>;
   setSchemaFilter(filter: string | null | undefined): void;
   select(selection: { entity: string; attribute?: string } | null): void;
   /** Chooses a relationship (its line, or its row in the list; F11). */
@@ -370,11 +373,6 @@ export interface AppStoreDeps {
   actions?: Partial<AppActions>;
   /** Told when the user closes a notice. */
   onNoticeClosed?: (kind: NoticeKind) => void;
-  /**
-   * Saves a tab's names or level into its layout (F10 FR-12): `true` when a
-   * command changed it. Not given, or `false`, keeps it in this window only.
-   */
-  saveDisplay?: (tab: string, change: TabDisplay) => boolean;
 }
 
 const nothing = () => Promise.resolve();
@@ -404,9 +402,8 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
   let reopening = false;
   return createStore<AppState>()((set, get) => {
     /**
-     * The segments (F10 FR-12): the value chosen again does nothing; one
-     * saved into the layout leaves the override of its axis only; else it
-     * is this window's override.
+     * The segments: the value chosen again does nothing; the layout's own
+     * value leaves no override of its axis, any other is this browser's.
      */
     const setDisplay = (
       change:
@@ -421,22 +418,23 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       if (tabDisplay(loaded?.model, activeTab, override)[axis] === value)
         return;
       let next: TabDisplay = { ...override, ...change };
-      if (
-        layoutDisplay(loaded?.model, activeTab)[axis] === value ||
-        deps.saveDisplay?.(activeTab, change) === true
-      ) {
-        // The layout says it now: the override of that axis goes.
+      if (layoutDisplay(loaded?.model, activeTab)[axis] === value) {
         next = { ...override };
         delete next[axis];
       }
+      putDisplay(activeTab, next);
+    };
+
+    /** Puts the override of the open tab `tab`, none when it is empty. */
+    const putDisplay = (tab: string, override: TabDisplay) => {
       const kept = { ...get().display };
-      delete kept[activeTab];
-      const shown = tabDisplay(get().loaded?.model, activeTab, next);
+      delete kept[tab];
+      const shown = tabDisplay(get().loaded?.model, tab, override);
       set({
         display:
-          Object.keys(next).length === 0
+          Object.keys(override).length === 0
             ? kept
-            : withOwn(kept, activeTab, next),
+            : withOwn(kept, tab, override),
         names: shown.names,
         level: shown.level,
       });
@@ -603,6 +601,33 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
         deps.onNoticeClosed?.(kind);
       },
 
+      async saveDisplay() {
+        const { activeTab: tab, names, level, loaded, execute } = get();
+        const model = loaded?.model;
+        if (tab === null || model === undefined) return;
+        const written = layoutDisplay(model, tab);
+        const result = await execute({
+          type: 'layout.update',
+          ...(tab === ALL_TAB ? {} : { subjectArea: tab }),
+          set: {
+            display: {
+              ...(names === written.names ? {} : { names }),
+              ...(level === written.level ? {} : { level }),
+            },
+          },
+        });
+        // Gone on to another tab or value while the permission was asked: that stays.
+        const now = get();
+        if (
+          result.ok &&
+          now.activeTab === tab &&
+          now.names === names &&
+          now.level === level
+        ) {
+          putDisplay(tab, {});
+        }
+      },
+
       openTab(tab) {
         const { tabs, display, loaded } = get();
         const shown = tabDisplay(loaded?.model, tab, own(display, tab));
@@ -616,13 +641,11 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       },
 
       closeTab(tab) {
-        const { tabs, activeTab, display } = get();
+        const { tabs, activeTab } = get();
         const at = tabs.indexOf(tab);
         if (at < 0 || tabs.length === 1) return;
         const rest = tabs.filter((item) => item !== tab);
-        const kept = { ...display };
-        delete kept[tab];
-        set({ tabs: rest, display: kept });
+        set({ tabs: rest });
         // The left neighbour, as when a reload drops the open tab (FR-07).
         if (activeTab === tab) get().openTab(rest[Math.max(0, at - 1)]);
       },

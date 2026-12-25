@@ -87,14 +87,7 @@ import {
   type AppStore,
   type ChangesetFile,
 } from './store';
-import {
-  ALL_TAB,
-  defaultTab,
-  isTab,
-  layoutDisplay,
-  modelLabel,
-  tabDisplay,
-} from './tabs';
+import { defaultTab, isTab, modelLabel, tabDisplay } from './tabs';
 import { createModelFolder, type CreateResult } from './create';
 import { formatAddress, parseAddress, type Address } from './url';
 import { modelAt } from './versions';
@@ -313,6 +306,16 @@ function isFilter(model: ReadonlyModel, filter: string | null): boolean {
   );
 }
 
+/** The overrides of the tabs the model still has, open or not. */
+function keptDisplay(
+  model: ReadonlyModel,
+  from: Readonly<Record<string, TabDisplay>> | undefined,
+): Record<string, TabDisplay> {
+  return Object.fromEntries(
+    Object.entries(from ?? {}).filter(([tab]) => isTab(model, tab)),
+  );
+}
+
 /** The tabs, display and filter of a model as remembered, less what is no longer there (FR-08). */
 function restoreView(
   model: ReadonlyModel,
@@ -329,13 +332,13 @@ function restoreView(
     entry?.activeTab !== undefined && tabs.includes(entry.activeTab)
       ? entry.activeTab
       : tabs[0];
-  // A remembered `display` of version 1 is read and left aside (F10 FR-12).
-  const shown = layoutDisplay(model, activeTab);
+  const display = keptDisplay(model, entry?.display);
+  const shown = tabDisplay(model, activeTab, own(display, activeTab));
   const filter = entry?.schemaFilter;
   return {
     tabs,
     activeTab,
-    display: {},
+    display,
     names: shown.names,
     level: shown.level,
     schemaFilter:
@@ -369,12 +372,7 @@ function keepView(
     activeTab = left ?? defaultTab(model);
     if (!tabs.includes(activeTab)) tabs.push(activeTab);
   }
-  // The overrides of the tabs still there; the rest comes from the layouts read now (F10 FR-12).
-  let display: Record<string, TabDisplay> = {};
-  for (const tab of tabs) {
-    const override = own(state.display, tab);
-    if (override !== undefined) display = withOwn(display, tab, override);
-  }
+  const display = keptDisplay(model, state.display);
   const schemaFilter =
     state.schemaFilter !== undefined && isFilter(model, state.schemaFilter)
       ? state.schemaFilter
@@ -505,15 +503,6 @@ export function createController(deps: ControllerDeps): Controller {
     // Taken when "다시 열기" is clicked (FR-06, 2.18); declared below, called later.
     askLeave: () => askLeave(),
     onNoticeClosed: (kind) => session?.closed.add(kind),
-    saveDisplay: (tab, change) => {
-      const command = {
-        type: 'layout.update',
-        ...(tab === ALL_TAB ? {} : { subjectArea: tab }),
-        set: { display: change },
-      };
-      // Only when it needs no asking (decision 18): else the window's override.
-      return editing.runGranted(command)?.ok === true;
-    },
     // Called with `void` from the screen: none of them rejects.
     actions: {
       openFolder: settled(() => openFolder()),
@@ -868,8 +857,10 @@ export function createController(deps: ControllerDeps): Controller {
     if (state.model !== null) {
       memory.lastModel = state.model;
       if (state.loaded !== null) {
-        // The display is the layouts' and this window's: not remembered (F10 FR-12).
         const entry: RememberedModel = { tabs: [...state.tabs] };
+        if (Object.keys(state.display).length > 0) {
+          entry.display = { ...state.display };
+        }
         const name = own(memory.models, state.model)?.name;
         if (name !== undefined) entry.name = name;
         if (state.activeTab !== null) entry.activeTab = state.activeTab;

@@ -101,11 +101,7 @@ describe('AC-11·AC-24 다시 읽기', () => {
     app.openTab('*');
     app.select({ entity: 'order', attribute: 'ord_no' });
     await h.settle();
-    // The names went into sales's layout (F10 FR-12): one edit, written.
-    expect(JSON.parse(await fs.readText('layouts/sales.json')).display).toEqual(
-      { level: 'attribute', names: 'physical' },
-    );
-    expect(h.store.getState().revision).toBe(1);
+    const { revision } = h.store.getState();
     const text = await fs.readText('entities/tag.yaml');
     await fs.writeText(
       'entities/tag.yaml',
@@ -113,11 +109,10 @@ describe('AC-11·AC-24 다시 읽기', () => {
     );
     await change(h, root);
     const state = h.store.getState();
-    expect(state.revision).toBe(2);
+    expect(state.revision).toBe(revision + 1);
     expect(state.tabs).toEqual(['catalog', 'sales', '*']);
     expect(state.activeTab).toBe('*');
     expect(state.selection).toEqual({ entity: 'order', attribute: 'ord_no' });
-    // Read back from the layout after the outside change.
     h.store.getState().openTab('sales');
     expect(h.store.getState().names).toBe('physical');
   });
