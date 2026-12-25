@@ -7,14 +7,17 @@ export type IssueTarget =
   | { kind: 'relationship'; id: string }
   | { kind: 'tab'; id: string };
 
+/** Where a problem is, of the validation or an export. */
+type Place = Pick<Issue, 'file' | 'path'>;
+
 /** `/attributes/3/domain` → 3. */
 const ATTRIBUTE_PATH = /^\/attributes\/([0-9]+)(?:\/|$)/;
 
-type Targets = ReadonlyMap<string, (issue: Issue) => IssueTarget>;
+type Targets = ReadonlyMap<string, (issue: Place) => IssueTarget>;
 
 /** Each file's target, so a long list of issues reads the model once. */
 function targetsOf(model: ReadonlyModel): Targets {
-  const targets = new Map<string, (issue: Issue) => IssueTarget>();
+  const targets = new Map<string, (issue: Place) => IssueTarget>();
   const areas = new Set(model.subjectAreas.map((item) => item.data.id));
   for (const { file, data } of model.layouts) {
     const tab = data.subjectArea ?? ALL_TAB;
@@ -53,7 +56,7 @@ const targetsByModel = new WeakMap<ReadonlyModel, Targets>();
 /** The issue's target, or `null` (the manifest, a dictionary, a file not read into the model). */
 export function issueTarget(
   model: ReadonlyModel,
-  issue: Issue,
+  issue: Place,
 ): IssueTarget | null {
   let targets = targetsByModel.get(model);
   if (targets === undefined) {
@@ -61,6 +64,27 @@ export function issueTarget(
     targetsByModel.set(model, targets);
   }
   return targets.get(issue.file)?.(issue) ?? null;
+}
+
+/** The target in logical names: `주문.주문번호`, `고객 → 주문`. */
+export function targetName(model: ReadonlyModel, target: IssueTarget): string {
+  const entity = (id: string) =>
+    model.entities.find(({ data }) => data.id === id)?.data;
+  if (target.kind === 'relationship') {
+    const link = model.relationships.find(({ data }) => data.id === target.id);
+    return link === undefined
+      ? target.id
+      : `${entity(link.data.parent)?.name ?? link.data.parent} → ${entity(link.data.child)?.name ?? link.data.child}`;
+  }
+  if (target.kind === 'tab') {
+    return (
+      model.subjectAreas.find(({ data }) => data.id === target.id)?.data.name ??
+      '전체'
+    );
+  }
+  const data = entity(target.id);
+  const attribute = data?.attributes.find(({ id }) => id === target.attribute);
+  return `${data?.name ?? target.id}${attribute === undefined ? '' : `.${attribute.name}`}`;
 }
 
 /** An object's issues in words, and the worse kind of them. */

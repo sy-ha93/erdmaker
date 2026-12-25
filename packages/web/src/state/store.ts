@@ -135,6 +135,7 @@ export interface AppActions {
   refuse(message: string): void;
   /** Shows what an edit did besides, as the toast. */
   tell(message: string): void;
+  setOutside(outside: boolean): void;
   /** Reads the repository's branches and tags (F14). */
   readVersions(): Promise<void>;
   /** Compares the open model with the version `ref`, called `name` (F14). */
@@ -240,6 +241,8 @@ export interface AppState extends AppActions {
   names: Names;
   level: Level;
   schemaFilter: string | null | undefined;
+  /** Whether an area's tab shows the other areas' entities tied to it; this window's only (U-17). */
+  outside: boolean;
   zoom: number;
   tier: 'full' | 'head' | 'box';
   /** Rises with each "화면 맞춤" asked of the canvas (FR-14). */
@@ -478,6 +481,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       names: 'logical',
       level: 'attribute',
       schemaFilter: undefined,
+      outside: true,
       zoom: 1,
       tier: 'full',
       fitRequest: 0,
@@ -665,6 +669,10 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
 
       setNames: (names) => setDisplay({ names }),
       setLevel: (level) => setDisplay({ level }),
+
+      setOutside(outside) {
+        set({ outside });
+      },
 
       setSchemaFilter(schemaFilter) {
         set({ schemaFilter });

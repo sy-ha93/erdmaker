@@ -157,7 +157,11 @@ function createTable(table: DdlTable): string[] {
     let line = `  ${quote(column.name)} ${column.type}`;
     if (column.notNull) line += ' NOT NULL';
     if (column.default !== undefined) line += ` DEFAULT ${defaultText(column)}`;
-    lines.push(`${line} COMMENT ${literal(column.comment)}`);
+    lines.push(
+      column.comment === ''
+        ? line
+        : `${line} COMMENT ${literal(column.comment)}`,
+    );
   }
   if (table.primaryKey !== undefined) {
     lines.push(`  PRIMARY KEY (${list(table.primaryKey.columns)})`);
@@ -169,7 +173,7 @@ function createTable(table: DdlTable): string[] {
     lines.push(`  INDEX ${quote(index.name)} (${list(index.columns)})`);
   }
   return [
-    `CREATE TABLE ${qualified(table)} (\n${lines.join(',\n')}\n) COMMENT = ${literal(table.comment)}`,
+    `CREATE TABLE ${qualified(table)} (\n${lines.join(',\n')}\n)${table.comment === '' ? '' : ` COMMENT = ${literal(table.comment)}`}`,
   ];
 }
 

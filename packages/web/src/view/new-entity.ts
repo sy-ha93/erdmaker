@@ -1,6 +1,7 @@
 import { slugify, type Command, type ReadonlyModel } from '@erdmaker/core';
 import { ALL_TAB } from '../state/tabs';
 import { HEAD_HEIGHT, MIN_BOX_WIDTH } from './boxes';
+import type { Rect } from './ghosts';
 import type { Point } from './routes';
 
 /** The new entity form's texts (appendix C.1). */
@@ -10,10 +11,6 @@ export const ENTITY_ID_ERROR = 'ID는 영문 소문자·숫자·_·-로 63자까
 /** The format's ID pattern (`common.schema.json`). */
 const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const MAX_ID_LENGTH = 63;
-
-/** How far a new box moves off a taken place, each way, and how often (FR-09). */
-export const PLACE_STEP = 24;
-const PLACE_TRIES = 50;
 
 /** The text under the ID field, or `undefined` when the ID fits the pattern. */
 export const entityIdError = (id: string): string | undefined =>
@@ -46,31 +43,53 @@ export function suggestEntityId(
   }
 }
 
+/** The room looked for: a new box grows as it is given attributes. */
+export const NEW_BOX = { width: 200, height: 160 } as const;
+const GAP = 24;
+const FIND_STEP = 40;
+const FIND_RINGS = 60;
+
 /**
- * Where a new box goes (FR-09): the canvas center turned into flow
+ * Where a new box goes (FR-09, U-12): the canvas center turned into flow
  * coordinates by `toFlow`, less half the box's width and its head's
- * height, rounded; moved 24 right and down while a box of the tab has
- * that top left (`taken`: layout nodes and grid places), 50 times at most.
+ * height, rounded; else the nearest place on a 40px mesh around it with
+ * room off every box of the tab (`taken`: layout nodes and grid places).
  */
 export function newEntityPlace(
   center: Point,
   toFlow: (point: Point) => Point,
-  taken: Iterable<Point>,
+  taken: readonly Rect[],
 ): Point {
   const flow = toFlow(center);
-  let x = Math.round(flow.x - MIN_BOX_WIDTH / 2);
-  let y = Math.round(flow.y - HEAD_HEIGHT / 2);
-  const places = new Set<string>();
-  for (const place of taken) places.add(`${place.x},${place.y}`);
-  for (
-    let tries = 0;
-    tries < PLACE_TRIES && places.has(`${x},${y}`);
-    tries += 1
-  ) {
-    x += PLACE_STEP;
-    y += PLACE_STEP;
+  const x = Math.round(flow.x - MIN_BOX_WIDTH / 2);
+  const y = Math.round(flow.y - HEAD_HEIGHT / 2);
+  const free = (at: Point) =>
+    taken.every(
+      (box) =>
+        at.x >= box.x + box.width + GAP ||
+        at.x + NEW_BOX.width + GAP <= box.x ||
+        at.y >= box.y + box.height + GAP ||
+        at.y + NEW_BOX.height + GAP <= box.y,
+    );
+  for (let ring = 0; ring <= FIND_RINGS; ring += 1) {
+    let best: { at: Point; far: number } | undefined;
+    for (let i = -ring; i <= ring; i += 1) {
+      for (const [dx, dy] of [
+        [ring, i],
+        [i, ring],
+        [-ring, i],
+        [i, -ring],
+      ] as const) {
+        const far = dx * dx + dy * dy;
+        if (best !== undefined && best.far <= far) continue;
+        const at = { x: x + dx * FIND_STEP, y: y + dy * FIND_STEP };
+        if (free(at)) best = { at, far };
+      }
+    }
+    if (best !== undefined) return best.at;
   }
-  return { x, y };
+  // No room near: right of everything.
+  return { x: Math.max(...taken.map((box) => box.x + box.width)) + GAP, y };
 }
 
 export interface NewEntity {

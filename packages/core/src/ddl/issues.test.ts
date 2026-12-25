@@ -1340,7 +1340,7 @@ describe('문제와 드문 모양: FR-12', () => {
     );
     expect(result.issues).toEqual([]);
     expect(result.text).toBe(
-      `${HEADER('postgresql')}\nCREATE TABLE "t" (\n  "a" integer\n);\nCOMMENT ON TABLE "t" IS 't';\nCOMMENT ON COLUMN "t"."a" IS 'a';\n`,
+      `${HEADER('postgresql')}\nCREATE TABLE "t" (\n  "a" integer\n);\n`,
     );
   });
 
@@ -1353,7 +1353,7 @@ describe('문제와 드문 모양: FR-12', () => {
     const result = exportDdl(model, ddlDialects.mysql);
     expect(result.issues).toEqual([]);
     expect(result.text).toBe(
-      `${HEADER('mysql')}\nCREATE TABLE \`t\` (\n  \`a\` int COMMENT 'a'\n) COMMENT = 't';\n`,
+      `${HEADER('mysql')}\nCREATE TABLE \`t\` (\n  \`a\` int\n);\n`,
     );
     expect(result.counts.primaryKeys).toBe(0);
   });
@@ -1537,7 +1537,7 @@ describe('문제와 드문 모양: FR-12', () => {
     expect(result.issues.map((issue) => issue.code)).toEqual([
       'foreign-key-type',
     ]);
-    expect(result.text).toContain('  `pid` bigint COMMENT');
+    expect(result.text).toContain('  `pid` bigint');
   });
 
   test('a literal default that does not fit is default-type', () => {

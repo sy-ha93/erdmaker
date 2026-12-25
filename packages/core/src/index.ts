@@ -130,3 +130,4 @@ export {
 } from './project/validate.js';
 export { validateModel } from './validate/index.js';
 export { writeModel } from './model/write.js';
+export { ddlTypes } from './ddl/type-texts.js';

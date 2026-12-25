@@ -43,11 +43,11 @@ describe('타입 글자 (부록 E.1)', () => {
     expect(typeText(model, attribute, 'physical')).toBe('');
   });
 
-  test('a type only: its logical notation in both views (no DBMS text)', async () => {
+  test('a type only: its logical notation, and in the physical view the type of the DDL (U-11)', async () => {
     const model = await read(example());
     const addr = attributeOf(model, 'address', 'addr');
     expect(typeText(model, addr, 'logical')).toBe('string(200)');
-    expect(typeText(model, addr, 'physical')).toBe('string(200)');
+    expect(typeText(model, addr, 'physical')).toBe('varchar(200)');
   });
 
   test('neither: blank, unless the attribute’s own physical.types gives a type', async () => {
@@ -79,9 +79,9 @@ describe('타입 글자 (부록 E.1)', () => {
       cust_no: 'bigint',
       ship_addr_no: 'bigint',
       bill_addr_no: 'bigint',
-      ord_dtm: 'datetime',
-      total_amt: 'decimal(15,2)',
-      created_at: 'datetime',
+      ord_dtm: 'timestamp',
+      total_amt: 'numeric(15,2)',
+      created_at: 'timestamp',
     });
   });
 

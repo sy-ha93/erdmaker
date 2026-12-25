@@ -613,8 +613,8 @@ describe('범위와 순서', () => {
     ]);
     expect(lines('mysql').slice(4, 7)).toEqual([
       'CREATE TABLE `s`.`T` (',
-      "  `a` int COMMENT 'a',",
-      "  `b` varchar(5) COMMENT 'b'",
+      '  `a` int,',
+      '  `b` varchar(5)',
     ]);
   });
 

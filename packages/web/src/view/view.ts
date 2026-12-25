@@ -44,6 +44,8 @@ export interface TabState {
   names: Names;
   level: Level;
   filter: SchemaFilter;
+  /** `false`: without the other areas' entities (U-17). */
+  outside?: boolean;
 }
 
 /** A node of the canvas: appendix F's fields, and what only the drawing needs. */
@@ -157,6 +159,7 @@ export function buildView(
 ): CanvasView {
   const { tab, names, level, filter } = state;
   const members = tabMembers(model, tab, names, filter);
+  if (state.outside === false) members.ghosts.clear();
   const layout = layoutOf(model, tab);
   const layoutNodes = layout?.nodes ?? {};
   const entityById = new Map(

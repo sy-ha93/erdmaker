@@ -3227,3 +3227,10 @@ button.change-row:focus-visible {
   max-height: 96px;
   overflow: auto;
 }
+
+/* In a narrow window the minimap leaves the canvas to the boxes (U-26). */
+@container canvas (max-width: 420px) {
+  .canvas .react-flow__minimap {
+    display: none;
+  }
+}

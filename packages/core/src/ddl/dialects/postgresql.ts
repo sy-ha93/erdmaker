@@ -135,8 +135,11 @@ function createTable(table: DdlTable): string[] {
       `CREATE INDEX ${quote(index.name)} ON ${name} (${list(index.columns)})`,
     );
   }
-  statements.push(`COMMENT ON TABLE ${name} IS ${literal(table.comment)}`);
+  if (table.comment !== '') {
+    statements.push(`COMMENT ON TABLE ${name} IS ${literal(table.comment)}`);
+  }
   for (const column of table.columns) {
+    if (column.comment === '') continue;
     statements.push(
       `COMMENT ON COLUMN ${name}.${quote(column.name)} IS ${literal(column.comment)}`,
     );

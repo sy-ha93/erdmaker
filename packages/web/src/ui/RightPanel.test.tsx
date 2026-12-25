@@ -128,7 +128,7 @@ describe('오른쪽 패널', () => {
       '',
     ]);
     expect(
-      [...form.querySelectorAll('[data-testid^="entity-area-link-"]')].map(
+      [...document.querySelectorAll('[data-testid^="entity-area-link-"]')].map(
         (link) => [link.getAttribute('data-testid'), link.textContent],
       ),
     ).toEqual([['entity-area-link-sales', '주문']]);
@@ -1340,7 +1340,7 @@ describe('속성 폼 (F10 FR-14, AC-22)', () => {
     choose(h, 'ord_dtm');
     expect(facts()).toEqual({
       용어: '주문일시 (ord_dtm)',
-      '물리 타입': 'datetime',
+      '물리 타입': 'timestamp',
     });
     choose(h, 'created_at');
     expect(

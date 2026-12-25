@@ -274,7 +274,7 @@ describe('실제 DB: MySQL 예제', () => {
 
   test('comments every table and column with its logical name', async () => {
     const comments = await commentsOf(session!.database);
-    expect(comments).toEqual(modelComments(model));
+    expect(comments).toEqual(modelComments(model, ''));
     expect(Object.keys(comments)).toHaveLength(45);
   });
 
@@ -354,7 +354,7 @@ describe('실제 DB: MySQL 표 모델', () => {
 
   test('keeps every comment to the character', async () => {
     const comments = await commentsOf(session!.database);
-    expect(comments).toEqual(modelComments(model));
+    expect(comments).toEqual(modelComments(model, ''));
     expect(comments.texts).toBe(entityOf(model, 'texts').name);
     expect(comments.texts).toContain('\\');
     expect(comments.texts).toContain('\r\n');

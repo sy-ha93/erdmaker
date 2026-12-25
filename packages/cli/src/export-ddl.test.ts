@@ -225,8 +225,7 @@ describe('export ddl', () => {
         'CREATE TABLE "T" (\n' +
         '  "C" integer NOT NULL\n' +
         ');\n' +
-        'COMMENT ON TABLE "T" IS \'a\r\nb\';\n' +
-        'COMMENT ON COLUMN "T"."C" IS \'C\';\n',
+        'COMMENT ON TABLE "T" IS \'a\r\nb\';\n',
     );
     expect(result.stdout.includes(Buffer.from("'a\r\nb'"))).toBe(true);
     expect(result.stdout.includes(Buffer.from('\\r'))).toBe(false);

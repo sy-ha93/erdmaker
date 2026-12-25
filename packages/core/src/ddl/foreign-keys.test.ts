@@ -1592,7 +1592,7 @@ describe('FK와 참조 동작', () => {
           'relationship "r": column "pid" of entity "c" has the type "bigint unsigned", but the referenced column "id" of entity "p" has "int"; the export cannot tell whether mysql accepts this',
         ),
       ]);
-      expect(result.text).toContain('\n  `pid`  BIGINT \t Unsigned\n COMMENT');
+      expect(result.text).toContain('\n  `pid`  BIGINT \t Unsigned\n');
     });
 
     test('a known type on the child and a raw type on a parent that is not migrated: comparableType gets the parent, and the parent is written as it is', () => {

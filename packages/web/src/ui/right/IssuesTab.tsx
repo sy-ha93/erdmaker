@@ -1,13 +1,15 @@
 import type { Issue } from '@erdmaker/core';
-import { useMemo } from 'react';
-import { issueTarget, type IssueTarget } from '../../view/issue-target';
-import { issueText } from '../../view/issue-text';
+import { useDeferredValue, useMemo } from 'react';
+import { dialectOf, exportText } from '../../view/ddl';
+import { issueTarget, targetName } from '../../view/issue-target';
+import { issueText, problemText } from '../../view/issue-text';
 import {
   ISSUE_LIMIT,
   issuePlace,
   orderedIssues,
   severityText,
 } from '../../view/panel';
+import { useGoToIssue } from '../go-to-issue';
 import { useApp } from '../store-context';
 import { NamingCheck } from './NamingCheck';
 
@@ -67,6 +69,7 @@ export function IssuesTab() {
   return (
     <>
       <Issues />
+      <DdlErrors />
       <NamingCheck />
     </>
   );
@@ -74,9 +77,7 @@ export function IssuesTab() {
 
 function Issues() {
   const loaded = useApp((state) => state.loaded);
-  const revealEntity = useApp((state) => state.revealEntity);
-  const revealRelationship = useApp((state) => state.revealRelationship);
-  const openTab = useApp((state) => state.openTab);
+  const go = useGoToIssue();
   const ordered = useMemo(() => orderedIssues(loaded?.issues ?? []), [loaded]);
   if (loaded === null || ordered.length === 0) {
     return (
@@ -85,11 +86,6 @@ function Issues() {
       </p>
     );
   }
-  const go = (target: IssueTarget) => {
-    if (target.kind === 'tab') openTab(target.id);
-    else if (target.kind === 'relationship') revealRelationship(target.id);
-    else revealEntity(target.id, { attribute: target.attribute });
-  };
   const shown = ordered.slice(0, ISSUE_LIMIT);
   return (
     <>
@@ -112,5 +108,65 @@ function Issues() {
         </p>
       )}
     </>
+  );
+}
+
+/** What keeps the DDL from being made of a model the validation passes (U-09). */
+function DdlErrors() {
+  const loaded = useDeferredValue(useApp((state) => state.loaded));
+  const go = useGoToIssue();
+  const errors = useMemo(() => {
+    if (loaded === null) return [];
+    if (loaded.issues.some(({ severity }) => severity === 'error')) return [];
+    const { model } = loaded;
+    return exportText(model, 'ddl', dialectOf(model), 'logical').issues.filter(
+      ({ severity }) => severity === 'error',
+    );
+  }, [loaded]);
+  if (loaded === null || errors.length === 0) return null;
+  return (
+    <section className="panel-section" data-testid="ddl-errors">
+      <h3 className="panel-section-title">
+        DDL을 만들려면 고칠 것 {errors.length}
+      </h3>
+      <ul className="issue-list">
+        {errors.slice(0, ISSUE_LIMIT).map((issue, n) => {
+          const target = issueTarget(loaded.model, issue);
+          const parts = (
+            <>
+              <span className="issue-severity">오류</span>
+              <span className="issue-place">
+                {target === null
+                  ? issue.file
+                  : targetName(loaded.model, target)}
+              </span>
+              <span className="issue-message">{problemText(issue).text}</span>
+            </>
+          );
+          return (
+            <li
+              key={n}
+              className={`issue-row error${target === null ? '' : ' goes'}`}
+              data-testid={`ddl-error-${n}`}
+            >
+              {target === null ? (
+                parts
+              ) : (
+                <button
+                  type="button"
+                  className="issue-go"
+                  onClick={() => go(target)}
+                >
+                  {parts}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {errors.length > ISSUE_LIMIT && (
+        <p className="panel-more">외 {errors.length - ISSUE_LIMIT}건</p>
+      )}
+    </section>
   );
 }

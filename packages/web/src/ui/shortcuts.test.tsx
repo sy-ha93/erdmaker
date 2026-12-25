@@ -153,6 +153,20 @@ describe('실행 취소·다시 실행의 단축키 (F10 FR-08, AC-12)', () => {
     }
   });
 
+  test('in the chat’s input with nothing typed it undoes: the focus is there after 적용 (U-27)', async () => {
+    const h = await edited();
+    const input = document.createElement('textarea');
+    input.dataset.testid = 'chat-input';
+    document.body.append(input);
+    input.value = '적던 말';
+    expect(await press(h, input, { key: 'z', ctrlKey: true })).toBe(false);
+    expect(orderName(h)).toBe('주문서');
+    input.value = '';
+    expect(await press(h, input, { key: 'z', ctrlKey: true })).toBe(true);
+    expect(orderName(h)).toBe('주문');
+    input.remove();
+  });
+
   test('with a dialog open the app takes no key', async () => {
     const h = await edited();
     fireEvent.click(screen.getByTestId('entity-delete'));

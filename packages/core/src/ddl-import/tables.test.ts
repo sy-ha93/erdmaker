@@ -712,6 +712,12 @@ describe('테이블과 이름', () => {
         result.issues.filter((i) => i.code !== 'unsupported-statement'),
       ).toEqual([
         warning(
+          'option-ignored',
+          text,
+          'PARTITION BY',
+          'table "p": PARTITION BY is not imported',
+        ),
+        warning(
           'unknown-table',
           text,
           'nope',

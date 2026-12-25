@@ -1,4 +1,5 @@
 import type { Side } from '@erdmaker/core';
+import { avoiding, AVOID_LIMIT } from './avoid';
 import type { Rect } from './ghosts';
 
 export type { Side };
@@ -297,6 +298,8 @@ export function routeLines(
       );
     });
   }
+  // The symbols' keys start with U+0000: a line may go past those.
+  const boxes = [...rects].filter(([key]) => !key.startsWith('\u0000'));
   const routes = new Map<string, Point[]>();
   for (const line of lines) {
     if ('loop' in line) {
@@ -313,7 +316,20 @@ export function routeLines(
         ? memberRoute(start, end, endSide)
         : waypoints.length > 0
           ? throughWaypoints([start, ...waypoints, end])
-          : orthogonal(start, startSide, end, endSide),
+          : boxes.length > AVOID_LIMIT
+            ? orthogonal(start, startSide, end, endSide)
+            : withoutRepeats(
+                avoiding(
+                  orthogonal(start, startSide, end, endSide),
+                  startSide,
+                  endSide,
+                  boxes.flatMap(([key, box]) =>
+                    key === line.start.rect || key === line.end.rect
+                      ? []
+                      : [box],
+                  ),
+                ),
+              ),
     );
   }
   return routes;

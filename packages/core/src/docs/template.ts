@@ -66,6 +66,20 @@ const SHEETS: readonly SheetPlan[] = [
     ],
   },
   {
+    name: '인덱스 정의서',
+    about: '인덱스 {{model.indexes}}개',
+    columns: [
+      mid('No', 6, '{{index.no}}'),
+      col('스키마', 14, '{{table.schema}}'),
+      col('테이블명', 28, '{{table.physicalName}}'),
+      col('테이블 논리명', 22, '{{table.name}}'),
+      col('인덱스명', 34, '{{index.physicalName}}'),
+      mid('유일', 7, '{{index.unique}}'),
+      col('컬럼', 40, '{{index.columns}}'),
+      col('컬럼 논리명', 36, '{{index.names}}'),
+    ],
+  },
+  {
     name: '엔터티 정의서',
     about: '엔터티 {{model.entities}}개',
     columns: [

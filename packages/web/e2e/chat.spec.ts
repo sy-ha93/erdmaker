@@ -101,9 +101,9 @@ test.describe('AI 대화', () => {
     await expect(page.getByTestId('chat-tool')).toHaveText(
       '엔터티 만들기: 메모',
     );
-    await expect(page.getByTestId('chat-change-added')).toContainText('memo');
+    await expect(page.getByTestId('chat-change-added')).toContainText('메모');
     await expect(page.getByTestId('chat-change-modified')).toContainText(
-      'sales',
+      '주문',
     );
     expect(await opfsTexts(page, EXAMPLE)).toEqual(before);
     expect(await logSince(page, mark)).toEqual([]);

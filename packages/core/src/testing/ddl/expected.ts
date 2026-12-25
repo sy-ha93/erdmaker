@@ -428,15 +428,23 @@ export const modelTables = (model: Model): string[] =>
 /**
  * The comments the model gives: each table's entity name and each
  * column's attribute name, keyed `<table>` and `<table>.<column>`.
+ * A name that only repeats the physical one has none, which the database
+ * tells as `none` (U-14).
  */
-export function modelComments(model: Model): Record<string, string> {
-  const out: Record<string, string> = {};
+export function modelComments<None extends string | null>(
+  model: Model,
+  none: None,
+): Record<string, string | None> {
+  const out: Record<string, string | None> = {};
+  const commentOf = (logical: string, physical: string) =>
+    logical === physical ? none : logical;
   for (const entity of tableEntities(model)) {
     const table = entity.physical!.name!;
-    out[table] = entity.name;
+    out[table] = commentOf(entity.name, table);
     for (const attribute of entity.attributes) {
       if (attribute.scope === 'logical') continue;
-      out[`${table}.${attribute.physical!.name!}`] = attribute.name;
+      const column = attribute.physical!.name!;
+      out[`${table}.${column}`] = commentOf(attribute.name, column);
     }
   }
   return out;

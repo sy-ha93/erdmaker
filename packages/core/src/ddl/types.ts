@@ -84,6 +84,7 @@ export interface DdlColumn {
     | { kind: 'number'; text: string }
     | { kind: 'boolean'; value: boolean }
     | { kind: 'expression'; text: string };
+  /** `''`: none, for the logical name says no more than the name. */
   comment: string;
 }
 
@@ -97,6 +98,7 @@ export interface DdlKey {
 export interface DdlTable {
   schema?: string;
   name: string;
+  /** `''`: none, for the logical name says no more than the name. */
   comment: string;
   /** In attribute order. */
   columns: DdlColumn[];

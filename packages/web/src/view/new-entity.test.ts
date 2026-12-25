@@ -12,10 +12,11 @@ import {
   entityIdError,
   NAME_REQUIRED,
   newEntityCommand,
+  NEW_BOX,
   newEntityPlace,
-  PLACE_STEP,
   suggestEntityId,
 } from './new-entity';
+import type { Rect } from './ghosts';
 
 /** A model of bare entities with these IDs (no attributes, so any ID length loads). */
 const bare = (...ids: string[]): Record<string, string> => ({
@@ -101,26 +102,27 @@ describe('새 엔터티의 자리 (FR-09, 부록 C.1)', () => {
     });
   });
 
-  test('a place taken moves 24 right and down, as often as needed', () => {
-    const taken = [
-      { x: 20, y: 7 },
-      { x: 44, y: 31 },
-      { x: 300, y: 300 },
-    ];
-    expect(newEntityPlace({ x: 100, y: 20 }, identity, taken)).toEqual({
-      x: 20 + 2 * PLACE_STEP,
-      y: 7 + 2 * PLACE_STEP,
-    });
+  const free = (at: { x: number; y: number }, box: Rect) =>
+    at.x >= box.x + box.width ||
+    at.x + NEW_BOX.width <= box.x ||
+    at.y >= box.y + box.height ||
+    at.y + NEW_BOX.height <= box.y;
+
+  test('taken, the nearest place with room off every box; one after another none overlap (U-12)', () => {
+    const taken: Rect[] = [{ x: 0, y: 0, width: 280, height: 200 }];
+    for (let k = 0; k < 12; k += 1) {
+      const at = newEntityPlace({ x: 140, y: 100 }, identity, taken);
+      expect(taken.every((box) => free(at, box))).toBe(true);
+      expect(Math.hypot(at.x, at.y)).toBeLessThan(1500);
+      taken.push({ ...at, ...NEW_BOX });
+    }
   });
 
-  test('at most 50 moves, then the place stays where it got', () => {
-    const taken = Array.from({ length: 60 }, (_, i) => ({
-      x: 20 + i * PLACE_STEP,
-      y: 7 + i * PLACE_STEP,
-    }));
+  test('no room near: right of everything', () => {
+    const taken = [{ x: -5000, y: -5000, width: 10000, height: 10000 }];
     expect(newEntityPlace({ x: 100, y: 20 }, identity, taken)).toEqual({
-      x: 20 + 50 * PLACE_STEP,
-      y: 7 + 50 * PLACE_STEP,
+      x: 5024,
+      y: 7,
     });
   });
 });

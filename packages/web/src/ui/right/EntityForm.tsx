@@ -131,25 +131,9 @@ export function schemaOptions(
   return options;
 }
 
-/**
- * The entity form (FR-14), in the attributes tab's head: the ID, the
- * names, the schema, the scope, the definition, the note and the subject
- * areas. Each field is one `entity.update`; a choice and a check commit at
- * once, a text when it is committed (decision 9). 지우기 asks first (FR-10).
- */
-export function EntityForm({
-  model,
-  entity,
-}: {
-  model: ReadonlyModel;
-  entity: Entity;
-}) {
-  const schemas = model.manifest?.data.schemas;
-  const editable = useApp(canEdit);
-  const askDelete = useApp((state) => state.askDelete);
-  const fieldEdit = (field: EntityField) => (text: string) =>
-    entityFieldCommand(entity, field, text);
-  const text = (field: EntityField, label: string, value: string) => (
+/** Draws a text field of the entity. */
+const fieldsOf =
+  (entity: Entity) => (field: EntityField, label: string, value: string) => (
     <FormField label={label}>
       {(id) => (
         <EditableCell
@@ -159,12 +143,20 @@ export function EntityForm({
           errorTestId={`entity-field-${field}-error`}
           label={label}
           value={value}
-          toEdit={fieldEdit(field)}
+          toEdit={(text) => entityFieldCommand(entity, field, text)}
           target={{ entity: entity.id }}
         />
       )}
     </FormField>
   );
+
+/**
+ * The entity form (FR-14), in the attributes tab's head: the ID, the
+ * names; the rest is `EntityDetails`. Each field is one `entity.update`; a choice and a check commit at
+ * once, a text when it is committed (decision 9). 지우기 asks first (FR-10).
+ */
+export function EntityForm({ entity }: { entity: Entity }) {
+  const text = fieldsOf(entity);
   return (
     <section className="entity-form" data-testid="entity-form">
       <header className="entity-header" data-testid="entity-header">
@@ -176,6 +168,29 @@ export function EntityForm({
       <div className="form-fields">
         {text('name', '논리명', entity.name)}
         {text('physical-name', '물리명', entity.physical?.name ?? '')}
+      </div>
+    </section>
+  );
+}
+
+/** The rest of the form, under the attributes: what is changed less often (U-22). */
+export function EntityDetails({
+  model,
+  entity,
+}: {
+  model: ReadonlyModel;
+  entity: Entity;
+}) {
+  const schemas = model.manifest?.data.schemas;
+  const editable = useApp(canEdit);
+  const askDelete = useApp((state) => state.askDelete);
+  const fieldEdit = (field: EntityField) => (text: string) =>
+    entityFieldCommand(entity, field, text);
+  const text = fieldsOf(entity);
+  return (
+    <section className="entity-form" data-testid="entity-details">
+      <h3 className="panel-section-title">엔터티 정보</h3>
+      <div className="form-fields">
         <FormField label="스키마">
           {(id) =>
             schemas === undefined ? (

@@ -756,7 +756,7 @@ describe('새 엔터티의 묶음 (FR-09, 결정 6·7, 부록 C.1, 4.03)', () =>
   test('an area tab with a layout: entity.create in the area, then the box at the flow center less (80, 13)', async () => {
     const model = await read(example());
     expect(
-      newEntityBatch(model, 'sales', 'attribute', { x: 710, y: 300 }, fields),
+      newEntityBatch(model, 'sales', 'attribute', { x: 2080, y: 300 }, fields),
     ).toEqual({
       type: 'batch',
       commands: [
@@ -770,13 +770,13 @@ describe('새 엔터티의 묶음 (FR-09, 결정 6·7, 부록 C.1, 4.03)', () =>
         {
           type: 'layout.placeNodes',
           subjectArea: 'sales',
-          nodes: { delivery: { x: 630, y: 287 } },
+          nodes: { delivery: { x: 2000, y: 287 } },
         },
       ],
     });
   });
 
-  test('a tab with grid boxes pins them; a taken top left moves 24 right and down', async () => {
+  test('a tab with grid boxes pins them; a box there moves it to room near (U-12)', async () => {
     const model = await read(example());
     const grid = Object.fromEntries(gridPlaces(model, 'party', 'attribute'));
     expect(grid.address).toEqual({ x: 40, y: 40 });
@@ -796,7 +796,7 @@ describe('새 엔터티의 묶음 (FR-09, 결정 6·7, 부록 C.1, 4.03)', () =>
     expect(command.commands[1]).toEqual({
       type: 'layout.placeNodes',
       subjectArea: 'party',
-      nodes: { ...grid, delivery: { x: 64, y: 64 } },
+      nodes: { ...grid, delivery: { x: 40, y: -160 } },
     });
   });
 
@@ -810,7 +810,7 @@ describe('새 엔터티의 묶음 (FR-09, 결정 6·7, 부록 C.1, 4.03)', () =>
       { x: 380 + 80, y: 40 + 13 },
       fields,
     ) as { commands: readonly { nodes?: Record<string, unknown> }[] };
-    expect(sales.commands[1].nodes!.delivery).toEqual({ x: 404, y: 64 });
+    expect(sales.commands[1].nodes!.delivery).toEqual({ x: 380, y: 240 });
     const all = newEntityBatch(
       model,
       ALL_TAB,
@@ -834,10 +834,10 @@ describe('새 엔터티의 묶음 (FR-09, 결정 6·7, 부록 C.1, 4.03)', () =>
         }
       ).commands[1].nodes.delivery;
     // sales places customer at (40, 40), the party grid address.
-    expect(at(model, 'sales')).toEqual({ x: 64, y: 64 });
-    expect(at(model, 'party')).toEqual({ x: 64, y: 64 });
+    expect(at(model, 'sales')).toEqual({ x: 40, y: -160 });
+    expect(at(model, 'party')).toEqual({ x: 40, y: -160 });
     // Without its layout catalog's boxes are on the grid from (40, 40) too.
-    expect(at(bare, 'catalog')).toEqual({ x: 64, y: 64 });
+    expect(at(bare, 'catalog')).toEqual({ x: 40, y: -160 });
     const empty = await read(
       replaceIn(
         example(),

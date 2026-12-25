@@ -15,6 +15,7 @@ import {
 } from '../testing/app';
 import { fakeHandle, setUpController } from '../testing/controller';
 import { App } from './App';
+import { runRelating } from './relate';
 
 vi.mock('./canvas/Canvas', () => ({
   Canvas: () => <div data-testid="canvas-stub" />,
@@ -142,5 +143,52 @@ describe('키와 타입 (U-01, U-03)', () => {
       }),
     );
     await act(() => h.settle());
+  });
+});
+
+describe('문제를 알리고 그 자리로 간다 (U-09, U-10, U-20)', () => {
+  const untyped = () => {
+    const files = example();
+    files['entities/tag.yaml'] = files['entities/tag.yaml']!.replace(
+      / {4}domain: name\n/,
+      '',
+    );
+    return files;
+  };
+
+  test('what keeps the DDL from being made is in the issues tab, by logical name', async () => {
+    const { h } = await opened(untyped());
+    click('issues-button');
+    const row = await screen.findByTestId('ddl-error-0');
+    expect(row.textContent).toContain('태그.태그명');
+    fireEvent.click(row.querySelector('button')!);
+    expect(h.store.getState().selection).toEqual({
+      entity: 'tag',
+      attribute: 'tag_nm',
+    });
+  });
+
+  test('a problem of the export goes to its attribute and closes the dialog', async () => {
+    const { h } = await opened(untyped());
+    click('open-ddl');
+    fireEvent.click(screen.getAllByTestId('ddl-go')[0]!);
+    expect(screen.queryByTestId('dialog-ddl')).toBeNull();
+    expect(h.store.getState().selection?.entity).toBe('tag');
+  });
+
+  test('a second relationship of the same two tells it shares the foreign key', async () => {
+    const { h } = await opened();
+    const { relationships } = h.store.getState().loaded!.model;
+    const { parent, child } = relationships.find(
+      ({ data }) => data.kind !== 'many-to-many' && data.parent !== data.child,
+    )!.data;
+    await act(() =>
+      runRelating(h.store.getState(), {
+        parent,
+        child,
+        kind: 'non-identifying',
+      }),
+    );
+    expect(by('toast').textContent).toContain('외래 키를 함께 씁니다');
   });
 });

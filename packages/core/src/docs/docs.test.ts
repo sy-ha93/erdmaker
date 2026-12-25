@@ -93,6 +93,7 @@ describe('엑셀 산출물 (F15)', () => {
     expect(counts).toEqual({
       tables: 10,
       columns: 35,
+      indexes: 4,
       entities: 9,
       terms: 4,
       words: 5,
@@ -127,7 +128,21 @@ describe('엑셀 산출물 (F15)', () => {
       'FK',
       'CUSTOMER.CUST_NO',
     ]);
-    const terms = cellsOf(bytes!, 'xl/worksheets/sheet4.xml');
+    // U-19
+    const indexes = cellsOf(bytes!, 'xl/worksheets/sheet3.xml');
+    const at = Object.keys(indexes).find(
+      (cell) => indexes[cell] === 'IX_ORDERS_CUST_DTM',
+    )!;
+    expect(
+      ['C', 'D', 'F', 'G', 'H'].map((column) => indexes[column + at.slice(1)]),
+    ).toEqual([
+      'ORDERS',
+      '주문',
+      undefined,
+      'CUST_NO, ORD_DTM',
+      '고객번호, 주문일시',
+    ]);
+    const terms = cellsOf(bytes!, 'xl/worksheets/sheet5.xml');
     expect(terms.D8).toBe('주문 + 일시');
     const sheet = partsOf(bytes!)['xl/worksheets/sheet2.xml']!;
     expect(sheet).toContain('<autoFilter ref="A4:P39"/>');
@@ -278,7 +293,7 @@ describe('서식 템플릿 (F15)', () => {
     model.dictionaries = [];
     const cells = cellsOf(
       exportDocs(model).bytes!,
-      'xl/worksheets/sheet4.xml',
+      'xl/worksheets/sheet5.xml',
     );
     expect(cells.B4).toBe('용어명');
     expect(cells.B5).toBeUndefined();

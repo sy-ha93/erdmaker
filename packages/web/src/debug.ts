@@ -134,6 +134,7 @@ export function viewOf(state: AppState): ErdView {
       names: state.names,
       level: state.level,
       filter: state.schemaFilter,
+      outside: state.outside,
     }),
   );
 }

@@ -377,6 +377,8 @@ interface DdlForeignKey {
   | 식 기본값 | `DEFAULT <식>` | `DEFAULT (<식>)`. **예외**: 컬럼이 시각 컬럼이고 식이 현재 시각의 꼴이면 `DEFAULT <식>`(아래) |
   | 글·수·불리언 기본값 | 공통대로 | 공통대로. 다만 아는 타입의 글자가 `longtext`, `longblob`, `json`인 컬럼에서는 괄호로 감싼다(`DEFAULT ('x')`) |
 
+  **주석을 쓰지 않는 때**(2026-12-25, 검수 U-14): 논리명이 물리 이름과 같으면 그 테이블이나 컬럼의 주석을 쓰지 않는다. 주석 없는 DDL을 가져와 다시 내보낼 때 이름과 같은 주석이 생기지 않는다.
+
 - **MySQL 식 기본값의 예외**(결정 35). **시각 컬럼**은 `mapped.base`가 `datetime`이거나, 날것 타입의 앞 공백을 뗀 글이 ASCII 대소문자를 가리지 않고 `datetime`이나 `timestamp`로 시작하는 컬럼이다. **현재 시각의 꼴**은 앞뒤 `\s`를 뗀 식이 `/^(?:(?:current_timestamp|localtime|localtimestamp)(?:\s*\(\s*[0-6]?\s*\))?|now\s*\(\s*[0-6]?\s*\))$/i`에 맞는 것이다. 둘 다이면 식을 적힌 그대로(떼지 않고) 적고, 아니면 `(`와 `)`로 감싼다. 확인한 것: `DEFAULT UUID()`와 `date`의 `DEFAULT CURRENT_DATE`는 문법 오류이고 괄호를 치면 된다. 위 꼴들은 `datetime`·`timestamp`에서 괄호 없이 되고 `varchar`·`int`·`date`에서는 괄호 없이 거부된다. 괄호는 "괄호 없는 식은 못 쓴다"는 문법 제한을 없앨 뿐이고, 식의 값이 그 컬럼의 타입에 맞는지는 여전히 DBMS가 본다(본 것: `varchar(30)`, `int`, `date` 컬럼의 `(CURRENT_TIMESTAMP)`와 `(now())`는 받아들여졌다). 이미 괄호로 싼 식을 한 번 더 싸도 된다(`((UUID()))`).
 - 예제의 `ORDERS`의 전문이 **부록 C**다.
 
