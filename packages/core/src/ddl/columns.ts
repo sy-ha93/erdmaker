@@ -76,7 +76,9 @@ function misfit(
 }
 
 /** The default of FR-05 as the dialect gets it. */
-function ddlDefault(value: DefaultValue): NonNullable<DdlColumn['default']> {
+export function ddlDefault(
+  value: DefaultValue,
+): NonNullable<DdlColumn['default']> {
   switch (typeof value) {
     case 'string':
       return { kind: 'string', value };

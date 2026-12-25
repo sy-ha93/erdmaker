@@ -16,8 +16,10 @@ import type {
 } from '../types.js';
 import type { Working } from '../working.js';
 import {
+  adoptTargets,
   frozenTarget,
   relationshipView,
+  releaseTargets,
   rolenameRefusal,
   syncChanged,
 } from './links.js';
@@ -111,6 +113,16 @@ export function createRelationship(
     file: working.newFile('relationships', id),
     data: data as unknown as RelationshipData,
   });
+  const adopt = new Map<string, string>();
+  for (const one of rolenameIds(command.adopt)) {
+    adopt.set(one, command.adopt![one]!);
+  }
+  if (adopt.size > 0) {
+    const wrong =
+      rolenameRefusal(working, id, [], [...adopt.keys()]) ?? // work-ok: the adopt record of one command
+      adoptTargets(working, id, command.parent, command.child, adopt);
+    if (wrong) return wrong;
+  }
   const ids = rolenameIds(command.rolenames);
   const refused = rolenameRefusal(working, id, [], ids);
   if (refused) return refused;
@@ -174,6 +186,12 @@ export function deleteRelationship(
     if (stuck) return stuck;
   }
   working.removeEdges([command.id]);
+  if (command.keepAttributes) {
+    releaseTargets(working, command.id, link?.child);
+    // The phase takes a target out of the primary key when an identifying
+    // origin it started with is gone; these start without it.
+    working.beginSubCommand();
+  }
   if (link) markChild(working, link);
   return { ok: true };
 }

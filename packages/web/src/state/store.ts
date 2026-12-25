@@ -280,7 +280,7 @@ export interface AppState extends AppActions {
    */
   deleting: string | null;
   /** The DDL dialog's side, `new` for the new model dialog, or `null` when closed (ddl-screen). */
-  ddl: 'export' | 'import' | 'new' | null;
+  ddl: 'export' | 'import' | 'merge' | 'new' | null;
   /** The relationship whose rolenames the dialog asks for, or `null` (F11). */
   relating: Relating | null;
   /** The comparison on the canvas, or `null` (F14); no edit is taken meanwhile. */
@@ -336,7 +336,7 @@ export interface AppState extends AppActions {
   /** Back to the model as it is. */
   endCompare(): void;
   /** Opens the DDL dialog on a side, or closes it. */
-  setDdl(ddl: 'export' | 'import' | 'new' | null): void;
+  setDdl(ddl: 'export' | 'import' | 'merge' | 'new' | null): void;
   /** Asks the canvas to fit the open tab (the top bar's "화면 맞춤"). */
   fitView(): void;
   /** What the canvas's viewport is at (FR-14 "단계"). */

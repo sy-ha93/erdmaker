@@ -176,6 +176,7 @@
 | `physical` |  | { name } |
 | `ext` |  | ext |
 | `rolenames` |  | object |
+| `adopt` |  | object |
 
 ### `relationship.update`
 
@@ -193,6 +194,7 @@
 | 필드 | 필수 | 값 |
 | --- | --- | --- |
 | `id` | 필수 | id |
+| `keepAttributes` |  | true |
 
 ### `subtype.create`
 
@@ -471,6 +473,7 @@
 | `physical` |  | { name } |
 | `ext` |  | object |
 | `rolenames` |  | object |
+| `adopt` |  | object |
 
 ### `rename`
 
