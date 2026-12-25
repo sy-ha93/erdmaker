@@ -96,7 +96,7 @@ describe('주제영역 관리 (U-08)', () => {
 describe('키와 타입 (U-01, U-03)', () => {
   test('an index made, changed to a unique key and deleted', async () => {
     const { h, model } = await opened();
-    change(() => h.store.getState().select({ entity: 'address' }));
+    change(() => h.store.getState().revealEntity('address'));
     const keys = () =>
       model()
         .entities.find(({ data }) => data.id === 'address')!
@@ -113,7 +113,7 @@ describe('키와 타입 (U-01, U-03)', () => {
       physical: { name: 'ix_addr' },
     });
     const { id } = keys()[0]!;
-    await waitFor(() => by(`key-edit-${id}`));
+    await act(() => h.settle());
     click(`key-edit-${id}`);
     fireEvent.change(by('key-kind'), { target: { value: 'alternate' } });
     fireEvent.submit(by('key-form'));
