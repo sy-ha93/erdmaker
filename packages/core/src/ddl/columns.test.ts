@@ -106,10 +106,6 @@ describe('NULL, 기본값, 주석, 글자', () => {
           '  "b" integer,',
           '  "c" integer',
           ');',
-          `COMMENT ON TABLE "t" IS 't';`,
-          `COMMENT ON COLUMN "t"."a" IS 'a';`,
-          `COMMENT ON COLUMN "t"."b" IS 'b';`,
-          `COMMENT ON COLUMN "t"."c" IS 'c';`,
           '',
         ].join('\n'),
       );
@@ -122,10 +118,10 @@ describe('NULL, 기본값, 주석, 글자', () => {
           '-- dialect: mysql',
           '',
           'CREATE TABLE `t` (',
-          "  `a` int NOT NULL COMMENT 'a',",
-          "  `b` int COMMENT 'b',",
-          "  `c` int COMMENT 'c'",
-          ") COMMENT = 't';",
+          '  `a` int NOT NULL,',
+          '  `b` int,',
+          '  `c` int',
+          ');',
           '',
         ].join('\n'),
       );
@@ -260,7 +256,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
         `  "c" varchar(9) DEFAULT 'it''s'`,
       );
       expect(line(varchar, "it's", 'mysql')).toBe(
-        "  `c` varchar(9) DEFAULT 'it''s' COMMENT 'c'",
+        "  `c` varchar(9) DEFAULT 'it''s'",
       );
     });
 
@@ -269,7 +265,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
         `  "c" varchar(9) DEFAULT 'a\\b'`,
       );
       expect(line(varchar, 'a\\b', 'mysql')).toBe(
-        "  `c` varchar(9) DEFAULT 'a\\\\b' COMMENT 'c'",
+        "  `c` varchar(9) DEFAULT 'a\\\\b'",
       );
     });
 
@@ -284,7 +280,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
         `  "c" numeric(9,8) DEFAULT ${text}`,
       );
       expect(line(decimal, value, 'mysql')).toBe(
-        `  \`c\` decimal(9,8) DEFAULT ${text} COMMENT 'c'`,
+        `  \`c\` decimal(9,8) DEFAULT ${text}`,
       );
     });
 
@@ -301,10 +297,10 @@ describe('NULL, 기본값, 주석, 글자', () => {
         '  "c" boolean DEFAULT FALSE',
       );
       expect(line(boolean, true, 'mysql')).toBe(
-        "  `c` tinyint(1) DEFAULT TRUE COMMENT 'c'",
+        '  `c` tinyint(1) DEFAULT TRUE',
       );
       expect(line(boolean, false, 'mysql')).toBe(
-        "  `c` tinyint(1) DEFAULT FALSE COMMENT 'c'",
+        '  `c` tinyint(1) DEFAULT FALSE',
       );
     });
 
@@ -313,7 +309,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
         '  "c" integer NOT NULL DEFAULT 7',
       );
       expect(line(integer, 7, 'mysql', { nullable: false })).toBe(
-        "  `c` int NOT NULL DEFAULT 7 COMMENT 'c'",
+        '  `c` int NOT NULL DEFAULT 7',
       );
     });
   });
@@ -703,7 +699,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
       const mine = exportDdl(alone, ddlDialects.mysql);
       expect(mine.issues).toEqual([]);
       expect(columnLine(mine.text, 'mysql', 'a')).toBe(
-        "  `a` int DEFAULT TRUE COMMENT 'a'",
+        '  `a` int DEFAULT TRUE',
       );
       const two = oneTable([own, column('b', { domain: 'd' })], {}, [d]);
       expect(exportDdl(two, ddlDialects.mysql).issues).toEqual([
@@ -741,7 +737,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
         '  "c" uuid DEFAULT UUID()',
       );
       expect(at(uuid, 'UUID()', 'mysql')).toBe(
-        "  `c` char(36) DEFAULT (UUID()) COMMENT 'c'",
+        '  `c` char(36) DEFAULT (UUID())',
       );
     });
 
@@ -753,7 +749,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
       'localtimestamp(6)',
     ])('mysql: on a datetime column %s is written as it is', (expression) => {
       expect(at(datetime, expression, 'mysql')).toBe(
-        `  \`c\` datetime DEFAULT ${expression} COMMENT 'c'`,
+        `  \`c\` datetime DEFAULT ${expression}`,
       );
     });
 
@@ -765,40 +761,40 @@ describe('NULL, 기본값, 주석, 글자', () => {
       'UUID()',
     ])('mysql: on a datetime column %s is put in parentheses', (expression) => {
       expect(at(datetime, expression, 'mysql')).toBe(
-        `  \`c\` datetime DEFAULT (${expression}) COMMENT 'c'`,
+        `  \`c\` datetime DEFAULT (${expression})`,
       );
     });
 
     test('mysql: the expression is written as it is, spaces and all, not trimmed', () => {
       expect(at(datetime, ' now() ', 'mysql')).toBe(
-        "  `c` datetime DEFAULT  now()  COMMENT 'c'",
+        '  `c` datetime DEFAULT  now() ',
       );
     });
 
     test('mysql: a column of raw type TIMESTAMP(3) is a time column; a varchar(30) column is not', () => {
       expect(at('TIMESTAMP(3)', 'CURRENT_TIMESTAMP', 'mysql')).toBe(
-        "  `c` TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP COMMENT 'c'",
+        '  `c` TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP',
       );
       expect(at('varchar(30)', 'CURRENT_TIMESTAMP', 'mysql')).toBe(
-        "  `c` varchar(30) DEFAULT (CURRENT_TIMESTAMP) COMMENT 'c'",
+        '  `c` varchar(30) DEFAULT (CURRENT_TIMESTAMP)',
       );
       expect(at('  datetime(6)', 'NOW()', 'mysql')).toBe(
-        "  `c`   datetime(6) DEFAULT NOW() COMMENT 'c'",
+        '  `c`   datetime(6) DEFAULT NOW()',
       );
     });
 
     test('mysql: only the six white space characters of appendix B are taken off the front of a raw type', () => {
       expect(at(' timestamp', 'CURRENT_TIMESTAMP', 'mysql')).toBe(
-        "  `c`  timestamp DEFAULT (CURRENT_TIMESTAMP) COMMENT 'c'",
+        '  `c`  timestamp DEFAULT (CURRENT_TIMESTAMP)',
       );
       expect(at('\t\u000b\u000cDateTime', 'CURRENT_TIMESTAMP', 'mysql')).toBe(
-        "  `c` \t\u000b\u000cDateTime DEFAULT CURRENT_TIMESTAMP COMMENT 'c'",
+        '  `c` \t\u000b\u000cDateTime DEFAULT CURRENT_TIMESTAMP',
       );
     });
 
     test('mysql: an expression in parentheses already is put in them once more', () => {
       expect(at({ base: 'uuid' }, '(UUID())', 'mysql')).toBe(
-        "  `c` char(36) DEFAULT ((UUID())) COMMENT 'c'",
+        '  `c` char(36) DEFAULT ((UUID()))',
       );
     });
 
@@ -827,9 +823,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
       'a literal on %s is in parentheses in mysql only',
       (_, type, text) => {
         const attribute = typed('c', type, { default: 'x' });
-        expect(line(attribute, 'mysql')).toBe(
-          `  \`c\` ${text} DEFAULT ('x') COMMENT 'c'`,
-        );
+        expect(line(attribute, 'mysql')).toBe(`  \`c\` ${text} DEFAULT ('x')`);
         expect(line(attribute, 'postgresql')).toMatch(/ DEFAULT 'x'$/);
       },
     );
@@ -840,7 +834,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
           typed('c', { base: 'string', length: 5 }, { default: 'x' }),
           'mysql',
         ),
-      ).toBe("  `c` varchar(5) DEFAULT 'x' COMMENT 'c'");
+      ).toBe("  `c` varchar(5) DEFAULT 'x'");
       expect(
         line(
           column('c', {
@@ -849,7 +843,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
           }),
           'mysql',
         ),
-      ).toBe("  `c` longtext DEFAULT 'x' COMMENT 'c'");
+      ).toBe("  `c` longtext DEFAULT 'x'");
     });
 
     test('an expression on longtext is in parentheses once', () => {
@@ -858,7 +852,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
           typed('c', { base: 'string' }, { default: { expression: 'UUID()' } }),
           'mysql',
         ),
-      ).toBe("  `c` longtext DEFAULT (UUID()) COMMENT 'c'");
+      ).toBe('  `c` longtext DEFAULT (UUID())');
     });
   });
 
@@ -934,7 +928,7 @@ describe('NULL, 기본값, 주석, 글자', () => {
         '\n  "c" x\r\ny\n',
       );
       expect(exportDdl(model, ddlDialects.mysql).text).toContain(
-        "\n  `c` x\r\ny COMMENT 'c'\n",
+        '\n  `c` x\r\ny\n',
       );
     });
   });

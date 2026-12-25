@@ -6,6 +6,7 @@ import {
   type AttributeFacts,
   type DocsDialect,
   type EntityFacts,
+  type IndexFacts,
   typeText,
   validValuesText,
 } from './facts.js';
@@ -34,6 +35,7 @@ export interface DocsExport {
   counts: {
     tables: number;
     columns: number;
+    indexes: number;
     entities: number;
     terms: number;
     words: number;
@@ -102,6 +104,14 @@ const NO_ENTITY: EntityFacts = {
   areas: [],
   groups: [],
   attributes: [],
+  indexes: [],
+};
+const NO_INDEX: IndexFacts = {
+  id: '',
+  physicalName: '',
+  unique: false,
+  columns: [],
+  names: [],
 };
 const NO_ATTRIBUTE: AttributeFacts = {
   id: '',
@@ -181,6 +191,9 @@ function templateData(
   const columns = tables.flatMap((table, t) =>
     table.columns.map((column, k) => ({ column, order: k + 1, table: t })),
   );
+  const indexes = tables.flatMap(({ entity }, table) =>
+    entity.indexes.map((index) => ({ index, table })),
+  );
   const attributeFields = (one: AttributeFacts) => ({
     id: one.id,
     name: one.name,
@@ -230,6 +243,7 @@ function templateData(
   const counts = {
     tables: tables.length,
     columns: columns.length,
+    indexes: indexes.length,
     entities: entities.length,
     terms: terms.length,
     words: words.length,
@@ -250,6 +264,22 @@ function templateData(
           physicalType: column.physicalType,
         }),
         { column: NO_ATTRIBUTE, order: 0, table: 0 },
+        { within: ['table'], of: ({ table }) => tableRows.rows[table]! },
+      ),
+    ],
+    [
+      'index',
+      listOf(
+        'index',
+        indexes,
+        ({ index }) => ({
+          id: index.id,
+          physicalName: index.physicalName,
+          unique: yes(index.unique),
+          columns: comma(index.columns),
+          names: comma(index.names),
+        }),
+        { index: NO_INDEX, table: 0 },
         { within: ['table'], of: ({ table }) => tableRows.rows[table]! },
       ),
     ],

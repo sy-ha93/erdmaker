@@ -38,6 +38,12 @@ const onCanvas = (
 /** macOS: `navigator.platform` starts with `Mac` (decision 19). */
 export const isMac = (platform: string): boolean => platform.startsWith('Mac');
 
+/** The chat's input with nothing typed: right after 적용, 실행 취소 is of the model (U-27). */
+const emptyChat = (target: EventTarget | null): boolean =>
+  target instanceof HTMLTextAreaElement &&
+  target.dataset.testid === 'chat-input' &&
+  target.value === '';
+
 export type EditShortcut = 'undo' | 'redo' | 'delete';
 
 /**
@@ -87,7 +93,12 @@ export function useEditShortcuts(): void {
     };
     const onKey = (event: KeyboardEvent) => {
       const shortcut = editShortcut(event, mac);
-      if (shortcut === null || typing(event.target) || modalOpen()) return;
+      if (shortcut === null || modalOpen()) return;
+      if (
+        typing(event.target) &&
+        !(shortcut === 'undo' && emptyChat(event.target))
+      )
+        return;
       const state = store.getState();
       if (shortcut === 'delete') {
         const entity = state.selection?.entity;

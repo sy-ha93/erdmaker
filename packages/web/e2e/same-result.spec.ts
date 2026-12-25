@@ -110,8 +110,10 @@ test.describe('F10 같은 결과 (FR-04·18~20, AC-03·19)', () => {
     await sales.click();
     await expect(sales).toBeChecked();
 
-    // node-delivery dragged in sales, then physical names.
+    // node-delivery, brought in sight, dragged in sales, then physical names.
     await openArea(page, 'sales');
+    await page.getByTestId('entity-row-delivery').click();
+    await whenIdle(page);
     await dragNode(page, 'node-delivery', { x: 80, y: 60 });
     await whenIdle(page);
     await page.getByTestId('names-physical').click();

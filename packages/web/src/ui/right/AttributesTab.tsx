@@ -2,7 +2,7 @@ import { relationshipOf } from '../../view/relationship-edit';
 import { useApp } from '../store-context';
 import { AttrForm } from './AttrForm';
 import { AttrTable } from './AttrTable';
-import { EntityForm } from './EntityForm';
+import { EntityDetails, EntityForm } from './EntityForm';
 import { KeyList } from './KeyList';
 import { RelationshipForm } from './RelationshipForm';
 import { RelationshipList } from './RelationshipList';
@@ -46,7 +46,7 @@ export function AttributesTab() {
   );
   return (
     <div className="entity-detail">
-      <EntityForm key={`form/${entity.id}`} model={model} entity={entity} />
+      <EntityForm key={`form/${entity.id}`} entity={entity} />
       <AttrTable key={`table/${entity.id}`} model={model} entity={entity} />
       {attribute !== undefined && (
         <AttrForm
@@ -58,6 +58,11 @@ export function AttributesTab() {
       )}
       <KeyList key={`keys/${entity.id}`} entity={entity} />
       <RelationshipList model={model} entity={entity.id} />
+      <EntityDetails
+        key={`details/${entity.id}`}
+        model={model}
+        entity={entity}
+      />
     </div>
   );
 }

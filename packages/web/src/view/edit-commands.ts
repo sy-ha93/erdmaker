@@ -3,13 +3,19 @@ import type { Level, Names } from '../state/memory';
 import { ALL_TAB } from '../state/tabs';
 import type { Attribute, Entity } from './names';
 import { parseTypeText, TYPE_TEXT_ERROR, typeEditText } from './type-text';
-import { HEAD_HEIGHT, layoutOf, MIN_BOX_WIDTH } from './boxes';
+import {
+  HEAD_HEIGHT,
+  layoutHeight,
+  layoutOf,
+  MAX_BOX_WIDTH,
+  MIN_BOX_WIDTH,
+} from './boxes';
 import { GRID_ORIGIN } from './grid';
 import { newEntityCommand, newEntityPlace } from './new-entity';
 import { relationshipOf } from './relationship-edit';
 import { refusalText } from './refusal-text';
 import type { Point } from './routes';
-import { gridPlaces } from './view';
+import { gridPlaces, tabEntities } from './view';
 
 /**
  * The commands of the right panel's cells and forms (appendix C.2): plain
@@ -690,11 +696,22 @@ export function newEntityBatch(
   fields: { id: string; name: string; physicalName: string },
 ): Command {
   const pinned = gridPlaces(model, tab, level);
-  const placed = Object.values(layoutOf(model, tab)?.nodes ?? {});
-  const place = newEntityPlace(center ?? NO_CANVAS_CENTER, asIs, [
-    ...placed,
-    ...pinned.values(),
-  ]);
+  const nodes = layoutOf(model, tab)?.nodes ?? {};
+  const taken = tabEntities(model, tab).flatMap((entity) => {
+    const node = Object.hasOwn(nodes, entity.id) ? nodes[entity.id] : undefined;
+    const at = node ?? pinned.get(entity.id);
+    return at === undefined
+      ? []
+      : [
+          {
+            x: at.x,
+            y: at.y,
+            width: node?.width ?? MAX_BOX_WIDTH,
+            height: layoutHeight(entity, level),
+          },
+        ];
+  });
+  const place = newEntityPlace(center ?? NO_CANVAS_CENTER, asIs, taken);
   return newEntityCommand({ ...fields, tab, place, pinned });
 }
 

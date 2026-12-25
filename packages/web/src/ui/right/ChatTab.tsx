@@ -3,6 +3,7 @@ import { useContext, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import type { ChatItem } from '../../chat/chat';
 import { isConfigured } from '../../chat/settings';
 import { toolLabel } from '../../chat/tool-labels';
+import { proposedName } from '../../view/proposed-name';
 import { refusalText } from '../../view/refusal-text';
 import { ChatContext, useChat } from '../chat-context';
 import { useApp } from '../store-context';
@@ -207,7 +208,12 @@ function ProposalCard() {
   const canWrite = useApp(
     ({ edit }) => edit.permission === 'granted' || edit.permission === 'prompt',
   );
+  const model = useApp((state) => state.loaded?.model);
   if (proposal === null) return null;
+  const nameOf = (kind: keyof typeof KINDS, id: string | undefined) =>
+    id === undefined || model === undefined
+      ? undefined
+      : proposedName(model, proposal.ok ? proposal.commands : [], kind, id);
   const locked = waiting || !proposal.ok || !canWrite;
   return (
     <section
@@ -228,7 +234,9 @@ function ProposalCard() {
                 data-testid={`chat-change-${change}`}
               >
                 <span aria-hidden="true">{CHANGES[change].mark}</span>
-                <span className="chat-change-name">{id ?? file}</span>
+                <span className="chat-change-name" title={id}>
+                  {nameOf(kind, id) ?? id ?? file}
+                </span>
                 <span className="chat-change-kind">
                   {KINDS[kind]} {CHANGES[change].text}
                 </span>

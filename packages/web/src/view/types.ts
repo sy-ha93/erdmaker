@@ -1,4 +1,9 @@
-import { resolveType, type ReadonlyModel } from '@erdmaker/core';
+import {
+  ddlDialects,
+  ddlTypes,
+  resolveType,
+  type ReadonlyModel,
+} from '@erdmaker/core';
 import type { Names } from '../state/memory';
 import type { Attribute } from './names';
 
@@ -53,11 +58,36 @@ export function physicalTypeText(
   return resolved.kind === 'physical' ? resolved.text : undefined;
 }
 
+const writtenTypes = new WeakMap<
+  ReadonlyModel,
+  Map<Attribute, string | undefined>
+>();
+const writers = new WeakMap<ReadonlyModel, ReturnType<typeof ddlTypes>>();
+
+/** The type the DDL has for the model's DBMS (U-11), worked out once a model. */
+function writtenType(
+  model: ReadonlyModel,
+  attribute: Attribute,
+): string | undefined {
+  const dbms = dbmsOf(model);
+  if (dbms !== 'mysql' && dbms !== 'postgresql') return undefined;
+  let known = writtenTypes.get(model);
+  if (known === undefined) {
+    known = new Map();
+    writtenTypes.set(model, known);
+    writers.set(model, ddlTypes(model, ddlDialects[dbms]));
+  }
+  if (!known.has(attribute)) {
+    known.set(attribute, writers.get(model)!(attribute));
+  }
+  return known.get(attribute);
+}
+
 /**
  * An attribute's type text on the canvas (appendix E.1). The logical view
  * shows the domain's name (its ID when the dictionary lacks it), else the
- * logical type; the physical view shows what `resolveType` gives for the
- * model's DBMS. The only caller of `resolveType` in the screen.
+ * logical type; the physical view the type the DDL writes, else what
+ * `resolveType` gives for the model's DBMS.
  */
 export function typeText(
   model: ReadonlyModel,
@@ -70,6 +100,8 @@ export function typeText(
     }
     return attribute.type === undefined ? '' : logicalTypeText(attribute.type);
   }
+  const written = writtenType(model, attribute);
+  if (written !== undefined) return written;
   const resolved = resolvedType(model, attribute);
   if (resolved.kind === 'physical') return resolved.text;
   if (resolved.kind === 'logical') return logicalTypeText(resolved.type);

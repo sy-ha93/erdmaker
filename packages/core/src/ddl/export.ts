@@ -7,7 +7,13 @@ import type { ReadonlyModel } from '../model/types.js';
 import { validateModel } from '../validate/index.js';
 import type { FilePositions } from '../validate/issues.js';
 import { field, indexed, listed } from '../validate/plain.js';
-import { buildColumn, checkComment, checkText, DomainUses } from './columns.js';
+import {
+  buildColumn,
+  checkComment,
+  checkText,
+  commentOf,
+  DomainUses,
+} from './columns.js';
 import {
   type CheckedDialect,
   checkDialect,
@@ -290,7 +296,7 @@ function exportChecked(
         issues,
       );
     }
-    const comment = readText(data, 'name') ?? '';
+    const comment = commentOf(readText(data, 'name'), name);
     checkText(comment, at('/name', 'name'), issues);
     checkComment(
       dialect,

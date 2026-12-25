@@ -18,7 +18,7 @@
 - 차례는 스키마, 물리명 순이고 컬럼은 모델의 순서다.
 - 칸 하나의 글은 32,767자까지다(엑셀의 한계). 넘으면 `…`로 끝난다. `=`로 시작하는 글도 수식이 아니라 글이다.
 
-기본 서식(`docsTemplate()`)의 시트는 테이블 정의서, 컬럼 정의서, 엔터티 정의서, 용어사전, 단어, 도메인 여섯이다.
+기본 서식(`docsTemplate()`)의 시트는 테이블 정의서, 컬럼 정의서, 인덱스 정의서, 엔터티 정의서, 용어사전, 단어, 도메인 일곱이다.
 
 ### FR-02 서식 파일
 
@@ -26,7 +26,7 @@
 
 - `{{model.…}}`은 그 자리에 한 번 들어간다.
 - 목록의 자리가 든 **행**은 항목마다 되풀이된다. 같은 목록의 행이 붙어 있으면 그 묶음이 함께 되풀이된다.
-- `column`의 행에는 `table.…`을, `attribute`의 행에는 `entity.…`을 함께 쓸 수 있다. 그 밖에는 한 행에 목록 하나다.
+- `column`과 `index`의 행에는 `table.…`을, `attribute`의 행에는 `entity.…`을 함께 쓸 수 있다. 그 밖에는 한 행에 목록 하나다.
 - 되풀이로 아래 행이 밀리면 병합, 필터, 표, 조건부 서식, 이름, 수식의 자리도 따라간다. 되풀이되는 행을 가리키던 범위는 늘어난다(`SUM(F5:F5)` → `SUM(F5:F14)`).
 - 항목이 없는 목록은 빈 행 하나를 남긴다.
 - 칸이 `{{…}}` 하나뿐이고 값이 수이면 수로 들어간다.
@@ -38,6 +38,7 @@
 | `model`(한 번) | `id`, `name`, `definition`, `dbms`, `date`, `tables`, `columns`, `entities`, `terms`, `words`, `domains`(수) |
 | `table` | `no`, `id`, `name`, `physicalName`, `schema`, `definition`, `note`, `areas`, `groups`, `columns`(수), `primaryKey` |
 | `column` | `no`, `order`, `id`, `name`, `physicalName`, `type`, `physicalType`, `domain`, `term`, `null`(Y·N), `key`(PK, FK, AK), `references`, `default`, `validValues`, `definition`, `note` |
+| `index` | `no`, `id`, `physicalName`, `unique`(Y·N), `columns`, `names`(컬럼의 논리명) |
 | `entity` | `no`, `id`, `name`, `physicalName`, `definition`, `note`, `areas`, `groups`, `attributes`(수), `identifier`, `parents`, `children` |
 | `attribute` | `column`과 같고 `physicalName`, `physicalType`이 없다 |
 | `term` | `no`, `id`, `name`, `physicalName`, `words`, `domain`, `type`, `synonyms`, `definition` |

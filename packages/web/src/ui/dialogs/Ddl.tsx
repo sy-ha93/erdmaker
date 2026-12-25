@@ -2,6 +2,7 @@ import {
   docsTemplate,
   exportDocs,
   type DdlPrerequisites,
+  type ReadonlyModel,
 } from '@erdmaker/core';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { browserMeasure } from '../../export/measure';
@@ -25,7 +26,13 @@ import {
   type ReadText,
   type TextFormat,
 } from '../../view/ddl';
+import {
+  issueTarget,
+  targetName,
+  type IssueTarget,
+} from '../../view/issue-target';
 import { problemText, templateText } from '../../view/issue-text';
+import { useGoToIssue } from '../go-to-issue';
 import { Segment } from '../Segment';
 import { useApp } from '../store-context';
 import { Modal } from './Modal';
@@ -111,6 +118,7 @@ type Problem = Parameters<typeof problemText>[0] & {
   column?: number;
   /** Absent for a DDL text's own problems. */
   file?: string;
+  path?: string;
 };
 
 function ProblemText({ problem }: { problem: Problem }) {
@@ -124,7 +132,17 @@ function ProblemText({ problem }: { problem: Problem }) {
 }
 
 /** Errors first, each with its place. */
-function Problems({ issues }: { issues: readonly Problem[] }) {
+function Problems({
+  issues,
+  goes = false,
+}: {
+  issues: readonly Problem[];
+  /** The places are of the open model: a press closes the dialog and goes there (U-10). */
+  goes?: boolean;
+}) {
+  const model = useApp((state) => state.loaded?.model);
+  const setDdl = useApp((state) => state.setDdl);
+  const go = useGoToIssue();
   if (issues.length === 0) return null;
   const sorted = [
     ...issues.filter(({ severity }) => severity === 'error'),
@@ -138,11 +156,23 @@ function Problems({ issues }: { issues: readonly Problem[] }) {
             {issue.severity === 'error' ? '오류' : '경고'}
           </span>{' '}
           <ProblemText problem={issue} />{' '}
+          {goes && (
+            <Place
+              issue={issue}
+              model={model}
+              onGo={(target) => {
+                setDdl(null);
+                go(target);
+              }}
+            />
+          )}
           <span className="ddl-place">
-            {issue.file ??
-              (issue.line === undefined
-                ? ''
-                : `${issue.line}줄 ${issue.column ?? 1}칸`)}
+            {goes && issue.file !== undefined
+              ? ''
+              : (issue.file ??
+                (issue.line === undefined
+                  ? ''
+                  : `${issue.line}줄 ${issue.column ?? 1}칸`))}
           </span>
         </li>
       ))}
@@ -150,6 +180,34 @@ function Problems({ issues }: { issues: readonly Problem[] }) {
         <li>그 밖에 {sorted.length - ISSUES_SHOWN}개</li>
       )}
     </ul>
+  );
+}
+
+/** The logical name of what the problem is of, as a button that goes there. */
+function Place({
+  issue,
+  model,
+  onGo,
+}: {
+  issue: Problem;
+  model: ReadonlyModel | undefined;
+  onGo: (target: IssueTarget) => void;
+}) {
+  if (model === undefined || issue.file === undefined) return null;
+  const target = issueTarget(model, {
+    file: issue.file,
+    path: issue.path ?? '',
+  });
+  if (target === null) return <span className="ddl-place">{issue.file}</span>;
+  return (
+    <button
+      type="button"
+      className="link-button"
+      data-testid="ddl-go"
+      onClick={() => onGo(target)}
+    >
+      {targetName(model, target)}
+    </button>
   );
 }
 
@@ -327,7 +385,7 @@ function TextExport({
       {!empty && prerequisites !== undefined && (
         <Prerequisites needs={prerequisites} />
       )}
-      <Problems issues={issues} />
+      <Problems issues={issues} goes />
       <div className="dialog-actions">
         <span role="status" className="ddl-status">
           {copied === 'yes'
@@ -539,18 +597,19 @@ function ImageExport({ bar }: { bar: ReactNode }) {
   const [making, setMaking] = useState(false);
   /** Counts the choices made: a file of an earlier one says nothing any more. */
   const choices = useRef(0);
+  const outside = useApp((state) => state.outside);
   const areas = useMemo(() => areasInTreeOrder(model), [model]);
   const areaName = areas.find((area) => area.id === tab)?.name ?? '전체';
   const title = `${model.manifest?.data.name ?? 'model'} · ${areaName}`;
   const picture = useMemo(
     () =>
       viewSvg(
-        buildView(model, { tab, names, level, filter }),
+        buildView(model, { tab, names, level, filter, outside }),
         names,
         title,
         browserMeasure(),
       ),
-    [model, tab, names, level, filter, title],
+    [model, tab, names, level, filter, outside, title],
   );
   /** A choice makes what was said of the last file stale. */
   const choose =

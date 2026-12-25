@@ -3,6 +3,8 @@ import {
   ddlDialects,
   exportDdl,
   importDdl,
+  loadModel,
+  createMemoryFileSystem,
 } from '@erdmaker/core';
 import { describe, expect, test } from 'vitest';
 import {
@@ -14,8 +16,14 @@ import {
   validValuesCommand,
   validValuesText,
 } from './edit-commands';
+import { example } from '../testing/example';
+import { proposedName } from './proposed-name';
+import { buildView } from './view';
 import { newModel } from './new-model';
 import type { Attribute } from './names';
+
+const loadExample = async () =>
+  (await loadModel(createMemoryFileSystem(example()), '')).model;
 
 const SQL =
   'CREATE TABLE `customer` (`id` bigint NOT NULL AUTO_INCREMENT, `email` varchar(255) COLLATE utf8mb4_bin, PRIMARY KEY (`id`))';
@@ -58,7 +66,7 @@ describe('가져온 컬럼의 타입을 고치면 DDL도 바뀐다 (U-01)', () =
     const { ddl, edit } = edited('email', (attribute, model) =>
       typeCommand(model, 'customer', attribute, text),
     );
-    expect(ddl).toContain(`\`email\` ${type} COMMENT`);
+    expect(ddl).toContain(`\`email\` ${type}`);
     expect(edit).toMatchObject({
       notice: expect.stringContaining('varchar(255) COLLATE utf8mb4_bin'),
     });
@@ -184,4 +192,46 @@ describe('기본값, 허용값, 키 (U-03)', () => {
       'physical',
     );
   });
+});
+
+test('without the other areas’ entities, an area’s own boxes stay as they are (U-17)', async () => {
+  const model = await loadExample();
+  const state = {
+    tab: 'sales',
+    names: 'logical',
+    level: 'attribute',
+    filter: undefined,
+  } as const;
+  const all = buildView(model, state);
+  const own = buildView(model, { ...state, outside: false });
+  expect(all.nodes.some(({ kind }) => kind === 'ghost')).toBe(true);
+  const boxes = (view: typeof all) =>
+    view.nodes.filter(({ kind }) => kind === 'entity');
+  expect(boxes(own)).toEqual(boxes(all));
+  expect(own.nodes.some(({ kind }) => kind === 'ghost')).toBe(false);
+});
+
+test('a proposal’s changes by the names a person knows (U-16)', async () => {
+  const model = await loadExample();
+  const commands = [
+    { type: 'entity.create', id: 'delivery', name: '배송' },
+    {
+      type: 'batch',
+      commands: [
+        {
+          type: 'relationship.create',
+          id: 'r9',
+          parent: 'order',
+          child: 'delivery',
+        },
+      ],
+    },
+  ];
+  const name = (kind: string, id: string) =>
+    proposedName(model, commands, kind, id);
+  expect(name('entity', 'order')).toBe('주문');
+  expect(name('entity', 'delivery')).toBe('배송');
+  expect(name('relationship', 'r9')).toBe('주문 → 배송');
+  expect(name('subjectArea', 'sales')).toBe('주문');
+  expect(name('layout', 'sales')).toBeUndefined();
 });

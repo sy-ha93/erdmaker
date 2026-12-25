@@ -987,10 +987,11 @@ export function definitions(c: Cursor): Definitions {
   return out;
 }
 
-/** The table options after `)` (appendix A.3 `테이블옵션`): a MySQL comment, PostgreSQL's `INHERITS`. */
+/** The table options after `)` (appendix A.3 `테이블옵션`): a MySQL comment, PostgreSQL's `INHERITS`, `PARTITION BY`. */
 export function tableOptions(c: Cursor, notes: Note[]): string | undefined {
   let comment: string | undefined;
   let inherits = false;
+  let partition = false;
   while (!c.done()) {
     const token = c.peek()!;
     if (opens(token)) {
@@ -1006,6 +1007,9 @@ export function tableOptions(c: Cursor, notes: Note[]): string | undefined {
     } else if (word === 'inherits' && c.reading.postgresql && !inherits) {
       inherits = true;
       notes.push(optionNote(token, 'INHERITS'));
+    } else if (word === 'partition' && !partition) {
+      partition = true;
+      notes.push(optionNote(token, 'PARTITION BY'));
     }
   }
   return comment;

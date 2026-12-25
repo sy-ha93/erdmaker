@@ -672,47 +672,39 @@ test.describe('F10 새 엔터티 폼 (FR-09·20, AC-20)', () => {
     expect(await opfsTexts(page, EXAMPLE)).toEqual(before);
   });
 
-  test('AC-20: a new box goes to the canvas center, and one more at the same place 24 right and down', async ({
+  test('AC-20: a new box goes near the canvas center, off every other box, and so does one more', async ({
     page,
   }) => {
     await openExample(page);
     await openArea(page, 'sales');
     await whenIdle(page);
-    const taken = (await idleView(page)).nodes.map((node) => ({
-      x: node.x,
-      y: node.y,
-    }));
-    const center = await centerPlace(page);
-    expect(taken).not.toContainEqual(center);
     const mark = await logMark(page);
-
-    await createEntity(page, { name: '배송', physical: 'DELIVERY' });
-    await expect(page.getByTestId('node-delivery')).toBeVisible();
-    await whenIdle(page);
-    const first = placeIn((await logSince(page, mark))[0], 'delivery');
-    expect(first).toEqual(center);
-
-    // Revealed, the new box is at the center: another lands on it, so it moves.
-    expect(await centerPlace(page)).toEqual(first);
-    await createEntity(page, { name: '배송항목', physical: 'DELIVERY_ITEM' });
-    await expect(page.getByTestId('node-delivery_item')).toBeVisible();
-    await whenIdle(page);
-    const lines = await logSince(page, mark);
-    expect(lines.map((line) => line.kind === 'execute' && line.ok)).toEqual([
-      true,
-      true,
-    ]);
-    expect(placeIn(lines[1], 'delivery_item')).toEqual({
-      x: first!.x + 24,
-      y: first!.y + 24,
-    });
-    const view = await idleView(page);
-    const at = (id: string) => {
-      const node = view.nodes.find((item) => item.id === id)!;
-      return { x: node.x, y: node.y };
-    };
-    expect(at('delivery')).toEqual(first);
-    expect(at('delivery_item')).toEqual({ x: first!.x + 24, y: first!.y + 24 });
+    for (const [k, [id, name]] of (
+      [
+        ['delivery', '배송'],
+        ['delivery_item', '배송항목'],
+      ] as const
+    ).entries()) {
+      const center = await centerPlace(page);
+      await createEntity(page, { name, physical: id.toUpperCase() });
+      await expect(page.getByTestId(`node-${id}`)).toBeVisible();
+      const { nodes } = await idleView(page);
+      const box = nodes.find((node) => node.id === id)!;
+      const line = (await logSince(page, mark))[k]!;
+      expect(line.kind === 'execute' && line.ok).toBe(true);
+      expect(placeIn(line, id)).toEqual({ x: box.x, y: box.y });
+      expect(Math.hypot(box.x - center.x, box.y - center.y)).toBeLessThan(500);
+      for (const other of nodes) {
+        if (other.id === id || other.kind !== 'entity') continue;
+        expect(
+          box.x + box.width <= other.x ||
+            other.x + other.width <= box.x ||
+            box.y + box.height <= other.y ||
+            other.y + other.height <= box.y,
+          other.id,
+        ).toBe(true);
+      }
+    }
   });
 
   test('AC-20: with the schema filter on, the new entity (no schema) is revealed: the filter goes', async ({

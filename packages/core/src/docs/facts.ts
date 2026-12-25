@@ -55,6 +55,17 @@ export interface EntityFacts {
   /** The areas' groups, each once. */
   groups: string[];
   attributes: AttributeFacts[];
+  /** The unique keys and indexes the DDL has. */
+  indexes: IndexFacts[];
+}
+
+export interface IndexFacts {
+  id: string;
+  physicalName: string;
+  unique: boolean;
+  /** Its columns' names, in order. */
+  columns: string[];
+  names: string[];
 }
 
 /** `decimal(10,2)`. */
@@ -222,6 +233,24 @@ export function createFacts(
         ),
       ],
       attributes,
+      indexes: (data.keys ?? [])
+        .filter(
+          (key) =>
+            key.kind !== 'primary' && (key.scope ?? scope) !== 'logical',
+        )
+        .map((key) => {
+          const columns = key.attributes.flatMap(
+            (id) => attributes.find((one) => one.id === id) ?? [],
+          );
+          return {
+            id: key.id,
+            physicalName:
+              key.physical?.name || `${data.physical?.name || data.id}_${key.id}`,
+            unique: key.kind === 'alternate',
+            columns: columns.map((one) => one.physicalName),
+            names: columns.map((one) => one.name),
+          };
+        }),
     };
   });
   entities.sort(

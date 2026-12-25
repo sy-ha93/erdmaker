@@ -40,6 +40,19 @@ export async function runRelating(
   if (!result.ok) return false;
   const made = id ?? result.id;
   if (made !== undefined) state.selectRelationship(made);
+  if (before === undefined && result.id !== undefined) {
+    const shares = model?.relationships.some(
+      ({ data }) =>
+        data.parent === parent &&
+        data.child === child &&
+        data.kind !== 'many-to-many',
+    );
+    if (shares) {
+      state.tell(
+        '이미 있는 관계와 외래 키를 함께 씁니다. 나누려면 관계 폼의 "따로 두기"를 누르세요',
+      );
+    }
+  }
   return true;
 }
 

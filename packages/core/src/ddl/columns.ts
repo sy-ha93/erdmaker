@@ -197,6 +197,10 @@ export class DomainUses {
  */
 export type ComparedType = { raw: string } | { known: string };
 
+/** The logical name as a comment; none when it says no more than the name itself. */
+export const commentOf = (logical: string | undefined, name: string): string =>
+  logical === undefined || logical === name ? '' : logical;
+
 /** A column and what its keys and foreign keys need to know of it. */
 export interface BuiltColumn {
   column: DdlColumn;
@@ -258,7 +262,7 @@ export function buildColumn(
     }
   }
 
-  const comment = readText(attribute, 'name') ?? '';
+  const comment = commentOf(readText(attribute, 'name'), name);
   checkText(comment, where('name'), issues);
   checkComment(
     dialect,

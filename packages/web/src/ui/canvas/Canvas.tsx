@@ -66,12 +66,13 @@ function useCanvasView(): CanvasView {
   const names = useApp((state) => state.names);
   const level = useApp((state) => state.level);
   const filter = useApp((state) => state.schemaFilter);
+  const outside = useApp((state) => state.outside);
   return useMemo(
     () =>
       model === undefined || tab === null
         ? EMPTY
-        : buildView(model, { tab, names, level, filter }),
-    [model, tab, names, level, filter],
+        : buildView(model, { tab, names, level, filter, outside }),
+    [model, tab, names, level, filter, outside],
   );
 }
 
@@ -209,12 +210,13 @@ function Flow({
   const [drag, setDrag] = useState<Drag | null>(null);
   const tab = view.tab;
   const filter = useApp((state) => state.schemaFilter);
+  const outside = useApp((state) => state.outside);
   const live = useMemo(() => {
     const model = loaded?.model;
     if (drag === null || model === undefined || tab === null) return view;
     const moved = { id: drag.id, x: Math.round(drag.x), y: Math.round(drag.y) };
-    return buildView(model, { tab, names, level, filter }, moved);
-  }, [drag, loaded, view, tab, names, level, filter]);
+    return buildView(model, { tab, names, level, filter, outside }, moved);
+  }, [drag, loaded, view, tab, names, level, filter, outside]);
   const edges = useMemo(
     () => reuseEdges(view.edges, live.edges),
     [view.edges, live.edges],

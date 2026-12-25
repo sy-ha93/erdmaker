@@ -4,6 +4,7 @@ import {
   evaluateChangeset,
   summaryText,
 } from '../../view/compare';
+import { UNTITLED } from './untitled';
 import { focusNext } from '../right/focus-next';
 import { useApp } from '../store-context';
 
@@ -21,7 +22,7 @@ function titleOf({
     file &&
     evaluateChangeset(loaded.model, file.id, file.text, takenFiles).changeset
       ?.title;
-  return `변경안 미리 보기: ${title ?? compare.id}`;
+  return `변경안 미리 보기: ${title ?? UNTITLED}`;
 }
 
 /** The band among the notices while comparing (F14): what with, the summary, the way out. */

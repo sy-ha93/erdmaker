@@ -1,9 +1,13 @@
 import { Panel } from '@xyflow/react';
 import { useState } from 'react';
+import { useApp } from '../store-context';
 
 /** What the lines and marks mean, in the canvas's lower left; it folds (FR-13 "범례"). */
 export function Legend() {
-  const [open, setOpen] = useState(true);
+  // Unfolded it covers much of a narrow window's canvas (U-26).
+  const [open, setOpen] = useState(() => window.innerWidth >= 1200);
+  const outside = useApp((state) => state.outside);
+  const setOutside = useApp((state) => state.setOutside);
   return (
     <Panel position="bottom-left" className="legend" data-testid="legend">
       <button
@@ -33,6 +37,15 @@ export function Legend() {
           <li>
             <span className="legend-ghost" aria-hidden />
             다른 주제영역의 엔터티
+            <button
+              type="button"
+              className="link-button"
+              data-testid="toggle-outside"
+              aria-label={`다른 주제영역의 엔터티 ${outside ? '숨기기' : '보이기'}`}
+              onClick={() => setOutside(!outside)}
+            >
+              {outside ? '숨기기' : '보이기'}
+            </button>
           </li>
           <li>
             <span className="legend-key pk">PK</span>

@@ -82,6 +82,8 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [react(), example(), viewer(), serviceWorker()],
+  // Found only when 자동 배치 is first pressed, it would reload the page then.
+  optimizeDeps: { include: ['elkjs/lib/elk-api.js'] },
   server: { port: 4310, strictPort: true },
   preview: { port: 4311, strictPort: true },
   // One bundle on purpose (no code splitting): the service worker caches a fixed file list.

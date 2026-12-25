@@ -12,6 +12,7 @@ import {
   summaryText,
 } from '../../view/compare';
 import { refusalText } from '../../view/refusal-text';
+import { UNTITLED } from './untitled';
 import { focusNext } from '../right/focus-next';
 import { useApp } from '../store-context';
 
@@ -276,6 +277,17 @@ function ChangesetCard({ file: { id, text } }: { file: ChangesetFile }) {
   const run = evaluateChangeset(model, id, text, takenFiles);
   const { changeset } = run;
   const locked = working || !canWrite;
+  const revealEntity = useApp((state) => state.revealEntity);
+  const revealRelationship = useApp((state) => state.revealRelationship);
+  /** To the first thing it changes: the tab shown may hold none of it (U-16). */
+  const goToFirst = () => {
+    if (!run.ok) return;
+    const { items } = comparisonFor(model, run.after, model).diff;
+    const entity = items.find(({ kind }) => kind === 'entity');
+    const link = items.find(({ kind }) => kind === 'relationship');
+    if (entity !== undefined) revealEntity(entity.id);
+    else if (link !== undefined) revealRelationship(link.id);
+  };
   const work = (action: () => Promise<void>) => {
     if (locked) return;
     setWorking(true);
@@ -287,7 +299,9 @@ function ChangesetCard({ file: { id, text } }: { file: ChangesetFile }) {
   };
   return (
     <li className="changeset" data-testid={`changeset-${id}`}>
-      <p className="changeset-title">{changeset?.title ?? id}</p>
+      <p className="changeset-title" title={id}>
+        {changeset?.title ?? UNTITLED}
+      </p>
       {changeset?.description !== undefined && (
         <p className="changeset-text">{changeset.description}</p>
       )}
@@ -352,7 +366,11 @@ function ChangesetCard({ file: { id, text } }: { file: ChangesetFile }) {
                   className="button"
                   data-testid={`changeset-${id}-preview`}
                   aria-pressed={shown}
-                  onClick={() => (shown ? end() : preview(id))}
+                  onClick={() => {
+                    if (shown) return end();
+                    preview(id);
+                    goToFirst();
+                  }}
                 >
                   {shown ? '그만 보기' : '미리 보기'}
                 </button>

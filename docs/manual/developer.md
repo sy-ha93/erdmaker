@@ -35,7 +35,7 @@ erdmaker import ddl schema.sql --dialect postgresql --out ./mydb
 ```
 
 - `--out`은 없거나 빈 폴더여야 한다.
-- 컬럼 주석이 논리명이 된다.
+- 컬럼 주석이 논리명이 된다. 논리명이 물리명과 같으면 DDL에 주석을 쓰지 않는다.
 - 읽지 못한 문장은 줄·칸과 함께 경고로 나온다. 버려진 것이 없는지 경고를 읽는다.
 - 주제영역 초안이 싫으면 `--no-subject-areas`를 붙인다.
 
@@ -63,7 +63,7 @@ erdmaker export ddl ./mydb --dialect mysql > schema.sql
 ### 정의서와 다른 형식
 
 ```bash
-erdmaker export docs ./mydb --out mydb.xlsx                          # 테이블·컬럼·엔터티 정의서, 용어사전
+erdmaker export docs ./mydb --out mydb.xlsx                          # 테이블·컬럼·인덱스·엔터티 정의서, 용어사전
 erdmaker export template --out template.xlsx                         # 기본 서식. 엑셀에서 고친다
 erdmaker export docs ./mydb --out mydb.xlsx --template template.xlsx # 고친 서식으로
 erdmaker export dbml ./mydb > mydb.dbml

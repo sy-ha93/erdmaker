@@ -702,7 +702,7 @@ test.describe('단계 5: 캔버스의 카드와 상자 (Design System)', () => {
     a.top < b.bottom &&
     b.top < a.bottom;
 
-  test('단계 5: on a 360px canvas the legend stands above the minimap, open or folded; on a wide one beside it', async ({
+  test('단계 5: on a wide canvas the legend is beside the minimap; a 360px one has no minimap, and a narrow window opens with the legend folded (U-26)', async ({
     page,
   }) => {
     await openExample(page);
@@ -718,13 +718,11 @@ test.describe('단계 5: 캔버스의 카드와 상자 (Design System)', () => {
       .getByTestId('canvas-region')
       .evaluate((element) => element.getBoundingClientRect().width);
     expect(region).toBe(360);
-    const open = await corners(page);
-    expect(meet(open.legend, open.minimap), JSON.stringify(open)).toBe(false);
-    expect(open.legend.bottom).toBeLessThanOrEqual(open.minimap.top - 8 + 0.5);
-    await page.getByTestId('legend-toggle').click();
-    const folded = await corners(page);
-    expect(meet(folded.legend, folded.minimap), JSON.stringify(folded)).toBe(
-      false,
+    await expect(page.locator('.react-flow__minimap')).toBeHidden();
+    await page.reload();
+    await expect(page.getByTestId('legend-toggle')).toHaveAttribute(
+      'aria-expanded',
+      'false',
     );
   });
 
