@@ -16,7 +16,7 @@ alias erdmaker="node $PWD/packages/cli/dist/bin.js"
 
 ## 2. 새 모델 만들기
 
-**빈 모델**: 폴더에 `model.yaml` 하나면 된다.
+**빈 모델**: 화면의 "새 모델 만들기"나, 폴더에 `model.yaml` 하나면 된다.
 
 ```yaml
 formatVersion: "0.1"
@@ -56,6 +56,7 @@ erdmaker export ddl ./mydb --dialect mysql > schema.sql
 ```
 
 - 전체 DDL이다. 있는 DB를 고치는 `ALTER`는 만들지 않는다.
+- `note:`로 시작하는 줄은 DDL이 만들지 않는 스키마나 타입이다. DB에 먼저 만든다.
 - 경고는 표준 오류로 나온다. 타입을 비슷한 것으로 바꾼 자리를 확인한다.
 - 같은 모델이면 결과가 바이트까지 같다. 저장소에 함께 두고 차이를 볼 수 있다.
 

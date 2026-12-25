@@ -496,7 +496,7 @@
 
 ### `update_attribute`
 
-> Changes an attribute with set and unset (type, domain, nullable, default, names, definition and so on), puts it in or takes it out of the primary key, or moves it before another. A key change is carried to the children. An attribute migrated from a parent takes its name and type from there: change the parent, or the rolename with update_relationship. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.
+> Changes an attribute with set and unset (type, domain, nullable, default, names, definition and so on), puts it in or takes it out of the primary key, or moves it before another. Changing the type or domain drops the DBMS types (physical.types) made for the old one, which may hold AUTO_INCREMENT, COLLATE and the like, unless the call sets them too. A key change is carried to the children. An attribute migrated from a parent takes its name and type from there: change the parent, or the rolename with update_relationship. With auto-apply off it does not change the model files: it adds core commands to the open pending changeset. Call apply_changeset to write it.
 
 | 필드 | 필수 | 값 |
 | --- | --- | --- |
@@ -718,7 +718,7 @@
 
 ### `generate_ddl`
 
-> Generates the DDL (CREATE TABLE, keys, foreign keys) of a model for MySQL or PostgreSQL, in pages of lines (startLine, maxLines). Needs a model without validation errors. Writes no file: the text is in the result. Join the pages in order for the whole text.
+> Generates the DDL (CREATE TABLE, keys, foreign keys) of a model for MySQL or PostgreSQL, in pages of lines (startLine, maxLines). Needs a model without validation errors. Writes no file: the text is in the result. prerequisites names the schemas and types the database must have first. Join the pages in order for the whole text.
 
 | 필드 | 필수 | 값 |
 | --- | --- | --- |

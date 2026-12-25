@@ -112,8 +112,17 @@ test('U-02·U-08: a new model, its first subject area and entity', async ({
   await page.getByTestId('new-entity-name').fill('학생');
   await page.getByTestId('new-entity-create').click();
   await whenIdle(page);
-  const model = await page.evaluate(() => window.__erd!.model());
-  expect(model?.subjectAreas[0]?.data.entities).toHaveLength(1);
+  const entities = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __erd: {
+            model(): { subjectAreas: { data: { entities: unknown[] } }[] };
+          };
+        }
+      ).__erd.model().subjectAreas[0]!.data.entities,
+  );
+  expect(entities).toHaveLength(1);
   expect((await validateOpfs(page, 'school')).code).toBe(0);
 });
 
