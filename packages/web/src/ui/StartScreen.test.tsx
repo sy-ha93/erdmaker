@@ -54,7 +54,7 @@ describe('AC-16·AC-09 시작 화면', () => {
     expect(screen.getByTestId('open-ddl').textContent).toBe(
       'DDL·DBML에서 만들기',
     );
-    expect(screen.getAllByRole('button')).toHaveLength(3);
+    expect(screen.getAllByRole('button')).toHaveLength(4);
   });
 
   test('AC-09: no reopen button without a remembered folder', () => {
@@ -257,7 +257,7 @@ describe('단계 5 디자인 (F10 FR-17, 부록 J)', () => {
     expect(card?.contains(title)).toBe(true);
     expect(
       screen.getAllByRole('button').map((button) => button.className),
-    ).toEqual(['button primary', 'button', 'button', 'button']);
+    ).toEqual(['button primary', 'button', 'button', 'button', 'button']);
     expect(card?.contains(screen.getByTestId('open-example'))).toBe(true);
   });
 
@@ -265,7 +265,7 @@ describe('단계 5 디자인 (F10 FR-17, 부록 J)', () => {
     setUp();
     expect(
       screen.getAllByRole('button').map((button) => button.className),
-    ).toEqual(['button primary', 'button', 'button']);
+    ).toEqual(['button primary', 'button', 'button', 'button']);
   });
 
   test('the unsupported notice is the same card; the drop overlay’s words are a card with the screen title', () => {

@@ -30,7 +30,12 @@ export function checkInput(tool: ToolName, input: unknown): string | undefined {
   const validate = compiled().get(tool)!;
   if (validate(input)) return undefined;
   const messages = (validate.errors ?? []).map(
-    (error) => `${error.instancePath || '/'} ${error.message ?? ''}`,
+    (error) =>
+      `${error.instancePath || '/'} ${error.message ?? ''}${
+        error.keyword === 'additionalProperties'
+          ? `: "${String(error.params.additionalProperty)}"`
+          : ''
+      }`,
   );
   return messages.sort(compareCodeUnits)[0];
 }

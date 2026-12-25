@@ -23,7 +23,10 @@ const ROWS: readonly [string, string, Record<string, unknown>, unknown][] = [
     'create_entity { name: 3, bogus: 1 }',
     'create_entity',
     { name: 3, bogus: 1 },
-    { code: 'invalid-input', message: '/ must NOT have additional properties' },
+    {
+      code: 'invalid-input',
+      message: '/ must NOT have additional properties: "bogus"',
+    },
   ],
   [
     'add_attribute { entity: nope }',

@@ -81,10 +81,17 @@ export function NewItem({
           ...optional('domain', domain),
         };
       case 'domain': {
-        const dataType = domainType(second);
-        return dataType === undefined
+        const read = domainType(model, second);
+        return read === undefined
           ? DOMAIN_TYPE_ERROR
-          : { type: 'domain.create', name: given, dataType };
+          : {
+              type: 'domain.create',
+              name: given,
+              dataType: read.type,
+              ...(read.physicalTypes === undefined
+                ? {}
+                : { physicalTypes: read.physicalTypes }),
+            };
       }
     }
   };

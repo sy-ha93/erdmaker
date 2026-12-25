@@ -1,5 +1,5 @@
 import type { Command, ReadonlyModel } from '@erdmaker/core';
-import { NAME_EMPTY, type FieldEdit } from './edit-commands';
+import { droppedTypes, NAME_EMPTY, type FieldEdit } from './edit-commands';
 import { parseTypeText } from './type-text';
 import { logicalTypeText } from './types';
 
@@ -162,22 +162,40 @@ export function listEdit(
 }
 
 export const DOMAIN_TYPE_ERROR =
-  '타입을 읽지 못했습니다. 예: string(100), decimal(12,2)';
+  '타입을 읽지 못했습니다. 예: varchar(100), bigint, decimal(12,2)';
 
-const NO_DOMAINS = { dictionaries: [] } as unknown as ReadonlyModel;
-
-/** A domain's logical type off its text; a domain has no domain. */
-export function domainType(text: string): Domain['type'] | undefined {
-  const edit = parseTypeText(NO_DOMAINS, text);
-  return edit.kind === 'type' ? edit.type : undefined;
+/** A domain's logical type off its text, and the DBMS types an SQL type needs; a domain has no domain. */
+export function domainType(
+  model: ReadonlyModel,
+  text: string,
+):
+  { type: Domain['type']; physicalTypes?: Record<string, string> } | undefined {
+  const edit = parseTypeText({ ...model, dictionaries: [] }, text);
+  if (edit.kind !== 'type') return undefined;
+  return edit.types === undefined
+    ? { type: edit.type }
+    : { type: edit.type, physicalTypes: edit.types };
 }
 
-export function domainTypeEdit(domain: Domain, text: string): FieldEdit {
+/** A new type takes the DBMS types written for the old one with it: they win over it in the DDL. */
+export function domainTypeEdit(
+  model: ReadonlyModel,
+  domain: Domain,
+  text: string,
+): FieldEdit {
   if (text.trim() === logicalTypeText(domain.type)) return {};
-  const type = domainType(text);
-  return type === undefined
-    ? { error: DOMAIN_TYPE_ERROR }
-    : { command: updateCommand('domain', domain.id, { set: { type } }) };
+  const read = domainType(model, text);
+  if (read === undefined) return { error: DOMAIN_TYPE_ERROR };
+  const old = domain.physicalTypes;
+  return {
+    command: updateCommand('domain', domain.id, {
+      set: read,
+      ...(old === undefined || read.physicalTypes !== undefined
+        ? {}
+        : { unset: ['physicalTypes'] }),
+    }),
+    ...droppedTypes(old, read.physicalTypes),
+  };
 }
 
 /** The DBMSs a domain may have a type of its own for: the model's, and those it has. */

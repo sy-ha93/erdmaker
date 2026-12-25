@@ -1,4 +1,8 @@
-import { docsTemplate, exportDocs } from '@erdmaker/core';
+import {
+  docsTemplate,
+  exportDocs,
+  type DdlPrerequisites,
+} from '@erdmaker/core';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { browserMeasure } from '../../export/measure';
 import { pngOf, pngScale, printPicture } from '../../export/picture';
@@ -25,6 +29,7 @@ import { problemText, templateText } from '../../view/issue-text';
 import { Segment } from '../Segment';
 import { useApp } from '../store-context';
 import { Modal } from './Modal';
+import { NewModelDialog } from './NewModel';
 
 /** The most problems listed; the rest are counted. */
 const ISSUES_SHOWN = 100;
@@ -75,6 +80,7 @@ export function DdlDialog() {
   const mode = useApp((state) => state.ddl);
   const loaded = useApp((state) => state.loaded !== null);
   if (mode === null) return null;
+  if (mode === 'new') return <NewModelDialog />;
   return mode === 'export' && loaded ? <ExportDialog /> : <ImportDialog />;
 }
 
@@ -83,7 +89,7 @@ function Mode({ locked = false }: { locked?: boolean }) {
   const mode = useApp((state) => state.ddl);
   const loaded = useApp((state) => state.loaded !== null);
   const setDdl = useApp((state) => state.setDdl);
-  if (!loaded || mode === null) return null;
+  if (!loaded || mode === null || mode === 'new') return null;
   return (
     <Segment<'export' | 'import'>
       label="할 일"
@@ -144,6 +150,25 @@ function Problems({ issues }: { issues: readonly Problem[] }) {
         <li>그 밖에 {sorted.length - ISSUES_SHOWN}개</li>
       )}
     </ul>
+  );
+}
+
+/** What the DDL does not make and the database must have, or running it fails. */
+function Prerequisites({ needs }: { needs: DdlPrerequisites }) {
+  const { sql, types } = needs;
+  if (sql === '' && types.length === 0) return null;
+  return (
+    <div className="ddl-needs" data-testid="ddl-prerequisites">
+      {sql !== '' && (
+        <>
+          <p>이 DDL은 스키마를 만들지 않습니다. DB에 없으면 먼저 실행하세요.</p>
+          <pre className="mono">{sql}</pre>
+        </>
+      )}
+      {types.length > 0 && (
+        <p>DB에 먼저 있어야 하는 사용자 정의 타입: {types.join(', ')}</p>
+      )}
+    </div>
   );
 }
 
@@ -257,7 +282,7 @@ function TextExport({
   const setDdl = useApp((state) => state.setDdl);
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
-  const { text, issues, counts } = useMemo(
+  const { text, issues, counts, prerequisites } = useMemo(
     () => exportText(model, format, dialect, names),
     [model, format, dialect, names],
   );
@@ -298,6 +323,9 @@ function TextExport({
               : `테이블 ${counts.tables} · 컬럼 ${counts.columns} · 외래 키 ${counts.foreignKeys} · 인덱스 ${counts.indexes}`}
           </p>
         </>
+      )}
+      {!empty && prerequisites !== undefined && (
+        <Prerequisites needs={prerequisites} />
       )}
       <Problems issues={issues} />
       <div className="dialog-actions">

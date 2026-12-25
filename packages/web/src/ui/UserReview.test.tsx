@@ -1,0 +1,146 @@
+import {
+  createMemoryFileSystem,
+  loadModel,
+  validateModel,
+} from '@erdmaker/core';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import {
+  change,
+  example,
+  openApp,
+  openedApps,
+  renderWith,
+  tearDownApps,
+} from '../testing/app';
+import { fakeHandle, setUpController } from '../testing/controller';
+import { App } from './App';
+
+vi.mock('./canvas/Canvas', () => ({
+  Canvas: () => <div data-testid="canvas-stub" />,
+}));
+
+afterEach(tearDownApps);
+
+const by = (id: string) => screen.getByTestId(id);
+const click = (id: string) => fireEvent.click(by(id));
+const type = (id: string, value: string) =>
+  fireEvent.change(by(id), { target: { value } });
+const commit = (id: string, value: string) => {
+  type(id, value);
+  fireEvent.keyDown(by(id), { key: 'Enter' });
+};
+
+async function opened(files = example()) {
+  const h = await openApp(files);
+  renderWith(h, <App store={h.store} />);
+  return { h, model: () => h.store.getState().loaded!.model };
+}
+
+describe('새 모델 만들기 (U-02)', () => {
+  test('a name and a DBMS, into an empty folder with a repository of its own', async () => {
+    const h = setUpController();
+    openedApps.push(h);
+    renderWith(h, <App store={h.store} />);
+    click('new-model');
+    click('new-model-create');
+    expect(by('new-model-problem').textContent).toContain('이름');
+    type('new-model-name', '학사 관리');
+    click('new-model-dbms-mysql');
+    const root = fakeHandle('school');
+    const fs = createMemoryFileSystem({
+      '.git/HEAD': 'ref: refs/heads/main\n',
+    });
+    h.adapters.set(root, fs);
+    h.picks.push(root);
+    click('new-model-create');
+    await waitFor(() => expect(h.store.getState().status).toBe('ready'));
+    expect(screen.queryByTestId('dialog-new-model')).toBeNull();
+    const { model } = await loadModel(fs, '');
+    expect(model.manifest!.data).toMatchObject({
+      name: '학사 관리',
+      targets: [{ dbms: 'mysql' }],
+    });
+    expect(validateModel(model)).toEqual([]);
+  });
+});
+
+describe('주제영역 관리 (U-08)', () => {
+  test('made, named, moved to a group and deleted; its entities stay', async () => {
+    const { h, model } = await opened();
+    const area = (id: string) =>
+      model().subjectAreas.find(({ data }) => data.id === id)?.data;
+    const entities = model().entities.length;
+    click('areas-manage');
+    type('area-new-name', '배송');
+    fireEvent.submit(by('area-add').closest('form')!);
+    await waitFor(() => expect(model().subjectAreas).toHaveLength(4));
+    const id = model().subjectAreas.find(({ data }) => data.name === '배송')!
+      .data.id;
+    await waitFor(() => expect(h.store.getState().activeTab).toBe(id));
+
+    commit(`area-name-${id}`, '배송 관리');
+    await waitFor(() => expect(area(id)?.name).toBe('배송 관리'));
+    fireEvent.change(by(`area-group-${id}`), { target: { value: 'trade' } });
+    await waitFor(() => expect(area(id)?.group).toBe('trade'));
+    commit(`area-name-${id}`, ' ');
+    expect(by(`area-name-${id}-error`)).toBeTruthy();
+
+    click('area-delete-sales');
+    await waitFor(() => expect(area('sales')).toBeUndefined());
+    expect(model().entities).toHaveLength(entities);
+    expect(h.store.getState().tabs).not.toContain('sales');
+  });
+});
+
+describe('키와 타입 (U-01, U-03)', () => {
+  test('an index made, changed to a unique key and deleted', async () => {
+    const { h, model } = await opened();
+    change(() => h.store.getState().select({ entity: 'address' }));
+    const keys = () =>
+      model()
+        .entities.find(({ data }) => data.id === 'address')!
+        .data.keys!.filter(({ kind }) => kind !== 'primary');
+    expect(keys()).toEqual([]);
+    click('key-add');
+    click('key-column-addr');
+    type('key-physical-name', 'ix_addr');
+    fireEvent.submit(by('key-form'));
+    await waitFor(() => expect(keys()).toHaveLength(1));
+    expect(keys()[0]).toMatchObject({
+      kind: 'inversion',
+      attributes: ['addr'],
+      physical: { name: 'ix_addr' },
+    });
+    const { id } = keys()[0]!;
+    await waitFor(() => by(`key-edit-${id}`));
+    click(`key-edit-${id}`);
+    fireEvent.change(by('key-kind'), { target: { value: 'alternate' } });
+    fireEvent.submit(by('key-form'));
+    await waitFor(() => expect(keys()[0]!.kind).toBe('alternate'));
+    click(`key-delete-${id}`);
+    await waitFor(() => expect(keys()).toEqual([]));
+  });
+
+  test('a new type tells of the DBMS type it dropped', async () => {
+    const { h, model } = await opened();
+    change(() =>
+      h.store.getState().select({ entity: 'product', attribute: 'spec' }),
+    );
+    const spec = () =>
+      model()
+        .entities.find(({ data }) => data.id === 'product')!
+        .data.attributes.find(({ id }) => id === 'spec')!;
+    commit('attr-field-type', 'varchar(100)');
+    await waitFor(() => expect(spec().type?.base).toBe('string'));
+    expect(spec().physical).toEqual({ name: 'SPEC' });
+    await waitFor(() => expect(by('toast').textContent).toContain('뺐습니다'));
+    commit('attr-field-type-postgresql', 'varchar(100) COLLATE "C"');
+    await waitFor(() =>
+      expect(spec().physical?.types).toEqual({
+        postgresql: 'varchar(100) COLLATE "C"',
+      }),
+    );
+    await act(() => h.settle());
+  });
+});

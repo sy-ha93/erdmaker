@@ -286,9 +286,11 @@ describe('오른쪽 패널', () => {
     const h = await withOrder();
     const lines = () =>
       [...screen.getByTestId('key-list').querySelectorAll('li')].map((li) =>
-        [...li.querySelectorAll('span')].map((s) => s.textContent),
+        [...li.querySelectorAll('.key-line > span')].map((s) => s.textContent),
       );
-    expect(lines()).toEqual([['IE', 'ie_ord_dtm', '고객번호, 주문일시']]);
+    expect(lines()).toEqual([
+      ['IE', 'IX_ORDERS_CUST_DTM', '고객번호, 주문일시'],
+    ]);
     change(() => h.store.getState().select({ entity: 'tag' }));
     expect(lines()).toEqual([['AK', 'ak_tag_nm', '태그명']]);
     change(() => h.store.getState().select({ entity: 'address' }));
@@ -943,7 +945,9 @@ describe('속성 표의 칸 (F10 FR-13, AC-08·09·22·23)', () => {
     const list = document.getElementById(input.getAttribute('list')!);
     expect(list?.tagName).toBe('DATALIST');
     expect(
-      [...list!.querySelectorAll('option')].map((option) => option.value),
+      [...list!.querySelectorAll('option')]
+        .map((option) => option.value)
+        .slice(0, 8),
     ).toEqual([
       '번호',
       '명',
@@ -967,9 +971,9 @@ describe('속성 표의 칸 (F10 FR-13, AC-08·09·22·23)', () => {
     expect(attributeNow(h, 'order', 'ord_dtm').domain).toBeUndefined();
     await enterIn(h, 'attr-row-ord_dtm-type', '일자');
     expect(attributeNow(h, 'order', 'ord_dtm').domain).toBe('date');
-    await enterIn(h, 'attr-row-ord_dtm-type', 'varchar(10)');
+    await enterIn(h, 'attr-row-ord_dtm-type', 'nope');
     expect(screen.getByTestId('attr-row-ord_dtm-type-error').textContent).toBe(
-      '타입을 읽지 못했습니다. 예: string(100), decimal(12,2), 또는 도메인 이름',
+      '타입을 읽지 못했습니다. 예: varchar(100), bigint, decimal(12,2), 또는 도메인 이름',
     );
     expect(executes(h)).toHaveLength(2);
   });
@@ -1339,7 +1343,9 @@ describe('속성 폼 (F10 FR-14, AC-22)', () => {
       '물리 타입': 'datetime',
     });
     choose(h, 'created_at');
-    expect(facts()).toMatchObject({ 기본값: 'CURRENT_TIMESTAMP' });
+    expect(
+      (screen.getByTestId('attr-field-default') as HTMLInputElement).value,
+    ).toBe('=CURRENT_TIMESTAMP');
     choose(h, 'cust_no');
     expect(facts()).toMatchObject({
       '물리 타입': 'bigint',
@@ -1365,13 +1371,9 @@ describe('속성 폼 (F10 FR-14, AC-22)', () => {
     change(() =>
       h.store.getState().select({ entity: 'customer', attribute: 'email' }),
     );
-    const facts = Object.fromEntries(
-      [...screen.getByTestId('attr-facts').querySelectorAll('dt')].map((dt) => [
-        dt.textContent,
-        dt.nextElementSibling?.textContent,
-      ]),
-    );
-    expect(facts).toMatchObject({ 허용값: 'a 가, b' });
+    expect(
+      (screen.getByTestId('attr-field-values') as HTMLTextAreaElement).value,
+    ).toBe('a: 가\nb');
   });
 
   test('fields commit: scope both is set, following the entity unsets; NOT NULL and the type', async () => {
@@ -1396,7 +1398,7 @@ describe('속성 폼 (F10 FR-14, AC-22)', () => {
     });
     await typeAndLeave(h, 'attr-field-type', 'nope');
     expect(screen.getByTestId('attr-field-type-error').textContent).toBe(
-      '타입을 읽지 못했습니다. 예: string(100), decimal(12,2), 또는 도메인 이름',
+      '타입을 읽지 못했습니다. 예: varchar(100), bigint, decimal(12,2), 또는 도메인 이름',
     );
     await typeAndLeave(h, 'attr-field-note', '메모');
     expect(attributeNow(h, 'order', 'total_amt').note).toBe('메모');
@@ -2262,9 +2264,9 @@ describe('단계 3 리뷰 2회차 (F10 FR-09·13·16, 결정 9)', () => {
     );
     expect(
       [...error.querySelectorAll('.error-token')].map((s) => s.textContent),
-    ).toEqual(['string(100)', 'decimal(12,2)']);
+    ).toEqual(['varchar(100)', 'decimal(12,2)']);
     expect(error.textContent).toBe(
-      '타입을 읽지 못했습니다. 예: string(100), decimal(12,2), 또는 도메인 이름',
+      '타입을 읽지 못했습니다. 예: varchar(100), bigint, decimal(12,2), 또는 도메인 이름',
     );
     // The name cell's error is a row of its own too.
     await enterIn(h, 'attr-row-ord_dtm-name', '');

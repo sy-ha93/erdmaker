@@ -1,6 +1,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { ALL_TAB } from '../state/tabs';
 import { treeOf, type TreeGroup } from '../view/tree';
+import { AreasDialog } from './dialogs/Areas';
 import { ChevronDownIcon, ChevronRightIcon } from './icons';
 import { useApp } from './store-context';
 
@@ -23,30 +24,42 @@ export function Tree() {
     () => (model === undefined ? undefined : treeOf(model, filter)),
     [model, filter],
   );
+  const [managing, setManaging] = useState(false);
   if (tree === undefined) return null;
   return (
-    <ul className="tree" role="tree" aria-label="주제영역" data-testid="tree">
-      <li
-        className="tree-row"
-        role="treeitem"
-        tabIndex={0}
-        aria-selected={activeTab === ALL_TAB}
-        data-testid="tree-all"
-        onClick={() => openTab(ALL_TAB)}
-        onKeyDown={onActivate(() => openTab(ALL_TAB))}
+    <>
+      <ul className="tree" role="tree" aria-label="주제영역" data-testid="tree">
+        <li
+          className="tree-row"
+          role="treeitem"
+          tabIndex={0}
+          aria-selected={activeTab === ALL_TAB}
+          data-testid="tree-all"
+          onClick={() => openTab(ALL_TAB)}
+          onKeyDown={onActivate(() => openTab(ALL_TAB))}
+        >
+          <span className="tree-name">전체</span>
+          <span className="tree-count">{tree.all}</span>
+        </li>
+        {tree.groups.map((group) => (
+          <Group
+            key={group.id ?? ''}
+            group={group}
+            activeTab={activeTab}
+            openTab={openTab}
+          />
+        ))}
+      </ul>
+      <button
+        type="button"
+        className="button small tree-manage"
+        data-testid="areas-manage"
+        onClick={() => setManaging(true)}
       >
-        <span className="tree-name">전체</span>
-        <span className="tree-count">{tree.all}</span>
-      </li>
-      {tree.groups.map((group) => (
-        <Group
-          key={group.id ?? ''}
-          group={group}
-          activeTab={activeTab}
-          openTab={openTab}
-        />
-      ))}
-    </ul>
+        주제영역 관리
+      </button>
+      {managing && <AreasDialog onClose={() => setManaging(false)} />}
+    </>
   );
 }
 

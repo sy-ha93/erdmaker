@@ -5,6 +5,7 @@ export function NoModel() {
   const folder = useApp((state) => state.folder?.name ?? '');
   const openFolder = useApp((state) => state.openFolder);
   const openExample = useApp((state) => state.openExample);
+  const setDdl = useApp((state) => state.setDdl);
   return (
     <div className="state-screen" data-testid="screen-no-model">
       <div className="card state-card">
@@ -20,6 +21,22 @@ export function NoModel() {
             onClick={() => void openFolder()}
           >
             폴더 열기
+          </button>
+          <button
+            type="button"
+            className="button"
+            data-testid="new-model"
+            onClick={() => setDdl('new')}
+          >
+            새 모델 만들기
+          </button>
+          <button
+            type="button"
+            className="button"
+            data-testid="open-ddl"
+            onClick={() => setDdl('import')}
+          >
+            DDL·DBML에서 만들기
           </button>
           <button
             type="button"

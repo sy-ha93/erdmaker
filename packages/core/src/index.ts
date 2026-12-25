@@ -14,6 +14,10 @@ export type {
 export { createEditor } from './command/editor.js';
 export { ddlDialects } from './ddl/dialects/index.js';
 export { exportDdl } from './ddl/export.js';
+export {
+  ddlPrerequisites,
+  type DdlPrerequisites,
+} from './ddl/prerequisites.js';
 export type {
   DdlColumn,
   DdlDialect,

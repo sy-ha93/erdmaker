@@ -230,6 +230,9 @@ export function EditableCell({
     // Called within the event: a write permission to ask leaves before any await (FR-05).
     void execute(edit.command).then((result) => {
       pending.current = false;
+      if (result.ok && edit.notice !== undefined) {
+        store.getState().tell(edit.notice);
+      }
       if (!mounted.current || draftRef.current !== text) return;
       // Refused: the text stays to commit again or drop; the toast or the band says why.
       if (result.ok) finish(refocus);

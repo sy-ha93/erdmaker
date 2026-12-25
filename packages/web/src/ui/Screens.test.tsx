@@ -302,7 +302,7 @@ describe('단계 5 디자인 (F10 FR-17, 부록 J)', () => {
     expect(card?.querySelector('p')?.className).toBe('state-title');
     expect(
       [...noModel.querySelectorAll('button')].map((b) => b.className),
-    ).toEqual(['button primary', 'button']);
+    ).toEqual(['button primary', 'button', 'button', 'button']);
     unmount();
     const broken = await openApp(
       replaceIn(example(), 'model.yaml', 'id: shop\n', 'id: [shop\n'),

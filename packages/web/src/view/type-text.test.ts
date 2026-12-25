@@ -176,8 +176,8 @@ describe('타입 칸의 문법 (FR-13, AC-08, 부록 C.3)', () => {
   test('anything else is invalid', async () => {
     const model = await read(example());
     for (const text of [
-      'varchar(10)',
-      'String',
+      'varchar(10) not null',
+      'nope',
       'string()',
       'string(-1)',
       'string(1.5)',
@@ -189,7 +189,7 @@ describe('타입 칸의 문법 (FR-13, AC-08, 부록 C.3)', () => {
       expect(parseTypeText(model, text), text).toEqual({ kind: 'invalid' });
     }
     expect(TYPE_TEXT_ERROR).toBe(
-      '타입을 읽지 못했습니다. 예: string(100), decimal(12,2), 또는 도메인 이름',
+      '타입을 읽지 못했습니다. 예: varchar(100), bigint, decimal(12,2), 또는 도메인 이름',
     );
   });
 
@@ -228,8 +228,9 @@ describe('타입 칸의 문법 (FR-13, AC-08, 부록 C.3)', () => {
       '일자',
       '고객유형코드',
       'code',
+      ...domainChoices(await read(tinyDictionaryless())),
     ]);
-    expect(domainChoices(await read(tinyDictionaryless()))).toEqual([]);
+    expect(domainChoices(await read(tinyDictionaryless()))).toContain('bigint');
   });
 });
 

@@ -77,7 +77,7 @@ const COMMON: readonly Row[] = [
     args: { bogus: 1 },
     error: {
       code: 'invalid-input',
-      message: '/ must NOT have additional properties',
+      message: '/ must NOT have additional properties: "bogus"',
     },
   },
   {

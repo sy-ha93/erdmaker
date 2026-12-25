@@ -52,6 +52,71 @@ test('M2: import a DDL file, edit, export', async ({ page }) => {
   await expect(page.getByTestId('ddl-text')).toHaveValue(/팀원/);
 });
 
+test('U-01·U-03·U-05: the type, default and index changed on the screen reach the DDL', async ({
+  page,
+}) => {
+  await pickerGives(page, 'billing');
+  await page.goto('/');
+  await page.getByTestId('open-ddl').click();
+  await page
+    .getByTestId('ddl-input')
+    .fill(
+      'CREATE TABLE billing.invoice (id bigint PRIMARY KEY, email varchar(255) COLLATE "C");',
+    );
+  await page.getByTestId('ddl-read').click();
+  await page.getByTestId('ddl-create').click();
+  await whenIdle(page);
+  await page.evaluate(() => {
+    location.hash = '#/m/./all/table/invoice';
+  });
+  await page.getByTestId('attr-row-email-type').click();
+  await page.getByTestId('attr-row-email-type').fill('varchar(320)');
+  await page.getByTestId('attr-row-email-type').press('Enter');
+  await expect(page.getByTestId('toast')).toContainText('COLLATE');
+  await page.getByTestId('attr-row-email').click();
+  await page.getByTestId('attr-field-default').fill('none');
+  await page.getByTestId('attr-field-default').press('Enter');
+  await page.getByTestId('key-add').click();
+  await page.getByTestId('key-column-email').click();
+  await page.getByTestId('key-physical-name').fill('ix_invoice_email');
+  await page.getByTestId('key-save').click();
+  await expect(page.getByTestId('key-form')).toHaveCount(0);
+  await whenIdle(page);
+  expect((await validateOpfs(page, 'billing')).code).toBe(0);
+
+  await page.getByTestId('open-ddl').click();
+  const ddl = page.getByTestId('ddl-text');
+  await expect(ddl).toHaveValue(/"email" varchar\(320\) DEFAULT 'none'/);
+  await expect(ddl).toHaveValue(/CREATE INDEX "ix_invoice_email"/);
+  await expect(page.getByTestId('ddl-prerequisites')).toContainText(
+    'CREATE SCHEMA IF NOT EXISTS "billing"',
+  );
+});
+
+test('U-02·U-08: a new model, its first subject area and entity', async ({
+  page,
+}) => {
+  await pickerGives(page, 'school');
+  await page.goto('/');
+  await page.getByTestId('new-model').click();
+  await page.getByTestId('new-model-name').fill('학사 관리');
+  await page.getByTestId('new-model-create').click();
+  await expect(page.getByTestId('tree')).toBeVisible();
+  await whenIdle(page);
+  await page.getByTestId('areas-manage').click();
+  await page.getByTestId('area-new-name').fill('수강');
+  await page.getByTestId('area-add').click();
+  await expect(page.getByTestId('area-list')).toContainText('0');
+  await page.getByTestId('areas-close').click();
+  await page.getByTestId('add-entity').click();
+  await page.getByTestId('new-entity-name').fill('학생');
+  await page.getByTestId('new-entity-create').click();
+  await whenIdle(page);
+  const model = await page.evaluate(() => window.__erd!.model());
+  expect(model?.subjectAreas[0]?.data.entities).toHaveLength(1);
+  expect((await validateOpfs(page, 'school')).code).toBe(0);
+});
+
 test("the file saved is the core's DDL byte for byte", async ({ page }) => {
   await openExample(page);
   await page.getByTestId('open-ddl').click();

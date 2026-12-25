@@ -1,4 +1,8 @@
 import { exportDdl } from '../ddl/export.js';
+import {
+  ddlPrerequisites,
+  type DdlPrerequisites,
+} from '../ddl/prerequisites.js';
 import type { DdlDialect, DdlExport } from '../ddl/types.js';
 import type { FileSystemAdapter } from '../fs/adapter.js';
 import type { Issue } from '../model/types.js';
@@ -11,7 +15,11 @@ import { type ModelResult, readProject } from './validate.js';
  */
 export interface DdlProjectResult {
   issues: Issue[];
-  models: (ModelResult & { ddl?: DdlExport })[];
+  /** `prerequisites`: only when the database must have something first. */
+  models: (ModelResult & {
+    ddl?: DdlExport;
+    prerequisites?: DdlPrerequisites;
+  })[];
 }
 
 /**
@@ -25,9 +33,14 @@ export function exportDdlProject(
   dir: string,
   dialect: DdlDialect,
 ): Promise<DdlProjectResult> {
-  return readProject(fs, dir, ({ result, loaded }) =>
-    result.issues.some((issue) => issue.severity === 'error')
-      ? result
-      : { ...result, ddl: exportDdl(loaded.model, dialect, loaded.positions) },
-  );
+  return readProject(fs, dir, ({ result, loaded }) => {
+    if (result.issues.some((issue) => issue.severity === 'error')) {
+      return result;
+    }
+    const ddl = exportDdl(loaded.model, dialect, loaded.positions);
+    const prerequisites = ddlPrerequisites(loaded.model, dialect);
+    return prerequisites.schemas.length + prerequisites.types.length === 0
+      ? { ...result, ddl }
+      : { ...result, ddl, prerequisites };
+  });
 }

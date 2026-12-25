@@ -179,9 +179,9 @@ test.describe('F10 속성 표의 칸 (FR-13·20, AC-08)', () => {
     expect(attribute?.type).toBeUndefined();
 
     // Unreadable: told under the row, no command; Escape drops it.
-    await typeInCell(page, 'attr-row-ord_dtm-type', 'varchar(20)');
+    await typeInCell(page, 'attr-row-ord_dtm-type', 'nope');
     await expect(page.getByTestId('attr-row-ord_dtm-type-error')).toHaveText(
-      '타입을 읽지 못했습니다. 예: string(100), decimal(12,2), 또는 도메인 이름',
+      '타입을 읽지 못했습니다. 예: varchar(100), bigint, decimal(12,2), 또는 도메인 이름',
     );
     await type.press('Escape');
     await expect(page.getByTestId('attr-row-ord_dtm-type-error')).toHaveCount(
