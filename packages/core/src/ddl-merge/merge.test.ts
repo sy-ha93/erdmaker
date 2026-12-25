@@ -6,6 +6,7 @@ import { exportDdl } from '../ddl/export.js';
 import { importDdl } from '../ddl-import/import.js';
 import type { DdlImportDialect } from '../ddl-import/types.js';
 import type { Model, ReadonlyModel } from '../model/types.js';
+import { changeAtRandom, random } from '../testing/random-changes.js';
 import { cachedExampleFiles, loadFiles } from '../testing/editing.js';
 import {
   syntheticDdl,
@@ -115,15 +116,6 @@ describe('synthetic schemas', () => {
   });
 });
 
-/** A small generator of its own, so that a seed gives the same run. */
-const random = (seed: number) => {
-  let state = seed;
-  return (below: number) => {
-    state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
-    return Math.floor((state / 0x80000000) * below);
-  };
-};
-
 describe('random changes of one database', () => {
   test.each(
     both.flatMap((dialect) =>
@@ -134,70 +126,8 @@ describe('random changes of one database', () => {
       syntheticDdl(syntheticSchema(7, 25), dialect),
       dialect,
     );
-    const pick = random(seed * 7919);
     const editor = createEditor(from);
-    const one = <T>(list: readonly T[]) => list[pick(list.length)];
-    let done = 0;
-    for (let n = 0; n < 60; n += 1) {
-      const table = one(editor.model.entities)!.data;
-      const other = one(editor.model.entities)!.data;
-      const column = one(table.attributes);
-      const link = one(editor.model.relationships);
-      const primary = table.keys?.find((key) => key.kind === 'primary');
-      const commands: unknown[] = [
-        {
-          type: 'attribute.create',
-          entity: table.id,
-          name: `new_${n}`,
-          dataType: { base: 'integer' },
-          physical: { name: `new_${n}` },
-        },
-        column && { type: 'attribute.delete', entity: table.id, id: column.id },
-        column && {
-          type: 'attribute.update',
-          entity: table.id,
-          id: column.id,
-          set: { type: { base: 'string', length: 77 } },
-          unset: ['physical.types', 'default'],
-        },
-        column && {
-          type: 'attribute.update',
-          entity: table.id,
-          id: column.id,
-          set: { nullable: column.nullable !== false ? false : true },
-        },
-        column && {
-          type: 'key.create',
-          entity: table.id,
-          kind: one(['alternate', 'inversion']),
-          attributes: [column.id],
-          physical: { name: `key_${n}` },
-        },
-        column &&
-          primary && {
-            type: 'key.update',
-            entity: table.id,
-            id: primary.id,
-            set: { attributes: [column.id] },
-          },
-        {
-          type: 'relationship.create',
-          kind: one(['identifying', 'non-identifying']),
-          parent: other.id,
-          child: table.id,
-          physical: { name: `fk_${n}` },
-        },
-        link && { type: 'relationship.delete', id: link.data.id },
-        link && {
-          type: 'relationship.delete',
-          id: link.data.id,
-          keepAttributes: true,
-        },
-        n % 10 === 0 && { type: 'entity.delete', id: table.id },
-      ];
-      const command = one(commands);
-      if (command && editor.execute(command).ok) done += 1;
-    }
+    const done = changeAtRandom(editor, seed, 60);
     expect(done).toBeGreaterThan(15);
     const exported = exportDdl(editor.model, ddlDialects[dialect]);
     expect(exported.issues.filter((one) => one.severity === 'error')).toEqual(
@@ -208,6 +138,7 @@ describe('random changes of one database', () => {
     expect(lines(planDdlMerge(after, to, dialect))).toEqual([]);
     // Any part of it is a change the editor takes.
     const plan = planDdlMerge(from, to, dialect);
+    const pick = random(seed);
     for (let n = 0; n < 4; n += 1) {
       const some = plan.items.filter(() => pick(3) === 0).map(({ id }) => id);
       taken(from, to, dialect, [], some);

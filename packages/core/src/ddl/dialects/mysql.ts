@@ -151,18 +151,19 @@ function defaultText(column: DdlColumn): string {
     : text;
 }
 
+/** A column as `CREATE TABLE`, `ADD COLUMN` and `MODIFY COLUMN` have it. */
+function columnLine(column: DdlColumn): string {
+  let line = `${quote(column.name)} ${column.type}`;
+  if (column.notNull) line += ' NOT NULL';
+  if (column.default !== undefined) line += ` DEFAULT ${defaultText(column)}`;
+  return column.comment === ''
+    ? line
+    : `${line} COMMENT ${literal(column.comment)}`;
+}
+
 function createTable(table: DdlTable): string[] {
   const lines: string[] = [];
-  for (const column of table.columns) {
-    let line = `  ${quote(column.name)} ${column.type}`;
-    if (column.notNull) line += ' NOT NULL';
-    if (column.default !== undefined) line += ` DEFAULT ${defaultText(column)}`;
-    lines.push(
-      column.comment === ''
-        ? line
-        : `${line} COMMENT ${literal(column.comment)}`,
-    );
-  }
+  for (const column of table.columns) lines.push(`  ${columnLine(column)}`);
   if (table.primaryKey !== undefined) {
     lines.push(`  PRIMARY KEY (${list(table.primaryKey.columns)})`);
   }
@@ -256,6 +257,16 @@ function identifierProblem(
   }
   return undefined;
 }
+
+/** The words `ALTER` shares with `CREATE` (`ddl-alter/`). */
+export const mysqlWords = {
+  quote,
+  qualified,
+  literal,
+  list,
+  defaultText,
+  columnLine,
+};
 
 /** The built-in MySQL 8.4 dialect (F06). */
 export const mysql: DdlDialect = {

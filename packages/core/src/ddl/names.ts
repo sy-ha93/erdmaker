@@ -20,7 +20,7 @@ const MADE: Readonly<Record<NonNullable<NamePlace['made']>, string>> = {
 };
 
 /** The UTF-8 bytes of `text`; a lone surrogate counts as the 3 of U+FFFD. */
-function utf8Length(text: string): number {
+export function utf8Length(text: string): number {
   let bytes = 0;
   for (let at = 0; at < text.length; at += 1) {
     const unit = text.charCodeAt(at);

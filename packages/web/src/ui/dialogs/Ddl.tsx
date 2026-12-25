@@ -73,7 +73,7 @@ const XLSX =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /** Gives `content` to the browser as a file to save. */
-function download(content: BlobPart, type: string, name: string) {
+export function download(content: BlobPart, type: string, name: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url;
@@ -328,6 +328,31 @@ function ExportDialog() {
   );
 }
 
+/** Copying the text of a dialog's text area, and what came of it. */
+export function useCopy() {
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  return {
+    area,
+    copy: (text: string) => {
+      navigator.clipboard.writeText(text).then(
+        () => setCopied('yes'),
+        () => {
+          // Refused: chosen, so Ctrl+C copies it.
+          area.current?.select();
+          setCopied('no');
+        },
+      );
+    },
+    status:
+      copied === 'yes'
+        ? '복사했습니다'
+        : copied === 'no'
+          ? 'Ctrl+C로 복사하세요'
+          : '',
+  };
+}
+
 function TextExport({
   bar,
   format,
@@ -341,25 +366,13 @@ function TextExport({
 }) {
   const model = useApp((state) => state.loaded!.model);
   const setDdl = useApp((state) => state.setDdl);
-  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
-  const area = useRef<HTMLTextAreaElement>(null);
+  const { area, copy, status } = useCopy();
   const { text, issues, counts, prerequisites } = useMemo(
     () => exportText(model, format, dialect, names),
     [model, format, dialect, names],
   );
   const label = FORMAT_LABEL[format];
   const empty = text === '';
-
-  const copy = () => {
-    navigator.clipboard.writeText(text).then(
-      () => setCopied('yes'),
-      () => {
-        // Refused: chosen, so Ctrl+C copies it.
-        area.current?.select();
-        setCopied('no');
-      },
-    );
-  };
 
   return (
     <Modal testId="dialog-ddl" wide title={TITLE} onEscape={() => setDdl(null)}>
@@ -391,11 +404,7 @@ function TextExport({
       <Problems issues={issues} goes />
       <div className="dialog-actions">
         <span role="status" className="ddl-status">
-          {copied === 'yes'
-            ? '복사했습니다'
-            : copied === 'no'
-              ? 'Ctrl+C로 복사하세요'
-              : ''}
+          {status}
         </span>
         {!empty && (
           <>
@@ -417,7 +426,7 @@ function TextExport({
               type="button"
               className="button"
               data-testid="ddl-copy"
-              onClick={copy}
+              onClick={() => copy(text)}
             >
               복사
             </button>

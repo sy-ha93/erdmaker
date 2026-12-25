@@ -57,6 +57,35 @@ describe('변경안 (F14)', () => {
     expect(screen.queryByTestId('compare-band')).toBeNull();
   });
 
+  test('the ALTER draft of a preview, and none without a physical change', async () => {
+    const { h } = await opened(
+      changeset([
+        {
+          type: 'attribute.update',
+          entity: 'customer',
+          id: 'email',
+          set: { type: { base: 'string', length: 100 } },
+        },
+        { type: 'entity.delete', id: 'product_tag' },
+      ]),
+    );
+    click('changeset-c1-preview');
+    click('compare-alter');
+    const text = () => (by('alter-text') as HTMLTextAreaElement).value;
+    expect(text()).toContain('TYPE varchar(100)');
+    expect(text()).toContain('\n-- DROP TABLE "PRODUCT_TAG";\n');
+    expect(by('alter-warnings').textContent).toContain(
+      'varchar(320)에서 varchar(100)(으)로 줄어듭니다',
+    );
+    click('alter-dialect-mysql');
+    expect(text()).toContain('MODIFY COLUMN `EMAIL` varchar(100)');
+    click('alter-close');
+    expect(screen.queryByTestId('dialog-alter')).toBeNull();
+    expect(h.store.getState().compare).not.toBeNull();
+    click('compare-end');
+    expect(screen.queryByTestId('compare-alter')).toBeNull();
+  });
+
   test('accepted: one edit, the model written, the file gone', async () => {
     const { h, fs, has } = await opened();
     click('changeset-c1-preview');

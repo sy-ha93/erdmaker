@@ -1,4 +1,3 @@
-import { stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import {
   checkNamingProject,
@@ -20,7 +19,6 @@ import {
 } from '@erdmaker/core';
 import { createNodeFileSystem } from '@erdmaker/core/node';
 import {
-  codeOf,
   ddlIssueLine,
   describeError,
   folderProblem,
@@ -43,7 +41,7 @@ import {
   IMPORT_DBML_USAGE,
   isDocument,
 } from './documents.js';
-import { openGitVersion } from './git.js';
+import { openSides } from './sides.js';
 
 export {
   ddlIssueLine,
@@ -388,28 +386,6 @@ async function importDdlMain(
   return 0;
 }
 
-/** A side of `diff`: a folder, or a version Git has of the other side's folder. */
-type DiffArg =
-  | { kind: 'folder'; dir: string }
-  | { kind: 'git'; ref: string }
-  | { kind: 'problem'; line: string };
-
-/** A folder that is there wins over a version of that name. */
-async function diffArg(arg: string): Promise<DiffArg> {
-  try {
-    if ((await stat(arg)).isDirectory()) return { kind: 'folder', dir: arg };
-  } catch (error) {
-    const code = codeOf(error);
-    if (code !== 'ENOENT' && code !== 'ENOTDIR') {
-      return {
-        kind: 'problem',
-        line: `Cannot read ${arg}: ${describeError(error)}`,
-      };
-    }
-  }
-  return { kind: 'git', ref: arg };
-}
-
 /**
  * `erdmaker diff <a> [<b>]` (F14): what changed from `a` to `b`, each a folder
  * or a version Git has (`main`, `HEAD~1`, a tag); without `b`, the current
@@ -433,34 +409,16 @@ async function diffMain(
     return 2;
   }
   const names = [args[0]!, args[1] ?? '.'] as const;
-  const sides = [await diffArg(names[0]), await diffArg(names[1])] as const;
-  const folder =
-    sides[1].kind === 'folder'
-      ? sides[1].dir
-      : sides[0].kind === 'folder'
-        ? sides[0].dir
-        : '.';
   let project: ProjectDiff;
   try {
-    const adapters: FileSystemAdapter[] = [];
-    for (const side of sides) {
-      if (side.kind === 'problem') {
-        err(side.line);
-        return 2;
-      }
-      if (side.kind === 'folder') adapters.push(open(side.dir));
-      else {
-        const version = await openGitVersion(folder, side.ref);
-        if ('problem' in version) {
-          err(version.problem);
-          return 2;
-        }
-        adapters.push(version.fs);
-      }
+    const adapters = await openSides(names, open);
+    if ('problem' in adapters) {
+      err(adapters.problem);
+      return 2;
     }
     project = await diffProjects(
-      { fs: adapters[0]!, dir: '' },
-      { fs: adapters[1]!, dir: '' },
+      { fs: adapters.before, dir: '' },
+      { fs: adapters.after, dir: '' },
     );
   } catch (error) {
     err(`Cannot compare ${names[0]} and ${names[1]}: ${describeError(error)}`);
