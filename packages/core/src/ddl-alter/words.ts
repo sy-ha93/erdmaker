@@ -240,13 +240,11 @@ const postgresqlAlter: AlterWords = {
         `CREATE INDEX ${pg.quote(key.name)} ON ${table} (${pg.list(key.columns)})`,
       );
     }
-    for (const { before: x, after: y } of widened) {
-      // Named as the earlier DDL made it; it moved with its table.
-      const sequence = pg.qualified({
-        ...place(after),
-        name: `${before.name}_${x.name}_seq`,
-      });
-      out.push(`ALTER SEQUENCE ${sequence} AS ${pgBase(y.type)}`);
+    for (const { after: y } of widened) {
+      // The database knows its name: the earlier DDL's own may have been taken.
+      out.push(
+        `DO $erdmaker$ BEGIN EXECUTE 'ALTER SEQUENCE ' || pg_get_serial_sequence(${pg.literal(table)}, ${pg.literal(y.name)}) || ' AS ${pgBase(y.type)}'; END $erdmaker$`,
+      );
     }
     for (const { name, type } of identities) {
       const options = identityOf(type)?.options ?? '';

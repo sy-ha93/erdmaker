@@ -165,7 +165,7 @@ class Draft {
       before.tables,
       after.tables,
       ({ id }) => id,
-      ({ key }) => key,
+      ({ table }) => this.#key(table),
     );
     const pairs = tables.pairs.map(([x, y]) => pairOf(x, y, words));
     keepKeyNames(before, after, pairs, words);
@@ -276,8 +276,11 @@ class Draft {
         })),
         [
           ...[...before.foreignKeys, ...after.foreignKeys],
-          ...before.tables.flatMap((one) => keysOf(one.table)),
-          ...keysOf(table),
+          // A unique key's index is one of the names of its schema.
+          ...[...before.tables, ...after.tables].flatMap((one) => [
+            one.table,
+            ...keysOf(one.table),
+          ]),
         ].map(({ name }) => ({ name })),
         (from, to) => [words.renameConstraint(table, from.name, to.name)],
       );
@@ -798,6 +801,17 @@ function keepKeyNames(
   const thereNow = new Set(
     before.tables.map(({ table }) => nameIn(table.schema, '', table.name)),
   );
+  // Two that come to one schema with a key of the same name.
+  const coming = new Map<string, number>();
+  for (const { before: from, after: to } of pairs) {
+    if (words.schemaOf(from.table.schema) === words.schemaOf(to.table.schema)) {
+      continue;
+    }
+    for (const { name } of keysOf(from.table)) {
+      const at = nameIn(to.table.schema, from.key, name);
+      coming.set(at, (coming.get(at) ?? 0) + 1);
+    }
+  }
   for (const pair of pairs) {
     const { table, key } = pair.before;
     const { schema } = pair.after.table;
@@ -807,7 +821,11 @@ function keepKeyNames(
     const blocked = (name: string) => {
       const there = nameIn(schema, key, name);
       return (
-        moves && (taken.has(there) || tables.has(there) || thereNow.has(there))
+        moves &&
+        (taken.has(there) ||
+          (coming.get(there) ?? 0) > 1 ||
+          tables.has(there) ||
+          thereNow.has(there))
       );
     };
     pair.sameKeys = pair.sameKeys.filter(([x, y]) => {

@@ -72,13 +72,16 @@ function customDate(code: string): DateParts | undefined {
     .replace(/\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, '')
     .split(';')[0]!;
   if (/general/i.test(plain)) return undefined;
-  const day = /[yd]/i.test(plain) || /^[^hs]*m[^hs]*$/i.test(plain);
-  const time = /[hs]/i.test(plain);
+  const elapsed = /\[[hms]+\]/i.test(plain);
+  // `m` is a month without hours or seconds, and never beside a count of them.
+  const day =
+    /[yd]/i.test(plain) || (!elapsed && /^[^hs]*m[^hs]*$/i.test(plain));
+  const time = elapsed || /[hs]/i.test(plain);
   if (!day && !time) return undefined;
   return {
     day,
     time,
-    elapsed: /\[[hms]+\]/i.test(plain),
+    elapsed,
     digits: Math.min(/s\]?\.(0+)/i.exec(plain)?.[1]!.length ?? 0, 3),
   };
 }

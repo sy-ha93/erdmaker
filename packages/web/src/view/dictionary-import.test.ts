@@ -422,6 +422,52 @@ describe('리뷰에서 나온 것 (2026-12-26)', () => {
     expect(plan(broken, workbook(broken), true).command).toBeNull();
   });
 
+  test('two words over one named as both, and texts of several lines', () => {
+    const words = applied(
+      empty,
+      plan(empty, '단어명,약어\nA,A\nB,B\nA + B,AB'),
+    );
+    const had = applied(words, {
+      rows: [],
+      counts: { add: 0, update: 0, same: 0, skip: 0, error: 0 },
+      command: {
+        type: 'term.create',
+        id: 't',
+        name: '셋째',
+        words: [wordsOf(words)[2]!.id],
+      },
+    });
+    const next = applied(had, plan(had, '용어명,단어 조합\n셋째,A + B', true));
+    expect(termsOf(next)[0]!.words).toEqual(
+      wordsOf(words)
+        .slice(0, 2)
+        .map(({ id }) => id),
+    );
+
+    const validValues = [
+      { value: 'A', meaning: '정상 주문\n(결제 완료)' },
+      { value: 'x\n y' },
+      { value: "it's", meaning: "'따옴표'" },
+    ];
+    const several = withDomain({ base: 'string' }, { validValues });
+    const [back] = domainsOf(applied(empty, plan(empty, workbook(several))));
+    expect(back!.validValues).toEqual(validValues);
+  });
+
+  test('a number the format does not hold is a text, and the others still go in', () => {
+    const read = plan(
+      empty,
+      '도메인명,타입,기본값\n가,float,6.022e+23\n나,int,1',
+    );
+    expect(domainsOf(applied(empty, read))).toHaveLength(2);
+  });
+
+  test('a title over heads of another company: the tab is found', () => {
+    expect(
+      csvRows('전사 용어사전\n업무용어\t영문코드\n고객\tCUST')[1]!.cells,
+    ).toEqual(['업무용어', '영문코드']);
+  });
+
   test('more marks in a text than in the heads do not take their place', () => {
     expect(csvRows('단어명,정의\n고객,검색;수정;삭제;더')[1]!.cells).toEqual([
       '고객',

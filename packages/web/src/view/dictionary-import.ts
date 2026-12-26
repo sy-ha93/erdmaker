@@ -210,8 +210,11 @@ export function csvRows(text: string): WorkbookRow[] {
         }),
       ),
     );
+  const known = [',', '\t', ';'].some((mark) => heads(mark) > 0);
   const count = (mark: string) =>
-    heads(mark) * 100_000 + top[0]!.split(mark).length;
+    known
+      ? heads(mark)
+      : Math.max(...top.slice(0, 10).map((line) => line.split(mark).length));
   const mark = [',', '\t', ';'].reduce((best, one) =>
     count(one) > count(best) ? one : best,
   );
@@ -340,8 +343,8 @@ export function guessChoices(sheets: readonly WorkbookSheet[]): ImportChoices {
 }
 
 /** Under what the core takes in one command (`copy.ts`: values and characters of text). */
-const MOST_VALUES = 390_000;
-const MOST_TEXT = 3_900_000;
+const MOST_VALUES = 400_000;
+const MOST_TEXT = 4_000_000;
 
 /** Whether the rows are more than one edit holds, so that the file must be split. */
 export function tooLarge({ command }: ImportPlan): boolean {
@@ -407,6 +410,27 @@ const sizeText = (text: string): string =>
   text
     .replace(/,(?=\d{3}(?:\D|$))/g, '')
     .replace(/\s*(?:bytes?|chars?|바이트|자리?)$/i, '');
+
+/** The lines of a valid values cell; what opens a quote goes on to its end. */
+function valueLines(text: string): string[] {
+  const open =
+    /^\s*(?:'(?:[^']|'')*|(?:'(?:[^']|'')*'|[^':\n][^:\n]*)\s*:\s*'(?:[^']|'')*)$/;
+  const lines = text.split('\n');
+  const out: string[] = [];
+  for (let at = 0; at < lines.length; at += 1) {
+    let whole = lines[at]!;
+    let end = at;
+    while (open.test(whole) && end + 1 < lines.length) {
+      end += 1;
+      whole = `${whole}\n${lines[end]!}`;
+    }
+    // One never closed is a mark of its own.
+    if (open.test(whole)) whole = lines[at]!;
+    else at = end;
+    if (whole.trim() !== '') out.push(whole.trim());
+  }
+  return out;
+}
 
 /** A list in a cell: by `,`, `;` or line, one in double quotes whole. */
 const listOf = (text: string): string[] => [
@@ -561,11 +585,7 @@ export function planImport(
     }
     const text = get('words');
     const had = (old.words ?? []).map((id, k) => parts[k]?.name ?? id);
-    if (
-      text !== '' &&
-      text !== had.join(' + ') &&
-      text !== markedWords(had).trim()
-    ) {
+    if (text !== '' && text !== markedWords(had).trim()) {
       const split = (by: RegExp) =>
         text
           .split(by)
@@ -574,16 +594,15 @@ export function planImport(
       const marked = [
         ...text.matchAll(/\s*"((?:[^"]|"")*)"\s*(?=\+|$)|[^+]+/g),
       ].map(([whole, quoted]) => quoted?.replaceAll('""', '"') ?? whole.trim());
-      let names = text.includes('"') ? marked : split(/ \+ /);
-      if (
-        !text.includes('"') &&
-        names.some((name) => wordNames.named(name).length === 0)
-      ) {
-        names = split(/[+,;\n]/);
-      }
-      if (names.length === 1 && wordNames.named(names[0]!).length === 0) {
-        names = split(/[\s_/]/);
-      }
+      const known = (names: readonly string[]) =>
+        names.every((name) => wordNames.named(name).length > 0);
+      const names = text.includes('"')
+        ? marked
+        : ([split(/ \+ /), [text], split(/[+,;\n]/), split(/[\s_/]/)].find(
+            known,
+          ) ?? split(/[+,;\n]/));
+      // Written by ids where a word is gone: as it was.
+      if (!known(names) && text === had.join(' + ')) return;
       const ids = names.map((name) => wordNames.one(name, '단어').id);
       if (ids.length > 0 && !same(ids, old.words)) set.words = ids;
     }
@@ -683,7 +702,7 @@ export function planImport(
       if ('error' in read) throw new RowProblem(read.error);
       set.default = read.value;
     }
-    const lines = linesOf(get('validValues'));
+    const lines = valueLines(get('validValues'));
     // Whole first: a value with a break in it is not one of its lines.
     const whole = markedValidValues(old.validValues, base)
       .replace(/\r\n?/g, '\n')

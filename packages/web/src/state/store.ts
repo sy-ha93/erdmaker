@@ -631,13 +631,18 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
           if (now.edit.save !== 'saved' && now.edit.save !== 'idle') {
             return false;
           }
-          // Gone on to another tab or value meanwhile: that stays.
+          // A value chosen meanwhile stays, on another tab too.
+          const chosen = own(now.display, tab) ?? {};
           if (
-            now.activeTab === tab &&
-            now.names === names &&
-            now.level === level
+            (chosen.names ?? names) === names &&
+            (chosen.level ?? level) === level
           ) {
-            putDisplay(tab, {});
+            if (now.activeTab === tab) putDisplay(tab, {});
+            else {
+              const kept = { ...now.display };
+              delete kept[tab];
+              set({ display: kept });
+            }
           }
           return true;
         };

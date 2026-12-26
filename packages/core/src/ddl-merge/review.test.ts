@@ -306,4 +306,29 @@ describe('planDdlMerge, reviewed', () => {
       'modified attribute t.a',
     ]);
   });
+
+  test('a key that gives its column to another keeps the child’s own', () => {
+    const base = (keys: string) =>
+      `CREATE TABLE p (x integer, y integer, ${keys}); CREATE TABLE c (x integer, CONSTRAINT f FOREIGN KEY (x) REFERENCES p (x));`;
+    const now = edited(imported(base('CONSTRAINT ux UNIQUE (x)')), {
+      type: 'attribute.update',
+      entity: 'c',
+      id: 'x',
+      set: { definition: '뜻' },
+    });
+    const next = imported(
+      base('CONSTRAINT ux UNIQUE (y), CONSTRAINT ua UNIQUE (x)'),
+    );
+    const after = merged(now, next);
+    expect(entity(after, 'c').attributes).toMatchObject([
+      { id: 'x', definition: '뜻' },
+    ]);
+    expect(short(after, next)).toEqual([]);
+  });
+
+  test('a name with a dollar in it is no quote', () => {
+    const call = (name: string) =>
+      imported(`CREATE TABLE t (a text DEFAULT ${name}());`);
+    expect(short(call('MY$FUNCTION'), call('my$function'))).toEqual([]);
+  });
 });

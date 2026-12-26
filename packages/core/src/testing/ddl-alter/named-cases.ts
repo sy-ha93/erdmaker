@@ -161,9 +161,25 @@ export const NAMED_CASES: readonly NamedCase[] = [
     ],
   },
   {
+    name: 'two tables come to one schema with an index of one name',
+    dialects: PG,
+    before: `CREATE SCHEMA a; CREATE SCHEMA b; CREATE SCHEMA c;
+      CREATE TABLE a.t (x integer); CREATE INDEX ix ON a.t (x); CREATE TABLE b.u (y integer); CREATE INDEX ix ON b.u (y); CREATE TABLE c.z (z integer);`,
+    commands: [
+      renameTable('t', 't', 'c'),
+      renameTable('u', 'u', 'c'),
+      ...(['t', 'u'] as const).map((entity) => ({
+        type: 'key.update',
+        entity,
+        id: 'ix',
+        set: { physical: { name: `ix_${entity}` } },
+      })),
+    ],
+  },
+  {
     name: 'a unique key and a foreign key change names',
     dialects: PG,
-    before: `CREATE TABLE p (id integer, CONSTRAINT p_pk PRIMARY KEY (id));
+    before: `CREATE TABLE p (id integer, CONSTRAINT p_pk PRIMARY KEY (id)); CREATE TABLE erdmaker_tmp_2 (z integer);
       CREATE TABLE c (x integer, y integer, CONSTRAINT u UNIQUE (y), CONSTRAINT f FOREIGN KEY (x) REFERENCES p (id));`,
     commands: [
       {

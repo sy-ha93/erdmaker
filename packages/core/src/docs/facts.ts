@@ -124,10 +124,11 @@ export const markedValidValues = (
     .map(({ value, meaning }) => {
       const text =
         typeof value === 'string' &&
-        (value.includes(':') || readsOtherwise(value, base))
+        (/[:\n]/.test(value) || readsOtherwise(value, base))
           ? quoted(value)
           : String(value);
-      return meaning === undefined ? text : `${text}: ${meaning}`;
+      if (meaning === undefined) return text;
+      return `${text}: ${meaning.includes('\n') ? quoted(meaning) : meaning}`;
     })
     .join('\n');
 

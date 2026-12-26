@@ -51,7 +51,11 @@ export async function writeModel(
     if (current !== file.text) changed.push(file);
   }
   for (const { file, text } of changed) {
-    // Asked again: the others took their time. An adapter cannot do both at once.
+    if (options.fresh && fs.createText) {
+      await fs.createText(file, text);
+      continue;
+    }
+    // Asked again: the others took their time.
     if (options.fresh && (await isThere(fs, file))) {
       throw new Error(`${file} is already there`);
     }

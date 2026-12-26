@@ -353,7 +353,11 @@ function valueOf(
     String(Number(text)) ===
       (/^[^e]*\.[^e]*$/.test(text) ? text.replace(/\.?0+$/, '') : text)
   ) {
-    return Number(text);
+    const number = Number(text);
+    // The format holds no whole number past what is exact (`6e+23`).
+    return Number.isInteger(number) && !Number.isSafeInteger(number)
+      ? text
+      : number;
   }
   if (base === 'boolean' && /^(?:true|false)$/i.test(text)) {
     return text.toLowerCase() === 'true';
@@ -485,6 +489,10 @@ export function readValidValues(
       quoted ? (quoted[2] ?? '') : colon < 0 ? '' : line.slice(colon + 1)
     ).trim();
     if (value === '') return { error: `값이 없는 줄입니다: ${line}` };
+    // A meaning of several lines is in quotes in a workbook.
+    const meant = /^'(?:[^']|'')*\n(?:[^']|'')*'$/.test(meaning)
+      ? meaning.slice(1, -1).replaceAll("''", "'")
+      : meaning;
     // A value kept keeps its kind: a text of digits is not made a number.
     const kept = before?.find(
       (item) => validValueText(before, item.value) === value,
@@ -495,7 +503,7 @@ export function readValidValues(
         (quoted
           ? value.slice(1, -1).replaceAll("''", "'")
           : valueOf(base, value)),
-      ...(meaning === '' ? {} : { meaning }),
+      ...(meant === '' ? {} : { meaning: meant }),
     });
   }
   return { values };

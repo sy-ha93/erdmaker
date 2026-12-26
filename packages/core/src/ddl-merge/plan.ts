@@ -373,7 +373,9 @@ export function findMerge(
     return (
       kept !== undefined &&
       (kept.left.includes(key) ||
-        kept.pairs.some(([a, b]) => a === key && b.kind === 'inversion'))
+        kept.pairs.some(
+          ([a, b]) => a === key && (b.kind === 'inversion' || !holds(a, b)),
+        ))
     );
   };
 
@@ -536,9 +538,19 @@ export function findMerge(
   for (const change of changes) found.foreignKeys.set(change.item.id, change);
   // A name another has until that one goes or gets its own new name.
   // MySQL has one group of them in a database, PostgreSQL one in a table.
+  // The schema of a dump that the model's tables have none of is theirs.
+  const unnamed = new Set(
+    [...tables].flatMap(([table, other]) =>
+      table.schema === undefined && other.schema !== undefined
+        ? [fold(other.schema)]
+        : [],
+    ),
+  );
+  const schemaOf = ({ schema }: Table) =>
+    schema === undefined || unnamed.has(fold(schema)) ? '' : fold(schema);
   const nameScope = (fk: ForeignKey, table: Table) =>
     JSON.stringify([
-      dialectId === 'mysql' ? fold(table.schema ?? '') : table.data.id,
+      dialectId === 'mysql' ? schemaOf(table) : table.data.id,
       fold(fk.name),
     ]);
   const holders = new Map<string, FkChange>();
@@ -937,7 +949,7 @@ function sameDefault(a: string | undefined, b: string | undefined): boolean {
   if (a === b) return true;
   if (a === undefined || b === undefined) return false;
   // A quoted name says which one by its case too.
-  if (/['"`$]/.test(a + b)) return false;
+  if (/['"`]|(?<![\w$])\$(?:[a-z_]\w*)?\$/i.test(`${a} ${b}`)) return false;
   return a.toLowerCase() === b.toLowerCase();
 }
 

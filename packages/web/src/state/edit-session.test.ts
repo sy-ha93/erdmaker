@@ -1471,6 +1471,18 @@ describe('AC-15 표시 설정 (FR-12)', () => {
     expect(app(h).display).toEqual({});
   });
 
+  test('saveDisplay clears its own tab, though another is open by then', async () => {
+    const h = setUp();
+    await openShop(h);
+    app(h).setNames('physical');
+    const saving = app(h).saveDisplay();
+    app(h).openTab('party');
+    await saving;
+    await h.settle();
+    expect(app(h).display).toEqual({});
+    expect(app(h)).toMatchObject({ activeTab: 'party', names: 'logical' });
+  });
+
   test('saveDisplay on party makes layouts/party.json with no nodes; the whole model has no subjectArea', async () => {
     const h = setUp();
     const { disk } = await openShop(h);
