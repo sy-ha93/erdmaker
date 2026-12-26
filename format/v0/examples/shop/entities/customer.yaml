@@ -28,7 +28,7 @@ attributes:
     name: 이메일
     type:
       base: string
-      length: 100
+      length: 320
     physical:
       name: EMAIL
 keys:
