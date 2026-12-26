@@ -843,6 +843,56 @@ describe('mergeModels', () => {
     }
   });
 
+  test('two relationships of a key made non-identifying, one by each: no key and no question', () => {
+    const [ours, theirs] = ['product_tag_product', 'product_tag_tag'].map(
+      (id) =>
+        by({
+          type: 'relationship.update',
+          id,
+          set: { kind: 'non-identifying' },
+        }),
+    );
+    const merged = mergeModels(base, ours!, theirs!);
+    expect(merged.conflicts).toEqual([]);
+    expect(errors(merged)).toEqual([]);
+    expect(
+      entity(merged.model, 'product_tag')?.keys?.some(
+        ({ kind }) => kind === 'primary',
+      ) ?? false,
+    ).toBe(false);
+  });
+
+  test('a column put in the key by hand is asked for when the other removes the entity', () => {
+    const start = by({
+      type: 'relationship.update',
+      id: 'product_ordered_as_item',
+      set: { kind: 'non-identifying' },
+    });
+    const wide = after(
+      start,
+      {
+        type: 'attribute.create',
+        entity: 'product',
+        id: 'zone',
+        name: 'zone',
+        domain: 'number',
+      },
+      widen('product', ['prod_no', 'zone']),
+    );
+    const pk = entity(wide, 'order_item')!.keys!.find(({ id }) => id === 'pk')!;
+    const own = after(wide, widen('order_item', [...pk.attributes, 'zone']));
+    const gone = after(start, { type: 'entity.delete', id: 'order_item' });
+    for (const [ours, theirs] of [
+      [own, gone],
+      [gone, own],
+    ] as const) {
+      expect(brief(mergeModels(start, ours, theirs).conflicts)).toContain(
+        'entity:order_item',
+      );
+    }
+    expect(mergeModels(start, wide, gone).conflicts).toEqual([]);
+  });
+
   test('what only a parent changed is no question when the other removes it', () => {
     const renamed = by({
       type: 'attribute.update',

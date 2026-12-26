@@ -189,6 +189,17 @@ function conflictLines(one: MergeConflict, key: string): string[] {
   ];
 }
 
+/** Every file of a version, by its path in the folder. */
+async function filesOf(fs: FileSystemAdapter, dir = ''): Promise<string[]> {
+  const found: string[] = [];
+  for (const { name, kind } of await fs.list(dir)) {
+    const path = dir === '' ? name : `${dir}/${name}`;
+    if (kind === 'file') found.push(path);
+    else found.push(...(await filesOf(fs, path)));
+  }
+  return found;
+}
+
 /** Line ends aside: Git may write CRLF where its own copy has LF. */
 const lines = (text: string) => text.replaceAll('\r\n', '\n');
 
@@ -470,8 +481,19 @@ export async function mergeMain(
       for (const path of plan.edited) edited.add(path);
       for (const { file } of itemsOf(merged.model)) kept.add(file);
     }
-    // A dictionary Git put where a folder was renamed, as it guessed: in no version,
-    // and still as Git wrote it. All that is in it is in the merged model.
+    // A dictionary Git put where a folder was renamed, as it guessed: in no
+    // version, and still as Git wrote it. Git keeps the name of the file, so
+    // when every file of that name in the two versions is a dictionary merged
+    // here, what is in it is in the merged model. Any other file is left.
+    const guessed: string[] = [];
+    const read = new Set(pairs.flatMap(({ its }) => [...its]));
+    const named = new Map<string, string[]>();
+    for (const { fs: of } of [versions.ours, versions.theirs]) {
+      for (const path of await filesOf(of)) {
+        const name = posix.basename(path);
+        named.set(name, [...(named.get(name) ?? []), path]);
+      }
+    }
     const folders = results.flatMap(({ model }) =>
       (model.manifest?.data.dictionaries ?? ['dictionary']).map((entry) =>
         posix.join(model.dir, entry).replace(/\/$/, ''),
@@ -482,6 +504,8 @@ export async function mergeMain(
         continue;
       }
       if (kept.has(path) || remove.has(path)) continue;
+      const from = named.get(posix.basename(path)) ?? [];
+      if (from.length === 0 || !from.every((one) => read.has(one))) continue;
       const texts = await Promise.all(
         [...Object.values(versions).map((one) => one.fs), fs].map(
           async (of) => {
@@ -502,6 +526,7 @@ export async function mergeMain(
         left !== undefined &&
         lines(left) === lines(current)
       ) {
+        guessed.push(path);
         remove.add(path);
       }
     }
@@ -558,6 +583,11 @@ export async function mergeMain(
       throw new Refused(`Cannot write ${dir}: ${describeError(error)}`);
     }
     out(`Merged: ${write.size} file(s) written, ${remove.size} removed`);
+    for (const path of guessed) {
+      out(
+        `Removed ${path}: Git put it there for a renamed folder; what it has is in the merged dictionaries`,
+      );
+    }
     // The folder as it now is, what Git left of other models included.
     const project = await validateProject(open(dir), '');
     const wrong = [

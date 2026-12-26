@@ -888,6 +888,29 @@ describe('erdmaker merge', () => {
     );
   });
 
+  test('files Git moved with a renamed folder that are no dictionary merged here are left', async () => {
+    git('checkout', '-q', 'main');
+    git('config', 'merge.directoryRenames', 'true');
+    await mkdir(file('words'));
+    await writeFile(file('words/one.yaml'), `words:\n${word('one')}`);
+    commit('words');
+    git('checkout', '-qB', 'side');
+    await writeFile(file('dictionary/seed.json'), '{}\n');
+    await writeFile(file('dictionary/n.yml'), 'a: 1\n');
+    await writeFile(file('words/new.yaml'), `words:\n${word('new')}`);
+    commit('side');
+    git('checkout', '-q', 'main');
+    git('mv', 'shop/dictionary', 'shop/std');
+    git('mv', 'shop/words', 'shop/glossary');
+    await listing('shop', 'std', 'glossary');
+    commit('main');
+    attempt('merge', '--no-commit', '--no-ff', 'side');
+    const placed = ['std/seed.json', 'std/n.yml', 'glossary/new.yaml'];
+    for (const path of placed) expect(existsSync(file(path))).toBe(true);
+    expect((await merge()).code).toBe(0);
+    for (const path of placed) expect(existsSync(file(path))).toBe(true);
+  });
+
   test('a dictionary Git moved of a model only one version has is left', async () => {
     git('checkout', '-q', 'main');
     await cp(shop, join(repo, 'old/one'), { recursive: true });

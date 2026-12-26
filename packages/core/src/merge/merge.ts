@@ -165,7 +165,14 @@ class Merger {
   /** What has something `take` names in it: `entity:a`, `entity:a/attribute:`. */
   private readonly around = new Set<string>();
 
-  constructor(private readonly take: ReadonlyMap<string, MergeSide>) {
+  constructor(
+    private readonly take: ReadonlyMap<string, MergeSide>,
+    /** The links that identify, in each version. */
+    private readonly identifying: Record<MergeSide, ReadonlySet<string>> = {
+      ours: new Set(),
+      theirs: new Set(),
+    },
+  ) {
     for (const key of take.keys()) {
       for (let at = key.indexOf('/'); at >= 0; at = key.indexOf('/', at + 1)) {
         this.around.add(key.slice(0, at));
@@ -404,7 +411,10 @@ class Merger {
     return this.settle(place.key, three, () => {
       if (gone) {
         // Changed by its parent alone: the removal is all anyone did to it.
-        if (onlyFollowed(place, three.base, ours ?? theirs)) return undefined;
+        const links = this.identifying[ours === undefined ? 'theirs' : 'ours'];
+        if (onlyFollowed(place, three.base, ours ?? theirs, links)) {
+          return undefined;
+        }
         return this.contested(three)
           ? this.conflict(place, place.key, three)
           : same(theirs, three.base)
@@ -510,7 +520,12 @@ function ownOf(one: unknown): unknown {
 }
 
 /** Whether an entity or an attribute differs from `base` only as its parents made it. */
-function onlyFollowed(place: Place, base: unknown, now: unknown): boolean {
+function onlyFollowed(
+  place: Place,
+  base: unknown,
+  now: unknown,
+  identifying: ReadonlySet<string>,
+): boolean {
   if (!isPlain(base) || !isPlain(now)) return false;
   const { kind, part } = place.about;
   if (kind !== 'entity' || place.within !== undefined) return false;
@@ -532,6 +547,18 @@ function onlyFollowed(place: Place, base: unknown, now: unknown): boolean {
         )
         .map(idOf),
     );
+    // Of these the relationship put in the key; any other a person did.
+    const placed = new Set(
+      listOf(one, 'attributes')
+        .filter(
+          (item) =>
+            isMigrated(item) &&
+            (item.migratedFrom as readonly unknown[]).some((from) =>
+              identifying.has(text(from, 'relationship')),
+            ),
+        )
+        .map(idOf),
+    );
     return {
       ...one,
       attributes: listOf(one, 'attributes')
@@ -542,7 +569,7 @@ function onlyFollowed(place: Place, base: unknown, now: unknown): boolean {
           ? {
               ...key,
               attributes: listOf(key, 'attributes').filter(
-                (id) => !dropped.has(String(id)),
+                (id) => !dropped.has(String(id)) || !placed.has(String(id)),
               ),
             }
           : key,
@@ -1055,7 +1082,16 @@ function mergeOnce(
 ): { model: Model; conflicts: MergeConflict[]; used: ReadonlySet<string> } {
   let versions: Three<ReadonlyModel> = { base: from, ours, theirs };
   const take = withRestored(given, { ours, theirs });
-  const merger = new Merger(take);
+  const identifying = (one: ReadonlyModel) =>
+    new Set(
+      [...linkKinds(one)].flatMap(([id, kind]) =>
+        kind === 'identifying' ? [id] : [],
+      ),
+    );
+  const merger = new Merger(take, {
+    ours: identifying(ours),
+    theirs: identifying(theirs),
+  });
   const model: Model = { ...EMPTY, dir: ours.dir };
 
   const taken = new Set<string>();
@@ -1179,9 +1215,9 @@ function mergeOnce(
     },
   );
   pruned(model, [from, ours, theirs]);
-  offKeys(model, [ours, theirs], take);
+  const settled = offKeys(model, [ours, theirs], take);
 
-  const conflicts = [...merger.conflicts];
+  const conflicts = merger.conflicts.filter((one) => !settled(one));
   for (const one of missing(model, from, { ours, theirs }, inBoth)) {
     if (conflicts.some(({ key }) => key === one.key)) continue;
     const taken = take.get(one.key);
@@ -1344,26 +1380,29 @@ function withKept(model: Model, conflicts: readonly MergeConflict[]): Model {
   return { ...model, entities };
 }
 
+/** The kind of each relationship; a subtype member identifies. */
+const linkKinds = (one: ReadonlyModel) =>
+  new Map<string, string>([
+    ...one.relationships.map(({ data }) => [data.id, data.kind] as const),
+    ...one.subtypes.flatMap(({ data }) =>
+      data.members.map(({ id }) => [id, 'identifying'] as const),
+    ),
+  ]);
+
 /**
  * A column is in the child's primary key because its relationship identifies.
  * Where the merged one does not, a column goes from that key that only the
- * version still identifying by it has there.
+ * version still identifying by it has there. Returns whether that settles a
+ * conflict: what is left of the two keys is the same.
  */
 function offKeys(
   model: Model,
   versions: readonly ReadonlyModel[],
   take: ReadonlyMap<string, MergeSide>,
-): void {
-  const kinds = (one: ReadonlyModel) =>
-    new Map<string, string>([
-      ...one.relationships.map(({ data }) => [data.id, data.kind] as const),
-      ...one.subtypes.flatMap(({ data }) =>
-        data.members.map(({ id }) => [id, 'identifying'] as const),
-      ),
-    ]);
-  const now = kinds(model);
+): (conflict: MergeConflict) => boolean {
+  const now = linkKinds(model);
   const sides = versions.map((one) => ({
-    kinds: kinds(one),
+    kinds: linkKinds(one),
     entities: new Map(one.entities.map(({ data }) => [data.id, data])),
   }));
   if (
@@ -1373,41 +1412,48 @@ function offKeys(
         sides.some((one) => one.kinds.get(id) === 'identifying'),
     )
   ) {
-    return;
+    return () => false;
   }
-  for (const item of model.entities) {
-    const { id: entity, attributes, keys = [] } = item.data;
-    const made = new Map(
-      attributes.map((one) => [one.id, one.migratedFrom ?? []]),
+  const made = new Map(
+    [
+      ...sides.flatMap((one) => [...one.entities.values()]),
+      ...model.entities.map(({ data }) => data),
+    ].flatMap((data) =>
+      data.attributes.map(
+        (one) => [`${data.id}/${one.id}`, one.migratedFrom ?? []] as const,
+      ),
+    ),
+  );
+  const stays = (entity: string, key: string, id: string) => {
+    const from = made.get(`${entity}/${id}`) ?? [];
+    if (
+      from.length === 0 ||
+      from.some((one) => now.get(one.relationship) === 'identifying') ||
+      take.has(`entity:${entity}/key:${key}`) ||
+      take.has(`entity:${entity}/key:${key}/attribute:${id}`)
+    ) {
+      return true;
+    }
+    const having = sides.filter((one) =>
+      one.entities
+        .get(entity)
+        ?.keys?.find((held) => held.id === key)
+        ?.attributes.includes(id),
     );
-    const stays = (key: string, id: string) => {
-      const from = made.get(id) ?? [];
-      if (
-        from.length === 0 ||
-        from.some((one) => now.get(one.relationship) === 'identifying') ||
-        take.has(`entity:${entity}/key:${key}`) ||
-        take.has(`entity:${entity}/key:${key}/attribute:${id}`)
-      ) {
-        return true;
-      }
-      const having = sides.filter((one) =>
-        one.entities
-          .get(entity)
-          ?.keys?.find((held) => held.id === key)
-          ?.attributes.includes(id),
-      );
-      return !(
-        having.length > 0 &&
-        having.every((one) =>
-          from.some(
-            ({ relationship }) => one.kinds.get(relationship) === 'identifying',
-          ),
-        )
-      );
-    };
+    return !(
+      having.length > 0 &&
+      having.every((one) =>
+        from.some(
+          ({ relationship }) => one.kinds.get(relationship) === 'identifying',
+        ),
+      )
+    );
+  };
+  for (const item of model.entities) {
+    const { id: entity, keys = [] } = item.data;
     const left = keys.flatMap((key) => {
       if (key.kind !== 'primary') return [key];
-      const held = key.attributes.filter((id) => stays(key.id, id));
+      const held = key.attributes.filter((id) => stays(entity, key.id, id));
       if (held.length === key.attributes.length) return [key];
       return held.length === 0 ? [] : [{ ...key, attributes: held }];
     });
@@ -1421,6 +1467,14 @@ function offKeys(
     if (left.length === 0) delete (data as { keys?: unknown }).keys;
     item.data = data;
   }
+  return ({ id: entity, part, field, ours, theirs }) => {
+    if (part?.kind !== 'key' || field !== 'attributes') return false;
+    const left = (list: JsonValue | undefined) =>
+      Array.isArray(list)
+        ? list.filter((id) => stays(entity, part.id, String(id)))
+        : list;
+    return same(left(ours), left(theirs));
+  };
 }
 
 /**
