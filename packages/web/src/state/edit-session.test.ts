@@ -1456,6 +1456,17 @@ describe('AC-15 표시 설정 (FR-12)', () => {
     expect(app(h).names).toBe('logical');
   });
 
+  test('saveDisplay whose file is not written keeps the browser’s own', async () => {
+    const h = setUp();
+    const { fs } = await openShop(h);
+    app(h).setNames('physical');
+    fs.failNext('writeText', 'layouts/catalog.json', new Error('disk full'));
+    await app(h).saveDisplay();
+    await h.settle();
+    expect(edit(h)).toMatchObject({ save: 'failed' });
+    expect(app(h).display).toEqual({ catalog: { names: 'physical' } });
+  });
+
   test('saveDisplay on party makes layouts/party.json with no nodes; the whole model has no subjectArea', async () => {
     const h = setUp();
     const { disk } = await openShop(h);

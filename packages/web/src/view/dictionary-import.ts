@@ -1,4 +1,7 @@
 import {
+  markedDefault,
+  markedList,
+  markedValidValues,
   readWorkbook,
   slugify,
   type Command,
@@ -103,7 +106,7 @@ const FIELDS: Record<
     [
       'physicalName',
       '물리명',
-      ['영문약어명', '영문약어', '약어', '영문명', 'physicalname'],
+      ['영문약어명', '영문약어', '약어', 'physicalname'],
     ],
     ['words', '단어 조합', ['구성단어', 'words']],
     ['domain', '도메인', ['도메인명', 'domain']],
@@ -146,7 +149,7 @@ export function readSheets(name: string, bytes: Uint8Array): SheetsRead {
       error:
         read.problem === 'too-large'
           ? '파일이 너무 큽니다.'
-          : '엑셀 파일(.xlsx)로 읽지 못했습니다.',
+          : '엑셀 파일(.xlsx)로 읽지 못했습니다. 엑셀에서 열어 .xlsx로 다시 저장해 보세요.',
     };
   }
   if (starts(0xd0, 0xcf, 0x11, 0xe0)) {
@@ -184,8 +187,14 @@ export function readSheets(name: string, bytes: Uint8Array): SheetsRead {
 
 /** The rows of a CSV text; numbered as Excel numbers them, a break in a cell adding none. */
 export function csvRows(text: string): WorkbookRow[] {
-  const first = /^[^\r\n]*/.exec(text)![0].replace(/"[^"]*"/g, '');
-  const count = (mark: string) => first.split(mark).length;
+  // Of the rows at the top, whichever has the most: the first may be a title.
+  const top = text
+    .slice(0, 20_000)
+    .replace(/"[^"]*"/g, '')
+    .split(/\r\n?|\n/)
+    .slice(0, 10);
+  const count = (mark: string) =>
+    Math.max(...top.map((line) => line.split(mark).length));
   const mark = [',', '\t', ';'].reduce((best, one) =>
     count(one) > count(best) ? one : best,
   );
@@ -297,13 +306,18 @@ export function guessChoices(sheets: readonly WorkbookSheet[]): ImportChoices {
   // Terms first: their sheet may name a domain too.
   for (const kind of ['term', 'word', 'domain'] as const) {
     const own = `${KIND_LABEL[kind]}명`;
-    const at = sheets.findIndex(
-      ({ rows }, k) =>
-        !taken.has(k) &&
-        rows
-          .slice(0, HEAD_ROWS)
-          .some(({ cells }) => cells.some((cell) => headKey(cell) === own)),
-    );
+    const find = (hidden: boolean) =>
+      sheets.findIndex(
+        ({ rows, hidden: is = false }, k) =>
+          is === hidden &&
+          !taken.has(k) &&
+          rows
+            .slice(0, HEAD_ROWS)
+            .some(({ cells }) => cells.some((cell) => headKey(cell) === own)),
+      );
+    // One a person sees before one the file hides.
+    const shown = find(false);
+    const at = shown < 0 ? find(true) : shown;
     if (at < 0) continue;
     taken.add(at);
     choices[kind] = choiceIn(sheets, at, kind);
@@ -349,7 +363,26 @@ const YES = /^(?:y|yes|예|네|o|○|v|true|1|분류어)$/i;
 const NO = /^(?:n|no|아니오|아니요|x|×|false|0|-)$/i;
 /** `now()` or `CURRENT_TIMESTAMP`: the workbook has an expression without a mark. */
 const EXPRESSION = /^(?:current_\w+|[a-z_]\w*\(.*\))$/i;
+/** The types a length says something of; `DATE` with 8 is a `DATE`. */
+const SIZED = new Set(['string', 'binary', 'decimal']);
 const MAX_ID = 63;
+
+/** `4,000`, `100 byte` and `20자` as the number. */
+const sizeText = (text: string): string =>
+  text
+    .replace(/,(?=\d{3}(?:\D|$))/g, '')
+    .replace(/\s*(?:bytes?|chars?|바이트|자리?)$/i, '');
+
+/** A list in a cell: by `,`, `;` or line, one in double quotes whole. */
+const listOf = (text: string): string[] => [
+  ...new Set(
+    [...text.matchAll(/\s*"((?:[^"]|"")*)"\s*(?=[,;\n]|$)|[^,;\n]+/g)]
+      .map(([whole, quoted]) =>
+        quoted === undefined ? whole.trim() : quoted.replaceAll('""', '"'),
+      )
+      .filter((one) => one !== '' && one !== '-'),
+  ),
+];
 
 /** Ids for new items, none twice. */
 function idMaker(kind: DictionaryKind, items: readonly Item[]) {
@@ -447,15 +480,13 @@ export function planImport(
     }
     for (const field of ['synonyms', 'forbiddenWords'] as const) {
       const text = get(field);
-      if (text === '' || text === listText(old[field])) continue;
-      const list = [
-        ...new Set(
-          text
-            .split(/[,;\n]/)
-            .map((one) => one.trim())
-            .filter((one) => one !== '' && one !== '-'),
-        ),
-      ];
+      if (
+        text === '' ||
+        text === listText(old[field]) ||
+        text === markedList(old[field])
+      )
+        continue;
+      const list = listOf(text);
       if (list.length > 0 && !same(list, old[field])) set[field] = list;
     }
     if (kind === 'word') {
@@ -502,7 +533,11 @@ export function planImport(
         text
           .split(by)
           .flatMap((one) => (one.trim() === '' ? [] : [one.trim()]));
-      let names = split(/[+,;\n]/);
+      // As the workbook writes them first: a word's name may have a `+`.
+      let names = split(/ \+ /);
+      if (names.some((name) => wordNames.named(name).length === 0)) {
+        names = split(/[+,;\n]/);
+      }
       if (names.length === 1 && wordNames.named(names[0]!).length === 0) {
         names = split(/[\s_/]/);
       }
@@ -526,9 +561,18 @@ export function planImport(
     set: Fields,
     unset: string[],
   ) {
-    const size = (field: 'length' | 'scale') => get(field).replace(/^-$/, '');
-    const name = get('type');
-    const [length, scale] = [size('length'), size('scale')];
+    const size = (field: 'length' | 'scale') => sizeText(get(field));
+    let [length, scale] = [size('length'), size('scale')];
+    let name = get('type');
+    if (name === '' && old.type && (length !== '' || scale !== '')) {
+      // A size alone is one of the type it has.
+      const { base, precision, scale: digits } = old.type;
+      if (SIZED.has(base)) {
+        name = base;
+        if (length === '') length = String(precision ?? '');
+        if (scale === '') scale = String(digits ?? '');
+      }
+    }
     const sized =
       name !== '' && length !== '' && !name.includes('(')
         ? `${name}(${length}${/^0*$/.test(scale) ? '' : `,${scale}`})`
@@ -536,7 +580,10 @@ export function planImport(
     let base = old.type?.base;
     if (sized !== '' && !(old.type && sized === logicalTypeText(old.type))) {
       // A length written for a type that takes none, as `DATE` with 8.
-      const read = typeOf(sized) ?? typeOf(name);
+      const plain = typeOf(name);
+      const read =
+        typeOf(sized) ??
+        (plain && !SIZED.has(plain.type.base) ? plain : undefined);
       if (read === undefined) {
         throw new RowProblem(
           `타입을 읽지 못했습니다: ${sized}. 예: varchar(100), decimal(12,2)`,
@@ -560,7 +607,7 @@ export function planImport(
     if (physical.length > 0) {
       const own = Object.fromEntries(
         physical.map((line) => {
-          const found = /^(\w+)\s*:\s*(\S.*)$/.exec(line);
+          const found = /^([a-z][a-z0-9]*)\s*:\s*(\S.*)$/i.exec(line);
           if (found === null) {
             throw new RowProblem(
               `물리 타입은 "mysql: varchar(100)"처럼 적어 주세요: ${line}`,
@@ -581,7 +628,11 @@ export function planImport(
       typeof old.default === 'object'
         ? old.default.expression
         : String(old.default ?? '');
-    if (given !== '' && given !== was) {
+    if (
+      given !== '' &&
+      given !== was &&
+      given !== markedDefault(old.default, base)
+    ) {
       const read = readDefault(
         base,
         EXPRESSION.test(given) ? `=${given}` : given,
@@ -592,7 +643,8 @@ export function planImport(
     const lines = linesOf(get('validValues'));
     if (
       lines.length > 0 &&
-      lines.join('\n') !== validValuesText(old.validValues)
+      lines.join('\n') !== validValuesText(old.validValues) &&
+      lines.join('\n') !== markedValidValues(old.validValues, base)
     ) {
       const read = readValidValues(base, lines, old.validValues);
       if ('error' in read) throw new RowProblem(read.error);
@@ -616,7 +668,9 @@ export function planImport(
       if (number <= choice.head) continue;
       const get = (field: ImportField): string => {
         const at = choice.columns[field];
-        return at === undefined ? '' : (cells[at] ?? '').trim();
+        const text = at === undefined ? '' : (cells[at] ?? '').trim();
+        // A dash says there is none; a classifier's says no.
+        return text === '-' && field !== 'classifier' ? '' : text;
       };
       if (fields.every((field) => get(field) === '')) continue;
       const name = get('name');

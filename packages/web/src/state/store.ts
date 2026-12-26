@@ -402,7 +402,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
   const actions = deps.actions ?? {};
   // A permission request under way; a second click waits for its answer.
   let reopening = false;
-  return createStore<AppState>()((set, get) => {
+  return createStore<AppState>()((set, get, api) => {
     /**
      * The segments: the value chosen again does nothing; the layout's own
      * value leaves no override of its axis, any other is this browser's.
@@ -618,10 +618,31 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
             },
           },
         });
+        // Its file may not be written: a clash with another's, a folder gone.
+        const saved = () => {
+          const { save } = get().edit;
+          return save === 'saving'
+            ? undefined
+            : save !== 'failed' && save !== 'conflict';
+        };
+        const inFile = await new Promise<boolean>((resolve) => {
+          const first = saved();
+          if (first !== undefined) {
+            resolve(first);
+            return;
+          }
+          const stop = api.subscribe(() => {
+            const done = saved();
+            if (done === undefined) return;
+            stop();
+            resolve(done);
+          });
+        });
         // Gone on to another tab or value while the permission was asked: that stays.
         const now = get();
         if (
           result.ok &&
+          inFile &&
           now.activeTab === tab &&
           now.names === names &&
           now.level === level

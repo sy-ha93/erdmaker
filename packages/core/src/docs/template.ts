@@ -220,13 +220,15 @@ function parts(sheets: readonly SheetPlan[]): Record<string, string> {
   const TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   const override = (path: string, type: string) =>
     `<Override PartName="/xl/${path}" ContentType="${TYPE}.${type}+xml"/>`;
-  const names = sheets.map(({ name, columns }, k) => {
-    const last = columnName(columns.length);
-    return (
-      `<definedName name="_xlnm._FilterDatabase" localSheetId="${k}" hidden="1">'${name}'!$A$${HEAD}:$${last}$${HEAD + 1}</definedName>` +
-      `<definedName name="_xlnm.Print_Titles" localSheetId="${k}">'${name}'!$${HEAD}:$${HEAD}</definedName>`
-    );
-  }).join('');
+  const names = sheets
+    .map(({ name, columns }, k) => {
+      const last = columnName(columns.length);
+      return (
+        `<definedName name="_xlnm._FilterDatabase" localSheetId="${k}" hidden="1">'${name}'!$A$${HEAD}:$${last}$${HEAD + 1}</definedName>` +
+        `<definedName name="_xlnm.Print_Titles" localSheetId="${k}">'${name}'!$${HEAD}:$${HEAD}</definedName>`
+      );
+    })
+    .join('');
   const out: Record<string, string> = {
     '[Content_Types].xml':
       `${XML}<Types xmlns="${PACKAGE}/content-types">` +
@@ -234,22 +236,26 @@ function parts(sheets: readonly SheetPlan[]): Record<string, string> {
       `<Default Extension="xml" ContentType="application/xml"/>` +
       override('workbook.xml', 'sheet.main') +
       override('styles.xml', 'styles') +
-      sheets.map((_, k) =>
-        override(`worksheets/sheet${k + 1}.xml`, 'worksheet'),
-      ).join('') +
+      sheets
+        .map((_, k) => override(`worksheets/sheet${k + 1}.xml`, 'worksheet'))
+        .join('') +
       `</Types>`,
     '_rels/.rels': relations(relation(1, 'officeDocument', 'xl/workbook.xml')),
     'xl/workbook.xml':
       `${XML}<workbook xmlns="${MAIN}" xmlns:r="${DOCUMENT}"><bookViews><workbookView/></bookViews><sheets>` +
-      sheets.map(
-        ({ name }, k) =>
-          `<sheet name="${name}" sheetId="${k + 1}" r:id="rId${k + 1}"/>`,
-      ).join('') +
+      sheets
+        .map(
+          ({ name }, k) =>
+            `<sheet name="${name}" sheetId="${k + 1}" r:id="rId${k + 1}"/>`,
+        )
+        .join('') +
       `</sheets><definedNames>${names}</definedNames></workbook>`,
     'xl/_rels/workbook.xml.rels': relations(
-      sheets.map((_, k) =>
-        relation(k + 1, 'worksheet', `worksheets/sheet${k + 1}.xml`),
-      ).join('') + relation(sheets.length + 1, 'styles', 'styles.xml'),
+      sheets
+        .map((_, k) =>
+          relation(k + 1, 'worksheet', `worksheets/sheet${k + 1}.xml`),
+        )
+        .join('') + relation(sheets.length + 1, 'styles', 'styles.xml'),
     ),
     'xl/styles.xml': STYLES,
   };
@@ -266,7 +272,9 @@ const DICTIONARY = new Set(['용어사전', '단어', '도메인']);
  * The built-in template as an `.xlsx` file, to change and give to
  * `exportDocs`: every sheet, or those of the dictionary alone.
  */
-export const docsTemplate = (sheets: 'all' | 'dictionary' = 'all'): Uint8Array =>
+export const docsTemplate = (
+  sheets: 'all' | 'dictionary' = 'all',
+): Uint8Array =>
   pack(
     Object.fromEntries(
       Object.entries(

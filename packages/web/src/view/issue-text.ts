@@ -88,6 +88,24 @@ const CODES: Readonly<Record<Code, string>> = {
   'enum-not-imported': 'enum은 가져오지 않습니다. 컬럼의 타입 이름만 남습니다',
 };
 
+/** Which of the three it is: none named, a logical one, one with a side not joined. */
+const UNRESOLVED: readonly (readonly [RegExp, (part: string) => string])[] = [
+  [
+    /^a many-to-many relationship has no table of its own;/,
+    () =>
+      '다대다 관계를 풀 연결 엔터티가 없습니다. 연결 엔터티를 정하거나 범위를 논리로 하세요',
+  ],
+  [
+    /^association entity "(.*)" is logical only$/s,
+    (id) => `다대다 관계의 연결 엔터티 "${id}"가 논리에만 있습니다`,
+  ],
+  [
+    /^association entity ".*" has no physical relationship from entity "(.*)"$/s,
+    (id) =>
+      `다대다 관계의 연결 엔터티로 오는 물리 관계가 없습니다: "${id}"에서 연결 엔터티로 관계를 만드세요`,
+  ],
+];
+
 /** A problem of an export or import, or of the model that stops it; one with neither code nor rule is in Korean already. */
 export function problemText(
   problem:
@@ -96,6 +114,12 @@ export function problemText(
     | { message: string },
 ): IssueText {
   if ('code' in problem) {
+    if (problem.code === 'many-to-many-unresolved') {
+      for (const [pattern, text] of UNRESOLVED) {
+        const found = pattern.exec(problem.message);
+        if (found) return { text: text(found[1] ?? '') };
+      }
+    }
     return { text: CODES[problem.code], detail: problem.message };
   }
   return 'rule' in problem ? issueText(problem) : { text: problem.message };
@@ -103,6 +127,10 @@ export function problemText(
 
 const TEMPLATE: readonly (readonly [RegExp, (part: string) => string])[] = [
   [/^the template is not an \.xlsx file$/, () => '.xlsx 파일이 아닙니다'],
+  [
+    /^the template is too large$/,
+    () => '서식이 너무 큽니다. 압축을 푼 크기가 256MB까지입니다',
+  ],
   [/^the sheet cannot be read$/, () => '시트를 읽지 못했습니다'],
   [/^there is no (\{\{.*\}\})$/s, (name) => `없는 이름입니다: ${name}`],
   [

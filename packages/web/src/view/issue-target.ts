@@ -5,7 +5,8 @@ import { ALL_TAB } from '../state/tabs';
 export type IssueTarget =
   | { kind: 'entity'; id: string; attribute?: string }
   | { kind: 'relationship'; id: string }
-  | { kind: 'tab'; id: string };
+  | { kind: 'tab'; id: string }
+  | { kind: 'domain'; id: string };
 
 /** Where a problem is, of the validation or an export. */
 type Place = Pick<Issue, 'file' | 'path'>;
@@ -13,11 +14,15 @@ type Place = Pick<Issue, 'file' | 'path'>;
 /** `/attributes/3/domain` → 3. */
 const ATTRIBUTE_PATH = /^\/attributes\/([0-9]+)(?:\/|$)/;
 
-type Targets = ReadonlyMap<string, (issue: Place) => IssueTarget>;
+/** `/keys/0/attributes/1` → 0, 1. */
+const KEY_PATH = /^\/keys\/([0-9]+)\/attributes\/([0-9]+)(?:\/|$)/;
+const DOMAIN_PATH = /^\/domains\/([0-9]+)(?:\/|$)/;
+
+type Targets = ReadonlyMap<string, (issue: Place) => IssueTarget | null>;
 
 /** Each file's target, so a long list of issues reads the model once. */
 function targetsOf(model: ReadonlyModel): Targets {
-  const targets = new Map<string, (issue: Place) => IssueTarget>();
+  const targets = new Map<string, (issue: Place) => IssueTarget | null>();
   const areas = new Set(model.subjectAreas.map((item) => item.data.id));
   for (const { file, data } of model.layouts) {
     const tab = data.subjectArea ?? ALL_TAB;
@@ -38,8 +43,21 @@ function targetsOf(model: ReadonlyModel): Targets {
   for (const { file, data } of model.relationships) {
     targets.set(file, () => ({ kind: 'relationship', id: data.id }));
   }
+  for (const { file, data } of model.dictionaries) {
+    targets.set(file, (issue) => {
+      const at = DOMAIN_PATH.exec(issue.path)?.[1];
+      const id = at === undefined ? undefined : data.domains?.[Number(at)]?.id;
+      return id === undefined ? null : { kind: 'domain', id };
+    });
+  }
   for (const { file, data } of model.entities) {
     targets.set(file, (issue) => {
+      const key = KEY_PATH.exec(issue.path);
+      const inKey =
+        key && data.keys?.[Number(key[1])]?.attributes[Number(key[2])];
+      if (inKey && data.attributes.some(({ id }) => id === inKey)) {
+        return { kind: 'entity', id: data.id, attribute: inKey };
+      }
       const at = ATTRIBUTE_PATH.exec(issue.path)?.[1];
       const attribute =
         at === undefined ? undefined : data.attributes[Number(at)]?.id;
@@ -53,7 +71,7 @@ function targetsOf(model: ReadonlyModel): Targets {
 
 const targetsByModel = new WeakMap<ReadonlyModel, Targets>();
 
-/** The issue's target, or `null` (the manifest, a dictionary, a file not read into the model). */
+/** The issue's target, or `null` (the manifest, a word or a term, a file not read into the model). */
 export function issueTarget(
   model: ReadonlyModel,
   issue: Place,
@@ -75,6 +93,12 @@ export function targetName(model: ReadonlyModel, target: IssueTarget): string {
     return link === undefined
       ? target.id
       : `${entity(link.data.parent)?.name ?? link.data.parent} → ${entity(link.data.child)?.name ?? link.data.child}`;
+  }
+  if (target.kind === 'domain') {
+    const domain = model.dictionaries
+      .flatMap(({ data }) => data.domains ?? [])
+      .find(({ id }) => id === target.id);
+    return `도메인 ${domain?.name ?? target.id}`;
   }
   if (target.kind === 'tab') {
     return (
@@ -113,7 +137,8 @@ export function issueMarks(loaded: {
   };
   for (const issue of loaded.issues) {
     const target = issueTarget(loaded.model, issue);
-    if (target === null || target.kind === 'tab') continue;
+    if (target === null) continue;
+    if (target.kind === 'tab' || target.kind === 'domain') continue;
     const count = counts[target.kind].get(target.id) ?? [0, 0];
     count[issue.severity === 'error' ? 0 : 1] += 1;
     counts[target.kind].set(target.id, count);

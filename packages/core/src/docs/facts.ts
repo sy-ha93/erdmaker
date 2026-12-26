@@ -94,6 +94,50 @@ export const defaultText = (
       ? value.expression
       : String(value);
 
+const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
+/** A text that would read back as a number, a boolean, or SQL. */
+const readsOtherwise = (text: string, base: string | undefined): boolean =>
+  text.trim() !== text ||
+  /^(?:$|-$|[='])|^(?:current_\w+|[a-z_]\w*\(.*\))$/i.test(text) ||
+  (base !== 'string' && /^(?:-?\d+(?:\.\d+)?|true|false)$/i.test(text));
+
+/**
+ * The texts of a dictionary's workbook that is read back
+ * (`docs/specs/dictionary-import.md` FR-02): an expression after `=`, and in
+ * quotes a text that would read as something else.
+ */
+export const markedDefault = (
+  value: Readonly<AttributeData>['default'] | undefined,
+  base: string | undefined,
+): string =>
+  typeof value === 'object'
+    ? `=${value.expression}`
+    : typeof value === 'string' && readsOtherwise(value, base)
+      ? quoted(value)
+      : defaultText(value);
+
+export const markedValidValues = (
+  values: readonly Readonly<ValidValue>[] | undefined,
+  base: string | undefined,
+): string =>
+  (values ?? [])
+    .map(({ value, meaning }) => {
+      const text =
+        typeof value === 'string' &&
+        (value.includes(':') || readsOtherwise(value, base))
+          ? quoted(value)
+          : String(value);
+      return meaning === undefined ? text : `${text}: ${meaning}`;
+    })
+    .join('\n');
+
+export const markedList = (texts: readonly string[] | undefined): string =>
+  (texts ?? [])
+    .map((one) =>
+      /[,;\n"]/.test(one) ? `"${one.replaceAll('"', '""')}"` : one,
+    )
+    .join(', ');
+
 /** The first of the model's targets that is one of the two; else PostgreSQL. */
 export function dialectOf(model: ReadonlyModel): DocsDialect {
   for (const { dbms } of model.manifest?.data.targets ?? []) {
@@ -235,8 +279,7 @@ export function createFacts(
       attributes,
       indexes: (data.keys ?? [])
         .filter(
-          (key) =>
-            key.kind !== 'primary' && (key.scope ?? scope) !== 'logical',
+          (key) => key.kind !== 'primary' && (key.scope ?? scope) !== 'logical',
         )
         .map((key) => {
           const columns = key.attributes.flatMap(
@@ -245,7 +288,8 @@ export function createFacts(
           return {
             id: key.id,
             physicalName:
-              key.physical?.name || `${data.physical?.name || data.id}_${key.id}`,
+              key.physical?.name ||
+              `${data.physical?.name || data.id}_${key.id}`,
             unique: key.kind === 'alternate',
             columns: columns.map((one) => one.physicalName),
             names: columns.map((one) => one.name),

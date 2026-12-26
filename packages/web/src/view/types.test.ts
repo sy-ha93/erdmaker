@@ -92,14 +92,14 @@ describe('타입 글자 (부록 E.1)', () => {
     expect(typeText(model, spec, 'logical')).toBe('json');
   });
 
-  test('without targets the physical view shows the logical type notation', async () => {
+  test('without targets the physical view shows the types the DDL takes, PostgreSQL’s', async () => {
     const model = await read(withoutTargets());
     expect(dbmsOf(model)).toBe('');
     for (const [entity, id, text] of [
-      ['order', 'ord_no', 'integer'],
-      ['order', 'total_amt', 'decimal(15,2)'],
-      ['product', 'spec', 'json'],
-      ['address', 'zip_cd', 'string(10)'],
+      ['order', 'ord_no', 'bigint'],
+      ['order', 'total_amt', 'numeric(15,2)'],
+      ['product', 'spec', 'jsonb'],
+      ['address', 'zip_cd', 'varchar(10)'],
     ] as const) {
       expect(typeText(model, attributeOf(model, entity, id), 'physical')).toBe(
         text,

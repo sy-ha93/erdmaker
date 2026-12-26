@@ -100,7 +100,9 @@ const without = (attributes: string, ...names: string[]): string =>
 export function itemText(xml: string): string {
   let text = '';
   const plain = xml.replace(/<rPh\b[^]*?<\/rPh>/g, '');
-  for (const [, inside] of plain.matchAll(/<t(?:\s[^>]*)?>([^]*?)<\/t>/g)) {
+  for (const [, inside] of plain.matchAll(
+    /<t(?:\s[^>]*)?(?<!\/)>([^]*?)<\/t>/g,
+  )) {
     text += decode(inside!);
   }
   return text;
@@ -331,7 +333,10 @@ export function relationsOf(
 export const SHEET_DATA = new RegExp(
   `^([^]*?)<sheetData(?:\\s${ATTRIBUTES})?(?:/>|>([^]*?)</sheetData>)([^]*)$`,
 );
-export const ROWS = new RegExp(`<row\\b(${ATTRIBUTES})(?:/>|>([^]*?)</row>)`, 'g');
+export const ROWS = new RegExp(
+  `<row\\b(${ATTRIBUTES})(?:/>|>([^]*?)</row>)`,
+  'g',
+);
 export const CELLS = new RegExp(`<c\\b(${ATTRIBUTES})(?:/>|>([^]*?)</c>)`, 'g');
 const FORMULA = new RegExp(`<f\\b(${ATTRIBUTES})(?:/>|>([^]*?)</f>)`);
 

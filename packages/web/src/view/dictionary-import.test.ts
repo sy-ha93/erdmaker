@@ -55,7 +55,8 @@ function applied(model: ReadonlyModel, { command }: ImportPlan): ReadonlyModel {
 }
 
 const workbook = (model: ReadonlyModel) =>
-  exportDocs(model, { template: docsTemplate('dictionary') }).bytes!;
+  exportDocs(model, { template: docsTemplate('dictionary'), readBack: true })
+    .bytes!;
 
 describe('파일 읽기 (FR-01)', () => {
   test('CSV: quotes, breaks in cells, blank lines, other separators', () => {
@@ -284,4 +285,143 @@ test('a dictionary of a public standard: 4,000 words and 13,000 terms at once', 
   const made = planImport(empty, sheets, guessChoices(sheets), false);
   expect(made.counts).toMatchObject({ add: 17_000, error: 0 });
   expect(termsOf(applied(empty, made))).toHaveLength(13_000);
+});
+
+describe('리뷰에서 나온 것 (2026-12-26)', () => {
+  const domain = (source: string, model = empty, overwrite = false) =>
+    plan(model, source, overwrite);
+  const withDomain = (type: object, more: object = {}) =>
+    applied(empty, {
+      rows: [],
+      counts: { add: 0, update: 0, same: 0, skip: 0, error: 0 },
+      command: {
+        type: 'domain.create',
+        id: 'd',
+        name: '문구',
+        dataType: type,
+        ...more,
+      } as never,
+    });
+
+  test('a length: with a thousands mark or a unit it is read, else the row is a problem', () => {
+    for (const [length, now] of [
+      ['"4,000"', 4000],
+      ['4000 BYTE', 4000],
+      ['100byte', 100],
+    ] as const) {
+      const [made] = domainsOf(
+        applied(empty, domain(`도메인명,타입,길이\n명,varchar,${length}`)),
+      );
+      expect(made!.type).toEqual({ base: 'string', length: now });
+    }
+    for (const length of ['max', '20.5', '열']) {
+      const { counts, command } = domain(
+        `도메인명,타입,길이\n명,varchar,${length}`,
+      );
+      expect([length, counts.error, command]).toEqual([length, 1, null]);
+    }
+    const [date] = domainsOf(
+      applied(empty, domain('도메인명,타입,길이\n일자,DATE,8')),
+    );
+    expect(date!.type).toEqual({ base: 'date' });
+  });
+
+  test('a length alone is one of the type it has', () => {
+    const had = withDomain({ base: 'string', length: 20 });
+    const [now] = domainsOf(
+      applied(had, domain('도메인명,길이\n문구,50', had, true)),
+    );
+    expect(now!.type).toEqual({ base: 'string', length: 50 });
+  });
+
+  test('a dash says there is none', () => {
+    const [made] = domainsOf(
+      applied(
+        empty,
+        domain(
+          '도메인명,데이터타입,데이터길이,허용값,기본값,도메인설명\na,VARCHAR,10,-,-,-',
+        ),
+      ),
+    );
+    expect(made).not.toHaveProperty('default');
+    expect(made).not.toHaveProperty('validValues');
+    expect(made).not.toHaveProperty('definition');
+  });
+
+  test('a DBMS name the format has not is the row’s problem alone', () => {
+    const read = domain(
+      '도메인명,타입,물리 타입\n가,varchar(10),\n나,int,sql_server: int',
+    );
+    expect(read.counts).toMatchObject({ add: 1, error: 1 });
+    expect(domainsOf(applied(empty, read))).toHaveLength(1);
+  });
+
+  test('what would read as something else comes back as it was', () => {
+    for (const more of [
+      { default: { expression: "now() + interval '1 day'" } },
+      { default: 'now()' },
+      { default: '-' },
+      { default: "it's" },
+      {
+        validValues: [
+          { value: '09:00', meaning: '아침' },
+          { value: "'a'" },
+          { value: '-' },
+        ],
+      },
+    ]) {
+      const had = withDomain({ base: 'string', length: 50 }, more);
+      const [back] = domainsOf(applied(empty, plan(empty, workbook(had))));
+      expect(back).toMatchObject(more);
+      expect(plan(had, workbook(had), true).command).toBeNull();
+    }
+  });
+
+  test('words and terms of odd names come back; a name the words make stays theirs', () => {
+    const had = applied(
+      empty,
+      plan(empty, '단어명,약어,동의어\nC+언어,CL,"""a, b"",c"\n번호,NO,\n'),
+    );
+    const ids = wordsOf(had).map(({ id }) => id);
+    expect(wordsOf(had)[0]!.synonyms).toEqual(['a, b', 'c']);
+    const full = applied(had, {
+      rows: [],
+      counts: { add: 0, update: 0, same: 0, skip: 0, error: 0 },
+      command: { type: 'term.create', id: 't', name: '언어번호', words: ids },
+    });
+    const back = applied(empty, plan(empty, workbook(full)));
+    expect(wordsOf(back)[0]!.synonyms).toEqual(['a, b', 'c']);
+    const [term] = termsOf(back);
+    expect(term!.words).toHaveLength(2);
+    expect(term).not.toHaveProperty('physicalName');
+  });
+
+  test('a title above the heads does not hide the separator; 영문명 is no physical name', () => {
+    const sheets = sheetsOf(
+      utf8('용어, 목록\n용어명\t영문명\t정의\n고객\tCustomer\t손님'),
+    );
+    const { term } = guessChoices(sheets);
+    expect(term).toMatchObject({
+      head: 2,
+      columns: { name: 0, definition: 2 },
+    });
+    expect(term!.columns).not.toHaveProperty('physicalName');
+  });
+
+  test('the full size with domains and synonyms goes in at once', () => {
+    const words = Array.from({ length: 4000 }, (_, k) => `단어${k},W${k}`);
+    const terms = Array.from(
+      { length: 13_000 },
+      (_, k) =>
+        `용어${k},단어${k % 4000} + 단어${(k + 1) % 4000} + 단어${(k + 2) % 4000},T${k},금액,뜻 ${k},다른${k}`,
+    );
+    const start = applied(empty, plan(empty, '도메인명,타입\n금액,int'));
+    const one = applied(start, plan(start, `단어명,약어\n${words.join('\n')}`));
+    const read = plan(
+      one,
+      `용어명,단어 조합,물리명,도메인,정의,동의어\n${terms.join('\n')}`,
+    );
+    expect(read.counts.add).toBe(13_000);
+    expect(termsOf(applied(one, read))).toHaveLength(13_000);
+  }, 30_000);
 });

@@ -44,7 +44,7 @@ async function writeInto(
           '빈 폴더가 아닙니다. 폴더 고르는 창에서 새 폴더를 만들어 고르세요.',
       };
     }
-    await writeModel(fs, model);
+    await writeModel(fs, model, { fresh: true });
     return { ok: true };
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);

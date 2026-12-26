@@ -370,7 +370,9 @@ async function importDdlMain(
     return 1;
   }
   const { model } = result;
-  const refused = await writeClaimed(dir, () => writeModel(open(dir), model));
+  const refused = await writeClaimed(dir, () =>
+    writeModel(open(dir), model, { fresh: true }),
+  );
   if (refused !== undefined) {
     err(refused);
     return 2;

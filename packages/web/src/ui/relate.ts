@@ -41,11 +41,16 @@ export async function runRelating(
   const made = id ?? result.id;
   if (made !== undefined) state.selectRelationship(made);
   if (before === undefined && result.id !== undefined) {
+    // Over the same key only: one over another key gives columns of its own.
+    const primary = model?.entities
+      .find(({ data }) => data.id === parent)
+      ?.data.keys?.find((key) => key.kind === 'primary')?.id;
     const shares = model?.relationships.some(
       ({ data }) =>
         data.parent === parent &&
         data.child === child &&
-        data.kind !== 'many-to-many',
+        data.kind !== 'many-to-many' &&
+        (data.parentKey === undefined || data.parentKey === primary),
     );
     if (shares) {
       state.tell(

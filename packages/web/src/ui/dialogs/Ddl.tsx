@@ -87,11 +87,15 @@ export function download(content: BlobPart, type: string, name: string) {
 /** The export and import dialog (ddl-screen, F15): the open model as a file, or a new model from one. */
 export function DdlDialog() {
   const mode = useApp((state) => state.ddl);
+  const dir = useApp(
+    (state) => `${state.folder?.name ?? ''}/${state.model ?? ''}`,
+  );
   const loaded = useApp((state) => state.loaded !== null);
   if (mode === null) return null;
   if (mode === 'new') return <NewModelDialog />;
-  if (mode === 'merge' && loaded) return <MergeDialog />;
-  if (mode === 'dictionary' && loaded) return <DictionaryDialog />;
+  // Another model opened under it: what was read and chosen was for the one before.
+  if (mode === 'merge' && loaded) return <MergeDialog key={dir} />;
+  if (mode === 'dictionary' && loaded) return <DictionaryDialog key={dir} />;
   return mode === 'export' && loaded ? <ExportDialog /> : <ImportDialog />;
 }
 
@@ -339,19 +343,27 @@ export function today(): string {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-/** Copying the text of a dialog's text area, and what came of it. */
-export function useCopy() {
-  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
+/** Copying the text of a dialog's text area, and what came of it; `shown` another text says nothing of the one copied. */
+export function useCopy(shown?: string) {
+  const [result, setResult] = useState<{ of: string; ok: boolean } | null>(
+    null,
+  );
+  const copied =
+    result === null || (shown !== undefined && result.of !== shown)
+      ? null
+      : result.ok
+        ? 'yes'
+        : 'no';
   const area = useRef<HTMLTextAreaElement>(null);
   return {
     area,
     copy: (text: string) => {
       navigator.clipboard.writeText(text).then(
-        () => setCopied('yes'),
+        () => setResult({ of: text, ok: true }),
         () => {
           // Refused: chosen, so Ctrl+C copies it.
           area.current?.select();
-          setCopied('no');
+          setResult({ of: text, ok: false });
         },
       );
     },

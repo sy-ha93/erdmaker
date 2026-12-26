@@ -1,4 +1,9 @@
-import type { DiffField, MergeItem, MergePlan } from '@erdmaker/core';
+import type {
+  DiffField,
+  MergeItem,
+  MergeNote,
+  MergePlan,
+} from '@erdmaker/core';
 import { withNeeds } from '@erdmaker/core';
 
 /** What the merge dialog says and chooses (`docs/specs/ddl-merge.md` FR-04). */
@@ -57,6 +62,30 @@ export function mergeFieldText(
     ? `${label}: ${valueText(field, before)} → ${valueText(field, after)}`
     : `${label}: ${valueText(field, change === 'added' ? after : before)}`;
 }
+
+/** Why an item is left for a person to choose, where a glance at it does not say. */
+export function mergeCaution({ loses, missingSchema }: MergeItem): string[] {
+  return [
+    ...(loses === undefined
+      ? []
+      : [
+          `고르면 논리 관계나 서브타입이 준 속성도 지워집니다: ${loses.join(', ')}`,
+        ]),
+    ...(missingSchema === undefined
+      ? []
+      : [
+          `model.yaml의 schemas에 "${missingSchema}"를 먼저 더해야 합칠 수 있습니다`,
+        ]),
+  ];
+}
+
+export const mergeNoteText = ({
+  table,
+  name,
+  before,
+  after,
+}: MergeNote): string =>
+  `${table}.${name}: 외래 키 컬럼의 타입이 다릅니다(모델 ${before ?? '없음'}, DDL ${after ?? '없음'}). 모델에서는 부모 컬럼의 타입을 따르므로 옮기지 않습니다`;
 
 /** What a person said against the suggestion, by item id. */
 export type Said = ReadonlyMap<string, boolean>;

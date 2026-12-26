@@ -13,6 +13,9 @@ import type { ReadonlyModel } from './types.js';
  * `FileNotFoundError`: every file is read before the first write. A failure
  * of the adapter while writing can leave the files before it written.
  *
+ * `fresh`: a new model's folder. A file already there, which someone else has
+ * just made, is not overwritten: it rejects before the first write.
+ *
  * Known limits (spec 8): a save is not atomic, so a failed write can leave
  * that file cut short, and a file changed by someone else between the read
  * and the write is overwritten unnoticed. Every file whose text differs from
@@ -22,6 +25,7 @@ import type { ReadonlyModel } from './types.js';
 export async function writeModel(
   fs: FileSystemAdapter,
   model: ReadonlyModel,
+  options: { fresh?: boolean } = {},
 ): Promise<string[]> {
   const changed = [];
   for (const file of serializeModel(model)) {
@@ -30,6 +34,9 @@ export async function writeModel(
       current = await fs.readText(file.file);
     } catch (error) {
       if (!(error instanceof FileNotFoundError)) throw error;
+    }
+    if (options.fresh && current !== undefined) {
+      throw new Error(`${file.file} is already there`);
     }
     if (current !== file.text) changed.push(file);
   }

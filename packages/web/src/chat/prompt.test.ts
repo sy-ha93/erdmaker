@@ -23,3 +23,10 @@ test('the files that could not be read are named to the model', async () => {
     unreadableFileCount: 1,
   });
 });
+
+test('a file with an error the model still holds is not called unread', async () => {
+  const files = example();
+  files['model.yaml'] += 'dictionaries: [../../../outside]\n';
+  const read = await context(files);
+  expect(JSON.stringify(read)).not.toContain('"unreadableFiles":["model.yaml"');
+});

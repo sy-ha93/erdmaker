@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { createMemoryFileSystem } from '../fs/memory.js';
 import { exampleFileSystem } from '../testing/example.js';
 import { validateModel } from '../validate/index.js';
 import { loadModel } from './load.js';
@@ -64,4 +65,15 @@ describe('읽기 전용 모델', () => {
     expect(written).toEqual(await writeModel(exampleFileSystem(), addedModel));
     expect(written).toContain('entities/added.yaml');
   });
+});
+
+test('a fresh model is not written over a file that is there', async () => {
+  const fs = exampleFileSystem();
+  const { model } = await loadModel(fs, '');
+  await expect(writeModel(fs, model, { fresh: true })).rejects.toThrow(
+    'is already there',
+  );
+  expect(
+    await writeModel(createMemoryFileSystem({}), model, { fresh: true }),
+  ).toContain('model.yaml');
 });

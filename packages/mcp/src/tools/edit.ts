@@ -155,6 +155,17 @@ function setCommand(type: string, input: Json, target: Json): Command[] {
   ];
 }
 
+/** Whether two values of the format say the same, whatever the order of their fields. */
+const same = (a: unknown, b: unknown): boolean => {
+  const text = (value: unknown) =>
+    typeof value === 'object' && value !== null
+      ? JSON.stringify(
+          Object.entries(value).sort(([x], [y]) => (x < y ? -1 : 1)),
+        )
+      : JSON.stringify(value);
+  return text(a) === text(b);
+};
+
 /**
  * A new type or domain drops the DBMS types written for the old one, unless
  * the call names them itself: they win over it in the DDL, so the change
@@ -163,19 +174,24 @@ function setCommand(type: string, input: Json, target: Json): Command[] {
 function withoutOldTypes(input: Json, view: ReadonlyModel): Json {
   const set = (input.set ?? {}) as Json;
   const unset = (input.unset ?? []) as string[];
-  const retyped =
-    ['type', 'domain'].some((key) => set[key] !== undefined) ||
-    ['type', 'domain'].some((key) => unset.includes(key));
   const named =
     (set.physical as Json | undefined)?.types !== undefined ||
     unset.includes('physical') ||
     unset.includes('physical.types');
-  if (!retyped || named) return input;
+  if (named) return input;
   const attribute = view.entities
     .find((item) => item.data.id === input.entity)
     ?.data.attributes?.find((item) => item.id === input.id);
+  const now = attribute as Json | undefined;
+  // The type or domain it has already, said again, changes nothing.
+  const retyped = ['type', 'domain'].some(
+    (key) =>
+      (set[key] !== undefined && !same(set[key], now?.[key])) ||
+      (unset.includes(key) && now?.[key] !== undefined),
+  );
   // A migrated one is the core's to refuse for its type alone.
   if (
+    !retyped ||
     attribute?.physical?.types === undefined ||
     (attribute.migratedFrom?.length ?? 0) > 0
   ) {
@@ -198,7 +214,7 @@ function withoutOldDomainTypes(input: Json, view: ReadonlyModel): Json {
   const domain = view.dictionaries
     .flatMap(({ data }) => data.domains ?? [])
     .find((item) => item.id === input.id);
-  return domain?.physicalTypes === undefined
+  return domain?.physicalTypes === undefined || same(set.type, domain.type)
     ? input
     : { ...input, unset: [...unset, 'physicalTypes'] };
 }

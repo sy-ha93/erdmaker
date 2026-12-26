@@ -235,3 +235,67 @@ test('a proposal’s changes by the names a person knows (U-16)', async () => {
   expect(name('subjectArea', 'sales')).toBe('주문');
   expect(name('layout', 'sales')).toBeUndefined();
 });
+
+describe('Codex 리뷰에서 나온 것 (2026-12-26)', () => {
+  const model = newModel('m', 'mysql');
+  const attribute = (more: object) =>
+    ({ id: 'a', name: 'a', ...more }) as Attribute;
+
+  test('valid values of one text and another kind, or with a colon, are told apart', () => {
+    const values = [
+      { value: 1, meaning: '수' },
+      { value: '1', meaning: '글' },
+      { value: '09:00', meaning: '아침' },
+    ];
+    const text = validValuesText(values);
+    expect(text).toBe("1: 수\n'1': 글\n'09:00': 아침");
+    const had = attribute({ type: { base: 'integer' }, validValues: values });
+    expect(validValuesCommand(model, 'e', had, `${text}\n2`).command).toEqual({
+      type: 'attribute.update',
+      entity: 'e',
+      id: 'a',
+      set: { validValues: [...values, { value: 2 }] },
+    });
+  });
+
+  test('1.00 is a number', () => {
+    const had = attribute({ type: { base: 'decimal' } });
+    expect(defaultCommand(model, 'e', had, '1.00').command).toMatchObject({
+      set: { default: 1 },
+    });
+    expect(defaultCommand(model, 'e', had, '100').command).toMatchObject({
+      set: { default: 100 },
+    });
+  });
+
+  test('a name not touched stays, a space at its end too', () => {
+    const key = {
+      id: 'k',
+      kind: 'inversion',
+      attributes: ['a'],
+      physical: { name: 'ix ' },
+    } as const;
+    expect(
+      keyCommand('e', key, {
+        kind: 'alternate',
+        attributes: ['a'],
+        physicalName: 'ix ',
+      }),
+    ).toEqual({
+      type: 'key.update',
+      entity: 'e',
+      id: 'k',
+      set: { kind: 'alternate' },
+    });
+  });
+
+  test('the same logical type typed over a DBMS type drops that', () => {
+    const had = attribute({
+      type: { base: 'integer' },
+      physical: { name: 'A', types: { mysql: 'bigint' } },
+    });
+    expect(typeCommand(model, 'e', had, 'int').command).toMatchObject({
+      unset: ['physical.types'],
+    });
+  });
+});

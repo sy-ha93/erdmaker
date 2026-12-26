@@ -5,7 +5,7 @@ import { relationshipOf } from '../view/relationship-edit';
 import { areasInTreeOrder } from '../view/tree';
 import type { Names, TabDisplay } from './memory';
 import { own, withOwn } from './own';
-import { ALL_TAB, isTab, tabDisplay } from './tabs';
+import { ALL_TAB, isTab, layoutDisplay, tabDisplay } from './tabs';
 
 /** What the canvas is asked to center on, and at which zoom (FR-14 4번; stage 7 takes it). */
 export interface Focus {
@@ -29,6 +29,8 @@ export interface RevealView {
   relationship: string | null;
   zoom: number;
   focus: Focus | null;
+  /** False: the outside boxes are hidden, so a tab that has the entity as one does not show it. */
+  outside?: boolean;
 }
 
 export interface RevealOptions {
@@ -70,7 +72,9 @@ export function reveal(
     tab !== null &&
     tab !== undefined &&
     isTab(model, tab) &&
-    tabDraws(model, tab, tabNames(tab), undefined, entity);
+    (view.outside === false
+      ? tabMembers(model, tab, tabNames(tab), undefined).boxes.has(entity)
+      : tabDraws(model, tab, tabNames(tab), undefined, entity));
   let tab: string;
   if (has(options.tab)) tab = options.tab;
   else if (has(view.activeTab)) tab = view.activeTab;
@@ -113,11 +117,31 @@ function shownIn(
     display:
       names === before.names
         ? view.display
-        : withOwn<TabDisplay>(view.display, tab, { ...override, names }),
+        : turned(view.display, tab, {
+            ...override,
+            // The layout's own value is no choice of this browser (as the segments).
+            names:
+              layoutDisplay(model, tab).names === names ? undefined : names,
+          }),
     names,
     level: before.level,
     schemaFilter: draws(view.schemaFilter) ? view.schemaFilter : undefined,
   };
+}
+
+function turned(
+  display: Record<string, TabDisplay>,
+  tab: string,
+  { names, level }: { names?: Names; level?: TabDisplay['level'] },
+): Record<string, TabDisplay> {
+  const override: TabDisplay = {
+    ...(names === undefined ? {} : { names }),
+    ...(level === undefined ? {} : { level }),
+  };
+  if (Object.keys(override).length > 0) return withOwn(display, tab, override);
+  const kept = { ...display };
+  delete kept[tab];
+  return kept;
 }
 
 const focusOn = (

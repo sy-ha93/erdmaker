@@ -49,6 +49,21 @@ const ROWS: readonly Row[] = [
     ],
   },
   {
+    name: 'the type a domain has already leaves its DBMS types',
+    tool: 'update_domain',
+    input: {
+      id: 'number',
+      set: { type: { base: 'integer' }, definition: '새 정의' },
+    },
+    added: [
+      {
+        type: 'domain.update',
+        id: 'number',
+        set: { type: { base: 'integer' }, definition: '새 정의' },
+      },
+    ],
+  },
+  {
     name: 'a type and a default of an attribute',
     tool: 'update_attribute',
     input: {

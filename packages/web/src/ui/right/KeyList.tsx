@@ -111,6 +111,9 @@ function KeyForm({
   onDone: () => void;
 }) {
   const execute = useApp((state) => state.execute);
+  /** The key the form opened with: what differs from it is what a person changed. */
+  const [was] = useState(keyData);
+  const [clash, setClash] = useState(false);
   const [kind, setKind] = useState<Kind>(
     keyData?.kind === 'alternate' ? 'alternate' : 'inversion',
   );
@@ -122,11 +125,20 @@ function KeyForm({
   );
   const save = () => {
     if (attributes.length === 0) return;
-    const command = keyCommand(entity.id, keyData, {
-      kind,
-      attributes,
-      physicalName,
-    });
+    const fields = { kind, attributes, physicalName };
+    const command = keyCommand(entity.id, was, fields);
+    // Changed meanwhile, and the same field here too: neither is dropped unasked.
+    if (command?.type === 'key.update' && keyData && was) {
+      const mine = command.set ?? {};
+      const moved =
+        ('kind' in mine && keyData.kind !== was.kind) ||
+        ('attributes' in mine &&
+          keyData.attributes.join('\n') !== was.attributes.join('\n')) ||
+        (('physical' in mine || command.unset !== undefined) &&
+          keyData.physical?.name !== was.physical?.name);
+      setClash(moved);
+      if (moved) return;
+    }
     if (command === null) onDone();
     else void execute(command).then((result) => result.ok && onDone());
   };
@@ -190,6 +202,11 @@ function KeyForm({
           onChange={(event) => setPhysicalName(event.target.value)}
         />
       </label>
+      {clash && (
+        <p className="field-error" role="alert" data-testid="key-clash">
+          그사이 이 키가 바뀌었습니다. 취소하고 다시 열어 고치세요.
+        </p>
+      )}
       <div className="form-actions">
         <button
           type="submit"

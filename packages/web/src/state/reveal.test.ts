@@ -90,9 +90,10 @@ describe('AC-28·AC-15 드러내기', () => {
     expect(next).toMatchObject({
       activeTab: 'catalog',
       names: 'logical',
-      display: { catalog: { names: 'logical' } },
       selection: { entity: 'memo' },
     });
+    // The layout's own value is no choice of this browser.
+    expect(next!.display).toEqual({ catalog: { level: 'attribute' } });
   });
 
   test('AC-28: an entity of both sides (order) keeps the names setting', () => {

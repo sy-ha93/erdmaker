@@ -132,7 +132,8 @@ export function Modal({
     if (event.key !== 'Tab') return;
     const stops = [
       ...(box.current?.querySelectorAll<HTMLElement>(STOPS) ?? []),
-    ];
+      // A group of radios is one stop, at the chosen one.
+    ].filter(({ tabIndex }) => tabIndex >= 0);
     if (stops.length === 0) return;
     const at = stops.indexOf(document.activeElement as HTMLElement);
     const last = stops.length - 1;

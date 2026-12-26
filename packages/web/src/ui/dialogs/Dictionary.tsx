@@ -4,7 +4,7 @@ import {
   type ReadonlyModel,
   type WorkbookSheet,
 } from '@erdmaker/core';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { KIND_LABEL, type DictionaryKind } from '../../view/dictionary';
 import {
   choiceAt,
@@ -14,6 +14,7 @@ import {
   importFields,
   planImport,
   readSheets,
+  type SheetsRead,
   type ImportChoice,
   type ImportChoices,
   type ImportPlan,
@@ -57,6 +58,14 @@ export function DictionaryDialog() {
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const asked = useRef(0);
+  // Gone with its model: what waits then must not go to another.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   const plan = useMemo(
     () =>
@@ -79,7 +88,14 @@ export function DictionaryDialog() {
       return;
     }
     if (mine !== asked.current) return;
-    const found = readSheets(file.name, bytes);
+    let found: SheetsRead;
+    try {
+      found = readSheets(file.name, bytes);
+    } catch {
+      // A cell of tens of millions of letters, for one.
+      setProblem('파일을 읽지 못했습니다.');
+      return;
+    }
     if ('error' in found) {
       setProblem(found.error);
       return;
@@ -95,6 +111,7 @@ export function DictionaryDialog() {
     const { bytes } = exportDocs(model, {
       template: docsTemplate('dictionary'),
       date: today(),
+      readBack: true,
     });
     download(
       bytes as BlobPart,
@@ -108,6 +125,7 @@ export function DictionaryDialog() {
     setBusy(true);
     // Drawn before a large batch holds the page.
     await new Promise((resolve) => setTimeout(resolve, 0));
+    if (!here.current) return;
     const result = await execute(command);
     setBusy(false);
     // Refused: the toast says why, and the choices stay.

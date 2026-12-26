@@ -164,8 +164,8 @@ describe('planDdlMerge, reviewed', () => {
         type: 'subtype.create',
         id: 's',
         supertype: 'p',
-        exclusive: true,
-        complete: false,
+        exclusivity: 'exclusive',
+        completeness: 'incomplete',
         members: [{ id: 'c_m', entity: 'c' }],
       },
     );
