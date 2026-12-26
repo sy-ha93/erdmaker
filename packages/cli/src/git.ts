@@ -222,19 +222,20 @@ export interface StoppedMerge {
   base: string | undefined;
   ours: string;
   theirs: string;
-  /** More than one version could be the common one. */
-  severalBases: boolean;
   /**
-   * What Git put in its index for `path` (as an adapter of the folder names
-   * it): the texts, whether it is still in conflict, and whether someone has
-   * settled it (`git add`).
+   * The text Git left in the folder for `path` (as an adapter of the folder
+   * names it), conflict marks included: `undefined` for no file. What is
+   * there now and differs, someone changed.
    */
-  index(path: string): { texts: string[]; open: boolean; settled: boolean };
+  left(path: string): string | undefined;
+  /** Whether Git told what it left; an old Git does not, and `left` is no answer. */
+  known: boolean;
 }
 
 /** The merge the repository of `dir` is stopped in, or why there is none to finish. */
 export async function stoppedMerge(
   dir: string,
+  givenBase?: string,
 ): Promise<StoppedMerge | { problem: string }> {
   const text = async (...args: string[]) => {
     const { code, stdout } = await git(dir, args);
@@ -261,91 +262,121 @@ export async function stoppedMerge(
   }
   if (prefix === undefined) return { problem: `Not in Git: ${dir}` };
   const ours = await commit('HEAD');
+  if (ours === undefined) {
+    return { problem: `Git is not in the middle of a merge: ${dir}` };
+  }
   let found:
-    | {
-        kind: string;
-        base: string | undefined;
-        theirs: string;
-        several: boolean;
-      }
-    | undefined;
+    { kind: string; base: string | undefined; theirs: string } | undefined;
   const merging = await commit('MERGE_HEAD');
-  if (merging !== undefined && ours !== undefined) {
+  const picked = await commit('CHERRY_PICK_HEAD');
+  const reverted = await commit('REVERT_HEAD');
+  const rebased = await commit('REBASE_HEAD');
+  const chosen = givenBase === undefined ? undefined : await commit(givenBase);
+  if (givenBase !== undefined && chosen === undefined) {
+    return { problem: `Not a version Git has: ${givenBase}` };
+  }
+  if (merging !== undefined) {
     const bases = (await text('merge-base', '--all', ours, merging)) ?? '';
     const all = bases.split('\n').filter((line) => line !== '');
-    found = {
-      kind: 'merge',
-      base: all[0],
-      theirs: merging,
-      several: all.length > 1,
-    };
+    if (all.length > 1 && chosen === undefined) {
+      return {
+        problem: `The two versions have ${all.length} common ones (${all.map((id) => id.slice(0, 12)).join(', ')}): name the one to start from with --base`,
+      };
+    }
+    found = { kind: 'merge', base: chosen ?? all[0], theirs: merging };
+  } else {
+    // A commit picked or reverted while a rebase waits is the one in conflict.
+    const one = picked ?? reverted ?? rebased;
+    if (one !== undefined) {
+      const parents = ((await text('rev-parse', `${one}^@`)) ?? '')
+        .split('\n')
+        .filter((line) => line !== '');
+      const reverting = one === reverted && picked === undefined;
+      const kind =
+        one === rebased ? 'rebase' : reverting ? 'revert' : 'cherry-pick';
+      let parent = parents[0];
+      if (parents.length > 1) {
+        // `-m` is kept nowhere: Git's index has the files of the parent it took.
+        const stage = await staged(text, reverting ? '3' : '1');
+        const fits: string[] = [];
+        for (const candidate of parents) {
+          let all = stage.size > 0;
+          for (const [path, id] of stage) {
+            all &&=
+              (await text(
+                'rev-parse',
+                '--verify',
+                '--quiet',
+                `${candidate}:${path}`,
+              )) === id;
+          }
+          if (all) fits.push(candidate);
+        }
+        if (fits.length !== 1 && chosen === undefined) {
+          return {
+            problem: `Cannot tell which parent of the merge ${one.slice(0, 12)} the ${kind} is from`,
+          };
+        }
+        parent = fits[0];
+      }
+      if (reverting && parent === undefined) {
+        return { problem: 'Cannot finish the revert of a first commit' };
+      }
+      found = reverting
+        ? { kind, base: one, theirs: parent! }
+        : { kind, base: chosen ?? parent, theirs: one };
+    }
   }
-  for (const [kind, name] of [
-    // Git leaves CHERRY_PICK_HEAD in some rebases too: the rebase is told first.
-    ['rebase', 'REBASE_HEAD'],
-    ['cherry-pick', 'CHERRY_PICK_HEAD'],
-    ['revert', 'REVERT_HEAD'],
-  ] as const) {
-    if (found) break;
-    const picked = await commit(name);
-    if (picked === undefined) continue;
-    const parent = await commit(`${picked}^`);
-    if (kind === 'revert') {
-      if (parent === undefined) continue;
-      found = { kind, base: picked, theirs: parent, several: false };
-    } else found = { kind, base: parent, theirs: picked, several: false };
-  }
-  if (!found || ours === undefined) {
+  if (!found) {
     return { problem: `Git is not in the middle of a merge: ${dir}` };
   }
 
-  const entries = new Map<string, { ids: string[]; open: boolean }>();
-  const listed = await text('ls-files', '-s', '-z', '--full-name', ':/');
-  if (listed === undefined) return { problem: 'Cannot read the index of Git' };
-  for (const line of listed.split('\0')) {
-    // `<mode> <id> <stage>`, a tab, the path.
-    const [, id, stage, path] =
-      /^\d+ ([0-9a-f]+) (\d)\t([\s\S]+)$/.exec(line) ?? [];
-    if (id === undefined || path === undefined) continue;
-    const entry = entries.get(path) ?? { ids: [], open: false };
-    entry.ids.push(id);
-    if (stage !== '0') entry.open = true;
-    entries.set(path, entry);
-  }
-  const settled = new Set<string>();
-  const undo = await text(
-    'ls-files',
-    '--resolve-undo',
-    '-z',
-    '--full-name',
-    ':/',
+  /** The tree of what Git wrote to the folder when it stopped (Git 2.34). */
+  const auto = await text(
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    'AUTO_MERGE^{tree}',
   );
-  for (const line of (undo ?? '').split('\0')) {
-    const path = /\t([\s\S]+)$/.exec(line)?.[1];
-    if (path !== undefined) settled.add(path);
+  const blobs = new Map<string, string>();
+  if (auto !== undefined) {
+    const listed =
+      (await text('ls-tree', '-r', '-z', '--full-tree', auto)) ?? '';
+    for (const line of listed.split('\0')) {
+      const [, id, path] = /^\d+ blob ([0-9a-f]+)\t([\s\S]+)$/.exec(line) ?? [];
+      if (id !== undefined && path !== undefined) blobs.set(path, id);
+    }
   }
-  const wanted = [...entries]
-    .filter(([path]) => /\.(?:ya?ml|json)$/.test(path))
-    .flatMap(([, { ids }]) => ids);
-  const blobs = await readBlobs(dir, wanted);
+  const wanted = [...blobs].filter(([path]) => /\.(?:ya?ml|json)$/.test(path));
+  const contents = await readBlobs(
+    dir,
+    wanted.map(([, id]) => id),
+  );
   const texts = new Map(
-    wanted.map((id, n) => [id, blobs[n]?.toString('utf8')]),
+    wanted.map(([path], n) => [path, contents[n]?.toString('utf8')]),
   );
   const under = prefix;
   return {
-    kind: found.kind,
-    base: found.base,
+    ...found,
     ours,
-    theirs: found.theirs,
-    severalBases: found.several,
-    index(path) {
-      const full = posix.normalize(posix.join(under, path));
-      const entry = entries.get(full);
-      return {
-        texts: (entry?.ids ?? []).flatMap((id) => texts.get(id) ?? []),
-        open: entry?.open ?? false,
-        settled: settled.has(full),
-      };
-    },
+    known: auto !== undefined,
+    left: (path) => texts.get(posix.normalize(posix.join(under, path))),
   };
+}
+
+/** The files Git's index has in conflict: the blob of `stage`, by path. */
+async function staged(
+  text: (...args: string[]) => Promise<string | undefined>,
+  stage: string,
+): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  const listed =
+    (await text('ls-files', '-u', '-z', '--full-name', ':/')) ?? '';
+  for (const line of listed.split('\0')) {
+    const [, id, at, path] =
+      /^\d+ ([0-9a-f]+) (\d)\t([\s\S]+)$/.exec(line) ?? [];
+    if (id !== undefined && path !== undefined && at === stage)
+      found.set(path, id);
+  }
+  return found;
 }

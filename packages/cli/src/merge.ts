@@ -10,6 +10,7 @@ import {
   type Model,
   type ReadonlyModel,
   serializeModel,
+  validateProject,
 } from '@erdmaker/core';
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -23,12 +24,13 @@ import { readOnce, Refused } from './documents.js';
 import { openGitVersion, type StoppedMerge, stoppedMerge } from './git.js';
 
 export const MERGE_USAGE =
-  'Usage: erdmaker merge [<dir>] [--take <what>=<ours|theirs>]... [--ours|--theirs] [--overwrite]';
+  'Usage: erdmaker merge [<dir>] [--take <what>=<ours|theirs>]... [--ours|--theirs] [--base <version>] [--overwrite]';
 
 interface Options {
   dir: string;
   take: Map<string, MergeSide>;
   prefer?: MergeSide;
+  base?: string;
   overwrite: boolean;
 }
 
@@ -36,6 +38,7 @@ function optionsOf(args: readonly string[]): Options {
   const rest: string[] = [];
   const take = new Map<string, MergeSide>();
   let prefer: MergeSide | undefined;
+  let base: string | undefined;
   let overwrite = false;
   for (let at = 0; at < args.length; at += 1) {
     const arg = args[at]!;
@@ -46,12 +49,22 @@ function optionsOf(args: readonly string[]): Options {
       take.set(key, side as MergeSide);
     } else if ((arg === '--ours' || arg === '--theirs') && !prefer) {
       prefer = arg.slice(2) as MergeSide;
+    } else if (arg === '--base' || arg.startsWith('--base=')) {
+      const value = arg === '--base' ? args[(at += 1)] : arg.slice(7);
+      if (!value || base !== undefined) throw new Refused(MERGE_USAGE);
+      base = value;
     } else if (arg === '--overwrite' && !overwrite) overwrite = true;
     else if (arg === '' || arg.startsWith('-')) throw new Refused(MERGE_USAGE);
     else rest.push(arg);
   }
   if (rest.length > 1) throw new Refused(MERGE_USAGE);
-  return { dir: rest[0] ?? '.', take, overwrite, ...(prefer && { prefer }) };
+  return {
+    dir: rest[0] ?? '.',
+    take,
+    overwrite,
+    ...(prefer && { prefer }),
+    ...(base && { base }),
+  };
 }
 
 type Name = 'base' | MergeSide;
@@ -88,6 +101,59 @@ async function readVersion(
 
 const idOf = (model: ReadonlyModel) => model.manifest?.data.id ?? model.dir;
 
+/** The dictionary files of every model of every version. */
+const dictionaryFiles = (versions: Record<Name, Version>): Set<string> =>
+  new Set(
+    Object.values(versions).flatMap(({ models }) =>
+      models.flatMap(({ model }) => model.dictionaries.map(({ file }) => file)),
+    ),
+  );
+
+/**
+ * The model with every dictionary file its version has, listed by it or not:
+ * a file it stopped listing is not a file someone removed. A file no model of
+ * the version lists is as the common version has it, or stops the merge.
+ */
+async function withDictionaries(
+  version: Version,
+  model: ReadonlyModel,
+  files: ReadonlySet<string>,
+  base: Version,
+): Promise<ReadonlyModel> {
+  const own = new Set(model.dictionaries.map(({ file }) => file));
+  const pool = (of: Version, file: string) =>
+    of.models
+      .flatMap((one) => one.model.dictionaries)
+      .find((item) => item.file === file);
+  const read = async (of: Version, file: string) => {
+    try {
+      return await of.fs.readText(file);
+    } catch (error) {
+      if (error instanceof FileNotFoundError) return undefined;
+      throw error;
+    }
+  };
+  const added = [];
+  for (const file of files) {
+    if (own.has(file)) continue;
+    let item = pool(version, file);
+    if (item === undefined) {
+      const text = await read(version, file);
+      if (text === undefined) continue;
+      if (text === (await read(base, file))) item = pool(base, file);
+      if (item === undefined) {
+        throw new Refused(
+          `Nothing written: ${file} is there but no model of one of the versions lists it. Settle that file by hand`,
+        );
+      }
+    }
+    added.push(item);
+  }
+  return added.length === 0
+    ? model
+    : { ...model, dictionaries: [...model.dictionaries, ...added] };
+}
+
 const itemsOf = (model: ReadonlyModel) => [
   ...(model.manifest ? [model.manifest] : []),
   ...model.entities,
@@ -102,7 +168,7 @@ const shown = (value: unknown): string =>
   value === undefined ? '(none)' : JSON.stringify(value);
 
 /** A conflict on a few lines: what it is, the three values, and its key. */
-function conflictLines(one: MergeConflict): string[] {
+function conflictLines(one: MergeConflict, key: string): string[] {
   const what = [
     `${one.kind} ${one.id}${one.name ? ` ${JSON.stringify(one.name)}` : ''}`,
     ...(one.part
@@ -113,7 +179,7 @@ function conflictLines(one: MergeConflict): string[] {
     ...(one.field === undefined ? [] : [one.field]),
   ].join(', ');
   const values =
-    one.field === undefined
+    one.field === undefined || one.used
       ? (['ours', 'theirs'] as const).map(
           (side) =>
             `    ${side}: ${one[side] === undefined ? 'removed it' : one.used ? 'needs it' : 'changed it'}`,
@@ -121,7 +187,11 @@ function conflictLines(one: MergeConflict): string[] {
       : (['base', 'ours', 'theirs'] as const).map(
           (side) => `    ${side}: ${shown(one[side])}`,
         );
-  return [`  ${what}`, ...values, `    --take '${one.key}=<ours|theirs>'`];
+  return [
+    `  ${what}`,
+    ...values,
+    `    --take '${key.replaceAll("'", `'\\''`)}=<ours|theirs>'`,
+  ];
 }
 
 /** Line ends aside: Git may write CRLF where its own copy has LF. */
@@ -135,58 +205,79 @@ interface Plan {
 }
 
 /**
- * What to write to make the folder hold `model`: a file as it is in either
- * version keeps that version's very text, comments included.
+ * What to write to make the folder hold `model`. A file that says it already
+ * is left alone; one that says what a version does gets that version's very
+ * text, comments included, first of the version that changed it.
  */
 async function planOf(
   fs: FileSystemAdapter,
   model: Model,
-  versions: readonly { fs: FileSystemAdapter; model: ReadonlyModel }[],
+  now: ReadonlyMap<string, unknown>,
+  versions: Record<
+    Name,
+    { fs: FileSystemAdapter; model: ReadonlyModel | undefined }
+  >,
   git: StoppedMerge,
 ): Promise<Plan> {
-  const wanted = new Map<string, string>();
-  const data = new Map(itemsOf(model).map((item) => [item.file, item.data]));
-  const own = versions.map(
-    (one) => new Map(itemsOf(one.model).map((item) => [item.file, item.data])),
-  );
-  for (const { file, text } of serializeModel(model)) {
-    let kept: string | undefined;
-    for (const [n, version] of versions.entries()) {
-      const there = own[n]!.get(file);
-      if (there !== undefined && isDeepStrictEqual(there, data.get(file))) {
-        kept ??= await version.fs.readText(file);
-      }
+  const read = async (of: FileSystemAdapter, path: string) => {
+    try {
+      return await of.readText(path);
+    } catch (error) {
+      if (error instanceof FileNotFoundError) return undefined;
+      throw error;
     }
-    wanted.set(file, kept ?? text);
-  }
+  };
+  const dataOf = (one: ReadonlyModel | undefined) =>
+    new Map<string, unknown>(
+      (one ? itemsOf(one) : []).map((item) => [item.file, item.data]),
+    );
+  const data = dataOf(model);
+  const own = {
+    base: dataOf(versions.base.model),
+    ours: dataOf(versions.ours.model),
+    theirs: dataOf(versions.theirs.model),
+  };
+  const canonical = new Map(
+    serializeModel(model).map((one) => [one.file, one.text]),
+  );
   const plan: Plan = { write: new Map(), remove: [], edited: [] };
   const paths = new Set([
-    ...wanted.keys(),
-    ...own.flatMap((one) => [...one.keys()]),
+    ...canonical.keys(),
+    ...own.ours.keys(),
+    ...own.theirs.keys(),
   ]);
   for (const path of [...paths].sort()) {
-    const text = wanted.get(path);
-    let current: string | undefined;
-    try {
-      current = await fs.readText(path);
-    } catch (error) {
-      if (!(error instanceof FileNotFoundError)) throw error;
+    const current = await read(fs, path);
+    let text = canonical.get(path);
+    if (text === undefined) {
+      if (current === undefined) continue;
+      plan.remove.push(path);
+    } else {
+      const says = (one: ReadonlyMap<string, unknown>) =>
+        one.has(path) && isDeepStrictEqual(one.get(path), data.get(path));
+      if (current !== undefined && says(now)) continue;
+      const before = await read(versions.base.fs, path);
+      const texts: string[] = [];
+      for (const side of ['ours', 'theirs'] as const) {
+        if (!says(own[side])) continue;
+        const there = await read(versions[side].fs, path);
+        if (there !== undefined) texts.push(there);
+      }
+      text = texts.find((one) => one !== before) ?? texts[0] ?? text;
+      if (current !== undefined && lines(current) === lines(text)) continue;
+      plan.write.set(path, text);
     }
-    if (
-      current === text ||
-      (text && current && lines(current) === lines(text))
-    ) {
-      continue;
-    }
-    if (text === undefined) plan.remove.push(path);
-    else plan.write.set(path, text);
-    const { texts, open, settled } = git.index(path);
-    const gits =
-      !settled &&
-      (current === undefined
-        ? open || texts.length === 0
-        : texts.some((one) => lines(one) === lines(current)) ||
-          (open && /^<{7} /m.test(current) && /^>{7} /m.test(current)));
+    const left = git.left(path);
+    const gits = git.known
+      ? left === undefined || current === undefined
+        ? left === current
+        : lines(left) === lines(current)
+      : current === undefined ||
+        (
+          await Promise.all(
+            Object.values(versions).map((one) => read(one.fs, path)),
+          )
+        ).some((one) => one !== undefined && lines(one) === lines(current));
     if (!gits) plan.edited.push(path);
   }
   return plan;
@@ -207,119 +298,197 @@ export async function mergeMain(
   const out = (line: string) => output.out(oneLine(line));
   const err = (line: string) => output.err(oneLine(line));
   try {
-    const { dir, take, prefer, overwrite } = optionsOf(args);
+    const { dir, take, prefer, base: from, overwrite } = optionsOf(args);
     const problem = await folderProblem(dir);
     if (problem !== undefined) throw new Refused(problem);
-    const git = await stoppedMerge(dir);
+    const git = await stoppedMerge(dir, from);
     if ('problem' in git) throw new Refused(git.problem);
     const versions: Record<Name, Version> = {
       base: await readVersion(dir, git.base),
       ours: await readVersion(dir, git.ours),
       theirs: await readVersion(dir, git.theirs),
     };
-    if (versions.ours.models.length + versions.theirs.models.length === 0) {
-      throw new Refused(`No model found in ${dir}`);
-    }
-    if (git.severalBases) {
-      err('note: the two versions have several common ones; the first is used');
-    }
-
-    const find = (name: Name, id: string) =>
-      versions[name].models.find(({ model }) => idOf(model) === id);
-    const fs = open(dir);
-    const unknown = new Map([...take.keys()].map((key) => [key, 0]));
-    const open_: MergeConflict[] = [];
-    const plans: Plan[] = [];
-    const wrong: string[] = [];
     let unreadable = 0;
-    let models = 0;
-    for (const { model: ours } of versions.ours.models) {
-      const id = idOf(ours);
-      const theirs = find('theirs', id);
-      const base = find('base', id);
-      // A model one version alone has is files Git has settled, or its own question.
-      if (!theirs) continue;
-      models += 1;
-      let readable = true;
-      for (const name of ['base', 'ours', 'theirs'] as const) {
-        for (const issue of find(name, id)?.issues ?? []) {
+    for (const name of ['base', 'ours', 'theirs'] as const) {
+      const ids = new Set<string>();
+      for (const { model, issues } of versions[name].models) {
+        if (ids.has(idOf(model))) {
+          throw new Refused(
+            `Nothing written: ${name} has two models with the id ${idOf(model)}`,
+          );
+        }
+        ids.add(idOf(model));
+        for (const issue of issues) {
           if (issue.severity !== 'error') continue;
           err(`${name}: ${issueLine(issue)}`);
           unreadable += 1;
-          readable = false;
         }
       }
-      if (!readable) continue;
-      const merged = mergeModels(base?.model, ours, theirs.model, {
-        take,
-        ...(prefer && { prefer }),
-      });
-      for (const key of merged.unknown) {
-        unknown.set(key, (unknown.get(key) ?? 0) + 1);
-      }
-      for (const one of merged.conflicts) {
-        // A shared dictionary is in several models: asked once.
-        if (!one.taken && !open_.some(({ key }) => key === one.key)) {
-          open_.push(one);
-        }
-      }
-      for (const issue of merged.issues) {
-        if (issue.severity === 'error') wrong.push(issueLine(issue));
-      }
-      plans.push(
-        await planOf(
-          fs,
-          merged.model,
-          [
-            { fs: versions.ours.fs, model: ours },
-            { fs: versions.theirs.fs, model: theirs.model },
-          ],
-          git,
-        ),
-      );
     }
     if (unreadable > 0) {
       err('');
       err(`${unreadable} error(s) in a version; nothing written`);
       return 1;
     }
-    if (models === 0) {
-      out('Nothing to merge: no model is in both versions');
-      return 0;
+
+    const find = (name: Name, id: string) =>
+      versions[name].models.find(({ model }) => idOf(model) === id)?.model;
+    const both = versions.ours.models
+      .map(({ model }) => model)
+      .filter((model) => find('theirs', idOf(model)));
+    for (const side of ['ours', 'theirs'] as const) {
+      for (const { model } of versions[side].models) {
+        if (find(side === 'ours' ? 'theirs' : 'ours', idOf(model))) continue;
+        err(
+          `note: model ${idOf(model)} is only in ${side}; its files are as Git left them`,
+        );
+      }
     }
-    const nothing = [...unknown].filter(([, n]) => n === models);
-    if (nothing.length > 0) {
-      throw new Refused(`Nothing is named ${nothing[0]![0]}`);
+    if (both.length === 0) {
+      throw new Refused(`No model is in both versions of ${dir}`);
     }
-    if (open_.length > 0) {
-      out(
-        `${open_.length} conflict(s) to decide; nothing written (ours: ${git.kind === 'rebase' ? 'the branch rebased onto' : 'HEAD'}, theirs: ${git.kind === 'merge' ? 'the branch merged in' : `the commit of the ${git.kind}`})`,
+    const fs = open(dir);
+    /** What the folder says now; a file with conflict marks says nothing. */
+    const now = new Map<string, unknown>();
+    for (const model of (await findModels(fs, '')).models) {
+      for (const item of itemsOf((await loadModel(fs, model)).model)) {
+        now.set(item.file, item.data);
+      }
+    }
+    const files = dictionaryFiles(versions);
+    // With several models a key says whose it is: a model's id, or a dictionary file.
+    const several =
+      Math.max(...Object.values(versions).map(({ models }) => models.length)) >
+      1;
+    const matched = new Set<string>();
+    const open_ = new Map<string, MergeConflict>();
+    const write = new Map<string, string>();
+    const remove = new Set<string>();
+    const edited = new Set<string>();
+    for (const ours of both) {
+      const id = idOf(ours);
+      const theirs = find('theirs', id)!;
+      const base = find('base', id);
+      const dirs = [ours, theirs, ...(base ? [base] : [])].map(
+        (one) => one.dir,
       );
-      for (const one of open_) for (const line of conflictLines(one)) out(line);
+      if (new Set(dirs).size > 1) {
+        throw new Refused(
+          `Nothing written: model ${id} is in ${[...new Set(dirs)].map((one) => one || '.').join(' and ')}. A folder that moved is not merged: move it in both versions first`,
+        );
+      }
+      const scopeOf = (one: MergeConflict) =>
+        !several
+          ? ''
+          : one.file === undefined
+            ? `${id}::`
+            : `${joined(ours.dir, one.file, files)}::`;
+      const inside = new Map<string, MergeSide>();
+      const names = new Map<string, string>();
+      for (const [key, side] of take) {
+        const at = several ? key.indexOf('::') : -2;
+        const scope = key.slice(0, Math.max(at, 0));
+        const own = at === -2 ? key : key.slice(at + 2);
+        if (several && at < 0) continue;
+        if (several && scope !== id && !files.has(scope)) continue;
+        if (
+          scope !== '' &&
+          scope !== id &&
+          !/^(?:word|term|domain|dictionary):/.test(own)
+        ) {
+          continue;
+        }
+        inside.set(own, side);
+        names.set(own, key);
+      }
+      const full = {
+        base:
+          base &&
+          (await withDictionaries(versions.base, base, files, versions.base)),
+        ours: await withDictionaries(versions.ours, ours, files, versions.base),
+        theirs: await withDictionaries(
+          versions.theirs,
+          theirs,
+          files,
+          versions.base,
+        ),
+      };
+      const merged = mergeModels(full.base, full.ours, full.theirs, {
+        take: inside,
+        ...(prefer && { prefer }),
+      });
+      for (const [own, key] of names) {
+        if (!merged.unknown.includes(own)) matched.add(key);
+      }
+      for (const one of merged.conflicts) {
+        if (!one.taken) open_.set(`${scopeOf(one)}${one.key}`, one);
+      }
+      const plan = await planOf(
+        fs,
+        merged.model,
+        now,
+        {
+          base: { fs: versions.base.fs, model: full.base },
+          ours: { fs: versions.ours.fs, model: full.ours },
+          theirs: { fs: versions.theirs.fs, model: full.theirs },
+        },
+        git,
+      );
+      for (const [path, text] of plan.write) {
+        if ((write.get(path) ?? text) !== text || remove.has(path)) {
+          throw new Refused(
+            `Nothing written: two models make ${path} differently`,
+          );
+        }
+        write.set(path, text);
+      }
+      for (const path of plan.remove) {
+        if (write.has(path)) {
+          throw new Refused(
+            `Nothing written: two models make ${path} differently`,
+          );
+        }
+        remove.add(path);
+      }
+      for (const path of plan.edited) edited.add(path);
+    }
+    const nothing = [...take.keys()].find((key) => !matched.has(key));
+    if (nothing !== undefined) throw new Refused(`Nothing is named ${nothing}`);
+    if (open_.size > 0) {
+      out(
+        `${open_.size} conflict(s) to decide; nothing written (ours: ${git.kind === 'rebase' ? 'the branch rebased onto' : 'HEAD'}, theirs: ${git.kind === 'merge' ? 'the branch merged in' : `the commit of the ${git.kind}`})`,
+      );
+      for (const [key, one] of open_) {
+        for (const line of conflictLines(one, key)) out(line);
+      }
       out('Give --take for each, or --ours or --theirs for all of them.');
       return 1;
     }
-    const edited = [...new Set(plans.flatMap((plan) => plan.edited))];
-    if (edited.length > 0 && !overwrite) {
+    if (edited.size > 0 && !overwrite) {
       for (const path of edited) err(`${path}: changed by hand`);
       throw new Refused(
-        `Nothing written: ${edited.length} file(s) would lose what was changed by hand. Give --overwrite to write over them`,
+        `Nothing written: ${edited.size} file(s) would lose what was changed by hand. Give --overwrite to write over them`,
       );
     }
-    const write = new Map(plans.flatMap((plan) => [...plan.write]));
-    const remove = new Set(plans.flatMap((plan) => plan.remove));
     try {
+      // First, for a name that differs in its case alone.
+      for (const path of remove) await fs.remove(path);
       for (const [path, text] of write) await fs.writeText(path, text);
-      for (const path of remove) if (!write.has(path)) await fs.remove(path);
     } catch (error) {
       throw new Refused(`Cannot write ${dir}: ${describeError(error)}`);
     }
     out(`Merged: ${write.size} file(s) written, ${remove.size} removed`);
-    for (const line of new Set(wrong)) err(line);
+    // The folder as it now is, what Git left of other models included.
+    const project = await validateProject(open(dir), '');
+    const wrong = [
+      ...project.issues,
+      ...project.models.flatMap(({ issues }) => issues),
+    ].filter(({ severity }) => severity === 'error');
+    for (const issue of wrong) err(issueLine(issue));
     if (wrong.length > 0) {
       err('');
       err(
-        `${new Set(wrong).size} error(s): the merged model is not right. Repair the model before the commit`,
+        `${wrong.length} error(s): the merged model is not right. Repair the model before the commit`,
       );
       return 1;
     }
@@ -330,4 +499,10 @@ export async function mergeMain(
     output.err(oneLine(error.message));
     return 2;
   }
+}
+
+/** The dictionary file `file` of a model in `dir`, as the opened folder names it. */
+function joined(dir: string, file: string, files: ReadonlySet<string>): string {
+  const inside = dir === '' ? file : `${dir}/${file}`;
+  return files.has(inside) ? inside : file;
 }

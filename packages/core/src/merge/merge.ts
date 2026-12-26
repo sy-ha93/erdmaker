@@ -20,7 +20,8 @@ export type MergeKind =
   | 'subject-area'
   | 'word'
   | 'term'
-  | 'domain';
+  | 'domain'
+  | 'dictionary';
 
 /** One thing both versions changed, each in its own way. */
 export interface MergeConflict {
@@ -32,6 +33,8 @@ export interface MergeConflict {
   name: string;
   /** The part of it the conflict is in, when it is in one. */
   part?: { kind: 'attribute' | 'key'; id: string; name: string };
+  /** The dictionary file a word, a term or a domain is in, as the model has it. */
+  file?: string;
   /**
    * Absent: one version removed the object or the part, and the other changed
    * it or, with `used`, has something new that needs it.
@@ -120,6 +123,11 @@ const FROM_PARENT = new Set([
   'physical.types',
 ]);
 const TYPES = new Set(['domain', 'type', 'physical.types']);
+/** Fields that are one value together: a type by its domain or by itself, a place. */
+const PAIRS = [
+  ['domain', 'type'],
+  ['x', 'y'],
+] as const;
 /** Told by the tool, not by a person: not worth a question. */
 const QUIET = new Set(['nameSource']);
 
@@ -139,7 +147,9 @@ const each = <T, U>(three: Three<T>, read: (value: T | undefined) => U) => ({
 interface Place {
   /** The key so far. */
   key: string;
-  about: Pick<MergeConflict, 'kind' | 'id' | 'name' | 'part'>;
+  about: Pick<MergeConflict, 'kind' | 'id' | 'name' | 'part' | 'file'>;
+  /** What of it, when in an item of a list that is no part: `members:a`. */
+  within?: string;
   /** Fields whose conflict is no question. */
   quiet?: (field: string) => boolean;
 }
@@ -157,6 +167,14 @@ class Merger {
         this.around.add(key.slice(0, at));
         const colon = key.indexOf(':', at);
         if (colon >= 0) this.around.add(key.slice(0, colon + 1));
+      }
+      const last = key.lastIndexOf('/');
+      for (
+        let at = key.indexOf('.', last);
+        at >= 0;
+        at = key.indexOf('.', at + 1)
+      ) {
+        this.around.add(key.slice(0, at));
       }
     }
   }
@@ -179,7 +197,7 @@ class Merger {
     if (side !== undefined) {
       return three[side];
     }
-    if (this.around.has(around)) return ask();
+    if (this.around.has(key) || this.around.has(around)) return ask();
     if (same(ours, theirs) || same(theirs, base)) return ours;
     if (same(ours, base)) return theirs;
     return ask();
@@ -194,11 +212,12 @@ class Merger {
     if (field !== undefined && (QUIET.has(field) || place.quiet?.(field))) {
       return three.ours;
     }
+    const shown = [place.within, field].filter((one) => one !== undefined);
     const taken = this.take.get(key);
     this.conflicts.push({
       key,
       ...place.about,
-      ...(field === undefined ? {} : { field }),
+      ...(shown.length === 0 ? {} : { field: shown.join('/') }),
       ...(three.base === undefined ? {} : { base: three.base as JsonValue }),
       ...(three.ours === undefined ? {} : { ours: three.ours as JsonValue }),
       ...(three.theirs === undefined
@@ -215,14 +234,19 @@ class Merger {
   }
 
   /** The value of the field `name` (its full name in `place`: `physical.name`). */
-  private field(place: Place, name: string, three: Three): unknown {
+  field(place: Place, name: string, three: Three): unknown {
     const key = `${place.key}/${name}`;
     const last = name.slice(name.lastIndexOf('.') + 1);
     const opened =
       OPENED.has(name) ||
       name === 'ext' ||
+      // A layout's: a box is moved here and coloured there.
+      name === 'display' ||
       name === 'nodes' ||
-      name === 'edges';
+      name === 'edges' ||
+      (/^(?:nodes|edges)\../.test(name) &&
+        three.ours !== undefined &&
+        three.theirs !== undefined);
     const listed = Object.hasOwn(LISTS, name) ? LISTS[name] : undefined;
     const isIn = (test: (value: unknown) => boolean) =>
       [three.base, three.ours, three.theirs].every(
@@ -252,6 +276,16 @@ class Merger {
           );
           if (unique) {
             const merged = this.list(place, last, lists, listed);
+            // Each took away others, and nothing is left where one is needed.
+            if (
+              merged.length === 0 &&
+              (last === 'members' ||
+                (last === 'attributes' && place.about.part?.kind === 'key')) &&
+              lists.ours?.length &&
+              lists.theirs?.length
+            ) {
+              return this.conflict(place, key, three, name);
+            }
             return merged.length > 0 || three.ours !== undefined
               ? merged
               : undefined;
@@ -272,12 +306,29 @@ class Merger {
     const merged: Record<string, unknown> = {};
     const read = (from: Plain | undefined, name: string) =>
       from !== undefined && Object.hasOwn(from, name) ? from[name] : undefined;
-    for (const name of names) {
-      const value = this.field(place, `${prefix}${name}`, {
-        base: read(base, name),
-        ours: read(ours, name),
-        theirs: read(theirs, name),
+    const paired = new Map<string, unknown>();
+    for (const pair of PAIRS) {
+      const held = each(three, (from) => {
+        const both = pair.flatMap((name) => {
+          const value = read(from, name);
+          return value === undefined ? [] : [[name, value] as const];
+        });
+        return both.length === 0 ? undefined : Object.fromEntries(both);
       });
+      const has = (name: string) =>
+        Object.values(held).some((one) => one && Object.hasOwn(one, name));
+      if (!pair.every(has)) continue;
+      const chosen = this.pair(place, prefix, pair, held);
+      for (const name of pair) paired.set(name, chosen?.[name]);
+    }
+    for (const name of names) {
+      const value = paired.has(name)
+        ? paired.get(name)
+        : this.field(place, `${prefix}${name}`, {
+            base: read(base, name),
+            ours: read(ours, name),
+            theirs: read(theirs, name),
+          });
       if (value === undefined) continue;
       Object.defineProperty(merged, name, {
         value,
@@ -287,6 +338,33 @@ class Merger {
       });
     }
     return merged;
+  }
+
+  /** Two fields that are one value: of one version both, never one of each. */
+  private pair(
+    place: Place,
+    prefix: string,
+    pair: readonly [string, string],
+    three: Three<Plain>,
+  ): Plain | undefined {
+    const keys = pair.map((name) => `${place.key}/${prefix}${name}`);
+    const key = keys.find((one) => this.take.has(one)) ?? keys[1]!;
+    if (!this.contested(three))
+      return this.settle(key, three, () => three.ours);
+    if (this.take.has(key)) this.used.add(key);
+    const before = this.conflicts.length;
+    const chosen = this.conflict(place, key, three, `${prefix}${pair[1]}`);
+    // A type alone is shown as one.
+    const told = this.conflicts[before];
+    if (told) {
+      for (const side of ['base', 'ours', 'theirs'] as const) {
+        const value = told[side];
+        if (isPlain(value) && !Object.hasOwn(value, pair[0])) {
+          told[side] = value[pair[1]] as JsonValue;
+        }
+      }
+    }
+    return chosen;
   }
 
   /** The part or the entry `item` of three lists, `undefined` when it goes. */
@@ -303,6 +381,10 @@ class Merger {
         part: { kind: PARTS[name]!, id, name: text(shown, 'name') },
       };
       if (name === 'attributes') inside.quiet = fromParent(three);
+    } else {
+      const own = `${partName(name)}:${id}`;
+      inside.within =
+        place.within === undefined ? own : `${place.within}/${own}`;
     }
     return this.object(inside, three);
   }
@@ -418,6 +500,30 @@ const inModel = (model: ReadonlyModel, file: string) =>
     ? { inside: true, path: file.slice(model.dir.length + 1) }
     : { inside: model.dir === '', path: file };
 
+/** Brings back the attributes the relationships `links` made, and their places in the keys. */
+function madeBy(
+  links: ReadonlySet<string>,
+  here: ReadonlyModel,
+  there: ReadonlyModel,
+  side: MergeSide,
+  add: (key: string, side: MergeSide) => void,
+): void {
+  for (const { data } of here.entities) {
+    const other = there.entities.find((one) => one.data.id === data.id)?.data;
+    for (const { id: attribute, migratedFrom = [] } of data.attributes) {
+      if (!migratedFrom.some((from) => links.has(from.relationship))) continue;
+      add(`entity:${data.id}/attribute:${attribute}`, side);
+      for (const one of data.keys ?? []) {
+        if (!one.attributes.includes(attribute)) continue;
+        // A key goes when its last attribute does.
+        const whole = !other?.keys?.some((held) => held.id === one.id);
+        const at = `entity:${data.id}/key:${one.id}`;
+        add(whole ? at : `${at}/attribute:${attribute}`, side);
+      }
+    }
+  }
+}
+
 /**
  * What goes with an entity one version removed and `take` brings back: its
  * relationships, the attributes they made, and its places in the areas.
@@ -431,8 +537,17 @@ function withRestored(
     if (!all.has(key)) all.set(key, side);
   };
   for (const [key, side] of take) {
-    const id = /^entity:([^/]+)$/.exec(key)?.[1];
+    const [, kind, id] = /^(entity|relationship):([^/]+)$/.exec(key) ?? [];
     if (id === undefined) continue;
+    if (kind === 'relationship') {
+      const has = (model: ReadonlyModel) =>
+        model.relationships.some(({ data }) => data.id === id);
+      const there = versions[side === 'ours' ? 'theirs' : 'ours'];
+      if (has(versions[side]) && !has(there)) {
+        madeBy(new Set([id]), versions[side], there, side, add);
+      }
+      continue;
+    }
     const here = versions[side];
     const there = versions[side === 'ours' ? 'theirs' : 'ours'];
     const has = (model: ReadonlyModel) =>
@@ -457,21 +572,7 @@ function withRestored(
         add(`subtype:${data.id}/members:${member.id}`, side);
       }
     }
-    for (const { data } of here.entities) {
-      const other = there.entities.find((one) => one.data.id === data.id)?.data;
-      for (const { id: attribute, migratedFrom = [] } of data.attributes) {
-        if (!migratedFrom.some((from) => links.has(from.relationship)))
-          continue;
-        add(`entity:${data.id}/attribute:${attribute}`, side);
-        for (const one of data.keys ?? []) {
-          if (!one.attributes.includes(attribute)) continue;
-          // A key goes when its last attribute does.
-          const whole = !other?.keys?.some((held) => held.id === one.id);
-          const at = `entity:${data.id}/key:${one.id}`;
-          add(whole ? at : `${at}/attribute:${attribute}`, side);
-        }
-      }
-    }
+    madeBy(links, here, there, side, add);
     for (const { data } of here.subjectAreas) {
       if (data.entities.includes(id)) {
         add(`subject-area:${data.id}/entity:${id}`, side);
@@ -534,7 +635,9 @@ function pruned(model: Model, versions: readonly ReadonlyModel[]): void {
  * object, attribute by attribute, field by field, by id. Only what both
  * changed in different ways is a conflict, and the model has ours there until
  * `take` or `prefer` says otherwise. Of layouts ours wins without a question.
- * Attributes made by a relationship follow the merged parent. No `base`: the
+ * Attributes made by a relationship follow the merged parent. The versions
+ * are of one folder: a dictionary file one of them does not list, but still
+ * has, must be given with it, or it is taken for removed. No `base`: the
  * versions have nothing in common. Pure; it changes none of the models.
  */
 export function mergeModels(
@@ -679,7 +782,7 @@ function mergeOnce(
   lists.dictionaries = merged(
     each(versions, (one) => one!.dictionaries as readonly Item[]),
     ({ file }, side) => inModel(side, file).path,
-    (_, three) => mergeEntries(merger, three),
+    (path, three) => mergeEntries(merger, path, three),
   );
   // Where a box stands is not worth a question: ours, and theirs where ours left it.
   const quiet = new Merger(new Map());
@@ -708,10 +811,49 @@ function mergeOnce(
     conflicts.push({ ...one, ...(taken && { taken }) });
   }
   return {
-    model: followParents(model, [ours, theirs]),
+    model: withKept(followParents(model, [ours, theirs]), conflicts),
     conflicts,
     used: merger.used,
   };
+}
+
+/**
+ * An attribute a conflict keeps is there, even when the parent key it came
+ * from is not: then as a plain one. A rolename without an origin says nothing
+ * and is no valid file.
+ */
+function withKept(model: Model, conflicts: readonly MergeConflict[]): Model {
+  const kept = new Map<string, Plain[]>();
+  for (const { part, id, field, taken = 'ours', used, ...one } of conflicts) {
+    const data = one[taken];
+    if (part?.kind !== 'attribute' || field !== undefined || used) continue;
+    if (isPlain(data)) kept.set(id, [...(kept.get(id) ?? []), data]);
+  }
+  const entities = model.entities.map((item) => {
+    const list = item.data.attributes;
+    const added = (kept.get(item.data.id) ?? []).filter(
+      (one) => !list.some(({ id }) => id === one.id),
+    );
+    const odd = (one: Plain) =>
+      one.rolenamed !== undefined && !(one.migratedFrom as unknown[])?.length;
+    if (
+      added.length === 0 &&
+      !list.some((one) => odd(one as unknown as Plain))
+    ) {
+      return item;
+    }
+    const without = (one: Plain, name: string): Plain =>
+      Object.fromEntries(Object.entries(one).filter(([key]) => key !== name));
+    const attributes = [
+      ...(list as unknown as Plain[]),
+      ...added.map((one) => without(one, 'migratedFrom')),
+    ].map((one) => (odd(one) ? without(one, 'rolenamed') : one));
+    return {
+      ...item,
+      data: { ...item.data, attributes } as unknown as typeof item.data,
+    };
+  });
+  return { ...model, entities };
 }
 
 /**
@@ -734,8 +876,11 @@ function missing(
     const ours = sides.ours.get(key);
     const theirs = sides.theirs.get(key);
     // What a relationship made is the relationship's.
-    if (!before || before.migrated || (ours && theirs) || !(ours ?? theirs))
+    if (!before || (ours && theirs) || !(ours ?? theirs)) return;
+    if (before.madeBy) {
+      for (const id of before.madeBy) need(`relationship:${id}`);
       return;
+    }
     found.set(key, {
       key,
       ...before.about,
@@ -768,6 +913,15 @@ function missing(
       need(of('term', term));
     }
   }
+  for (const { data } of model.entities) {
+    const { schema } = data.physical ?? {};
+    if (schema !== undefined && now.has('model/schemas')) {
+      need(`model/schemas:${schema}`);
+    }
+  }
+  for (const { data } of model.subjectAreas) {
+    if (data.group !== undefined) need(`model/areaGroups:${data.group}`);
+  }
   for (const { data } of model.dictionaries) {
     for (const { words = [], domain } of data.terms ?? []) {
       need(of('domain', domain));
@@ -781,8 +935,27 @@ function missing(
 function named(model: ReadonlyModel) {
   const all = new Map<
     string,
-    { data: unknown; about: Place['about']; migrated?: boolean }
+    {
+      data: unknown;
+      about: Place['about'] & { field?: string };
+      madeBy?: readonly string[];
+    }
   >();
+  for (const { data } of model.relationships) {
+    all.set(`relationship:${data.id}`, {
+      data,
+      about: { kind: 'relationship', id: data.id, name: data.name ?? '' },
+    });
+  }
+  if (model.manifest) {
+    const { data } = model.manifest;
+    const about = { kind: 'model' as const, id: data.id, name: data.name };
+    const add = (name: string, of: unknown) =>
+      all.set(`model/${name}`, { data: of, about: { ...about, field: name } });
+    if (data.schemas?.length) add('schemas', data.schemas);
+    for (const one of data.schemas ?? []) add(`schemas:${one.name}`, one);
+    for (const one of data.areaGroups ?? []) add(`areaGroups:${one.id}`, one);
+  }
   for (const { data } of model.entities) {
     const about = { kind: 'entity' as const, id: data.id, name: data.name };
     all.set(`entity:${data.id}`, { data, about });
@@ -793,7 +966,9 @@ function named(model: ReadonlyModel) {
           ...about,
           part: { kind: 'attribute', id: one.id, name: one.name },
         },
-        migrated: (one.migratedFrom ?? []).length > 0,
+        ...(one.migratedFrom?.length && {
+          madeBy: one.migratedFrom.map(({ relationship }) => relationship),
+        }),
       });
     }
     for (const one of data.keys ?? []) {
@@ -806,12 +981,17 @@ function named(model: ReadonlyModel) {
       });
     }
   }
-  for (const { data } of model.dictionaries) {
+  for (const { file, data } of model.dictionaries) {
     for (const [list, kind] of ENTRIES) {
       for (const one of data[list] ?? []) {
         all.set(`${kind}:${one.id}`, {
           data: one,
-          about: { kind, id: one.id, name: one.name },
+          about: {
+            kind,
+            id: one.id,
+            name: one.name,
+            file: inModel(model, file).path,
+          },
         });
       }
     }
@@ -825,9 +1005,10 @@ const ENTRIES = [
   ['domains', 'domain'],
 ] as const;
 
-function mergeEntries(merger: Merger, three: Three): unknown {
+function mergeEntries(merger: Merger, path: string, three: Three): unknown {
   const files = each(three, (data) => (isPlain(data) ? data : {}));
   const out: Record<string, unknown> = {};
+  let left = 0;
   for (const [list, kind] of ENTRIES) {
     const entries = each(files, (file) =>
       Array.isArray(file![list]) ? (file![list] as readonly unknown[]) : [],
@@ -846,19 +1027,28 @@ function mergeEntries(merger: Merger, three: Three): unknown {
             kind,
             id,
             name: text(versions.ours ?? versions.theirs, 'name'),
+            file: path,
           },
         },
         versions,
       );
       if (entry !== undefined) found.push(entry);
     }
+    left += found.length;
     if (found.length > 0 || files.ours[list] !== undefined) out[list] = found;
   }
-  const ext = files.ours.ext ?? files.theirs.ext;
+  const ext = merger.field(
+    {
+      key: `dictionary:${path}`,
+      about: { kind: 'dictionary', id: path, name: '', file: path },
+    },
+    'ext',
+    each(files, (file) => file!.ext),
+  );
   if (ext !== undefined) out.ext = ext;
+  // A file one version removed stays only for what stays of it.
   const gone = three.ours === undefined || three.theirs === undefined;
-  // A file one version removed stays only for the entries that stay.
-  return gone && three.base !== undefined && Object.keys(out).length === 0
+  return gone && three.base !== undefined && left === 0 && ext === undefined
     ? undefined
     : out;
 }

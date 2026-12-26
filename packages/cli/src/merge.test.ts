@@ -12,7 +12,7 @@ const SHOP = fileURLToPath(
   new URL('../../../format/v0/examples/shop', import.meta.url),
 );
 const USAGE =
-  'Usage: erdmaker merge [<dir>] [--take <what>=<ours|theirs>]... [--ours|--theirs] [--overwrite]';
+  'Usage: erdmaker merge [<dir>] [--take <what>=<ours|theirs>]... [--ours|--theirs] [--base <version>] [--overwrite]';
 const TYPE = 'entity:customer/attribute:email/type';
 
 let repo = '';
@@ -220,12 +220,244 @@ describe('erdmaker merge', () => {
     expect((await run('validate', repo)).code).toBe(0);
   });
 
+  test('a file settled in part, or changed after Git merged it, is not lost', async () => {
+    const block = '\nnote: |\n  one\n';
+    await edit('entities/customer.yaml', /\ndefinition: .*\n/, block);
+    await length(100);
+    commit('side');
+    git('checkout', '-q', 'main');
+    await edit(
+      'entities/customer.yaml',
+      /\ndefinition: .*\n/,
+      block.replace('one', 'two'),
+    );
+    await length(200);
+    await edit('entities/tag.yaml', /^name: .*$/m, 'name: 꼬리표');
+    commit('main');
+    stops('merge', 'side');
+    const text = await read('entities/customer.yaml');
+    expect(text.match(/<{7} /g)).toHaveLength(2);
+    const half = text.replace(/<{7} [^]*?>{7} .*\n/, '  mine\n');
+    await writeFile(file('entities/customer.yaml'), half);
+    expect((await merge('--ours')).err[0]).toBe(
+      'entities/customer.yaml: changed by hand',
+    );
+    await writeFile(file('entities/customer.yaml'), text);
+    // Cleanly merged by Git, then changed and added.
+    await edit('entities/tag.yaml', '꼬리표', '이름표');
+    git('add', 'shop/entities/tag.yaml');
+    expect((await merge('--ours')).err[0]).toBe(
+      'entities/tag.yaml: changed by hand',
+    );
+    expect(await read('entities/tag.yaml')).toContain('이름표');
+  });
+
+  test('a comment only one side wrote stays', async () => {
+    await writeFile(
+      file('entities/tag.yaml'),
+      `# why\n${await read('entities/tag.yaml')}`,
+    );
+    commit('side comment');
+    await conflict();
+    expect((await merge('--ours')).code).toBe(0);
+    expect(await read('entities/tag.yaml')).toMatch(/^# why/);
+  });
+
+  /** `shop` and `store`, each with the same dictionary outside it. */
+  async function twoModels() {
+    git('checkout', '-q', 'main');
+    await cp(file('dictionary'), join(repo, 'dictionary'), { recursive: true });
+    await rm(file('dictionary'), { recursive: true });
+    const own = (await read('model.yaml')).replace(
+      /^dictionaries:\n(?: +- .*\n)+/m,
+      '',
+    );
+    const shared = `${own.trimEnd()}\ndictionaries:\n  - ../dictionary\n`;
+    await writeFile(file('model.yaml'), shared);
+    await cp(shop, join(repo, 'store'), { recursive: true });
+    await writeFile(
+      join(repo, 'store/model.yaml'),
+      shared.replace(/^id: .*$/m, 'id: store'),
+    );
+    commit('two');
+    git('branch', '-f', 'side');
+    git('checkout', '-q', 'side');
+  }
+  const store = (n: number) =>
+    readFile(join(repo, 'store/entities/customer.yaml'), 'utf8').then((text) =>
+      writeFile(
+        join(repo, 'store/entities/customer.yaml'),
+        text.replace(/length: \d+/, `length: ${n}`),
+      ),
+    );
+
+  test('the same conflict in two models is two', async () => {
+    await twoModels();
+    await length(1);
+    await store(2);
+    commit('side');
+    git('checkout', '-q', 'main');
+    await length(3);
+    await store(4);
+    commit('main');
+    stops('merge', 'side');
+    const asked = await run('merge', repo);
+    expect(asked.out[0]).toMatch(/^2 conflict/);
+    expect(asked.out.join('\n')).toContain(`--take 'store::${TYPE}=`);
+    expect((await run('merge', repo, '--take', `${TYPE}=ours`)).code).toBe(2);
+    const one = await run('merge', repo, '--take', `shop::${TYPE}=ours`);
+    expect(one.out[0]).toMatch(/^1 conflict/);
+    const all = await run(
+      'merge',
+      repo,
+      '--take',
+      `shop::${TYPE}=ours`,
+      '--take',
+      `store::${TYPE}=theirs`,
+    );
+    expect(all.code).toBe(0);
+    expect(await read('entities/customer.yaml')).toContain('length: 3');
+    expect(
+      await readFile(join(repo, 'store/entities/customer.yaml'), 'utf8'),
+    ).toContain('length: 2');
+  });
+
+  test.each(['ours', 'theirs'])(
+    'a shared dictionary %s stops listing is not touched',
+    async (who) => {
+      await twoModels();
+      const words = join(repo, 'dictionary/standard.yaml');
+      const unlist = async () => {
+        await writeFile(
+          file('model.yaml'),
+          (await read('model.yaml')).replace('../dictionary', 'own'),
+        );
+        // Nothing may use what is not listed.
+        for (const name of ['customer', 'product'])
+          await edit(`entities/${name}.yaml`, /^name: .*$/m, `name: ${name}`);
+      };
+      const word = async () =>
+        writeFile(
+          words,
+          (await readFile(words, 'utf8')).replace(
+            /abbreviation: .*/,
+            'abbreviation: AAA',
+          ),
+        );
+      await length(1);
+      await (who === 'theirs' ? unlist() : word());
+      commit('side');
+      git('checkout', '-q', 'main');
+      await length(3);
+      await (who === 'ours' ? unlist() : word());
+      commit('main');
+      const before = await readFile(words, 'utf8');
+      stops('merge', 'side');
+      const { out } = await run('merge', repo, '--ours');
+      expect(out[0]).toMatch(/^Merged/);
+      const text = await readFile(words, 'utf8');
+      expect(text).toContain('abbreviation: AAA');
+      expect(text.length).toBeGreaterThan(before.length - 10);
+    },
+  );
+
+  test('two models of one id, and a folder that moved, are refused', async () => {
+    await length(100);
+    git('mv', 'shop', 'moved');
+    commit('side');
+    git('checkout', '-q', 'main');
+    await length(200);
+    commit('main');
+    stops('merge', 'side');
+    expect((await run('merge', repo, '--ours')).err.at(-1)).toContain(
+      'A folder that moved is not merged',
+    );
+    git('reset', '-q', '--hard');
+    await cp(shop, join(repo, 'copy'), { recursive: true });
+    commit('copy');
+    stops('merge', 'side');
+    expect((await run('merge', repo, '--ours')).err.at(-1)).toContain(
+      'ours has two models with the id shop',
+    );
+  });
+
+  test('a commit picked while a rebase waits is the one merged', async () => {
+    await length(100);
+    commit('picked');
+    git('branch', 'picked');
+    git('reset', '-q', '--hard', 'main');
+    await length(300);
+    commit('mine');
+    git('checkout', '-q', 'main');
+    await edit('entities/tag.yaml', /^name: .*$/m, 'name: 꼬리표');
+    commit('main');
+    git('checkout', '-q', 'side');
+    execFileSync(
+      'git',
+      ['-c', 'sequence.editor=sed -i s/^pick/edit/', 'rebase', '-qi', 'main'],
+      {
+        cwd: repo,
+        stdio: 'ignore',
+        env: {
+          ...process.env,
+          GIT_COMMITTER_NAME: 't',
+          GIT_COMMITTER_EMAIL: 't@example.invalid',
+        },
+      },
+    );
+    stops('cherry-pick', 'picked');
+    expect((await merge()).out[0]).toContain('the commit of the cherry-pick');
+    expect((await merge('--theirs')).code).toBe(0);
+    expect(await read('entities/customer.yaml')).toContain('length: 100');
+  });
+
+  test('a merge picked by its second parent', async () => {
+    await length(100);
+    commit('side');
+    git('checkout', '-q', 'main');
+    await edit('entities/tag.yaml', /^name: .*$/m, 'name: 꼬리표');
+    commit('tag');
+    git('merge', '-q', '--no-edit', 'side');
+    git('branch', 'both');
+    git('checkout', '-qb', 'other', 'side');
+    await edit('entities/tag.yaml', /^name: .*$/m, 'name: 다른것');
+    commit('other');
+    stops('cherry-pick', '-m', '2', 'both');
+    expect((await merge()).out.join('\n')).toContain('theirs: "꼬리표"');
+    expect((await merge('--theirs')).code).toBe(0);
+    expect(await read('entities/tag.yaml')).toContain('꼬리표');
+  });
+
+  test('several common versions: asked for one', async () => {
+    await length(100);
+    commit('a');
+    git('branch', 'a');
+    git('checkout', '-q', 'main');
+    await edit('entities/tag.yaml', /^name: .*$/m, 'name: 꼬리표');
+    commit('b');
+    git('branch', 'b');
+    git('merge', '-q', '--no-edit', 'a');
+    await length(200);
+    commit('m');
+    git('checkout', '-q', 'side');
+    git('merge', '-q', '--no-edit', 'b');
+    await length(300);
+    commit('s');
+    stops('merge', 'main');
+    const refused = await merge('--ours');
+    expect(refused.code).toBe(2);
+    expect(refused.err[0]).toContain('--base');
+    expect((await merge('--ours', '--base', 'a')).code).toBe(0);
+    expect(await read('entities/customer.yaml')).toContain('length: 300');
+  });
+
   test.each([
     [['a', 'b']],
     [['--take']],
     [['--take', 'x']],
     [['--take', 'x=both']],
     [['--ours', '--theirs']],
+    [['--base']],
     [['--what']],
   ])('%j is a usage error', async (args) => {
     expect(await run('merge', ...args)).toEqual({

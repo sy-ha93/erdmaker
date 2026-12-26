@@ -359,6 +359,185 @@ describe('mergeModels', () => {
     expect(JSON.stringify([base, ours])).toBe(before);
   });
 
+  test('a domain and a type are one value', () => {
+    const domains = base.dictionaries.flatMap(({ data }) => data.domains ?? []);
+    const other = domains.find(({ id }) => id !== 'name')!.id;
+    const ours = by({
+      type: 'attribute.update',
+      entity: 'customer',
+      id: 'cust_nm',
+      set: { domain: other },
+    });
+    const theirs = by(retype('customer', 'cust_nm', 70));
+    for (const side of ['ours', 'theirs'] as const) {
+      const merged = mergeModels(base, ours, theirs, { prefer: side });
+      expect(brief(merged.conflicts)).toEqual([
+        ['entity:customer/attribute:cust_nm/type', side],
+      ]);
+      expect(errors(merged)).toEqual([]);
+      const { domain, type } = attribute(merged.model, 'customer', 'cust_nm')!;
+      expect([domain, type?.length]).toEqual(
+        side === 'ours' ? [other, undefined] : [undefined, 70],
+      );
+    }
+  });
+
+  test('an attribute kept against its parent key stays as a plain one', () => {
+    const ours = by({
+      type: 'attribute.update',
+      entity: 'order',
+      id: 'ship_addr_no',
+      set: { definition: '받는 곳' },
+    });
+    const theirs = by(
+      { type: 'attribute.create', entity: 'address', id: 'code', name: '코드' },
+      widen('address', ['code']),
+    );
+    const key = 'entity:order/attribute:ship_addr_no';
+    expect(attribute(theirs, 'order', 'ship_addr_no')).toBeUndefined();
+    const merged = mergeModels(base, ours, theirs, take({ [key]: 'ours' }));
+    expect(brief(merged.conflicts)).toEqual([[key, 'ours']]);
+    const kept = attribute(merged.model, 'order', 'ship_addr_no');
+    expect(kept).toMatchObject({ definition: '받는 곳' });
+    expect(kept).not.toHaveProperty('migratedFrom');
+    expect(errors(merged)).toEqual([]);
+  });
+
+  test('a key with what a removed relationship made asks for the relationship', () => {
+    const ours = by({
+      type: 'relationship.delete',
+      id: 'customer_places_order',
+    });
+    const theirs = by({
+      type: 'key.create',
+      entity: 'order',
+      id: 'ak_new',
+      kind: 'alternate',
+      attributes: ['cust_no'],
+    });
+    const open = mergeModels(base, ours, theirs);
+    const back = mergeModels(base, ours, theirs, { prefer: 'theirs' });
+    expect(open.conflicts.map(({ key }) => key)).toContain(
+      'relationship:customer_places_order',
+    );
+    expect(errors(back)).toEqual([]);
+    expect(diffModels(theirs, back.model).items).toEqual([]);
+  });
+
+  test('each takes another away and none is left: asked', () => {
+    const two = after(base, {
+      type: 'key.create',
+      entity: 'product',
+      id: 'ie',
+      kind: 'inversion',
+      attributes: ['prod_nm', 'price'],
+    });
+    const only = (id: string) =>
+      after(two, {
+        type: 'key.update',
+        entity: 'product',
+        id: 'ie',
+        set: { attributes: [id] },
+      });
+    const open = mergeModels(two, only('prod_nm'), only('price'));
+    expect(brief(open.conflicts)).toEqual(['entity:product/key:ie/attributes']);
+    expect(errors(open)).toEqual([]);
+  });
+
+  test('a group one removes and the other uses is asked', () => {
+    const grouped: ReadonlyModel = {
+      ...base,
+      manifest: {
+        ...base.manifest!,
+        data: {
+          ...base.manifest!.data,
+          areaGroups: [{ id: 'g', name: '묶음' }],
+        },
+      },
+    };
+    const theirs = after(grouped, {
+      type: 'subjectArea.update',
+      id: 'sales',
+      set: { group: 'g' },
+    });
+    const open = mergeModels(grouped, base, theirs);
+    expect(open.conflicts).toMatchObject([
+      { key: 'model/areaGroups:g', used: true },
+    ]);
+    expect(
+      errors(mergeModels(grouped, base, theirs, { prefer: 'theirs' })),
+    ).toEqual([]);
+  });
+
+  test('a box moved here and coloured there', () => {
+    const change = (
+      area: string,
+      change: (node: object) => object,
+    ): ReadonlyModel => ({
+      ...base,
+      layouts: base.layouts.map((item) =>
+        item.data.subjectArea === area
+          ? {
+              ...item,
+              data: {
+                ...item.data,
+                nodes: {
+                  ...item.data.nodes,
+                  order: change(item.data.nodes.order!) as {
+                    x: number;
+                    y: number;
+                  },
+                },
+              },
+            }
+          : item,
+      ),
+    });
+    const { model } = mergeModels(
+      base,
+      change('sales', (node) => ({ ...node, x: 1, y: 2 })),
+      change('sales', (node) => ({ ...node, x: 3, color: '#ff0000' })),
+    );
+    const sales = model.layouts.find(
+      ({ data }) => data.subjectArea === 'sales',
+    )!;
+    expect(sales.data.nodes.order).toMatchObject({
+      x: 1,
+      y: 2,
+      color: '#ff0000',
+    });
+  });
+
+  test('what a dictionary file itself holds, and one that is removed', () => {
+    const [file] = base.dictionaries;
+    const theirs: ReadonlyModel = {
+      ...base,
+      dictionaries: [{ ...file!, data: { ...file!.data, ext: { a: 1 } } }],
+    };
+    expect(
+      mergeModels(base, base, theirs).model.dictionaries[0]!.data.ext,
+    ).toEqual({ a: 1 });
+    expect(
+      mergeModels(base, base, { ...base, dictionaries: [] }).model.dictionaries,
+    ).toEqual([]);
+  });
+
+  test('take names a field inside another, a conflict or not', () => {
+    const ours = by({
+      type: 'entity.update',
+      id: 'customer',
+      set: { physical: { name: 'CLIENT' } },
+    });
+    const merged = mergeModels(
+      base,
+      ours,
+      base,
+      take({ 'entity:customer/physical.name': 'theirs' }),
+    );
+    expect(merged.unknown).toEqual([]);
+    expect(entity(merged.model, 'customer')?.physical?.name).toBe('CUSTOMER');
+  });
+
   test('random edits of two sides: no error, both orders ask the same', () => {
     let seed = 7;
     const next = (n: number) => {
@@ -407,6 +586,41 @@ describe('mergeModels', () => {
       const two = mergeModels(base, theirs, ours);
       asked += one.conflicts.length;
       const keys = one.conflicts.map(({ key }) => key).sort();
+      // No change of a side is lost without a word: what the result has not is asked.
+      for (const [side, version] of [
+        ['ours', ours],
+        ['theirs', theirs],
+      ] as const) {
+        const now = JSON.stringify(one.model);
+        for (const item of diffModels(base, version).items) {
+          for (const part of [item, ...item.attributes]) {
+            if (part.change === 'removed') continue;
+            if (
+              part !== item &&
+              attribute(version, item.id, part.id)?.migratedFrom
+            )
+              continue;
+            const named = `${item.kind}:${item.id}${part === item ? '' : `/attribute:${part.id}`}`;
+            const told = keys.some(
+              (key) => named.startsWith(key) || key.startsWith(named),
+            );
+            for (const { after: value } of part.change === 'added'
+              ? [{ after: part.name }]
+              : part.fields) {
+              if (part === item && item.kind !== 'entity') continue;
+              const there =
+                value === undefined || now.includes(JSON.stringify(value));
+              expect({
+                round,
+                side,
+                named,
+                value,
+                ok: there || told,
+              }).toMatchObject({ ok: true });
+            }
+          }
+        }
+      }
       expect(two.conflicts.map(({ key }) => key).sort()).toEqual(keys);
       // Wrong as a whole only while it is open whether something is removed.
       if (one.conflicts.every(({ field }) => field !== undefined)) {
