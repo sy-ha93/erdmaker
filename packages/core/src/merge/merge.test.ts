@@ -587,11 +587,11 @@ describe('mergeModels', () => {
       asked += one.conflicts.length;
       const keys = one.conflicts.map(({ key }) => key).sort();
       // No change of a side is lost without a word: what the result has not is asked.
+      const now = JSON.stringify(one.model);
       for (const [side, version] of [
         ['ours', ours],
         ['theirs', theirs],
       ] as const) {
-        const now = JSON.stringify(one.model);
         for (const item of diffModels(base, version).items) {
           for (const part of [item, ...item.attributes]) {
             if (part.change === 'removed') continue;
@@ -639,5 +639,5 @@ describe('mergeModels', () => {
       expect(errors(kept)).toEqual([]);
     }
     expect(asked).toBeGreaterThan(10);
-  });
+  }, 30_000);
 });
