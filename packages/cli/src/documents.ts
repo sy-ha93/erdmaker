@@ -49,18 +49,18 @@ export const IMPORT_DBML_USAGE =
 export const isDocument = (kind: string | undefined): kind is DocumentKind =>
   kind !== undefined && Object.hasOwn(DOCUMENT_USAGE, kind);
 
-type Dialect = 'mysql' | 'postgresql';
+export type Dialect = 'mysql' | 'postgresql';
 type Open = (dir: string) => FileSystemAdapter;
 
 /** A line to stop with, and exit 2. */
-class Refused extends Error {}
+export class Refused extends Error {}
 
 /**
  * The arguments that are no option, and the options, each at most once:
  * `--name <value>` or `--name=<value>` of `values`, `--name` of `flags`. The
  * token after an option is its value even when it starts with `-`.
  */
-function parse(
+export function parse(
   args: readonly string[],
   usage: string,
   values: readonly string[],
@@ -99,7 +99,10 @@ function choice<T extends string>(
   return found;
 }
 
-const dialectOf = (options: ReadonlyMap<string, string>, usage: string) =>
+export const dialectOf = (
+  options: ReadonlyMap<string, string>,
+  usage: string,
+) =>
   choice<Dialect>(
     options,
     '--dialect',
@@ -109,7 +112,7 @@ const dialectOf = (options: ReadonlyMap<string, string>, usage: string) =>
   );
 
 /** `fs` with each file read once: what was checked is what is exported. */
-function readOnce(fs: FileSystemAdapter): FileSystemAdapter {
+export function readOnce(fs: FileSystemAdapter): FileSystemAdapter {
   const texts = new Map<string, Promise<string>>();
   const lists = new Map<string, ReturnType<FileSystemAdapter['list']>>();
   return {

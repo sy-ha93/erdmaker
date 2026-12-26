@@ -1,0 +1,25 @@
+# The action of docs/specs/pr-report.md on the example model.
+name: ERD report
+
+on:
+  pull_request:
+    paths:
+      - format/v0/examples/**
+      - .github/actions/report/**
+      - .github/workflows/erd-report.yml
+      - packages/cli/src/report.ts
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/report
+        with:
+          path: format/v0/examples/shop

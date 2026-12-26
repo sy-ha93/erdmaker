@@ -76,21 +76,36 @@ erdmaker import dbml mydb.dbml --out ./newdb                         # 새 폴�
 
 ## 5. CI에 붙이기
 
-종료 코드는 0 성공, 1 모델의 오류, 2 실행하지 못함이다. 두 저장소를 받아 검사하는 GitHub Actions 예다(npm에 올리기 전의 방법이고, 이 예를 실제로 돌려 보지는 않았다).
+PR이 모델에서 무엇을 바꾸는지 댓글로 받는다. 검증 결과, 바뀐 것, 바뀐 엔터티의 관계도, `ALTER` 초안과 주의, 새로 생긴 표준 위반이 들어 있다. 모델에 오류가 있으면 그 검사가 실패한다.
 
 ```yaml
-steps:
-  - uses: actions/checkout@v4
-  - uses: actions/checkout@v4
-    with:
-      repository: sy-ha93/erdmaker
-      path: .erdmaker-src
-  - uses: actions/setup-node@v4
-    with:
-      node-version: 22
-  - run: corepack enable pnpm && pnpm install --frozen-lockfile && pnpm build
-    working-directory: .erdmaker-src
-  - run: node .erdmaker-src/packages/cli/dist/bin.js validate ./model
+# .github/workflows/erd.yml
+name: ERD
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: sy-ha93/erdmaker/.github/actions/report@main
+        with:
+          path: ./model
+          dialect: postgresql   # 없으면 모델의 targets
+```
+
+- `path`는 모델 폴더나 모델이 여럿인 폴더다.
+- 포크에서 온 PR에는 댓글을 달지 못한다. 그 작업의 요약(Summary)에 있다.
+- npm에 올리기 전이라 돌 때마다 erdmaker를 빌드한다. 제품 이름이 바뀌면 `uses`의 주소도 바뀐다.
+
+다른 CI에서는 명령을 직접 부른다. 종료 코드는 0 성공, 1 모델의 오류(보고서는 나온다), 2 실행하지 못함이다.
+
+```bash
+erdmaker report origin/main ./model > report.md   # 폴더 둘도 된다
 ```
 
 ## 6. Git으로 함께 쓰기

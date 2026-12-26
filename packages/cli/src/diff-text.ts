@@ -95,7 +95,7 @@ const fieldLine = ({ field, before, after }: DiffField) =>
     ? 'attribute order changed'
     : `${field}: ${valueText(before, field)} -> ${valueText(after, field)}`;
 
-function itemLines(item: DiffItem): string[] {
+export function itemLines(item: DiffItem): string[] {
   const lines = [`${MARK[item.change]} ${WORDS[item.kind][0]} ${named(item)}`];
   if (item.change !== 'modified') {
     if (item.kind === 'entity') {

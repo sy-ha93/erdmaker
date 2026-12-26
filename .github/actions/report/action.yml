@@ -1,0 +1,73 @@
+name: ERD report
+description: What a pull request changes in the ERD models, as a comment on it and in the job's summary.
+# docs/specs/pr-report.md. Check the repository out with `fetch-depth: 2` first.
+inputs:
+  path:
+    description: The model folder, or a folder with models in it.
+    default: .
+  base:
+    description: The version to compare with. A pull request is checked out as the merge, whose first parent is the branch it goes to.
+    default: HEAD^1
+  dialect:
+    description: mysql or postgresql. By default the DBMS the model names.
+    default: ''
+  comment:
+    description: "'false' writes the job's summary only."
+    default: 'true'
+  token:
+    description: 'Needs `pull-requests: write` to comment.'
+    default: ${{ github.token }}
+outputs:
+  file:
+    description: The report, a Markdown file.
+    value: ${{ steps.report.outputs.file }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+    - name: Build the command
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH/../../.."
+        corepack enable pnpm
+        pnpm install --frozen-lockfile --filter '@erdmaker/cli...'
+        pnpm --filter '@erdmaker/cli...' build
+    - name: Write the report
+      id: report
+      shell: bash
+      env:
+        MODEL_PATH: ${{ inputs.path }}
+        BASE: ${{ inputs.base }}
+        DIALECT: ${{ inputs.dialect }}
+      run: |
+        file="$RUNNER_TEMP/erdmaker-report.md"
+        cli="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)/packages/cli/dist/bin.js"
+        code=0
+        (cd "$MODEL_PATH" && node "$cli" report "$BASE" . ${DIALECT:+"--dialect=$DIALECT"}) > "$file" || code=$?
+        echo "file=$file" >> "$GITHUB_OUTPUT"
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        cat "$file" >> "$GITHUB_STEP_SUMMARY"
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event_name == 'pull_request' && steps.report.outputs.code != '2'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPORT: ${{ steps.report.outputs.file }}
+        PULL: ${{ github.event.pull_request.number }}
+      run: |
+        said="A pull request from a fork, or a token without pull-requests: write, cannot comment. The report is in the summary of this job."
+        id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PULL/comments" \
+          --jq '.[] | select(.user.type == "Bot" and (.body | startswith("<!-- erdmaker-report -->"))) | .id' | head -n 1)" || id=''
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$REPORT" --silent || echo "::warning::$said"
+        else
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PULL/comments" -F "body=@$REPORT" --silent || echo "::warning::$said"
+        fi
+    - name: Fail when the model has errors
+      if: steps.report.outputs.code != '0'
+      shell: bash
+      env:
+        CODE: ${{ steps.report.outputs.code }}
+      run: exit "$CODE"

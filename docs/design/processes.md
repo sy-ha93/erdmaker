@@ -27,6 +27,7 @@
 | 19 | DB와 합치기 | "내보내기" 안의 "DB와 합치기" | 고른 차이가 모델에 들어간다 |
 | 20 | `ALTER` 초안 | 비교 중 "ALTER 초안", `erdmaker export alter` | 실행하지 않은 SQL |
 | 21 | 사전 주고받기 | 단어사전 탭의 "엑셀·CSV로 주고받기" | 사전 파일이 바뀐다 |
+| 22 | PR 보고서 | `erdmaker report`, GitHub Action | Markdown, PR 댓글 |
 
 ## 1. 폴더 열기
 
@@ -274,3 +275,13 @@ flowchart TB
 4. "넣기"를 누르면 `batch` 하나로 실행하고 사전 파일을 쓴다.
 
 규칙: [dictionary-import](../specs/dictionary-import.md)
+
+## 22. PR 보고서
+
+1. PR이 열리면 GitHub이 두 브랜치를 합친 결과를 받는다. 비교할 앞 버전은 그 첫 부모(대상 브랜치)다.
+2. `erdmaker report HEAD^1 .`이 양쪽을 검증하고 모델을 `id`로 짝지어 비교한다.
+3. 오류가 없으면 `ALTER` 초안과 새로 생긴 표준 위반을 더한다.
+4. 액션이 작업의 요약에 쓰고, 전에 단 댓글이 있으면 고치고 없으면 단다.
+5. 모델에 오류가 있으면 검사가 실패한다.
+
+규칙: [스펙](../specs/pr-report.md).
