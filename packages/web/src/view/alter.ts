@@ -20,7 +20,7 @@ export function alterWarningText(warning: AlterWarning): string {
     case 'values-cut':
       return `${at}: ${from}에서 ${to}(으)로 바뀝니다. 오류 없이 값이 반올림되거나 일부가 사라집니다`;
     case 'time-zone':
-      return `${at}: ${from}에서 ${to}(으)로 바뀝니다. 오류 없이 실행하는 세션의 시간대로 읽거나 씁니다. 세션의 시간대를 먼저 확인하세요`;
+      return `${at}: ${from}에서 ${to}(으)로 바뀝니다. 실행하는 세션의 시간대로 읽거나 쓰므로, 세션의 시간대를 먼저 확인하세요${/^datetime\b/i.test(from) ? '. 1970년~2038년 밖의 값이 있으면 실패합니다' : ''}`;
     case 'zeros-added':
       return `${at}: ${from}에서 ${to}(으)로 길어집니다. 있는 값의 오른쪽에 0이 붙습니다`;
     case 'type-changed':

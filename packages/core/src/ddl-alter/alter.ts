@@ -435,12 +435,13 @@ class Draft {
           this.words.bareType(x.type),
           this.words.bareType(y.type),
           this.words.impliedSize,
+          this.words.bitsPadRight,
         );
         if (kind !== 'wider') {
           this.warn(
             kind,
             label,
-            `${at}: ${x.type} becomes ${y.type}; ${CHANGE[kind]}`,
+            `${at}: ${x.type} becomes ${y.type}; ${CHANGE[kind]}${kind === 'time-zone' && /^datetime\b/i.test(x.type) ? OUT_OF_RANGE : ''}`,
             more,
           );
         }
@@ -890,12 +891,14 @@ function losesPart(from: string, to: string): boolean {
   return MOMENTS.test(x) && /^(?:date|time|timetz)\b/.test(y);
 }
 
+/** MySQL's `timestamp` holds fewer years than its `datetime`. */
+const OUT_OF_RANGE = '; one outside 1970 to 2038 fails';
+
 /** What a change of type may do to the values there. */
 const CHANGE = {
   'length-reduced': 'a longer value fails or is cut',
   'values-cut': 'values are rounded or lose a part, with no error',
-  'time-zone':
-    "values are read or written in the session's time zone, with no error",
+  'time-zone': "values are read or written in the session's time zone",
   'zeros-added': 'values get zeros on the right, with no error',
   'type-changed': 'a value that does not convert fails',
 } as const;
@@ -905,6 +908,7 @@ function typeChange(
   before: string,
   after: string,
   implied: ReadonlyMap<string, readonly [number, number]>,
+  bitsPadRight: boolean,
 ): 'wider' | keyof typeof CHANGE {
   const unsigned = /\s+(?:unsigned|zerofill)\b/gi;
   const both = /\bunsigned\b/i.test(before) && /\bunsigned\b/i.test(after);
@@ -942,7 +946,7 @@ function typeChange(
   if (was === undefined) return now === undefined ? 'wider' : 'length-reduced';
   if (now === undefined) return 'wider';
   return now[0] - now[1] >= was[0] - was[1] && now[1] >= was[1]
-    ? x[1] === 'bit' && now[0] > was[0]
+    ? bitsPadRight && x[1] === 'bit' && now[0] > was[0]
       ? 'zeros-added'
       : 'wider'
     : 'length-reduced';

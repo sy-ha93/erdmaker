@@ -279,6 +279,7 @@ describe('ddlAlter', () => {
     ['bigint unsigned', 'int unsigned', ['length-reduced']],
     ['int', 'int unsigned', ['type-changed']],
     ['datetime', 'timestamp', ['time-zone']],
+    ['bit(1)', 'bit(8)', []],
     ['double', 'float', ['values-cut']],
   ])('MySQL: %s to %s', (from, to, codes) => {
     const of = (type: string) =>
@@ -288,6 +289,17 @@ describe('ddlAlter', () => {
     expect(
       ddlAlter(of(from), of(to), 'mysql').warnings.map(({ code }) => code),
     ).toEqual(codes);
+  });
+
+  test('a datetime that no timestamp of MySQL holds is told', () => {
+    const of = (type: string) =>
+      importDdl(`CREATE TABLE t (a ${type} NULL);`, 'mysql', {
+        subjectAreas: false,
+      }).model!;
+    const told = (from: string, to: string) =>
+      ddlAlter(of(from), of(to), 'mysql').warnings[0]!.message;
+    expect(told('datetime', 'timestamp')).toContain('1970 to 2038');
+    expect(told('timestamp', 'datetime')).not.toContain('1970');
   });
 
   test.each(['int unsigned', 'bigint unsigned zerofill', 'int'])(

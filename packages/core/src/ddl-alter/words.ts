@@ -58,6 +58,8 @@ export interface AlterWords {
   isAuto(type: string): boolean;
   /** The type without what counts. */
   bareType(type: string): string;
+  /** Whether a `bit(n)` made longer gets its zeros on the right, which changes the value. */
+  bitsPadRight: boolean;
   action(text: string | undefined): string;
   qualified(place: Place): string;
   dropForeignKey(table: Place, name: string): string;
@@ -176,6 +178,7 @@ const postgresqlAlter: AlterWords = {
     column.default === undefined ? '' : pg.defaultText(column.default),
   isAuto: isPgAuto,
   bareType: pgBase,
+  bitsPadRight: true,
   action: (text) => text ?? 'NO ACTION',
   qualified: pg.qualified,
   dropForeignKey: (table, name) =>
@@ -358,6 +361,7 @@ const mysqlAlter: AlterWords = {
     column.default === undefined ? '' : my.defaultText(column),
   isAuto: (type) => AUTO.test(type),
   bareType: (type) => mysql.foreignKeyType(type).text,
+  bitsPadRight: false,
   action: (text) =>
     text === undefined || text === 'RESTRICT' ? 'NO ACTION' : text,
   qualified: my.qualified,
