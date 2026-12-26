@@ -3311,6 +3311,11 @@ button.change-row:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.merge-caution {
+  display: block;
+  color: var(--warning-text);
+}
+
 .import-source {
   margin: 0 0 8px;
   padding: 8px 12px;

@@ -279,6 +279,7 @@ function ChangesetCard({ file: { id, text } }: { file: ChangesetFile }) {
   const locked = working || !canWrite;
   const revealEntity = useApp((state) => state.revealEntity);
   const revealRelationship = useApp((state) => state.revealRelationship);
+  const openTab = useApp((state) => state.openTab);
   /** To the first thing it changes: the tab shown may hold none of it (U-16). */
   const goToFirst = () => {
     if (!run.ok) return;
@@ -287,6 +288,14 @@ function ChangesetCard({ file: { id, text } }: { file: ChangesetFile }) {
     const link = items.find(({ kind }) => kind === 'relationship');
     if (entity !== undefined) revealEntity(entity.id);
     else if (link !== undefined) revealRelationship(link.id);
+    else {
+      const area = items.find(
+        ({ kind, id }) =>
+          kind === 'subject-area' &&
+          model.subjectAreas.some(({ data }) => data.id === id),
+      );
+      if (area !== undefined) openTab(area.id);
+    }
   };
   const work = (action: () => Promise<void>) => {
     if (locked) return;

@@ -74,7 +74,7 @@ describe('믿을 수 없는 입력', () => {
       }
     },
     // The most values there may be, written out and compared one by one.
-    20_000,
+    60_000,
   );
   const areaRows = ACCEPTED_INPUTS.filter((row) => !entityRows.includes(row));
   test('every accepted row is an entity.create or a subjectArea.create', () => {

@@ -45,7 +45,7 @@ export function createMemoryFileSystem(
     return undefined;
   };
 
-  return {
+  const adapter: FileSystemAdapter = {
     async readText(path) {
       const text = store.get(normalizePath(path));
       if (text !== undefined) return text;
@@ -64,6 +64,13 @@ export function createMemoryFileSystem(
         throw new Error(`Not a directory: ${blocker}`);
       }
       store.set(key, text);
+    },
+
+    async createText(path, text) {
+      if (store.has(normalizePath(path))) {
+        throw new Error(`${path} is already there`);
+      }
+      await adapter.writeText(path, text);
     },
 
     // Looks at every stored path: slow for thousands of folders (spec 8).
@@ -90,4 +97,5 @@ export function createMemoryFileSystem(
       if (isDirectory(key)) throw new Error(`Is a directory: ${path}`);
     },
   };
+  return adapter;
 }

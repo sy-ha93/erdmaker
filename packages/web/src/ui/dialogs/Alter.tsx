@@ -54,20 +54,26 @@ function Draft({
   dialect: Dialect;
   onClose: () => void;
 }) {
-  const { area, copy, status } = useCopy();
   const { text, statements, commented, warnings, issues } = useMemo(
     () => ddlAlter(before, after, dialect),
     [before, after, dialect],
   );
-  const errors = [
+  const { area, copy, status } = useCopy(text);
+  const problems = [
     ...issues.before.map((issue) => ({ side: '전', issue })),
     ...issues.after.map((issue) => ({ side: '후', issue })),
-  ].filter(({ issue }) => issue.severity === 'error');
+  ];
+  const errors = problems.filter(({ issue }) => issue.severity === 'error');
+  const said = ({ side, issue }: (typeof problems)[number]) => {
+    const { text: line, detail } = problemText(issue);
+    return `${side}: ${line}${detail === undefined ? '' : ` — ${detail}`}`;
+  };
   const lines = [
-    ...errors.map(({ side, issue }) => {
-      const { text: said, detail } = problemText(issue);
-      return `${side}: ${said}${detail === undefined ? '' : ` — ${detail}`}`;
-    }),
+    ...errors.map(said),
+    // What the DBMS does otherwise than the DDL reads, of the later version.
+    ...issues.after
+      .filter(({ severity }) => severity === 'warning')
+      .map((issue) => said({ side: '후', issue })),
     ...warnings.map(alterWarningText),
   ];
   const empty = text === '' || statements + commented === 0;

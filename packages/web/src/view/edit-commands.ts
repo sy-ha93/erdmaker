@@ -4,6 +4,7 @@ import { ALL_TAB } from '../state/tabs';
 import type { Attribute, Entity } from './names';
 import { parseTypeText, TYPE_TEXT_ERROR, typeEditText } from './type-text';
 import {
+  fitWidth,
   HEAD_HEIGHT,
   layoutHeight,
   layoutOf,
@@ -262,6 +263,20 @@ export function droppedTypes(
   };
 }
 
+/** What `droppedTypes` tells of a command that takes an attribute's DBMS types away. */
+export function droppedBy(
+  model: ReadonlyModel,
+  command: Command,
+): string | undefined {
+  if (command.type !== 'attribute.update') return undefined;
+  const unset: readonly string[] = command.unset ?? [];
+  if (!unset.includes('physical.types')) return undefined;
+  const attribute = model.entities
+    .find(({ data }) => data.id === command.entity)
+    ?.data.attributes.find(({ id }) => id === command.id);
+  return droppedTypes(attribute?.physical?.types).notice;
+}
+
 /** The DBMSs an attribute may have a type of its own for: the model's (both we know, with none), and those it has. */
 export function attributeDbms(
   model: ReadonlyModel,
@@ -332,11 +347,17 @@ function valueOf(
   if (
     base !== undefined &&
     NUMERIC.has(base) &&
-    /^-?\d+(?:\.\d+)?$/.test(text) &&
-    // As written: `0010` and digits a number cannot hold stay a text.
-    String(Number(text)) === text
+    /^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/.test(text) &&
+    // As written, but for zeros at the end (`1.00`): `0010` and digits a
+    // number cannot hold stay a text.
+    String(Number(text)) ===
+      (/^[^e]*\.[^e]*$/.test(text) ? text.replace(/\.?0+$/, '') : text)
   ) {
-    return Number(text);
+    const number = Number(text);
+    // The format holds no whole number past what is exact (`6e+23`).
+    return Number.isInteger(number) && !Number.isSafeInteger(number)
+      ? text
+      : number;
   }
   if (base === 'boolean' && /^(?:true|false)$/i.test(text)) {
     return text.toLowerCase() === 'true';
@@ -385,12 +406,25 @@ export function defaultCommand(
 
 type ValidValues = NonNullable<Attribute['validValues']>;
 
+/** A value as its line has it: quoted when it has a colon, or another kind of value reads the same. */
+const validValueText = (
+  values: ValidValues,
+  value: ValidValues[number]['value'],
+): string =>
+  typeof value === 'string' &&
+  (value.includes(':') ||
+    value.startsWith("'") ||
+    values.some((one) => one.value !== value && String(one.value) === value))
+    ? `'${value.replaceAll("'", "''")}'`
+    : String(value);
+
 /** The valid values, one a line: `값: 뜻`. */
 export const validValuesText = (values: ValidValues | undefined): string =>
   (values ?? [])
-    .map(({ value, meaning }) =>
-      meaning === undefined ? String(value) : `${String(value)}: ${meaning}`,
-    )
+    .map(({ value, meaning }) => {
+      const text = validValueText(values ?? [], value);
+      return meaning === undefined ? text : `${text}: ${meaning}`;
+    })
     .join('\n');
 
 /** Whether the text reads back as the values: not with a colon or a line break in one. */
@@ -445,15 +479,32 @@ export function readValidValues(
   | { error: string } {
   const values: { value: string | number | boolean; meaning?: string }[] = [];
   for (const line of lines) {
+    // `'09:00': 아침`: a value in quotes is a text, a colon in it too.
+    const quoted = /^('(?:[^']|'')*')\s*(?::(.*))?$/s.exec(line);
     const colon = line.indexOf(':');
-    const value = (colon < 0 ? line : line.slice(0, colon)).trim();
-    const meaning = colon < 0 ? '' : line.slice(colon + 1).trim();
+    const value = (
+      quoted ? quoted[1]! : colon < 0 ? line : line.slice(0, colon)
+    ).trim();
+    const meaning = (
+      quoted ? (quoted[2] ?? '') : colon < 0 ? '' : line.slice(colon + 1)
+    ).trim();
     if (value === '') return { error: `값이 없는 줄입니다: ${line}` };
+    // In a workbook one of several lines, or that starts with a quote, is in
+    // quotes; one a person wrote in quotes (`'가'`) stays as it is.
+    const meant = /^'(?=''|[^]*\n)(?:[^']|'')*'$/.test(meaning)
+      ? meaning.slice(1, -1).replaceAll("''", "'")
+      : meaning;
     // A value kept keeps its kind: a text of digits is not made a number.
-    const kept = before?.find((item) => String(item.value) === value);
+    const kept = before?.find(
+      (item) => validValueText(before, item.value) === value,
+    );
     values.push({
-      value: kept?.value ?? valueOf(base, value),
-      ...(meaning === '' ? {} : { meaning }),
+      value:
+        kept?.value ??
+        (quoted
+          ? value.slice(1, -1).replaceAll("''", "'")
+          : valueOf(base, value)),
+      ...(meant === '' ? {} : { meaning: meant }),
     });
   }
   return { values };
@@ -472,7 +523,10 @@ export function keyCommand(
   },
 ): Command | null {
   const { kind, attributes } = fields;
-  const name = fields.physicalName.trim();
+  const before = key?.physical?.name ?? '';
+  // A name not typed in stays as it is, a space at its end too.
+  const name =
+    fields.physicalName === before ? before : fields.physicalName.trim();
   const physical = name === '' ? {} : { physical: { name } };
   if (key === undefined) {
     return { type: 'key.create', entity, kind, attributes, ...physical };
@@ -480,7 +534,6 @@ export function keyCommand(
   const sameAttributes =
     key.attributes.length === attributes.length &&
     key.attributes.every((id, at) => id === attributes[at]);
-  const before = key.physical?.name ?? '';
   if (key.kind === kind && sameAttributes && before === name) return null;
   return {
     type: 'key.update',
@@ -545,7 +598,10 @@ export function typeCommand(
     case 'type':
       return attribute.domain === undefined &&
         sameType(attribute.type, edit.type) &&
-        (edit.types === undefined || sameTexts(old, edit.types))
+        // Typed anew over a DBMS type (`int` over `bigint`): that goes.
+        (edit.types === undefined
+          ? old === undefined
+          : sameTexts(old, edit.types))
         ? NOTHING
         : {
             command: {
@@ -740,7 +796,15 @@ export function newEntityBatch(
           },
         ];
   });
-  const place = newEntityPlace(center ?? NO_CANVAS_CENTER, asIs, taken);
+  const place = newEntityPlace(
+    center ?? NO_CANVAS_CENTER,
+    asIs,
+    taken,
+    Math.max(
+      fitWidth(fields.name, undefined, []),
+      fitWidth(fields.physicalName, undefined, []),
+    ),
+  );
   return newEntityCommand({ ...fields, tab, place, pinned });
 }
 

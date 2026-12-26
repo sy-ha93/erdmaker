@@ -14,6 +14,11 @@ export interface FileSystemAdapter {
   readText(path: string): Promise<string>;
   /** Writes the text unchanged and creates missing parent folders. */
   writeText(path: string, text: string): Promise<void>;
+  /**
+   * As `writeText`, but only for a file that is not there: rejects with one
+   * there, unchanged. Left out where the system cannot do both in one step.
+   */
+  createText?(path: string, text: string): Promise<void>;
   /** Entries directly under `dir`; an empty list when there is no such folder. */
   list(dir: string): Promise<FileEntry[]>;
   /** Removes a file; does nothing when it does not exist. */

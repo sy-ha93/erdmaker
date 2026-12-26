@@ -11,7 +11,9 @@ import {
   byTable,
   chosenItems,
   MERGE_KIND,
+  mergeCaution,
   mergeFieldText,
+  mergeNoteText,
   pressed,
   type Said,
 } from '../../view/merge';
@@ -156,6 +158,16 @@ export function MergeDialog() {
               ))}
             </fieldset>
           )}
+          {plan.notes.length > 0 && (
+            <ul className="ddl-issues" data-testid="merge-notes" tabIndex={0}>
+              {plan.notes.map((note) => (
+                <li key={`${note.table}.${note.name}`}>
+                  <span className="ddl-warning">주의</span>{' '}
+                  {mergeNoteText(note)}
+                </li>
+              ))}
+            </ul>
+          )}
           {groups.length > 0 && (
             <>
               <div className="ddl-bar">
@@ -215,6 +227,11 @@ export function MergeDialog() {
                           {item.fields
                             .map((field) => mergeFieldText(item, field))
                             .join(' · ')}
+                          {mergeCaution(item).map((text) => (
+                            <span key={text} className="merge-caution">
+                              {text}
+                            </span>
+                          ))}
                         </span>
                       </label>
                     ))}

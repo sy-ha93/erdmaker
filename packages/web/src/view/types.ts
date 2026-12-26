@@ -69,7 +69,8 @@ function writtenType(
   model: ReadonlyModel,
   attribute: Attribute,
 ): string | undefined {
-  const dbms = dbmsOf(model);
+  // With no target the export takes PostgreSQL (`dialectOf`).
+  const dbms = dbmsOf(model) || 'postgresql';
   if (dbms !== 'mysql' && dbms !== 'postgresql') return undefined;
   let known = writtenTypes.get(model);
   if (known === undefined) {

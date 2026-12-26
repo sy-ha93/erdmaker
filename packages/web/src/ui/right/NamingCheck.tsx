@@ -1,4 +1,5 @@
 import type { NamingViolation, ReadonlyModel } from '@erdmaker/core';
+import { droppedBy } from '../../view/edit-commands';
 import {
   fixesOf,
   namingReport,
@@ -27,6 +28,8 @@ function Fixes({ fixes, testId }: { fixes: Fix[]; testId: string }) {
   const editable = useApp(canEdit);
   const execute = useApp((state) => state.execute);
   const openDictionary = useApp((state) => state.openDictionary);
+  const model = useApp((state) => state.loaded?.model);
+  const tell = useApp((state) => state.tell);
   if (fixes.length === 0) return null;
   return (
     <span className="naming-fixes">
@@ -43,7 +46,10 @@ function Fixes({ fixes, testId }: { fixes: Fix[]; testId: string }) {
               openDictionary('word', { create: fix.name });
             } else {
               // Within the event: a write permission to ask leaves first (FR-05).
-              void execute(fix.command);
+              const notice = model && droppedBy(model, fix.command);
+              void execute(fix.command).then((result) => {
+                if (result.ok && notice !== undefined) tell(notice);
+              });
             }
           }}
         >

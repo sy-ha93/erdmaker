@@ -101,7 +101,7 @@ const attributesOf = (model: ReadonlyModel, ids: readonly string[]) => {
 const orderKey = (model: ReadonlyModel, id: string): KeyData =>
   orderOf(model).keys!.find((key) => key.id === id)!;
 
-const MAX_VALUES = 200_000;
+const MAX_VALUES = 400_000;
 const MAX_TEXT = 4_000_000;
 
 /** An object `levels` levels deep: `{ a: { a: … {} } }`, the innermost key named `last`. */
@@ -329,10 +329,10 @@ export const REJECTED_INPUTS: readonly RejectedInput[] = [
     message: 'command is nested more than 32 levels deep',
   },
   {
-    name: '200001 values',
+    name: '400001 values',
     step: 'copy',
     input: () => withExt(manyKeys(MAX_VALUES - 2, 0)),
-    message: 'command has more than 200000 values',
+    message: 'command has more than 400000 values',
   },
   {
     name: '4000001 characters of text',
@@ -344,19 +344,19 @@ export const REJECTED_INPUTS: readonly RejectedInput[] = [
     message: 'command has more than 4000000 characters of text',
   },
   {
-    name: '200001 keys whose values are all undefined',
+    name: '400001 keys whose values are all undefined',
     step: 'copy',
     input: () => withExt(manyKeys(MAX_VALUES - 2, undefined)),
-    message: 'command has more than 200000 values',
+    message: 'command has more than 400000 values',
   },
   {
     name: 'too many values, then a Date',
     step: 'copy',
     input: () => withExt({ ...manyKeys(MAX_VALUES - 2, 0), d: new Date(0) }),
-    message: 'command has more than 200000 values',
+    message: 'command has more than 400000 values',
   },
   {
-    name: 'the container at level 33 is also the 200001st value',
+    name: 'the container at level 33 is also the 400001st value',
     step: 'copy',
     // type, name, ext, 99967 keys, then the 31 keys down to level 33.
     input: () =>
@@ -514,7 +514,7 @@ export const ACCEPTED_INPUTS: readonly AcceptedInput[] = [
     copy: () => withExt(nested(31)),
   },
   {
-    name: 'exactly 200000 values',
+    name: 'exactly 400000 values',
     input: () => withExt(manyKeys(MAX_VALUES - 3, 0)),
     copy: () => withExt(manyKeys(MAX_VALUES - 3, 0)),
   },

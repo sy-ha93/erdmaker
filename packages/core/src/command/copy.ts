@@ -4,7 +4,7 @@ import { isJsonNumber } from '../validate/json-value.js';
 /** The deepest a container may be; the command object is level 1 (spec FR-03). */
 const MAX_DEPTH = 32;
 /** The most keys and array items a command may hold. */
-const MAX_VALUES = 200_000;
+const MAX_VALUES = 400_000;
 /** The most code units of keys and string values a command may hold. */
 const MAX_TEXT = 4_000_000;
 

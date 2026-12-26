@@ -12,6 +12,10 @@ import type {
   RelationshipData,
 } from '../model/types.js';
 
+type DomainEntry = Readonly<
+  NonNullable<ReadonlyModel['dictionaries'][number]['data']['domains']>[number]
+>;
+
 /** What a merge compares of a model: its physical side, as its DDL has it. */
 
 export interface Column {
@@ -63,6 +67,7 @@ export interface ForeignKey {
 export interface Side {
   readonly tables: Table[];
   readonly foreignKeys: ForeignKey[];
+  domain(id: string): DomainEntry | undefined;
 }
 
 /** An action as text; no action written is what `NO ACTION` says, and in MySQL `RESTRICT` too. */
@@ -202,7 +207,14 @@ export function sideOf(
       link(member.id, data.supertype, member.entity, undefined);
     }
   }
-  return { tables, foreignKeys };
+  return {
+    tables,
+    foreignKeys,
+    domain: (id) =>
+      model.dictionaries
+        .flatMap(({ data }) => data.domains ?? [])
+        .find((domain) => domain.id === id),
+  };
 }
 
 function defaultText(value: ReturnType<typeof ddlDefault>): string {

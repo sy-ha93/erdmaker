@@ -123,6 +123,39 @@ describe('키와 타입 (U-01, U-03)', () => {
     await waitFor(() => expect(keys()).toEqual([]));
   });
 
+  test('a key changed elsewhere while its form is open is not turned back', async () => {
+    const { h, model } = await opened();
+    change(() => h.store.getState().revealEntity('order'));
+    const key = () =>
+      model()
+        .entities.find(({ data }) => data.id === 'order')!
+        .data.keys!.find(({ id }) => id === 'ie_ord_dtm')!;
+    const elsewhere = (set: object) =>
+      act(async () => {
+        await h.store.getState().execute({
+          type: 'key.update',
+          entity: 'order',
+          id: 'ie_ord_dtm',
+          set,
+        } as never);
+      });
+    click('key-edit-ie_ord_dtm');
+    await elsewhere({ kind: 'alternate' });
+    // Only the name typed: the other's kind stays.
+    type('key-physical-name', 'ix_new');
+    fireEvent.submit(by('key-form'));
+    await waitFor(() => expect(key().physical?.name).toBe('ix_new'));
+    expect(key().kind).toBe('alternate');
+
+    await act(() => h.settle());
+    click('key-edit-ie_ord_dtm');
+    await elsewhere({ physical: { name: 'ix_other' } });
+    type('key-physical-name', 'ix_mine');
+    fireEvent.submit(by('key-form'));
+    expect(by('key-clash')).toBeTruthy();
+    expect(key().physical?.name).toBe('ix_other');
+  });
+
   test('a new type tells of the DBMS type it dropped', async () => {
     const { h, model } = await opened();
     change(() =>

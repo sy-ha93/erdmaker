@@ -1456,6 +1456,33 @@ describe('AC-15 표시 설정 (FR-12)', () => {
     expect(app(h).names).toBe('logical');
   });
 
+  test('saveDisplay whose file is not written keeps the browser’s own', async () => {
+    const h = setUp();
+    const { fs } = await openShop(h);
+    app(h).setNames('physical');
+    fs.failNext('writeText', 'layouts/catalog.json', new Error('disk full'));
+    await app(h).saveDisplay();
+    await h.settle();
+    expect(edit(h)).toMatchObject({ save: 'failed' });
+    expect(app(h).display).toEqual({ catalog: { names: 'physical' } });
+    await app(h).retrySave();
+    await h.settle();
+    expect(edit(h)).toMatchObject({ save: 'saved' });
+    expect(app(h).display).toEqual({});
+  });
+
+  test('saveDisplay clears its own tab, though another is open by then', async () => {
+    const h = setUp();
+    await openShop(h);
+    app(h).setNames('physical');
+    const saving = app(h).saveDisplay();
+    app(h).openTab('party');
+    await saving;
+    await h.settle();
+    expect(app(h).display).toEqual({});
+    expect(app(h)).toMatchObject({ activeTab: 'party', names: 'logical' });
+  });
+
   test('saveDisplay on party makes layouts/party.json with no nodes; the whole model has no subjectArea', async () => {
     const h = setUp();
     const { disk } = await openShop(h);

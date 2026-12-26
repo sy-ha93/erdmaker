@@ -59,7 +59,10 @@ export function newEntityPlace(
   center: Point,
   toFlow: (point: Point) => Point,
   taken: readonly Rect[],
+  /** Of its title, where that needs more than `NEW_BOX`. */
+  titleWidth = 0,
 ): Point {
+  const width = Math.max(NEW_BOX.width, titleWidth);
   const flow = toFlow(center);
   const x = Math.round(flow.x - MIN_BOX_WIDTH / 2);
   const y = Math.round(flow.y - HEAD_HEIGHT / 2);
@@ -67,7 +70,7 @@ export function newEntityPlace(
     taken.every(
       (box) =>
         at.x >= box.x + box.width + GAP ||
-        at.x + NEW_BOX.width + GAP <= box.x ||
+        at.x + width + GAP <= box.x ||
         at.y >= box.y + box.height + GAP ||
         at.y + NEW_BOX.height + GAP <= box.y,
     );

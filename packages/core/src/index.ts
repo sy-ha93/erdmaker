@@ -50,6 +50,12 @@ export {
   type DocsOptions,
   exportDocs,
 } from './docs/export.js';
+export {
+  markedDefault,
+  markedList,
+  markedValidValues,
+  markedWords,
+} from './docs/facts.js';
 export { docsTemplate } from './docs/template.js';
 export {
   readWorkbook,
@@ -139,6 +145,7 @@ export { writeModel } from './model/write.js';
 export { ddlTypes } from './ddl/type-texts.js';
 export {
   type MergeCandidate,
+  type MergeNote,
   type MergeItem,
   type MergeOptions,
   type MergePlan,

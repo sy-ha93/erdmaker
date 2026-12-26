@@ -15,6 +15,8 @@ export interface AlterSide {
 export interface AlterTable {
   readonly id: string;
   readonly label: string;
+  /** Which table it is: a label may say two (`a.b` with `c`, `a` with `b.c`). */
+  readonly key: string;
   readonly table: DdlTable;
   /** Column name to attribute id. */
   readonly ids: ReadonlyMap<string, string>;
@@ -22,6 +24,9 @@ export interface AlterTable {
 
 export const labelOf = (place: { schema?: string; name: string }): string =>
   place.schema === undefined ? place.name : `${place.schema}.${place.name}`;
+
+export const placeKey = (place: { schema?: string; name: string }): string =>
+  JSON.stringify([place.schema ?? '', place.name]);
 
 /** The tables of the DDL with the ids of `model`: an export's names are its own. */
 export function alterSide(
@@ -38,15 +43,16 @@ export function alterSide(
     };
     if (data.physical?.schema !== undefined)
       place.schema = data.physical.schema;
-    entities.set(JSON.stringify([place.schema, place.name]), data);
+    entities.set(placeKey(place), data);
   }
   return {
     foreignKeys,
     tables: tables.map((table) => {
-      const data = entities.get(JSON.stringify([table.schema, table.name]));
+      const data = entities.get(placeKey(table));
       return {
         id: data?.id ?? labelOf(table),
         label: labelOf(table),
+        key: placeKey(table),
         table,
         ids: new Map(
           data?.attributes

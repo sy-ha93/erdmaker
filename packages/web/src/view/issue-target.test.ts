@@ -37,6 +37,19 @@ describe('문제의 대상 (F11)', () => {
       id: 'sales',
     });
     expect(to('layouts/sales.json')).toEqual({ kind: 'tab', id: 'sales' });
+    expect(to('entities/order.yaml', '/keys/1/attributes/1')).toEqual({
+      kind: 'entity',
+      id: 'order',
+      attribute: 'ord_dtm',
+    });
+    const dictionary = model.dictionaries.find(
+      ({ data }) => (data.domains ?? []).length > 0,
+    )!;
+    expect(to(dictionary.file, '/domains/0/physicalTypes')).toEqual({
+      kind: 'domain',
+      id: dictionary.data.domains![0]!.id,
+    });
+    expect(to(dictionary.file, '/words/0')).toBeNull();
     expect(to('model.yaml')).toBeNull();
     expect(to('nowhere.yaml')).toBeNull();
   });

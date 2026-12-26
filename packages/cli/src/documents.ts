@@ -221,8 +221,7 @@ async function exportAlter(
     [b, draft.issues.after],
   ] as const) {
     for (const issue of issues) {
-      if (issue.severity !== 'error') continue;
-      errors += 1;
+      if (issue.severity === 'error') errors += 1;
       err(`${name}: ${ddlIssueLine(issue)}`);
     }
   }
@@ -367,7 +366,9 @@ async function importDocument(
       err,
     );
   }
-  const refused = await writeClaimed(dir, () => writeModel(open(dir), model));
+  const refused = await writeClaimed(dir, () =>
+    writeModel(open(dir), model, { fresh: true }),
+  );
   if (refused !== undefined) throw new Refused(refused);
   output.out(
     oneLine(

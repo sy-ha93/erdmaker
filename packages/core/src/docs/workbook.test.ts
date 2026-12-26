@@ -9,17 +9,22 @@ import { readWorkbook } from './workbook.js';
 /** `docs/specs/dictionary-import.md` FR-01. */
 
 /** A workbook as Excel writes it: shared strings, formulas, gaps. */
-const excel = (sheet: string, strings = '') =>
+const excel = (
+  sheet: string,
+  strings = '',
+  { styles = '', workbook = '', state = '' } = {},
+) =>
   zipSync({
     '_rels/.rels': strToU8(
       '<Relationships><Relationship Id="rId1" Type="http://x/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     ),
     'xl/workbook.xml': strToU8(
-      '<workbook><sheets><sheet name="단어 &amp; 용어" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      `<workbook>${workbook}<sheets><sheet name="단어 &amp; 용어" sheetId="1"${state} r:id="rId1"/></sheets></workbook>`,
     ),
     'xl/_rels/workbook.xml.rels': strToU8(
-      '<Relationships><Relationship Id="rId1" Type="http://x/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://x/sharedStrings" Target="sharedStrings.xml"/></Relationships>',
+      '<Relationships><Relationship Id="rId1" Type="http://x/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://x/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rId3" Type="http://x/styles" Target="styles.xml"/></Relationships>',
     ),
+    'xl/styles.xml': strToU8(`<styleSheet>${styles}</styleSheet>`),
     'xl/sharedStrings.xml': strToU8(`<sst>${strings}</sst>`),
     'xl/worksheets/sheet1.xml': strToU8(
       `<worksheet><sheetData>${sheet}</sheetData></worksheet>`,
@@ -49,6 +54,60 @@ describe('readWorkbook', () => {
         ],
       },
     ]);
+  });
+
+  test('a date is its text, not the number of its day; other formats stay numbers', () => {
+    const styles =
+      '<numFmts><numFmt numFmtId="164" formatCode="yyyy&quot;년&quot; m&quot;월&quot;"/><numFmt numFmtId="165" formatCode="[Red]0.00&quot;d&quot;"/></numFmts>' +
+      '<cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="22"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="20"/></cellXfs>';
+    const cells = [
+      [1, '45292'],
+      [2, '45292.5'],
+      [3, '45292'],
+      [4, '45292'],
+      [5, '0.375'],
+      [0, '45292'],
+      [1, '1'],
+    ].map(([style, value]) => `<c s="${style}"><v>${value}</v></c>`);
+    const row = `<row r="1">${cells.join('')}</row>`;
+    expect(rowsOf(excel(row, '', { styles }))[0]!.rows[0]!.cells).toEqual([
+      '2024-01-01',
+      '2024-01-01 12:00:00',
+      '2024-01-01',
+      '45292',
+      '09:00:00',
+      '45292',
+      '1900-01-01',
+    ]);
+    const from1904 = rowsOf(
+      excel('<row><c s="1"><v>43830</v></c></row>', '', {
+        styles,
+        workbook: '<workbookPr date1904="1"/>',
+      }),
+    );
+    expect(from1904[0]!.rows[0]!.cells).toEqual(['2024-01-01']);
+  });
+
+  test('hours past a day and parts of a second', () => {
+    const styles =
+      '<numFmts><numFmt numFmtId="164" formatCode="[h]:mm"/><numFmt numFmtId="165" formatCode="hh:mm:ss.000"/><numFmt numFmtId="166" formatCode="[m]"/></numFmts><cellXfs><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="166"/></cellXfs>';
+    const row = `<row r="1"><c s="0"><v>1.5</v></c><c s="1"><v>${0.5 + 0.75 / 86_400}</v></c><c s="2"><v>1.5</v></c></row>`;
+    expect(rowsOf(excel(row, '', { styles }))[0]!.rows[0]!.cells).toEqual([
+      '36:00:00',
+      '12:00:00.750',
+      '36:00:00',
+    ]);
+  });
+
+  test('a hidden sheet says so, and an empty run of a cell adds nothing', () => {
+    const [sheet] = rowsOf(
+      excel(
+        '<row><c t="s"><v>0</v></c></row>',
+        '<si><r><t xml:space="preserve"/></r><r><t>본문</t></r></si>',
+        { state: ' state="hidden"' },
+      ),
+    );
+    expect(sheet).toMatchObject({ hidden: true, rows: [{ cells: ['본문'] }] });
   });
 
   test('what is not a workbook', () => {

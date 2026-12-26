@@ -3,6 +3,10 @@ import type { ReadonlyModel } from '../model/types.js';
 import {
   createFacts,
   defaultText,
+  markedDefault,
+  markedList,
+  markedValidValues,
+  markedWords,
   type AttributeFacts,
   type DocsDialect,
   type EntityFacts,
@@ -26,6 +30,8 @@ export interface DocsOptions {
   dialect?: DocsDialect;
   /** The text of `{{model.date}}`; empty when not given. */
   date?: string;
+  /** The dictionary's texts marked so that an import reads them back as they are. */
+  readBack?: boolean;
 }
 
 export interface DocsExport {
@@ -162,7 +168,7 @@ function relatives(model: ReadonlyModel) {
 
 function templateData(
   model: ReadonlyModel,
-  { dialect, date = '' }: DocsOptions,
+  { dialect, date = '', readBack = false }: DocsOptions,
 ): { data: TemplateData; counts: DocsExport['counts'] } {
   const facts = createFacts(model, dialect);
   const tables = facts.entities
@@ -232,6 +238,7 @@ function templateData(
       .map((attribute, k) => ({ attribute, order: k + 1, entity: e })),
   );
 
+  const list = readBack ? markedList : comma;
   const dictionaries = model.dictionaries.map(({ data }) => data);
   const words = dictionaries.flatMap((one) => one.words ?? []);
   const terms = dictionaries.flatMap((one) => one.terms ?? []);
@@ -275,7 +282,7 @@ function templateData(
         ({ index }) => ({
           id: index.id,
           physicalName: index.physicalName,
-          unique: yes(index.unique),
+          unique: index.id === '' ? '' : index.unique ? 'Y' : 'N',
           columns: comma(index.columns),
           names: comma(index.names),
         }),
@@ -303,16 +310,25 @@ function templateData(
           id: term.id,
           name: term.name,
           physicalName:
-            index.terms.get(term.id)?.physicalName ?? term.physicalName ?? '',
-          words: (term.words ?? [])
-            .map((id) => wordNames.get(id) ?? id)
-            .join(' + '),
+            // One the words make is left out where it is read back: it would be the term's own.
+            (readBack
+              ? undefined
+              : index.terms.get(term.id)?.physicalName) ??
+            term.physicalName ??
+            '',
+          words: readBack
+            ? markedWords(
+                (term.words ?? []).map((id) => wordNames.get(id) ?? id),
+              )
+            : (term.words ?? [])
+                .map((id) => wordNames.get(id) ?? id)
+                .join(' + '),
           domain:
             term.domain === undefined
               ? ''
               : (domainOf.get(term.domain)?.name ?? term.domain),
           type: typeText(domainOf.get(term.domain ?? '')?.type),
-          synonyms: comma(term.synonyms),
+          synonyms: list(term.synonyms),
           definition: term.definition ?? '',
         }),
         { id: '', name: '' },
@@ -329,8 +345,8 @@ function templateData(
           englishName: word.englishName ?? '',
           abbreviation: word.abbreviation ?? '',
           classifier: yes(word.classifier),
-          synonyms: comma(word.synonyms),
-          forbiddenWords: comma(word.forbiddenWords),
+          synonyms: list(word.synonyms),
+          forbiddenWords: list(word.forbiddenWords),
           definition: word.definition ?? '',
         }),
         { id: '', name: '' },
@@ -349,8 +365,12 @@ function templateData(
           physicalTypes: Object.entries(domain.physicalTypes ?? {})
             .map(([dbms, text]) => `${dbms}: ${text}`)
             .join('\n'),
-          default: defaultText(domain.default),
-          validValues: validValuesText(domain.validValues),
+          default: readBack
+            ? markedDefault(domain.default, domain.type?.base)
+            : defaultText(domain.default),
+          validValues: readBack
+            ? markedValidValues(domain.validValues, domain.type?.base)
+            : validValuesText(domain.validValues),
           definition: domain.definition ?? '',
         }),
         { id: '', name: '', type: { base: 'string' } },

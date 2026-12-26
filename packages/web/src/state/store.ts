@@ -402,7 +402,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
   const actions = deps.actions ?? {};
   // A permission request under way; a second click waits for its answer.
   let reopening = false;
-  return createStore<AppState>()((set, get) => {
+  return createStore<AppState>()((set, get, api) => {
     /**
      * The segments: the value chosen again does nothing; the layout's own
      * value leaves no override of its axis, any other is this browser's.
@@ -618,16 +618,57 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
             },
           },
         });
-        // Gone on to another tab or value while the permission was asked: that stays.
-        const now = get();
-        if (
-          result.ok &&
-          now.activeTab === tab &&
-          now.names === names &&
-          now.level === level
-        ) {
-          putDisplay(tab, {});
-        }
+        if (!result.ok) return;
+        const { folder, model: dir } = get();
+        /** Whether there is nothing left to wait for. */
+        const settle = (): boolean => {
+          const now = get();
+          if (now.folder !== folder || now.model !== dir) return true;
+          const file = layoutDisplay(now.loaded?.model, tab);
+          // Undone, or another's taken: the browser's own stays.
+          if (file.names !== names || file.level !== level) return true;
+          // Its file may not be written yet, or not at first (a clash, a folder gone).
+          if (now.edit.save !== 'saved' && now.edit.save !== 'idle') {
+            return false;
+          }
+          // A value chosen meanwhile stays, on another tab too.
+          const chosen = own(now.display, tab) ?? {};
+          if (
+            (chosen.names ?? names) === names &&
+            (chosen.level ?? level) === level
+          ) {
+            if (now.activeTab === tab) putDisplay(tab, {});
+            else {
+              const kept = { ...now.display };
+              delete kept[tab];
+              set({ display: kept });
+            }
+          }
+          return true;
+        };
+        await new Promise<void>((resolve) => {
+          if (settle()) {
+            resolve();
+            return;
+          }
+          let settling = false;
+          const look = () => {
+            // `settle` writes to the store, which comes back here.
+            if (settling) return;
+            settling = true;
+            if (settle()) {
+              stop();
+              resolve();
+            } else {
+              const { save } = get().edit;
+              // Not waited for any more, but a second try still counts.
+              if (save === 'failed' || save === 'conflict') resolve();
+            }
+            settling = false;
+          };
+          const stop = api.subscribe(look);
+          look();
+        });
       },
 
       openTab(tab) {

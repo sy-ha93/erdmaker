@@ -257,6 +257,72 @@ export function createNodeFileSystem(rootDir: string): FileSystemAdapter {
     return { base, names };
   };
 
+  const write = async (
+    path: string,
+    text: string,
+    fresh: boolean,
+  ): Promise<void> => {
+    if (path.length > MAX_PATH_LENGTH) {
+      throw new TypeError(
+        `Cannot write ${shown(path)}: its path is longer than ${MAX_PATH_LENGTH} characters`,
+      );
+    }
+    const bad = badPath(path);
+    if (bad) throw bad;
+    const located = locate(path, false);
+    if (!located) {
+      throw new TypeError(
+        `Cannot write ${shown(path)}: its path has more than ${MAX_PATH_DEPTH} folders`,
+      );
+    }
+    const { base, names } = located;
+    const walk = await makeFolders(base, names.slice(0, -1));
+    if (walk.found === 'link') {
+      throw new Error(
+        `Cannot write ${path}: a folder on its way is a symbolic link`,
+      );
+    }
+    // Past a file where a folder is needed, the system names the failure.
+    const full =
+      walk.found === 'folder'
+        ? join(walk.path, names.at(-1) ?? '')
+        : join(base, names.join('/'));
+    const isLink = () =>
+      new Error(`Cannot write ${path}: it is a symbolic link`);
+    const notRegular = () =>
+      new Error(`Cannot write ${path}: it is not a regular file`);
+    const existing = await entryAt(full);
+    if (existing?.isSymbolicLink()) throw isLink();
+    // Not opened: opening a FIFO for writing can block or reach a reader.
+    if (existing && !existing.isFile()) throw notRegular();
+    let handle: FileHandle;
+    try {
+      handle = await open(
+        full,
+        constants.O_WRONLY |
+          constants.O_CREAT |
+          (fresh ? constants.O_EXCL : 0) |
+          O_NOFOLLOW |
+          O_NONBLOCK,
+        0o666,
+      );
+    } catch (error) {
+      if (isLoop(error)) throw isLink();
+      if (fresh && (error as { code?: unknown }).code === 'EEXIST') {
+        throw new Error(`${path} is already there`, { cause: error });
+      }
+      throw error;
+    }
+    try {
+      // Replaced since `lstat`: still only a regular file is written.
+      if (!(await handle.stat()).isFile()) throw notRegular();
+      await handle.truncate(0);
+      await handle.writeFile(text, 'utf8');
+    } finally {
+      await handle.close();
+    }
+  };
+
   return {
     async readText(path) {
       const located = locate(path, false);
@@ -284,60 +350,9 @@ export function createNodeFileSystem(rootDir: string): FileSystemAdapter {
       }
     },
 
-    async writeText(path, text) {
-      if (path.length > MAX_PATH_LENGTH) {
-        throw new TypeError(
-          `Cannot write ${shown(path)}: its path is longer than ${MAX_PATH_LENGTH} characters`,
-        );
-      }
-      const bad = badPath(path);
-      if (bad) throw bad;
-      const located = locate(path, false);
-      if (!located) {
-        throw new TypeError(
-          `Cannot write ${shown(path)}: its path has more than ${MAX_PATH_DEPTH} folders`,
-        );
-      }
-      const { base, names } = located;
-      const walk = await makeFolders(base, names.slice(0, -1));
-      if (walk.found === 'link') {
-        throw new Error(
-          `Cannot write ${path}: a folder on its way is a symbolic link`,
-        );
-      }
-      // Past a file where a folder is needed, the system names the failure.
-      const full =
-        walk.found === 'folder'
-          ? join(walk.path, names.at(-1) ?? '')
-          : join(base, names.join('/'));
-      const isLink = () =>
-        new Error(`Cannot write ${path}: it is a symbolic link`);
-      const notRegular = () =>
-        new Error(`Cannot write ${path}: it is not a regular file`);
-      const existing = await entryAt(full);
-      if (existing?.isSymbolicLink()) throw isLink();
-      // Not opened: opening a FIFO for writing can block or reach a reader.
-      if (existing && !existing.isFile()) throw notRegular();
-      let handle: FileHandle;
-      try {
-        handle = await open(
-          full,
-          constants.O_WRONLY | constants.O_CREAT | O_NOFOLLOW | O_NONBLOCK,
-          0o666,
-        );
-      } catch (error) {
-        if (isLoop(error)) throw isLink();
-        throw error;
-      }
-      try {
-        // Replaced since `lstat`: still only a regular file is written.
-        if (!(await handle.stat()).isFile()) throw notRegular();
-        await handle.truncate(0);
-        await handle.writeFile(text, 'utf8');
-      } finally {
-        await handle.close();
-      }
-    },
+    writeText: (path, text) => write(path, text, false),
+
+    createText: (path, text) => write(path, text, true),
 
     async list(dir) {
       const located = locate(dir, true);

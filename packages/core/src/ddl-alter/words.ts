@@ -5,7 +5,7 @@ import {
   type AlterKey,
   type AlterSide,
   keysOf,
-  labelOf,
+  placeKey,
   required,
 } from './pairs.js';
 
@@ -44,12 +44,22 @@ export interface AlterWords {
   keyNamesInSchema: boolean;
   namesPrimaryKey: boolean;
   renamesForeignKey: boolean;
+  /** A schema as it is compared. */
+  schemaOf(schema: string | undefined): string;
+  /** A table moves to another schema and to another name in two statements. */
+  movesApart: boolean;
+  /** A removed column goes on counting until its `DROP` runs. */
+  keepsCounting: boolean;
+  /** Length and scale of a type that says none, where the DBMS has some. */
+  impliedSize: ReadonlyMap<string, readonly [number, number]>;
   nameKey(name: string): string;
   typeKey(type: string): string;
   defaultKey(column: DdlColumn): string;
   isAuto(type: string): boolean;
   /** The type without what counts. */
   bareType(type: string): string;
+  /** Whether a `bit(n)` made longer gets its zeros on the right, which changes the value. */
+  bitsPadRight: boolean;
   action(text: string | undefined): string;
   qualified(place: Place): string;
   dropForeignKey(table: Place, name: string): string;
@@ -84,11 +94,53 @@ const statement = (table: string, parts: readonly string[]): string[] =>
 const pg = postgresqlWords;
 
 /** `GENERATED … AS IDENTITY` of a type text. */
+/** The length of a `bit(n)`; `undefined` for a `bit varying`. */
+const fixedBits = (type: string): number | undefined => {
+  const found = /^bit\s*(?:\(\s*(\d+)\s*\))?\s*$/i.exec(type.trim());
+  return found ? Number(found[1] ?? 1) : undefined;
+};
+
+/**
+ * Whether a cast written out would cut a longer value without an error. The
+ * change without one does the same conversion and fails instead.
+ */
+const cutsSilently = (from: string, to: string): boolean => {
+  const listed = (type: string) => /\]\s*$/.test(type);
+  // Only a cast written out makes a list of a text.
+  if (listed(to) && !listed(from)) return false;
+  // `char` with no length has one of 1.
+  const text = to.trim().replace(/^national\s+/i, '');
+  if (
+    /^(?:varchar|bpchar|n?char(?:acter)?(?:\s+varying)?)\s*\(/i.test(text) ||
+    /^(?:n?char|character)\s*(?:\[\s*\]\s*)*$/i.test(text)
+  ) {
+    return true;
+  }
+  if (!/^(?:bit|varbit)\b/i.test(from) || !/^(?:bit|varbit)\b/i.test(to)) {
+    return false;
+  }
+  // Every value of a `bit(n)` is as long as it: only the cast makes one longer.
+  const [was, now] = [fixedBits(from), fixedBits(to)];
+  return was === undefined || now === undefined || now < was;
+};
+
 const IDENTITY =
   /\s+(generated\s+(?:always|by\s+default)\s+as\s+identity.*)$/is;
 const pgBase = (type: string): string => {
   const bare = type.trim().replace(IDENTITY, '');
   return pg.serials.get(bare.toLowerCase()) ?? bare;
+};
+const identityOf = (type: string) => {
+  const clause = IDENTITY.exec(type)?.[1];
+  const parts =
+    clause === undefined
+      ? null
+      : /^generated\s+(always|by\s+default)\s+as\s+identity\s*(.*)$/is.exec(
+          clause,
+        );
+  return parts === null
+    ? undefined
+    : { mode: typeKey(parts[1]!), options: typeKey(parts[2]!) };
 };
 const isPgAuto = (type: string): boolean =>
   IDENTITY.test(type) || pg.serials.has(type.trim().toLowerCase());
@@ -101,6 +153,10 @@ const pgDropKey = (key: AlterKey, table: Place): string =>
 const place = ({ schema, name }: Place): Place =>
   schema === undefined ? { name } : { schema, name };
 
+/** The schema a name without one is taken to be in: the DDL's `public`. */
+const schemaOfPg = (schema: string | undefined): string =>
+  schema === 'public' ? '' : (schema ?? '');
+
 const postgresqlAlter: AlterWords = {
   keysFirst: true,
   mergesKeys: true,
@@ -108,12 +164,21 @@ const postgresqlAlter: AlterWords = {
   keyNamesInSchema: true,
   namesPrimaryKey: true,
   renamesForeignKey: true,
+  schemaOf: schemaOfPg,
+  movesApart: true,
+  keepsCounting: true,
+  impliedSize: new Map([
+    ['char', [1, 0]],
+    ['character', [1, 0]],
+    ['bit', [1, 0]],
+  ]),
   nameKey: postgresql.nameKey,
   typeKey,
   defaultKey: (column) =>
     column.default === undefined ? '' : pg.defaultText(column.default),
   isAuto: isPgAuto,
   bareType: pgBase,
+  bitsPadRight: true,
   action: (text) => text ?? 'NO ACTION',
   qualified: pg.qualified,
   dropForeignKey: (table, name) =>
@@ -121,25 +186,12 @@ const postgresqlAlter: AlterWords = {
   dropIndex: (table, name) =>
     `DROP INDEX ${pg.qualified({ ...place(table), name })}`,
   dropKeys: (table, keys) => keys.map((key) => pgDropKey(key, table)),
-  renameTable(from, to) {
-    const out: string[] = [];
-    let at = from;
-    if (from.schema !== to.schema) {
-      // Through a name of its own when the new schema may have the earlier one.
-      const passing = from.name === to.name ? from.name : to.name;
-      if (passing !== from.name) {
-        out.push(
-          `ALTER TABLE ${pg.qualified(at)} RENAME TO ${pg.quote(passing)}`,
-        );
-        at = { ...place(at), name: passing };
-      }
-      out.push(
-        `ALTER TABLE ${pg.qualified(at)} SET SCHEMA ${pg.quote(to.schema ?? 'public')}`,
-      );
-      return out;
-    }
-    return [`ALTER TABLE ${pg.qualified(at)} RENAME TO ${pg.quote(to.name)}`];
-  },
+  // One of the two at a time (`movesApart`).
+  renameTable: (from, to) => [
+    schemaOfPg(from.schema) === schemaOfPg(to.schema)
+      ? `ALTER TABLE ${pg.qualified(from)} RENAME TO ${pg.quote(to.name)}`
+      : `ALTER TABLE ${pg.qualified(from)} SET SCHEMA ${pg.quote(to.schema ?? 'public')}`,
+  ],
   renameColumn: (table, from, to) =>
     `ALTER TABLE ${pg.qualified(table)} RENAME COLUMN ${pg.quote(from)} TO ${pg.quote(to)}`,
   renameKey: (table, key, to) =>
@@ -154,6 +206,9 @@ const postgresqlAlter: AlterWords = {
     const table = pg.qualified(after);
     const parts: string[] = [];
     const counting: DdlColumn[] = [];
+    const identities: DdlColumn[] = [];
+    /** `serial` to `bigserial`: its sequence goes on, with the new range. */
+    const widened: ColumnChange[] = [];
     for (const change of changes) {
       const { before: x, after: y } = change;
       const column = `ALTER COLUMN ${pg.quote(y.name)}`;
@@ -161,7 +216,13 @@ const postgresqlAlter: AlterWords = {
       const from = pgBase(x.type);
       const to = pgBase(y.type);
       const retyped = typeKey(from) !== typeKey(to);
-      if (change.type && auto[0]) {
+      const was = identityOf(x.type);
+      const now = identityOf(y.type);
+      // The same sequence goes on: another mode or type does not start it anew.
+      const stays =
+        was !== undefined && now !== undefined && was.options === now.options;
+      const serials = auto[0] && auto[1] && !was && !now;
+      if (change.type && auto[0] && !stays && !serials) {
         const clause = IDENTITY.exec(x.type)?.[1];
         parts.push(
           clause === undefined
@@ -174,7 +235,11 @@ const postgresqlAlter: AlterWords = {
         x.default !== undefined && (retyped || y.default === undefined);
       if (aside) parts.push(`${column} DROP DEFAULT`);
       if (retyped) {
-        parts.push(`${column} TYPE ${to} USING ${pg.quote(y.name)}::${to}`);
+        parts.push(
+          cutsSilently(from, to)
+            ? `${column} TYPE ${to}`
+            : `${column} TYPE ${to} USING ${pg.quote(y.name)}::${to}`,
+        );
       }
       if (y.default !== undefined && (aside || change.default)) {
         parts.push(`${column} SET DEFAULT ${pg.defaultText(y.default)}`);
@@ -183,8 +248,15 @@ const postgresqlAlter: AlterWords = {
       if (change.notNull) {
         parts.push(`${column} ${required(after, y) ? 'SET' : 'DROP'} NOT NULL`);
       }
-      if (change.type && clause !== undefined) {
+      if (stays) {
+        if (was.mode !== now.mode) {
+          parts.push(`${column} SET GENERATED ${now.mode.toUpperCase()}`);
+        }
+      } else if (change.type && clause !== undefined) {
         parts.push(`${column} ADD ${clause}`);
+        identities.push(y);
+      } else if (change.type && serials) {
+        widened.push(change);
       } else if (change.type && auto[1]) {
         counting.push(y);
       }
@@ -203,6 +275,22 @@ const postgresqlAlter: AlterWords = {
       if (key.kind !== 'index') continue;
       out.push(
         `CREATE INDEX ${pg.quote(key.name)} ON ${table} (${pg.list(key.columns)})`,
+      );
+    }
+    for (const { after: y } of widened) {
+      // The database knows its name: the earlier DDL's own may have been taken.
+      out.push(
+        `DO $erdmaker$ BEGIN EXECUTE 'ALTER SEQUENCE ' || pg_get_serial_sequence(${pg.literal(table)}, ${pg.literal(y.name)}) || ' AS ${pgBase(y.type)}'; END $erdmaker$`,
+      );
+    }
+    for (const { name, type } of identities) {
+      const options = identityOf(type)?.options ?? '';
+      if (/\bincrement (?:by )?-/.test(options)) continue;
+      const start = /\bstart (?:with )?(\d+)/.exec(options)?.[1] ?? '1';
+      // Going on from the values there. An earlier `serial` may own another
+      // sequence, so the identity's own is asked for.
+      out.push(
+        `SELECT setval(d.objid::regclass, m.last) FROM (SELECT max(${pg.quote(name)}) AS last FROM ${table}) m, pg_depend d JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid WHERE d.refobjid = ${pg.literal(table)}::regclass AND d.classid = 'pg_class'::regclass AND a.attname = ${pg.literal(name)} AND d.deptype = 'i' AND m.last >= ${start}`,
       );
     }
     for (const { name } of counting) {
@@ -252,12 +340,28 @@ const mysqlAlter: AlterWords = {
   keyNamesInSchema: false,
   namesPrimaryKey: false,
   renamesForeignKey: false,
+  schemaOf: (schema) => schema ?? '',
+  movesApart: false,
+  keepsCounting: false,
+  impliedSize: new Map([
+    ['decimal', [10, 0]],
+    ['numeric', [10, 0]],
+    ['dec', [10, 0]],
+    ['fixed', [10, 0]],
+    ['datetime', [0, 0]],
+    ['timestamp', [0, 0]],
+    ['time', [0, 0]],
+    ['char', [1, 0]],
+    ['binary', [1, 0]],
+    ['bit', [1, 0]],
+  ]),
   nameKey: mysql.nameKey,
   typeKey,
   defaultKey: (column) =>
     column.default === undefined ? '' : my.defaultText(column),
   isAuto: (type) => AUTO.test(type),
   bareType: (type) => mysql.foreignKeyType(type).text,
+  bitsPadRight: false,
   action: (text) =>
     text === undefined || text === 'RESTRICT' ? 'NO ACTION' : text,
   qualified: my.qualified,
@@ -313,19 +417,19 @@ const mysqlAlter: AlterWords = {
     return statement(my.qualified(after), parts);
   },
   implicitIndexes(side) {
-    const tables = new Map(side.tables.map((one) => [one.label, one.table]));
+    const tables = new Map(side.tables.map((one) => [one.key, one.table]));
     const made = new Map<string, DdlForeignKey[]>();
     const out = new Map<DdlForeignKey, { owner: DdlForeignKey }>();
     const starts = (list: readonly string[], with_: readonly string[]) =>
       with_.every((name, at) => list[at] === name);
     for (const key of side.foreignKeys) {
-      const label = labelOf(key.table);
-      const table = tables.get(label);
+      const at = placeKey(key.table);
+      const table = tables.get(at);
       if (!table) continue;
       if (keysOf(table).some((one) => starts(one.columns, key.columns))) {
         continue;
       }
-      const own = made.get(label) ?? [];
+      const own = made.get(at) ?? [];
       const owner = own.find(
         (one) =>
           one.columns.length > key.columns.length &&
@@ -336,13 +440,13 @@ const mysqlAlter: AlterWords = {
       // MySQL drops an index of its own that the new one covers, the same too.
       for (const [other, link] of out) {
         if (
-          labelOf(other.table) === label &&
+          placeKey(other.table) === at &&
           starts(key.columns, other.columns)
         ) {
           link.owner = key;
         }
       }
-      made.set(label, [
+      made.set(at, [
         ...own.filter((one) => !starts(key.columns, one.columns)),
         key,
       ]);

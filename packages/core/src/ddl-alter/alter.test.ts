@@ -80,8 +80,8 @@ describe('ddlAlter', () => {
       'ALTER TABLE "orders" RENAME TO "purchase";',
       'ALTER TABLE "purchase" RENAME COLUMN "memo" TO "note";',
       // Names the model makes of the table's name follow it.
-      'ALTER TABLE "purchase" RENAME CONSTRAINT "orders_pk" TO "purchase_pk";',
       'ALTER INDEX "orders_ix1" RENAME TO "purchase_ix1";',
+      'ALTER TABLE "purchase" RENAME CONSTRAINT "orders_pk" TO "purchase_pk";',
       'ALTER TABLE "purchase" RENAME CONSTRAINT "orders_fk1" TO "purchase_fk1";',
     ]);
     expect(body(ddlAlter(before, after, 'mysql').text)).toEqual(
@@ -254,6 +254,17 @@ describe('ddlAlter', () => {
     ['bigint', 'integer', ['length-reduced']],
     ['text', 'varchar(10)', ['length-reduced']],
     ['varchar(10)', 'date', ['type-changed']],
+    ['numeric(10,2)', 'integer', ['values-cut']],
+    ['numeric(10,0)', 'bigint', ['type-changed']],
+    ['double precision', 'numeric(10,2)', ['values-cut']],
+    ['timestamp', 'date', ['values-cut']],
+    ['timestamp', 'timestamptz', ['time-zone']],
+    ['timestamp with time zone', 'timestamp', ['time-zone']],
+    ['timestamp(3)', 'timestamp(6)', []],
+    ['double precision', 'real', ['values-cut']],
+    ['bigint', 'real', ['values-cut']],
+    ['bit(8)', 'bit(16)', ['zeros-added']],
+    ['bit(8)', 'bit(4)', ['length-reduced']],
     ['integer', 'serial', ['auto-increment', 'set-not-null']],
   ])('%s to %s', (from, to, codes) => {
     const of = (type: string) =>
@@ -262,6 +273,47 @@ describe('ddlAlter', () => {
       ddlAlter(of(from), of(to), 'postgresql').warnings.map(({ code }) => code),
     ).toEqual(codes);
   });
+
+  test.each([
+    ['int unsigned', 'bigint unsigned', []],
+    ['bigint unsigned', 'int unsigned', ['length-reduced']],
+    ['int', 'int unsigned', ['type-changed']],
+    ['datetime', 'timestamp', ['time-zone']],
+    ['bit(1)', 'bit(8)', []],
+    ['double', 'float', ['values-cut']],
+  ])('MySQL: %s to %s', (from, to, codes) => {
+    const of = (type: string) =>
+      importDdl(`CREATE TABLE t (a ${type} NULL);`, 'mysql', {
+        subjectAreas: false,
+      }).model!;
+    expect(
+      ddlAlter(of(from), of(to), 'mysql').warnings.map(({ code }) => code),
+    ).toEqual(codes);
+  });
+
+  test('a datetime that no timestamp of MySQL holds is told', () => {
+    const of = (type: string) =>
+      importDdl(`CREATE TABLE t (a ${type} NULL);`, 'mysql', {
+        subjectAreas: false,
+      }).model!;
+    const told = (from: string, to: string) =>
+      ddlAlter(of(from), of(to), 'mysql').warnings[0]!.message;
+    expect(told('datetime', 'timestamp')).toContain('1970 to 2038');
+    expect(told('timestamp', 'datetime')).not.toContain('1970');
+  });
+
+  test.each(['int unsigned', 'bigint unsigned zerofill', 'int'])(
+    'MySQL rounds a decimal into %s',
+    (to) => {
+      const of = (type: string) =>
+        importDdl(`CREATE TABLE t (a ${type});`, 'mysql', {
+          subjectAreas: false,
+        }).model!;
+      expect(
+        ddlAlter(of('decimal(10,2)'), of(to), 'mysql').warnings,
+      ).toMatchObject([{ code: 'values-cut' }]);
+    },
+  );
 
   test('a foreign key goes and comes back around a type it stands on', () => {
     const before = imported(BASE);
@@ -324,5 +376,79 @@ describe('ddlAlter', () => {
         line === '' || line.startsWith('--') || /^(BEGIN|COMMIT);$/.test(line),
       ).toBe(true);
     }
+  });
+
+  test('PostgreSQL: a name with a CR stays inside the comment', () => {
+    const before = imported(
+      'CREATE TABLE t (a integer, "old\rextra" integer);',
+    );
+    const id = before.entities[0]!.data.attributes[1]!.id;
+    const after = changed(before, {
+      type: 'attribute.delete',
+      entity: 't',
+      id,
+    });
+    const { text } = ddlAlter(before, after, 'postgresql');
+    expect(text).toContain('DROP COLUMN "old\r-- extra"');
+    expect(
+      text.split(/\r|\n/).filter((line) => line.startsWith('extra')),
+    ).toEqual([]);
+  });
+
+  test.each([
+    ['mysql', 'datetime(6)', 'datetime', ['length-reduced']],
+    ['mysql', 'datetime', 'datetime(6)', []],
+    ['mysql', 'decimal(12,2)', 'decimal', ['length-reduced']],
+    ['mysql', 'decimal', 'decimal(12,2)', []],
+    ['postgresql', 'numeric(12,2)', 'numeric', []],
+    ['postgresql', 'timestamp', 'timestamp(3)', ['length-reduced']],
+  ] as const)('%s: %s to %s warns %j', (dialect, from, to, codes) => {
+    const before = imported(`CREATE TABLE t (a ${from});`, dialect);
+    const after = changed(before, {
+      type: 'attribute.update',
+      entity: 't',
+      id: 'a',
+      set: { physical: { types: { [dialect]: to } } },
+    });
+    const { warnings } = ddlAlter(before, after, dialect);
+    expect(warnings.map(({ code }) => code)).toEqual(codes);
+  });
+
+  test('MySQL: a removed counting column stops counting, and new rows need a value', () => {
+    const before = imported(
+      'CREATE TABLE t (id int NOT NULL AUTO_INCREMENT, code int NOT NULL, PRIMARY KEY (id));',
+      'mysql',
+    );
+    const after = changed(before, {
+      type: 'attribute.delete',
+      entity: 't',
+      id: 'id',
+    });
+    const { warnings } = ddlAlter(before, after, 'mysql');
+    expect(warnings).toContainEqual(
+      expect.objectContaining({ code: 'kept-not-null', name: 'id' }),
+    );
+  });
+
+  test('an empty schema is no schema', () => {
+    const before = structuredClone(imported(BASE)) as unknown as {
+      entities: {
+        data: { id: string; physical?: { schema?: string; name?: string } };
+      }[];
+    };
+    const one = before.entities.find(({ data }) => data.id === 'orders')!;
+    one.data.physical = { name: 'orders', schema: '' };
+    const after = changed(imported(BASE), {
+      type: 'entity.update',
+      id: 'orders',
+      set: { physical: { name: 'purchase' } },
+    });
+    const { text } = ddlAlter(
+      before as unknown as ReadonlyModel,
+      after,
+      'postgresql',
+    );
+    expect(text).not.toContain('CREATE TABLE');
+    expect(text).toContain('RENAME TO "purchase"');
   });
 });

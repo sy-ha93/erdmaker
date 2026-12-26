@@ -130,7 +130,7 @@ const RULES: readonly Rule[] = [
   rule(
     `attribute ${Q} of entity ${Q} comes from subtype member ${Q}, which takes no rolename`,
     (id, entity, member) =>
-      `서브타입 "${member}"에서 온 속성은 이름을 바꿀 수 없습니다: "${entity}.${id}"`,
+      `서브타입 멤버 "${member}"에서 온 속성은 이름을 바꿀 수 없습니다: "${entity}.${id}"`,
   ),
   rule(
     `attribute ${Q} of entity ${Q} is always NOT NULL: ${Q} is identifying`,
@@ -389,7 +389,10 @@ const ISSUES: readonly Rule[] = [
     'YAML tag (.*) is not allowed',
     (tag) => `YAML 태그는 쓸 수 없습니다: ${tag}`,
   ),
-  rule('Map keys must be scalars', () => 'YAML의 키는 글이나 수여야 합니다'),
+  rule(
+    'Map keys must be scalars',
+    () => 'YAML의 키에 목록이나 매핑을 쓸 수 없습니다',
+  ),
   rule('Map keys collide as "(.*)"', (key) => `YAML의 키가 겹칩니다: "${key}"`),
   rule(`unknown resolvedBy entity ${Q}`, (id) => `없는 엔터티입니다: "${id}"`),
   rule(`unknown area group ${Q}`, (id) => `없는 묶음입니다: "${id}"`),

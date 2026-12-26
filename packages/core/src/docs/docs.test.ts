@@ -42,8 +42,7 @@ function cellsOf(bytes: Uint8Array, path = 'xl/worksheets/sheet1.xml') {
     if (formula) cells[ref!] = `=${unescape(formula[1]!)}`;
     else if (texts.length > 0) {
       cells[ref!] = unescape(texts.map(([, text]) => text).join(''));
-    }
-    else if (number) cells[ref!] = Number(number[1]);
+    } else if (number) cells[ref!] = Number(number[1]);
   }
   return cells;
 }
@@ -138,7 +137,7 @@ describe('엑셀 산출물 (F15)', () => {
     ).toEqual([
       'ORDERS',
       '주문',
-      undefined,
+      'N',
       'CUST_NO, ORD_DTM',
       '고객번호, 주문일시',
     ]);
@@ -246,7 +245,9 @@ describe('서식 템플릿 (F15)', () => {
     expect(xml).toContain(
       '<mergeCells count="7"><mergeCell ref="A1:C1"/><mergeCell ref="A4:B4"/><mergeCell ref="A6:B6"/>',
     );
-    expect(xml).toContain('<mergeCell ref="A12:B12"/><mergeCell ref="A14:B14"/>');
+    expect(xml).toContain(
+      '<mergeCell ref="A12:B12"/><mergeCell ref="A14:B14"/>',
+    );
     expect(parts['xl/tables/table1.xml']).toContain('<table ref="A2:C11">');
     expect(cellsOf(filled!).A1).toBe("=COUNTA('목록'!B3:B11)");
     expect(parts['xl/workbook.xml']).toContain('목록!$A$1:$C$14');
@@ -291,10 +292,7 @@ describe('서식 템플릿 (F15)', () => {
   test('a list with nothing in it keeps one empty row', async () => {
     const model = structuredClone(await example()) as Model;
     model.dictionaries = [];
-    const cells = cellsOf(
-      exportDocs(model).bytes!,
-      'xl/worksheets/sheet5.xml',
-    );
+    const cells = cellsOf(exportDocs(model).bytes!, 'xl/worksheets/sheet5.xml');
     expect(cells.B4).toBe('용어명');
     expect(cells.B5).toBeUndefined();
   });

@@ -21,13 +21,31 @@ Answer in the person's language, briefly. The chat shows plain text: no Markdown
 /** The most files named to the model. */
 const UNREAD_SHOWN = 20;
 
-/** The model's files with an error of their own: the tools' copy may lack what is in them. */
+/** The files the model left out for an error of their own: the tools' copy lacks what is in them. */
 function unreadFiles({ loaded }: AppState): string[] {
   const own = new Set(['syntax', 'yaml-feature', 'schema']);
+  const model = loaded?.model;
+  // One with an error the reader passes over (a path it does not follow) is there.
+  const held = new Set(
+    model === undefined
+      ? []
+      : [
+          model.manifest,
+          ...model.entities,
+          ...model.relationships,
+          ...model.subtypes,
+          ...model.subjectAreas,
+          ...model.dictionaries,
+          ...model.layouts,
+        ].map((item) => item?.file),
+  );
   return [
     ...new Set(
       loaded?.issues
-        .filter(({ rule, severity }) => severity === 'error' && own.has(rule))
+        .filter(
+          ({ rule, severity, file }) =>
+            severity === 'error' && own.has(rule) && !held.has(file),
+        )
         .map(({ file }) => file),
     ),
   ];
