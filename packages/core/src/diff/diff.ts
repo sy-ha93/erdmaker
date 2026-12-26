@@ -58,13 +58,13 @@ export interface ModelDiff {
   };
 }
 
-type Plain = Readonly<Record<string, unknown>>;
+export type Plain = Readonly<Record<string, unknown>>;
 
-const isPlain = (value: unknown): value is Plain =>
+export const isPlain = (value: unknown): value is Plain =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Equal as JSON values: the order of an object's keys does not matter, a list's does. */
-function same(a: unknown, b: unknown): boolean {
+export function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (Array.isArray(a)) {
     return (
@@ -82,7 +82,7 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 /** The objects read field by field; every other value is one field. */
-const OPENED = new Set([
+export const OPENED = new Set([
   'physical',
   'physical.types',
   'physicalTypes',
