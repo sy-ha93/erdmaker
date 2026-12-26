@@ -812,6 +812,140 @@ describe('mergeModels', () => {
     }
   });
 
+  test('a relationship made non-identifying, the parent key widened: no column of it in the child key', () => {
+    const wide = by(
+      {
+        type: 'attribute.create',
+        entity: 'order',
+        id: 'zone',
+        name: 'zone',
+        domain: 'number',
+      },
+      widen('order', ['ord_no', 'zone']),
+    );
+    const kind = by({
+      type: 'relationship.update',
+      id: 'order_contains_item',
+      set: { kind: 'non-identifying' },
+    });
+    for (const [ours, theirs] of [
+      [wide, kind],
+      [kind, wide],
+    ] as const) {
+      const merged = mergeModels(base, ours, theirs);
+      expect(merged.conflicts).toEqual([]);
+      expect(errors(merged)).toEqual([]);
+      const item = entity(merged.model, 'order_item');
+      expect(item?.keys?.find(({ id }) => id === 'pk')?.attributes).toEqual([
+        'line_no',
+      ]);
+      expect(attribute(merged.model, 'order_item', 'zone')).toBeDefined();
+    }
+  });
+
+  test('what only a parent changed is no question when the other removes it', () => {
+    const renamed = by({
+      type: 'attribute.update',
+      entity: 'product',
+      id: 'prod_no',
+      set: { name: '상품 코드' },
+    });
+    const wide = by(
+      {
+        type: 'attribute.create',
+        entity: 'product',
+        id: 'zone',
+        name: 'zone',
+        domain: 'number',
+      },
+      widen('product', ['prod_no', 'zone']),
+    );
+    for (const [changed, gone] of [
+      [
+        renamed,
+        by({ type: 'relationship.delete', id: 'product_ordered_as_item' }),
+      ],
+      [wide, by({ type: 'entity.delete', id: 'order_item' })],
+    ] as const) {
+      for (const [ours, theirs] of [
+        [changed, gone],
+        [gone, changed],
+      ] as const) {
+        const merged = mergeModels(base, ours, theirs);
+        expect(merged.conflicts).toEqual([]);
+        expect(errors(merged)).toEqual([]);
+        expect(attribute(merged.model, 'order_item', 'prod_no')).toBe(
+          undefined,
+        );
+      }
+    }
+    // Done something to by hand: asked still.
+    const own = by({
+      type: 'attribute.update',
+      entity: 'order_item',
+      id: 'prod_no',
+      set: { definition: '적은 것' },
+    });
+    expect(
+      brief(
+        mergeModels(
+          base,
+          own,
+          by({ type: 'relationship.delete', id: 'product_ordered_as_item' }),
+        ).conflicts,
+      ),
+    ).toEqual(['entity:order_item/attribute:prod_no']);
+  });
+
+  test('a file that stays keeps what it says, and an edit beside a listed copy is asked for', () => {
+    const one = (id: string, abbreviation?: string) => ({
+      id,
+      name: id,
+      ...(abbreviation && { abbreviation }),
+    });
+    const of = (list: string[], files: Record<string, unknown>) =>
+      ({
+        ...base,
+        manifest: {
+          ...base.manifest!,
+          data: { ...base.manifest!.data, dictionaries: list },
+        },
+        entities: [],
+        relationships: [],
+        subtypes: [],
+        subjectAreas: [],
+        layouts: [],
+        dictionaries: Object.entries(files).map(([file, data]) => ({
+          file,
+          data,
+        })),
+      }) as unknown as ReadonlyModel;
+    const ext = { owner: 'team' };
+    const start = of(['dictionary', 'old'], {
+      'dictionary/a.yaml': { words: [one('a')] },
+      'old/o.yaml': { words: [one('b'), one('c')], ext },
+    });
+    const moved = of(['dictionary'], {
+      'dictionary/a.yaml': { words: [one('a'), one('b')] },
+      'old/o.yaml': { words: [one('c')], ext },
+    });
+    const { model } = mergeModels(start, moved, start);
+    expect(model.dictionaries).toEqual(moved.dictionaries);
+
+    const copied = of(['dictionary'], {
+      'dictionary/a.yaml': { words: [one('a'), one('b')] },
+      'old/o.yaml': { words: [one('b'), one('c')], ext },
+    });
+    const edited = of(['dictionary', 'old'], {
+      'dictionary/a.yaml': { words: [one('a')] },
+      'old/o.yaml': { words: [one('b', 'NEW'), one('c')], ext },
+    });
+    expect(brief(mergeModels(start, copied, edited).conflicts)).toEqual([
+      'model/dictionaries:old',
+    ]);
+    expect(mergeModels(start, copied, start).conflicts).toEqual([]);
+  });
+
   test('a dictionary folder one renamed: what the other did there goes along', () => {
     const { data } = base.dictionaries[0]!;
     const { words = [], ...rest } = data;

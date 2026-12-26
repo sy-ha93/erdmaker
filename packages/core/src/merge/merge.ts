@@ -403,6 +403,8 @@ class Merger {
     }
     return this.settle(place.key, three, () => {
       if (gone) {
+        // Changed by its parent alone: the removal is all anyone did to it.
+        if (onlyFollowed(place, three.base, ours ?? theirs)) return undefined;
         return this.contested(three)
           ? this.conflict(place, place.key, three)
           : same(theirs, three.base)
@@ -485,6 +487,69 @@ function fromParent(three: Three): ((field: string) => boolean) | undefined {
   return (field) =>
     (named ? TYPES : FROM_PARENT).has(field) ||
     field.startsWith('physical.types.');
+}
+
+const isMigrated = (one: unknown): one is Plain =>
+  isPlain(one) &&
+  Array.isArray(one.migratedFrom) &&
+  one.migratedFrom.length > 0;
+
+/** A migrated attribute without what it has from its parent. */
+function ownOf(one: unknown): unknown {
+  if (!isMigrated(one)) return one;
+  const theirs = one.rolenamed === true ? TYPES : FROM_PARENT;
+  const left = (from: Plain, prefix: string): Plain =>
+    Object.fromEntries(
+      Object.entries(from).filter(
+        ([name]) => !theirs.has(`${prefix}${name}`) && name !== 'nameSource',
+      ),
+    );
+  const { physical, ...rest } = left(one, '');
+  const own = isPlain(physical) ? left(physical, 'physical.') : {};
+  return { ...rest, ...(Object.keys(own).length > 0 && { physical: own }) };
+}
+
+/** Whether an entity or an attribute differs from `base` only as its parents made it. */
+function onlyFollowed(place: Place, base: unknown, now: unknown): boolean {
+  if (!isPlain(base) || !isPlain(now)) return false;
+  const { kind, part } = place.about;
+  if (kind !== 'entity' || place.within !== undefined) return false;
+  if (part) return part.kind === 'attribute' && same(ownOf(base), ownOf(now));
+  const listOf = (one: Plain, name: string) =>
+    Array.isArray(one[name]) ? (one[name] as readonly unknown[]) : [];
+  const ids = (one: Plain) => new Set(listOf(one, 'attributes').map(idOf));
+  const [before, after] = [ids(base), ids(now)];
+  const only = (one: Plain): Plain => {
+    // Came or went with a parent's key, and nothing was done to it.
+    const dropped = new Set(
+      listOf(one, 'attributes')
+        .filter(
+          (item) =>
+            isMigrated(item) &&
+            item.rolenamed !== true &&
+            Object.keys(item).every((name) => MADE.has(name)) &&
+            !(before.has(idOf(item)) && after.has(idOf(item))),
+        )
+        .map(idOf),
+    );
+    return {
+      ...one,
+      attributes: listOf(one, 'attributes')
+        .filter((item) => !dropped.has(idOf(item)))
+        .map(ownOf),
+      keys: listOf(one, 'keys').map((key) =>
+        isPlain(key) && key.kind === 'primary'
+          ? {
+              ...key,
+              attributes: listOf(key, 'attributes').filter(
+                (id) => !dropped.has(String(id)),
+              ),
+            }
+          : key,
+      ),
+    };
+  };
+  return same(only(base), only(now));
 }
 
 type ListName =
@@ -691,12 +756,19 @@ function rehomed(
       });
     }
   }
-  // What else a file says goes with it.
+  // What else a file says goes with it, when the file itself went in a version.
   for (const name of names) {
     for (const [path, item] of [...files[name]]) {
       if (isWithin(folders, path) || !isPlain(item.data)) continue;
       const { ext, ...others } = item.data;
-      const to = ext === undefined ? undefined : along(path);
+      const went =
+        !(ours.dictionaries as readonly Item[]).some(
+          (one) => dictionaryFile(ours, one.file, ours.dir) === path,
+        ) ||
+        !(theirs.dictionaries as readonly Item[]).some(
+          (one) => dictionaryFile(theirs, one.file, ours.dir) === path,
+        );
+      const to = ext === undefined || !went ? undefined : along(path);
       if (to === undefined) continue;
       const there = files[name].get(to);
       if (isPlain(there?.data) && there.data.ext !== undefined) continue;
@@ -1107,6 +1179,7 @@ function mergeOnce(
     },
   );
   pruned(model, [from, ours, theirs]);
+  offKeys(model, [ours, theirs], take);
 
   const conflicts = [...merger.conflicts];
   for (const one of missing(model, from, { ours, theirs }, inBoth)) {
@@ -1272,6 +1345,85 @@ function withKept(model: Model, conflicts: readonly MergeConflict[]): Model {
 }
 
 /**
+ * A column is in the child's primary key because its relationship identifies.
+ * Where the merged one does not, a column goes from that key that only the
+ * version still identifying by it has there.
+ */
+function offKeys(
+  model: Model,
+  versions: readonly ReadonlyModel[],
+  take: ReadonlyMap<string, MergeSide>,
+): void {
+  const kinds = (one: ReadonlyModel) =>
+    new Map<string, string>([
+      ...one.relationships.map(({ data }) => [data.id, data.kind] as const),
+      ...one.subtypes.flatMap(({ data }) =>
+        data.members.map(({ id }) => [id, 'identifying'] as const),
+      ),
+    ]);
+  const now = kinds(model);
+  const sides = versions.map((one) => ({
+    kinds: kinds(one),
+    entities: new Map(one.entities.map(({ data }) => [data.id, data])),
+  }));
+  if (
+    ![...now].some(
+      ([id, kind]) =>
+        kind !== 'identifying' &&
+        sides.some((one) => one.kinds.get(id) === 'identifying'),
+    )
+  ) {
+    return;
+  }
+  for (const item of model.entities) {
+    const { id: entity, attributes, keys = [] } = item.data;
+    const made = new Map(
+      attributes.map((one) => [one.id, one.migratedFrom ?? []]),
+    );
+    const stays = (key: string, id: string) => {
+      const from = made.get(id) ?? [];
+      if (
+        from.length === 0 ||
+        from.some((one) => now.get(one.relationship) === 'identifying') ||
+        take.has(`entity:${entity}/key:${key}`) ||
+        take.has(`entity:${entity}/key:${key}/attribute:${id}`)
+      ) {
+        return true;
+      }
+      const having = sides.filter((one) =>
+        one.entities
+          .get(entity)
+          ?.keys?.find((held) => held.id === key)
+          ?.attributes.includes(id),
+      );
+      return !(
+        having.length > 0 &&
+        having.every((one) =>
+          from.some(
+            ({ relationship }) => one.kinds.get(relationship) === 'identifying',
+          ),
+        )
+      );
+    };
+    const left = keys.flatMap((key) => {
+      if (key.kind !== 'primary') return [key];
+      const held = key.attributes.filter((id) => stays(key.id, id));
+      if (held.length === key.attributes.length) return [key];
+      return held.length === 0 ? [] : [{ ...key, attributes: held }];
+    });
+    if (
+      left.every((key, n) => key === keys[n]) &&
+      left.length === keys.length
+    ) {
+      continue;
+    }
+    const data = { ...item.data, keys: left };
+    if (left.length === 0) delete (data as { keys?: unknown }).keys;
+    item.data = data;
+  }
+}
+
+/**
  * What one version removed, unchanged in the other, that the merged model
  * still names: a new relationship to a removed entity, a key with a removed
  * attribute, a use of a removed domain.
@@ -1299,28 +1451,29 @@ function missing(
     ),
   );
   const found = new Map<string, MergeConflict>();
+  /** Asks for the entry of the list that has the file. */
+  const needFile = (unlisted: string): void => {
+    // It is there, in a file the model does not list any more.
+    // The whole manifest: one that is not valid lists the default folder.
+    const entry = [versions.ours, versions.theirs]
+      .flatMap(({ manifest }) =>
+        (manifest?.data.dictionaries ?? []).map((one) => ({
+          one,
+          data: { ...manifest!.data, dictionaries: [one] },
+        })),
+      )
+      .find(({ data }) =>
+        isWithin(dictionaryFolders(dir, { data }), unlisted),
+      )?.one;
+    if (entry !== undefined) return need(`model/dictionaries:${entry}`);
+  };
   const need = (key: string | undefined): void => {
     if (key === undefined || now.has(key)) return;
     // The whole is asked for first; its parts come with it.
     const whole = /^entity:[^/]+(?=\/)/.exec(key)?.[0];
     if (whole !== undefined && !now.has(whole)) return need(whole);
     const unlisted = kept.get(key);
-    if (unlisted !== undefined) {
-      // It is there, in a file the model does not list any more.
-      // The whole manifest: one that is not valid lists the default folder.
-      const entry = [versions.ours, versions.theirs]
-        .flatMap(({ manifest }) =>
-          (manifest?.data.dictionaries ?? []).map((one) => ({
-            one,
-            data: { ...manifest!.data, dictionaries: [one] },
-          })),
-        )
-        .find(({ data }) =>
-          isWithin(dictionaryFolders(dir, { data }), unlisted),
-        )?.one;
-      if (entry !== undefined) return need(`model/dictionaries:${entry}`);
-      return;
-    }
+    if (unlisted !== undefined) return needFile(unlisted);
     const before = was.get(key);
     const ours = sides.ours.get(key);
     const theirs = sides.theirs.get(key);
@@ -1384,8 +1537,28 @@ function missing(
   }
   // What one side added or changed in a file the model does not list any more.
   const before = named(base, dir, true);
+  const folders = dictionaryFolders(dir, model.manifest);
   for (const version of [versions.ours, versions.theirs]) {
     const has = named(version, dir, true);
+    // Changed in a file no longer listed, while a copy that is listed was not.
+    for (const { file, data } of model.dictionaries) {
+      if (isWithin(folders, file)) continue;
+      for (const [list, kind] of ENTRIES) {
+        for (const one of data[list] ?? []) {
+          const key = `${kind}:${one.id}`;
+          const mine = has.get(key);
+          if (
+            now.has(key) &&
+            mine?.about.file === file &&
+            same(mine.data, one) &&
+            !same(one, before.get(key)?.data) &&
+            !same(one, now.get(key)!.data)
+          ) {
+            needFile(file);
+          }
+        }
+      }
+    }
     for (const key of kept.keys()) {
       const one = has.get(key);
       if (inBoth.has(key) || (one && !same(one.data, before.get(key)?.data))) {

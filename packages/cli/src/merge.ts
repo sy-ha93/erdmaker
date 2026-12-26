@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import {
   FileNotFoundError,
   type FileSystemAdapter,
@@ -344,14 +345,9 @@ export async function mergeMain(
     const fs = open(dir);
     /** What the folder says now; a file with conflict marks says nothing. */
     const now = new Map<string, unknown>();
-    /** The dictionary files of the models merged here, as the folder has them. */
-    const placed = new Set<string>();
     for (const dir of (await findModels(fs, '')).models) {
       const { model } = await loadModel(fs, dir);
       for (const item of itemsOf(model)) now.set(item.file, item.data);
-      if (both.some((one) => idOf(one) === idOf(model))) {
-        for (const item of model.dictionaries) placed.add(item.file);
-      }
     }
     // With several models a key says whose it is; a dictionary's says its file always.
     const several =
@@ -476,8 +472,16 @@ export async function mergeMain(
     }
     // A dictionary Git put where a folder was renamed, as it guessed: in no version,
     // and still as Git wrote it. All that is in it is in the merged model.
-    for (const path of placed) {
-      if (!git.known || kept.has(path) || remove.has(path)) continue;
+    const folders = results.flatMap(({ model }) =>
+      (model.manifest?.data.dictionaries ?? ['dictionary']).map((entry) =>
+        posix.join(model.dir, entry).replace(/\/$/, ''),
+      ),
+    );
+    for (const path of git.files) {
+      if (!folders.some((one) => one === '.' || path.startsWith(`${one}/`))) {
+        continue;
+      }
+      if (kept.has(path) || remove.has(path)) continue;
       const texts = await Promise.all(
         [...Object.values(versions).map((one) => one.fs), fs].map(
           async (of) => {

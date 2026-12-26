@@ -228,6 +228,8 @@ export interface StoppedMerge {
    * there now and differs, someone changed.
    */
   left(path: string): string | undefined;
+  /** The model files Git left, as `left` takes them; those of the folder only. */
+  files: readonly string[];
   /** Whether Git told what it left; an old Git does not, and `left` is no answer. */
   known: boolean;
 }
@@ -378,6 +380,10 @@ export async function stoppedMerge(
     ...found,
     ours,
     known: auto !== undefined,
+    files: [...texts.keys()].flatMap((path) => {
+      const own = posix.relative(under, path);
+      return own.startsWith('../') ? [] : [own];
+    }),
     left: (path) => texts.get(posix.normalize(posix.join(under, path))),
   };
 }
