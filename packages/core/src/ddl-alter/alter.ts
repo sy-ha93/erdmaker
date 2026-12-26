@@ -442,7 +442,9 @@ class Draft {
             label,
             kind === 'length-reduced'
               ? `${at}: ${x.type} becomes ${y.type}; a longer value fails or is cut`
-              : `${at}: ${x.type} becomes ${y.type}; a value that does not convert fails`,
+              : kind === 'values-cut'
+                ? `${at}: ${x.type} becomes ${y.type}; values are rounded or lose a part, with no error`
+                : `${at}: ${x.type} becomes ${y.type}; a value that does not convert fails`,
             more,
           );
         }
@@ -860,15 +862,34 @@ const INTEGERS = [
   ['bigint', 'int8'],
 ];
 
+const FLOATS = /^(?:float|float4|float8|double|double precision|real)\b/;
+const DECIMALS = /^(?:decimal|numeric|dec)\b/;
+const MOMENTS = /^(?:timestamp|timestamptz|datetime)\b/;
+
+/** Whether a DBMS rounds the values, or drops their time or date, and goes on. */
+function losesPart(from: string, to: string): boolean {
+  const [x, y] = [from.trim().toLowerCase(), to.trim().toLowerCase()];
+  const name = SIZED.exec(y)?.[1];
+  const whole = INTEGERS.some((names) => name && names.includes(name));
+  if (FLOATS.test(x)) return whole || DECIMALS.test(y);
+  if (DECIMALS.test(x)) {
+    // One written with no scale has none, but for PostgreSQL's bare `numeric`.
+    const none = /\(\s*\d+\s*(?:,\s*0+\s*)?\)/.test(x);
+    return FLOATS.test(y) || (whole && !none);
+  }
+  return MOMENTS.test(x) && /^(?:date|time|timetz)\b/.test(y);
+}
+
 /** How safe a change of type is for the values there. */
 function typeChange(
   from: string,
   to: string,
   implied: ReadonlyMap<string, readonly [number, number]>,
-): 'wider' | 'length-reduced' | 'type-changed' {
+): 'wider' | 'length-reduced' | 'values-cut' | 'type-changed' {
   if (from.trim().toLowerCase() === to.trim().toLowerCase()) return 'wider';
   const x = SIZED.exec(from.trim().toLowerCase());
   const y = SIZED.exec(to.trim().toLowerCase());
+  if (losesPart(from, to)) return 'values-cut';
   if (!x || !y) return 'type-changed';
   const rank = (name: string) =>
     INTEGERS.findIndex((names) => names.includes(name));

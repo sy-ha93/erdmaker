@@ -13,6 +13,8 @@ export type AlterWarningCode =
   | 'set-not-null'
   /** Fails, or cuts, when a value is longer. */
   | 'length-reduced'
+  /** Values are rounded or lose a part, and nothing fails. */
+  | 'values-cut'
   /** Values are converted, or it fails. */
   | 'type-changed'
   /** Fails when rows have the same values. */

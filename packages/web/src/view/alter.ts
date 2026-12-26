@@ -17,6 +17,8 @@ export function alterWarningText(warning: AlterWarning): string {
       return `${at}: NOT NULL이 됩니다. 값이 없는 행이 있으면 실패합니다`;
     case 'length-reduced':
       return `${at}: ${from}에서 ${to}(으)로 줄어듭니다. 넘치는 값이 있으면 실패하거나 잘립니다`;
+    case 'values-cut':
+      return `${at}: ${from}에서 ${to}(으)로 바뀝니다. 오류 없이 값이 반올림되거나 일부가 사라집니다`;
     case 'type-changed':
       return `${at}: ${from}에서 ${to}(으)로 바뀝니다. 바꿀 수 없는 값이 있으면 실패합니다`;
     case 'add-unique':

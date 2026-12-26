@@ -65,6 +65,7 @@ export function mergeFieldText(
 
 /** Why an item is left for a person to choose, where a glance at it does not say. */
 export function mergeCaution({
+  detaches,
   loses,
   missingSchema,
   usedBy,
@@ -80,6 +81,9 @@ export function mergeCaution({
       : [
           `논리 관계가 이 키를 가리켜, 그 관계를 먼저 고쳐야 합칠 수 있습니다: ${usedBy.join(', ')}`,
         ]),
+    ...(detaches === undefined
+      ? []
+      : [`합치면 이 컬럼에서 도메인 "${detaches}"을(를) 뗍니다`]),
     ...(missingSchema === undefined
       ? []
       : [

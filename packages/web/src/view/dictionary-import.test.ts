@@ -456,6 +456,13 @@ describe('리뷰에서 나온 것 (2026-12-26)', () => {
     expect(back!.validValues).toEqual(validValues);
   });
 
+  test('a scale of 0 under no length leaves the length of a text', () => {
+    const had = withDomain({ base: 'string', length: 10 }, {});
+    const { name } = domainsOf(had)[0]!;
+    const read = plan(had, `도메인명,길이,소수점길이\n${name},,0`, true);
+    expect(read.command).toBeNull();
+  });
+
   test('meanings that start with an apostrophe stay values of their own', () => {
     const cell = "01: '23년 이전\n02: '24년 이후\n03: 기타";
     const read = plan(empty, `도메인명,타입,유효값\n가,string,"${cell}"`);

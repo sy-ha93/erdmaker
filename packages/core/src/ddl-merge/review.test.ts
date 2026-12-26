@@ -331,4 +331,65 @@ describe('planDdlMerge, reviewed', () => {
       imported(`CREATE TABLE t (a text DEFAULT ${name}());`);
     expect(short(call('MY$FUNCTION'), call('my$function'))).toEqual([]);
   });
+
+  test('a table that changes its name takes no schema nobody was told of', () => {
+    const now = imported('CREATE TABLE orders (x integer);');
+    const next = imported('CREATE TABLE public.purchase (x integer);');
+    const options = {
+      renames: [{ entity: 'orders', to: 'public.purchase' }],
+    };
+    const { items } = planDdlMerge(now, next, 'postgresql', options);
+    const command = ddlMergeCommand(now, next, 'postgresql', {
+      ...options,
+      chosen: items.map(({ id }) => id),
+    });
+    const after = edited(now, ...command!.commands);
+    expect(entity(after, 'orders').physical).toEqual({ name: 'purchase' });
+  });
+
+  test('a column that leaves the primary key stays NOT NULL', () => {
+    const now = edited(
+      imported(
+        'CREATE TABLE t (a integer, b integer, CONSTRAINT t_pk PRIMARY KEY (a, b));',
+      ),
+      ...['a', 'b'].map((id) => ({
+        type: 'attribute.update',
+        entity: 't',
+        id,
+        unset: ['nullable'],
+      })),
+    );
+    const next = imported(
+      'CREATE TABLE t (id integer NOT NULL, a integer NOT NULL, b integer NOT NULL, CONSTRAINT t_pk PRIMARY KEY (id), CONSTRAINT t_uk UNIQUE (a, b));',
+    );
+    expect(short(merged(now, next), next)).toEqual([]);
+  });
+
+  test('a domain whose default goes leaves its types for every DBMS', () => {
+    const now = edited(
+      imported('CREATE TABLE t (a bigint NOT NULL);'),
+      {
+        type: 'domain.create',
+        id: 'd',
+        name: '번호',
+        dataType: { base: 'integer' },
+        physicalTypes: { mysql: 'bigint', postgresql: 'bigint' },
+        default: 0,
+      },
+      {
+        type: 'attribute.update',
+        entity: 't',
+        id: 'a',
+        set: { domain: 'd' },
+        unset: ['type', 'physical.types'],
+      },
+    );
+    const next = imported('CREATE TABLE t (a bigint NOT NULL);');
+    expect(plan(now, next).items).toMatchObject([{ detaches: '번호' }]);
+    const after = merged(now, next);
+    expect(short(after, next)).toEqual([]);
+    expect(exportDdl(after, ddlDialects.mysql).text).toContain(
+      '`a` bigint NOT NULL',
+    );
+  });
 });

@@ -92,6 +92,19 @@ const statement = (table: string, parts: readonly string[]): string[] =>
 const pg = postgresqlWords;
 
 /** `GENERATED … AS IDENTITY` of a type text. */
+/**
+ * Whether a cast written out would cut a longer value without an error. The
+ * change without one does the same conversion and fails instead.
+ */
+const cutsSilently = (from: string, to: string): boolean => {
+  const listed = /\]\s*$/.test(from);
+  if (listed !== /\]\s*$/.test(to)) return false;
+  if (/^(?:varchar|character varying|char|character|bpchar)\s*\(/i.test(to)) {
+    return true;
+  }
+  return /^(?:bit|varbit)\b/i.test(from) && /^(?:bit|varbit)\b/i.test(to);
+};
+
 const IDENTITY =
   /\s+(generated\s+(?:always|by\s+default)\s+as\s+identity.*)$/is;
 const pgBase = (type: string): string => {
@@ -202,7 +215,11 @@ const postgresqlAlter: AlterWords = {
         x.default !== undefined && (retyped || y.default === undefined);
       if (aside) parts.push(`${column} DROP DEFAULT`);
       if (retyped) {
-        parts.push(`${column} TYPE ${to} USING ${pg.quote(y.name)}::${to}`);
+        parts.push(
+          cutsSilently(from, to)
+            ? `${column} TYPE ${to}`
+            : `${column} TYPE ${to} USING ${pg.quote(y.name)}::${to}`,
+        );
       }
       if (y.default !== undefined && (aside || change.default)) {
         parts.push(`${column} SET DEFAULT ${pg.defaultText(y.default)}`);

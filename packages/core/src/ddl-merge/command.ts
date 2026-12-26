@@ -196,16 +196,19 @@ export function ddlMergeCommand(
     addColumn(next, after && columnId.get(after));
   }
   // 3. What changed of those that stay.
-  for (const { now, next } of entities) {
+  for (const { item, now, next } of entities) {
     if (!now || !next) continue;
-    const { name, schema } = next.data.physical ?? {};
+    const fields = new Set(item.fields.map(({ field }) => field));
+    const schema = next.data.physical?.schema;
     commands.push({
       type: 'entity.update',
       id: now.data.id,
       set: {
         physical: {
-          name: name ?? next.name,
-          ...(schema === undefined ? {} : { schema }),
+          ...(fields.has('physical.name') ? { name: next.name } : {}),
+          ...(fields.has('physical.schema') && schema !== undefined
+            ? { schema }
+            : {}),
         },
       },
     });
@@ -249,19 +252,29 @@ export function ddlMergeCommand(
     if (inherits && fields.has('type') && next.data.default !== undefined) {
       fields.add('default');
     }
-    const leaves =
-      now.data.domain !== undefined &&
-      now.data.migratedFrom === undefined &&
-      fields.has('default') &&
-      next.data.default === undefined &&
-      found.now.domainDefault(now.data.domain);
+    const leaves = item.detaches !== undefined && !fields.has('type');
     const set: Record<string, unknown> = {};
     if (fields.has('physical.name')) {
       wanted.set(now, next.name);
       set.physical = { name: next.name };
     }
     const unset: string[] = [];
-    if (fields.has('type') || leaves) {
+    if (leaves) {
+      // Only the default goes: what else the domain gave stays, in every DBMS.
+      const domain = found.now.domain(now.data.domain!)!;
+      const types = {
+        ...domain.physicalTypes,
+        ...now.data.physical?.types,
+      };
+      if (now.data.type === undefined) set.type = domain.type;
+      if (Object.keys(types).length > 0) {
+        set.physical = { ...(set.physical as object), types };
+      }
+      if (now.data.validValues === undefined && domain.validValues) {
+        set.validValues = domain.validValues;
+      }
+      unset.push('domain');
+    } else if (fields.has('type')) {
       const change = typeChange(now.data, next.data);
       set.physical = { ...(set.physical as object), ...change.set.physical };
       if (Object.keys(set.physical as object).length === 0) delete set.physical;
@@ -285,6 +298,25 @@ export function ddlMergeCommand(
       ...(Object.keys(set).length === 0 ? {} : { set }),
       ...(unset.length === 0 ? {} : { unset }),
     } as SubCommand);
+  }
+  // A column that leaves the primary key had no need to say NOT NULL.
+  const rekeyed = new Set(
+    keys.flatMap(({ now }) => (now?.kind === 'primary' ? [now.table] : [])),
+  );
+  for (const [now, next] of found.columns) {
+    if (!rekeyed.has(now.table) || !next.notNull) continue;
+    if (now.data.nullable === false || now.data.migratedFrom) continue;
+    const inPrimary = (column: Column) =>
+      column.table.keys.some(
+        (key) => key.kind === 'primary' && key.columns.includes(column),
+      );
+    if (!inPrimary(now) || inPrimary(next)) continue;
+    commands.push({
+      type: 'attribute.update',
+      entity: now.table.data.id,
+      id: now.data.id,
+      set: { nullable: false },
+    });
   }
   // 4. Keys, before the columns that go take themselves out of them.
   for (const { now, next } of keys) {

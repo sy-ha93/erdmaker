@@ -254,6 +254,10 @@ describe('ddlAlter', () => {
     ['bigint', 'integer', ['length-reduced']],
     ['text', 'varchar(10)', ['length-reduced']],
     ['varchar(10)', 'date', ['type-changed']],
+    ['numeric(10,2)', 'integer', ['values-cut']],
+    ['numeric(10,0)', 'bigint', ['type-changed']],
+    ['double precision', 'numeric(10,2)', ['values-cut']],
+    ['timestamp', 'date', ['values-cut']],
     ['integer', 'serial', ['auto-increment', 'set-not-null']],
   ])('%s to %s', (from, to, codes) => {
     const of = (type: string) =>

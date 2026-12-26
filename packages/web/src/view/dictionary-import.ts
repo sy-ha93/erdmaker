@@ -638,8 +638,9 @@ export function planImport(
       const { base, precision, scale: digits } = old.type;
       if (SIZED.has(base)) {
         name = base;
-        if (length === '') length = String(precision ?? '');
-        if (scale === '') scale = String(digits ?? '');
+        if (length === '') length = String(old.type.length ?? precision ?? '');
+        if (base !== 'decimal') scale = '';
+        else if (scale === '') scale = String(digits ?? '');
       }
     }
     const sized =

@@ -41,6 +41,8 @@ export interface MergeItem {
   loses?: string[];
   /** The logical relationships that refer to the key: it cannot be taken before they are changed. */
   usedBy?: string[];
+  /** Of a column: the domain it no longer has when it is taken. */
+  detaches?: string;
   /** Of a table: its schema, which `model.yaml` does not list. Refused until it does. */
   missingSchema?: string;
 }
@@ -673,6 +675,23 @@ export function findMerge(
         fields,
       );
       found.attributes.set(item.id, { item, now: column, next: match });
+      const domain =
+        column.data.domain === undefined || migrated
+          ? undefined
+          : now.domain(column.data.domain);
+      // An attribute cannot say that it has none of its domain's default.
+      if (
+        domain &&
+        fields.some(
+          ({ field }) =>
+            field === 'type' ||
+            (field === 'default' &&
+              domain.default !== undefined &&
+              match.data.default === undefined),
+        )
+      ) {
+        item.detaches = domain.name;
+      }
       if (
         migrated &&
         fields.some(({ field }) => field === 'type' || field === 'notNull')

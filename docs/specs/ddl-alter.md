@@ -39,7 +39,8 @@
 | `kept-not-null` | 지우기 전까지 새 행에 값이 있어야 하는 컬럼이다 |
 | `add-not-null` | 기본값 없는 새 NOT NULL 컬럼. 행이 있으면 실패하거나 빈 값이 찬다 |
 | `set-not-null` | NOT NULL이 된다. 빈 행이 있으면 실패한다 |
-| `length-reduced`, `type-changed` | 넘치거나 바꿀 수 없는 값이 있으면 실패한다 |
+| `length-reduced`, `type-changed` | 넘치거나 바꿀 수 없는 값이 있으면 실패한다. PostgreSQL에서 길이가 있는 문자 타입으로는 `USING` 없이 바꾼다(캐스트를 적으면 오류 없이 잘린다) |
+| `values-cut` | 오류 없이 값이 반올림되거나 일부가 사라진다(소수를 정수로, 일시를 날짜로) |
 | `add-unique`, `add-foreign-key` | 겹치는 값, 부모 없는 행이 있으면 실패한다 |
 | `auto-increment` | 자동 증가가 생기거나 없어진다 |
 | `name-in-use` | 없어질 것의 이름을 바꿔 두었다 |

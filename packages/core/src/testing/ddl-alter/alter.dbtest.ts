@@ -199,6 +199,26 @@ describe('ALTER 초안: PostgreSQL', () => {
     await postgresBecomes(before, after, schemas.join('\n'));
   });
 
+  test.each([
+    ['varchar(20)', 'varchar(5)', 'too long'],
+    ['text', 'char(5)', 'too long'],
+    ['integer', 'varchar(5)', '1234567'],
+    ['varchar(20)[]', 'varchar(5)[]', '{too long}'],
+    ['bit varying(8)', 'bit varying(3)', '10101'],
+  ])('%s to %s cuts no value', async (from, to, value) => {
+    const { client } = pg;
+    await resetPostgres(client);
+    const of = (type: string) => `CREATE TABLE t (a ${type});`;
+    const read = (type: string) =>
+      importDdl(of(type), 'postgresql', { subjectAreas: false }).model!;
+    const { text } = ddlAlter(read(from), read(to), 'postgresql');
+    await client.query(`${of(from)} INSERT INTO t VALUES ('${value}');`);
+    await expect(client.query(text)).rejects.toThrow(/too long/);
+    await client.query('ROLLBACK');
+    await client.query(`UPDATE t SET a = NULL;`);
+    await client.query(text);
+  });
+
   test.each(NAMED_CASES.filter(({ then }) => then !== undefined))(
     '$name, with rows',
     async (one) => {
