@@ -191,8 +191,8 @@ const HEAD_ROWS = 30;
 
 /** The rows of a CSV text; numbered as Excel numbers them, a break in a cell adding none. */
 export function csvRows(text: string): WorkbookRow[] {
-  // The mark the heads are read with, else the one most in the first row:
-  // the first may be a title, and a text below may have more of another.
+  // The mark the heads are read with, else the one that cuts the most rows
+  // alike: the first may be a title, and a text may have more of another.
   const top = text
     .slice(0, 20_000)
     .replace(/"((?:[^"]|"")*)"/g, (_, inside: string) =>
@@ -211,10 +211,15 @@ export function csvRows(text: string): WorkbookRow[] {
       ),
     );
   const known = [',', '\t', ';'].some((mark) => heads(mark) > 0);
-  const count = (mark: string) =>
-    known
-      ? heads(mark)
-      : Math.max(...top.slice(0, 10).map((line) => line.split(mark).length));
+  const alike = (mark: string) => {
+    const rows = new Map<number, number>();
+    for (const line of top.slice(0, 10)) {
+      const cells = line.split(mark).length;
+      if (cells > 1) rows.set(cells, (rows.get(cells) ?? 0) + 1);
+    }
+    return Math.max(0, ...rows.values());
+  };
+  const count = known ? heads : alike;
   const mark = [',', '\t', ';'].reduce((best, one) =>
     count(one) > count(best) ? one : best,
   );
@@ -415,6 +420,8 @@ const sizeText = (text: string): string =>
 function valueLines(text: string): string[] {
   const open =
     /^\s*(?:'(?:[^']|'')*|(?:'(?:[^']|'')*'|[^':\n][^:\n]*)\s*:\s*'(?:[^']|'')*)$/;
+  const closed =
+    /^\s*(?:'(?:[^']|'')*'\s*(?::.*)?|(?:'(?:[^']|'')*'|[^':\n][^:\n]*)\s*:\s*'(?:[^']|'')*'\s*)$/;
   const lines = text.split('\n');
   const out: string[] = [];
   for (let at = 0; at < lines.length; at += 1) {
@@ -424,8 +431,8 @@ function valueLines(text: string): string[] {
       end += 1;
       whole = `${whole}\n${lines[end]!}`;
     }
-    // One never closed is a mark of its own.
-    if (open.test(whole)) whole = lines[at]!;
+    // One never closed is a mark of its own (`'23년 이전`).
+    if (end > at && !closed.test(whole)) whole = lines[at]!;
     else at = end;
     if (whole.trim() !== '') out.push(whole.trim());
   }

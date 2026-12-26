@@ -448,10 +448,29 @@ describe('리뷰에서 나온 것 (2026-12-26)', () => {
       { value: 'A', meaning: '정상 주문\n(결제 완료)' },
       { value: 'x\n y' },
       { value: "it's", meaning: "'따옴표'" },
+      { value: '01', meaning: "'23년 이전" },
+      { value: '02', meaning: "'24년 이후" },
     ];
     const several = withDomain({ base: 'string' }, { validValues });
     const [back] = domainsOf(applied(empty, plan(empty, workbook(several))));
     expect(back!.validValues).toEqual(validValues);
+  });
+
+  test('meanings that start with an apostrophe stay values of their own', () => {
+    const cell = "01: '23년 이전\n02: '24년 이후\n03: 기타";
+    const read = plan(empty, `도메인명,타입,유효값\n가,string,"${cell}"`);
+    expect(domainsOf(applied(empty, read))[0]!.validValues).toEqual([
+      { value: '01', meaning: "'23년 이전" },
+      { value: '02', meaning: "'24년 이후" },
+      { value: '03', meaning: '기타' },
+    ]);
+  });
+
+  test('commas in a text do not take the place of the tab under unknown heads', () => {
+    expect(
+      csvRows('업무용어\t업무설명\n고객\t물건을 사는 사람, 기업, 단체')[1]!
+        .cells,
+    ).toEqual(['고객', '물건을 사는 사람, 기업, 단체']);
   });
 
   test('a number the format does not hold is a text, and the others still go in', () => {

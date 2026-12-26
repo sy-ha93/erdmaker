@@ -489,8 +489,9 @@ export function readValidValues(
       quoted ? (quoted[2] ?? '') : colon < 0 ? '' : line.slice(colon + 1)
     ).trim();
     if (value === '') return { error: `값이 없는 줄입니다: ${line}` };
-    // A meaning of several lines is in quotes in a workbook.
-    const meant = /^'(?:[^']|'')*\n(?:[^']|'')*'$/.test(meaning)
+    // In a workbook one of several lines, or that starts with a quote, is in
+    // quotes; one a person wrote in quotes (`'가'`) stays as it is.
+    const meant = /^'(?=''|[^]*\n)(?:[^']|'')*'$/.test(meaning)
       ? meaning.slice(1, -1).replaceAll("''", "'")
       : meaning;
     // A value kept keeps its kind: a text of digits is not made a number.

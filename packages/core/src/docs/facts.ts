@@ -128,7 +128,7 @@ export const markedValidValues = (
           ? quoted(value)
           : String(value);
       if (meaning === undefined) return text;
-      return `${text}: ${meaning.includes('\n') ? quoted(meaning) : meaning}`;
+      return `${text}: ${/^'|\n/.test(meaning) ? quoted(meaning) : meaning}`;
     })
     .join('\n');
 
