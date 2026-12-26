@@ -163,3 +163,11 @@ export {
   ddlMergeCommand,
   type MergeCommandOptions,
 } from './ddl-merge/command.js';
+export {
+  type MergeConflict,
+  type MergeKind,
+  mergeModels,
+  type ModelMergeOptions,
+  type MergeResult,
+  type MergeSide,
+} from './merge/merge.js';

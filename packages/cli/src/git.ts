@@ -213,3 +213,139 @@ export async function openGitVersion(
     },
   };
 }
+
+/** A merge Git stopped in: the versions by name, and what Git has of the files. */
+export interface StoppedMerge {
+  /** `merge`, `rebase`, `cherry-pick` or `revert`. */
+  kind: string;
+  /** Commits; no `base` when the two have none in common. */
+  base: string | undefined;
+  ours: string;
+  theirs: string;
+  /** More than one version could be the common one. */
+  severalBases: boolean;
+  /**
+   * What Git put in its index for `path` (as an adapter of the folder names
+   * it): the texts, whether it is still in conflict, and whether someone has
+   * settled it (`git add`).
+   */
+  index(path: string): { texts: string[]; open: boolean; settled: boolean };
+}
+
+/** The merge the repository of `dir` is stopped in, or why there is none to finish. */
+export async function stoppedMerge(
+  dir: string,
+): Promise<StoppedMerge | { problem: string }> {
+  const text = async (...args: string[]) => {
+    const { code, stdout } = await git(dir, args);
+    return code === 0 ? stdout.toString('utf8').replace(/\n$/, '') : undefined;
+  };
+  const commit = (name: string) =>
+    text(
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      '--end-of-options',
+      `${name}^{commit}`,
+    );
+  let prefix: string | undefined;
+  try {
+    prefix = await text('rev-parse', '--show-prefix');
+  } catch (error) {
+    return {
+      problem:
+        (error as { code?: unknown }).code === 'ENOENT'
+          ? 'git is not installed'
+          : `Cannot run git: ${String((error as Error).message)}`,
+    };
+  }
+  if (prefix === undefined) return { problem: `Not in Git: ${dir}` };
+  const ours = await commit('HEAD');
+  let found:
+    | {
+        kind: string;
+        base: string | undefined;
+        theirs: string;
+        several: boolean;
+      }
+    | undefined;
+  const merging = await commit('MERGE_HEAD');
+  if (merging !== undefined && ours !== undefined) {
+    const bases = (await text('merge-base', '--all', ours, merging)) ?? '';
+    const all = bases.split('\n').filter((line) => line !== '');
+    found = {
+      kind: 'merge',
+      base: all[0],
+      theirs: merging,
+      several: all.length > 1,
+    };
+  }
+  for (const [kind, name] of [
+    // Git leaves CHERRY_PICK_HEAD in some rebases too: the rebase is told first.
+    ['rebase', 'REBASE_HEAD'],
+    ['cherry-pick', 'CHERRY_PICK_HEAD'],
+    ['revert', 'REVERT_HEAD'],
+  ] as const) {
+    if (found) break;
+    const picked = await commit(name);
+    if (picked === undefined) continue;
+    const parent = await commit(`${picked}^`);
+    if (kind === 'revert') {
+      if (parent === undefined) continue;
+      found = { kind, base: picked, theirs: parent, several: false };
+    } else found = { kind, base: parent, theirs: picked, several: false };
+  }
+  if (!found || ours === undefined) {
+    return { problem: `Git is not in the middle of a merge: ${dir}` };
+  }
+
+  const entries = new Map<string, { ids: string[]; open: boolean }>();
+  const listed = await text('ls-files', '-s', '-z', '--full-name', ':/');
+  if (listed === undefined) return { problem: 'Cannot read the index of Git' };
+  for (const line of listed.split('\0')) {
+    // `<mode> <id> <stage>`, a tab, the path.
+    const [, id, stage, path] =
+      /^\d+ ([0-9a-f]+) (\d)\t([\s\S]+)$/.exec(line) ?? [];
+    if (id === undefined || path === undefined) continue;
+    const entry = entries.get(path) ?? { ids: [], open: false };
+    entry.ids.push(id);
+    if (stage !== '0') entry.open = true;
+    entries.set(path, entry);
+  }
+  const settled = new Set<string>();
+  const undo = await text(
+    'ls-files',
+    '--resolve-undo',
+    '-z',
+    '--full-name',
+    ':/',
+  );
+  for (const line of (undo ?? '').split('\0')) {
+    const path = /\t([\s\S]+)$/.exec(line)?.[1];
+    if (path !== undefined) settled.add(path);
+  }
+  const wanted = [...entries]
+    .filter(([path]) => /\.(?:ya?ml|json)$/.test(path))
+    .flatMap(([, { ids }]) => ids);
+  const blobs = await readBlobs(dir, wanted);
+  const texts = new Map(
+    wanted.map((id, n) => [id, blobs[n]?.toString('utf8')]),
+  );
+  const under = prefix;
+  return {
+    kind: found.kind,
+    base: found.base,
+    ours,
+    theirs: found.theirs,
+    severalBases: found.several,
+    index(path) {
+      const full = posix.normalize(posix.join(under, path));
+      const entry = entries.get(full);
+      return {
+        texts: (entry?.ids ?? []).flatMap((id) => texts.get(id) ?? []),
+        open: entry?.open ?? false,
+        settled: settled.has(full),
+      };
+    },
+  };
+}

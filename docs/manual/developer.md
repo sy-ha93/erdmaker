@@ -125,6 +125,16 @@ erdmaker diff ./old ./new              # 폴더 둘(Git이 없어도 된다)
 첫 줄이 요약(`Summary: 1 entity added, 1 attribute changed (1 type)`)이고 아래가 상세다. 차이가 있어도 종료 코드는 0이다.
 
 - 엔터티 하나가 파일 하나라 서로 다른 엔터티를 고치면 충돌이 나지 않는다.
+- **충돌이 나면** 표시(`<<<<<<<`)를 손으로 고치지 말고 `erdmaker merge`를 쓴다. 다른 곳을 고친 것은 알아서 합치고, 같은 값을 다르게 고친 것만 묻는다([규칙](../specs/model-merge.md)).
+
+  ```bash
+  git merge feature/coupon                 # CONFLICT로 멈춘다
+  erdmaker merge ./mydb                    # 정할 것과 그 열쇠를 보여 준다. 아직 쓰지 않는다
+  erdmaker merge ./mydb --take 'entity:customer/attribute:email/type=theirs'
+  git add ./mydb && git commit
+  ```
+
+  나머지를 한쪽으로 정하려면 `--ours`나 `--theirs`를 더한다. `git rebase` 중에는 `ours`가 옮겨 갈 브랜치, `theirs`가 내 커밋이다.
 - 병합 뒤에는 꼭 `validate`를 돌린다. Git이 충돌 없이 합쳐도 모델이 깨질 수 있다(한쪽이 지운 키를 다른 쪽이 참조하는 경우).
 - 파일을 손으로 고쳐도 된다. YAML 주석은 다음 저장 때 사라지므로 설명은 `definition`이나 `note`에 적는다.
 - `.erdmaker/`는 AI의 변경안이고 스스로 Git에서 빠진다.

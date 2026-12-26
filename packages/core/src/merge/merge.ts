@@ -1,0 +1,864 @@
+import { isPlain, OPENED, type Plain, same } from '../diff/diff.js';
+import { joinPath } from '../fs/path.js';
+import type {
+  Issue,
+  JsonValue,
+  Model,
+  ModelItem,
+  ReadonlyModel,
+} from '../model/types.js';
+import { validateModel } from '../validate/index.js';
+import { followParents } from './follow.js';
+
+export type MergeSide = 'ours' | 'theirs';
+
+export type MergeKind =
+  | 'model'
+  | 'entity'
+  | 'relationship'
+  | 'subtype'
+  | 'subject-area'
+  | 'word'
+  | 'term'
+  | 'domain';
+
+/** One thing both versions changed, each in its own way. */
+export interface MergeConflict {
+  /** Names it in `take`: `entity:order/attribute:qty/type`. */
+  key: string;
+  kind: MergeKind;
+  /** The object's id and name. */
+  id: string;
+  name: string;
+  /** The part of it the conflict is in, when it is in one. */
+  part?: { kind: 'attribute' | 'key'; id: string; name: string };
+  /**
+   * Absent: one version removed the object or the part, and the other changed
+   * it or, with `used`, has something new that needs it.
+   */
+  field?: string;
+  used?: true;
+  /** The values; an absent one is not there in that version. */
+  base?: JsonValue;
+  ours?: JsonValue;
+  theirs?: JsonValue;
+  /** What `take` says. Until it says so the model has ours. */
+  taken?: MergeSide;
+}
+
+export interface MergeResult {
+  /** The merged model, in the folder ours is in. */
+  model: Model;
+  conflicts: MergeConflict[];
+  /** What `validateModel` says of it: each version can be right and both together wrong. */
+  issues: Issue[];
+  /** Keys of `take` that name nothing the versions have. */
+  unknown: string[];
+}
+
+export interface ModelMergeOptions {
+  /**
+   * Whose version of something to take, by its key: of a conflict, or of any
+   * object, part or field (`entity:order=theirs` brings back what ours
+   * removed, with its relationships).
+   */
+  take?: ReadonlyMap<string, MergeSide>;
+  /** For the conflicts `take` does not name. */
+  prefer?: MergeSide;
+}
+
+const EMPTY: Model = {
+  dir: '',
+  entities: [],
+  relationships: [],
+  subtypes: [],
+  subjectAreas: [],
+  layouts: [],
+  dictionaries: [],
+};
+
+/** What tells the items of a list apart, by the list's field. Any other list is one value. */
+const LISTS: Readonly<Record<string, (item: unknown) => string>> = {
+  ...Object.fromEntries(
+    ['attributes', 'keys', 'members', 'areaGroups'].map((name) => [name, idOf]),
+  ),
+  targets: (item) => text(item, 'dbms'),
+  schemas: (item) => text(item, 'name'),
+  validValues: (item) =>
+    JSON.stringify(isPlain(item) ? (item.value ?? null) : null),
+  migratedFrom: (item) =>
+    `${text(item, 'relationship')}.${text(item, 'attribute')}`,
+  entities: String,
+  dictionaries: String,
+  synonyms: String,
+  forbiddenWords: String,
+};
+
+function text(item: unknown, name: string): string {
+  const value = isPlain(item) ? item[name] : undefined;
+  return typeof value === 'string' ? value : '';
+}
+function idOf(item: unknown): string {
+  // A key's attributes are ids themselves.
+  return typeof item === 'string' ? item : text(item, 'id');
+}
+
+/** The parts with a name of their own in a key and in what is shown. */
+const PARTS: Readonly<Record<string, 'attribute' | 'key'>> = {
+  attributes: 'attribute',
+  keys: 'key',
+};
+const partName = (list: string): string =>
+  PARTS[list] ?? (list === 'entities' ? 'entity' : list);
+/** The fields a migrated attribute has from its parent; of a rolenamed one the types only. */
+const FROM_PARENT = new Set([
+  'name',
+  'term',
+  'physical.name',
+  'domain',
+  'type',
+  'physical.types',
+]);
+const TYPES = new Set(['domain', 'type', 'physical.types']);
+/** Told by the tool, not by a person: not worth a question. */
+const QUIET = new Set(['nameSource']);
+
+/** The three versions of one thing; `undefined` where it is not there. */
+interface Three<T = unknown> {
+  base: T | undefined;
+  ours: T | undefined;
+  theirs: T | undefined;
+}
+const each = <T, U>(three: Three<T>, read: (value: T | undefined) => U) => ({
+  base: read(three.base),
+  ours: read(three.ours),
+  theirs: read(three.theirs),
+});
+
+/** Where the merge is: what a conflict there is told as. */
+interface Place {
+  /** The key so far. */
+  key: string;
+  about: Pick<MergeConflict, 'kind' | 'id' | 'name' | 'part'>;
+  /** Fields whose conflict is no question. */
+  quiet?: (field: string) => boolean;
+}
+
+class Merger {
+  readonly conflicts: MergeConflict[] = [];
+  readonly used = new Set<string>();
+
+  /** What has something `take` names in it: `entity:a`, `entity:a/attribute:`. */
+  private readonly around = new Set<string>();
+
+  constructor(private readonly take: ReadonlyMap<string, MergeSide>) {
+    for (const key of take.keys()) {
+      for (let at = key.indexOf('/'); at >= 0; at = key.indexOf('/', at + 1)) {
+        this.around.add(key.slice(0, at));
+        const colon = key.indexOf(':', at);
+        if (colon >= 0) this.around.add(key.slice(0, colon + 1));
+      }
+    }
+  }
+
+  private taken(key: string): MergeSide | undefined {
+    const side = this.take.get(key);
+    if (side !== undefined) this.used.add(key);
+    return side;
+  }
+
+  /** One of the versions where there is no question, or what `ask` makes of them. */
+  private settle<T>(
+    key: string,
+    three: Three<T>,
+    ask: () => T | undefined,
+    around = key,
+  ): T | undefined {
+    const { base, ours, theirs } = three;
+    const side = this.taken(key);
+    if (side !== undefined) {
+      return three[side];
+    }
+    if (this.around.has(around)) return ask();
+    if (same(ours, theirs) || same(theirs, base)) return ours;
+    if (same(ours, base)) return theirs;
+    return ask();
+  }
+
+  private conflict<T>(
+    place: Place,
+    key: string,
+    three: Three<T>,
+    field?: string,
+  ): T | undefined {
+    if (field !== undefined && (QUIET.has(field) || place.quiet?.(field))) {
+      return three.ours;
+    }
+    const taken = this.take.get(key);
+    this.conflicts.push({
+      key,
+      ...place.about,
+      ...(field === undefined ? {} : { field }),
+      ...(three.base === undefined ? {} : { base: three.base as JsonValue }),
+      ...(three.ours === undefined ? {} : { ours: three.ours as JsonValue }),
+      ...(three.theirs === undefined
+        ? {}
+        : { theirs: three.theirs as JsonValue }),
+      ...(taken === undefined ? {} : { taken }),
+    });
+    return three[taken ?? 'ours'];
+  }
+
+  /** Both changed it and not alike: what `take` settles is a conflict still. */
+  private contested<T>({ base, ours, theirs }: Three<T>): boolean {
+    return !same(ours, theirs) && !same(ours, base) && !same(theirs, base);
+  }
+
+  /** The value of the field `name` (its full name in `place`: `physical.name`). */
+  private field(place: Place, name: string, three: Three): unknown {
+    const key = `${place.key}/${name}`;
+    const last = name.slice(name.lastIndexOf('.') + 1);
+    const opened =
+      OPENED.has(name) ||
+      name === 'ext' ||
+      name === 'nodes' ||
+      name === 'edges';
+    const listed = Object.hasOwn(LISTS, name) ? LISTS[name] : undefined;
+    const isIn = (test: (value: unknown) => boolean) =>
+      [three.base, three.ours, three.theirs].every(
+        (value) => value === undefined || test(value),
+      );
+    if (!opened && !listed && this.take.has(key) && this.contested(three)) {
+      this.used.add(key);
+      return this.conflict(place, key, three, name);
+    }
+    return this.settle(
+      key,
+      three,
+      () => {
+        if (opened && isIn(isPlain)) {
+          const inside = this.fields(
+            place,
+            each(three as Three<Plain>, (value) => value),
+            `${name}.`,
+          );
+          return Object.keys(inside).length > 0 ? inside : undefined;
+        }
+        if (listed && isIn(Array.isArray)) {
+          const lists = three as Three<readonly unknown[]>;
+          const unique = Object.values(lists).every(
+            (list) =>
+              new Set((list ?? []).map(listed)).size === (list ?? []).length,
+          );
+          if (unique) {
+            const merged = this.list(place, last, lists, listed);
+            return merged.length > 0 || three.ours !== undefined
+              ? merged
+              : undefined;
+          }
+        }
+        return this.conflict(place, key, three, name);
+      },
+      `${place.key}/${partName(last)}:`,
+    );
+  }
+
+  /** An object, field by field, in the order ours has them and then theirs. */
+  private fields(place: Place, three: Three<Plain>, prefix = ''): Plain {
+    const { base, ours, theirs } = three;
+    const names = [
+      ...new Set([...Object.keys(ours ?? {}), ...Object.keys(theirs ?? {})]),
+    ];
+    const merged: Record<string, unknown> = {};
+    const read = (from: Plain | undefined, name: string) =>
+      from !== undefined && Object.hasOwn(from, name) ? from[name] : undefined;
+    for (const name of names) {
+      const value = this.field(place, `${prefix}${name}`, {
+        base: read(base, name),
+        ours: read(ours, name),
+        theirs: read(theirs, name),
+      });
+      if (value === undefined) continue;
+      Object.defineProperty(merged, name, {
+        value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return merged;
+  }
+
+  /** The part or the entry `item` of three lists, `undefined` when it goes. */
+  private item(place: Place, name: string, id: string, three: Three): unknown {
+    const isPart =
+      PARTS[name] !== undefined && isPlain(three.ours ?? three.theirs);
+    const key = `${place.key}/${partName(name)}:${id}`;
+    const { ours, theirs } = three;
+    const inside: Place = { ...place, key };
+    if (isPart) {
+      const shown = (ours ?? theirs) as Plain;
+      inside.about = {
+        ...place.about,
+        part: { kind: PARTS[name]!, id, name: text(shown, 'name') },
+      };
+      if (name === 'attributes') inside.quiet = fromParent(three);
+    }
+    return this.object(inside, three);
+  }
+
+  /** An object that may be gone in a version. */
+  object(place: Place, three: Three): unknown {
+    const { ours, theirs } = three;
+    const gone = ours === undefined || theirs === undefined;
+    if (gone && this.take.has(place.key) && this.contested(three)) {
+      this.used.add(place.key);
+      return this.conflict(place, place.key, three);
+    }
+    return this.settle(place.key, three, () => {
+      if (gone) {
+        return this.contested(three)
+          ? this.conflict(place, place.key, three)
+          : same(theirs, three.base)
+            ? ours
+            : theirs;
+      }
+      if (!isPlain(ours) || !isPlain(theirs)) {
+        return this.conflict(place, place.key, three);
+      }
+      return this.fields(place, three as Three<Plain>);
+    });
+  }
+
+  private list(
+    place: Place,
+    name: string,
+    three: Three<readonly unknown[]>,
+    idOfItem: (item: unknown) => string,
+  ): unknown[] {
+    const maps = each(
+      three,
+      (list) => new Map((list ?? []).map((item) => [idOfItem(item), item])),
+    );
+    const ids = each(maps, (map) => [...map!.keys()]);
+    const kept = new Map<string, unknown>();
+    for (const id of new Set([...ids.ours, ...ids.theirs])) {
+      const item = this.item(
+        place,
+        name,
+        id,
+        each(maps, (map) => map!.get(id)),
+      );
+      if (item !== undefined) kept.set(id, item);
+    }
+    const common = ids.base.filter(
+      (id) => maps.ours!.has(id) && maps.theirs!.has(id),
+    );
+    const orderIn = (side: MergeSide) =>
+      ids[side].filter((id) => common.includes(id));
+    const orders = {
+      base: common,
+      ours: orderIn('ours'),
+      theirs: orderIn('theirs'),
+    };
+    // The order is a value of its own: the backbone is the version that changed it.
+    const key = `${place.key}/${name}.order`;
+    let backbone: MergeSide = same(orders.ours, orders.base)
+      ? 'theirs'
+      : 'ours';
+    if (this.take.has(key) || this.contested(orders)) {
+      this.used.add(key);
+      if (this.contested(orders)) {
+        this.conflict(place, key, orders, `${name}.order`);
+      }
+      backbone = this.take.get(key) ?? 'ours';
+    }
+    const other: MergeSide = backbone === 'ours' ? 'theirs' : 'ours';
+    const order = [...ids[backbone]];
+    // What only the other has goes after what it follows there.
+    let after = -1;
+    for (const id of ids[other]) {
+      const at = order.indexOf(id);
+      if (at >= 0) after = at;
+      else order.splice((after += 1), 0, id);
+    }
+    return order.filter((id) => kept.has(id)).map((id) => kept.get(id));
+  }
+}
+
+/** Whether both versions have the attribute from a parent: then it follows the parent. */
+function fromParent(three: Three): ((field: string) => boolean) | undefined {
+  const { ours, theirs } = three;
+  if (!isPlain(ours) || !isPlain(theirs)) return undefined;
+  const migrated = [ours, theirs].every(
+    ({ migratedFrom }) =>
+      Array.isArray(migratedFrom) && migratedFrom.length > 0,
+  );
+  if (!migrated) return undefined;
+  const named = ours.rolenamed === true || theirs.rolenamed === true;
+  return (field) =>
+    (named ? TYPES : FROM_PARENT).has(field) ||
+    field.startsWith('physical.types.');
+}
+
+type ListName =
+  'entities' | 'relationships' | 'subtypes' | 'subjectAreas' | 'layouts';
+const OBJECTS: readonly (readonly [ListName, MergeKind])[] = [
+  ['entities', 'entity'],
+  ['relationships', 'relationship'],
+  ['subtypes', 'subtype'],
+  ['subjectAreas', 'subject-area'],
+];
+
+type Item = ModelItem<unknown>;
+
+/** `file` as seen from the model's folder; a shared dictionary outside it as it is. */
+const inModel = (model: ReadonlyModel, file: string) =>
+  model.dir !== '' && file.startsWith(`${model.dir}/`)
+    ? { inside: true, path: file.slice(model.dir.length + 1) }
+    : { inside: model.dir === '', path: file };
+
+/**
+ * What goes with an entity one version removed and `take` brings back: its
+ * relationships, the attributes they made, and its places in the areas.
+ */
+function withRestored(
+  take: ReadonlyMap<string, MergeSide>,
+  versions: Record<MergeSide, ReadonlyModel>,
+): Map<string, MergeSide> {
+  const all = new Map(take);
+  const add = (key: string, side: MergeSide) => {
+    if (!all.has(key)) all.set(key, side);
+  };
+  for (const [key, side] of take) {
+    const id = /^entity:([^/]+)$/.exec(key)?.[1];
+    if (id === undefined) continue;
+    const here = versions[side];
+    const there = versions[side === 'ours' ? 'theirs' : 'ours'];
+    const has = (model: ReadonlyModel) =>
+      model.entities.some(({ data }) => data.id === id);
+    if (!has(here) || has(there)) continue;
+    const links = new Set<string>();
+    const gone = new Set(there.relationships.map(({ data }) => data.id));
+    for (const { data } of here.relationships) {
+      if ((data.parent !== id && data.child !== id) || gone.has(data.id))
+        continue;
+      links.add(data.id);
+      add(`relationship:${data.id}`, side);
+    }
+    for (const { data } of here.subtypes) {
+      const members = data.members.filter(({ entity }) => entity === id);
+      if (data.supertype === id) {
+        add(`subtype:${data.id}`, side);
+        for (const member of data.members) links.add(member.id);
+      }
+      for (const member of members) {
+        links.add(member.id);
+        add(`subtype:${data.id}/members:${member.id}`, side);
+      }
+    }
+    for (const { data } of here.entities) {
+      const other = there.entities.find((one) => one.data.id === data.id)?.data;
+      for (const { id: attribute, migratedFrom = [] } of data.attributes) {
+        if (!migratedFrom.some((from) => links.has(from.relationship)))
+          continue;
+        add(`entity:${data.id}/attribute:${attribute}`, side);
+        for (const one of data.keys ?? []) {
+          if (!one.attributes.includes(attribute)) continue;
+          // A key goes when its last attribute does.
+          const whole = !other?.keys?.some((held) => held.id === one.id);
+          const at = `entity:${data.id}/key:${one.id}`;
+          add(whole ? at : `${at}/attribute:${attribute}`, side);
+        }
+      }
+    }
+    for (const { data } of here.subjectAreas) {
+      if (data.entities.includes(id)) {
+        add(`subject-area:${data.id}/entity:${id}`, side);
+      }
+    }
+  }
+  return all;
+}
+
+/** What names something neither version has any more goes: an entity's removal takes its places along. */
+function pruned(model: Model, versions: readonly ReadonlyModel[]): void {
+  const known = (list: 'entities' | 'relationships') =>
+    new Set(versions.flatMap((one) => one[list].map(({ data }) => data.id)));
+  const left = (list: 'entities' | 'relationships') => {
+    const now = new Set(model[list].map(({ data }) => data.id));
+    const was = known(list);
+    // One that no version had is an error of the files, told as such.
+    return (id: string) => now.has(id) || !was.has(id);
+  };
+  const entity = left('entities');
+  const relationship = left('relationships');
+  for (const item of model.subjectAreas) {
+    if (!item.data.entities.every(entity)) {
+      item.data = { ...item.data, entities: item.data.entities.filter(entity) };
+    }
+  }
+  const areas = new Map(
+    model.subjectAreas.map(({ data }) => [data.id, new Set(data.entities)]),
+  );
+  const hadArea = new Set(
+    versions.flatMap((one) => one.subjectAreas.map(({ data }) => data.id)),
+  );
+  model.layouts = model.layouts.filter(
+    ({ data: { subjectArea: id } }) =>
+      id === undefined || areas.has(id) || !hadArea.has(id),
+  );
+  for (const item of model.layouts) {
+    const members =
+      item.data.subjectArea === undefined
+        ? undefined
+        : areas.get(item.data.subjectArea);
+    const keep = <T>(of: Record<string, T>, test: (id: string) => boolean) =>
+      Object.keys(of).every(test)
+        ? of
+        : Object.fromEntries(Object.entries(of).filter(([id]) => test(id)));
+    const nodes = keep(
+      item.data.nodes,
+      (id) => entity(id) && (members === undefined || members.has(id)),
+    );
+    const { edges } = item.data;
+    const links = edges && keep(edges, relationship);
+    if (nodes !== item.data.nodes || links !== edges) {
+      item.data = { ...item.data, nodes, ...(links && { edges: links }) };
+    }
+  }
+}
+
+/**
+ * Merges what `ours` and `theirs` each changed since `base`: object by
+ * object, attribute by attribute, field by field, by id. Only what both
+ * changed in different ways is a conflict, and the model has ours there until
+ * `take` or `prefer` says otherwise. Of layouts ours wins without a question.
+ * Attributes made by a relationship follow the merged parent. No `base`: the
+ * versions have nothing in common. Pure; it changes none of the models.
+ */
+export function mergeModels(
+  base: ReadonlyModel | undefined,
+  ours: ReadonlyModel,
+  theirs: ReadonlyModel,
+  options: ModelMergeOptions = {},
+): MergeResult {
+  const from = base ?? EMPTY;
+  const take = new Map(options.take);
+  let run = mergeOnce(from, ours, theirs, take);
+  // What was asked for a removed object goes with the answer: it is told on.
+  const answered = (
+    take.size > 0 ? mergeOnce(from, ours, theirs, new Map()) : run
+  ).conflicts.filter(({ used }) => used);
+  while (options.prefer) {
+    const open = run.conflicts.filter(({ key }) => !take.has(key));
+    if (open.length === 0) break;
+    for (const one of open) {
+      take.set(one.key, options.prefer);
+      if (one.used && !answered.some(({ key }) => key === one.key)) {
+        answered.push(one);
+      }
+    }
+    run = mergeOnce(from, ours, theirs, take);
+  }
+  const conflicts = [...run.conflicts];
+  for (const one of answered) {
+    const taken = take.get(one.key);
+    if (taken && !conflicts.some(({ key }) => key === one.key)) {
+      conflicts.push({ ...one, taken });
+    }
+  }
+  return {
+    model: run.model,
+    conflicts,
+    issues: validateModel(run.model),
+    unknown: [...(options.take ?? new Map<string, MergeSide>()).keys()].filter(
+      (key) =>
+        !run.used.has(key) &&
+        !conflicts.some((conflict) => conflict.key === key),
+    ),
+  };
+}
+
+function mergeOnce(
+  from: ReadonlyModel,
+  ours: ReadonlyModel,
+  theirs: ReadonlyModel,
+  given: ReadonlyMap<string, MergeSide>,
+): { model: Model; conflicts: MergeConflict[]; used: ReadonlySet<string> } {
+  const versions: Three<ReadonlyModel> = { base: from, ours, theirs };
+  const take = withRestored(given, { ours, theirs });
+  const merger = new Merger(take);
+  const model: Model = { ...EMPTY, dir: ours.dir };
+
+  const taken = new Set<string>();
+  /** The file of what was merged: the one ours has, unless only theirs moved it. */
+  const place = (three: Three<Item>): string => {
+    const paths = {
+      base: three.base && inModel(from, three.base.file).path,
+      ours: three.ours && inModel(ours, three.ours.file),
+      theirs: three.theirs && inModel(theirs, three.theirs.file),
+    };
+    const moved = paths.ours?.path === paths.base ? paths.theirs : undefined;
+    const { path, inside } = (moved ?? paths.ours ?? paths.theirs)!;
+    const file = inside ? joinPath(ours.dir, path) : path;
+    const [, stem = file, end = ''] = /^(.*?)(\.[^./]*)?$/s.exec(file) ?? [];
+    let free = file;
+    for (let n = 2; taken.has(free.toLowerCase()); n += 1) {
+      free = `${stem}_${n}${end}`;
+    }
+    taken.add(free.toLowerCase());
+    return free;
+  };
+  /** The items of the versions with one id, merged by `merge`. */
+  const merged = (
+    lists: Three<readonly Item[]>,
+    idOfItem: (item: Item, side: ReadonlyModel) => string,
+    merge: (id: string, three: Three) => unknown,
+  ): Item[] => {
+    const maps = {
+      base: new Map(lists.base!.map((one) => [idOfItem(one, from), one])),
+      ours: new Map(lists.ours!.map((one) => [idOfItem(one, ours), one])),
+      theirs: new Map(lists.theirs!.map((one) => [idOfItem(one, theirs), one])),
+    };
+    const found: Item[] = [];
+    for (const id of new Set([...maps.ours.keys(), ...maps.theirs.keys()])) {
+      const three = each<Map<string, Item>, Item | undefined>(maps, (map) =>
+        map!.get(id),
+      );
+      const data = merge(
+        id,
+        each(three, (item) => item?.data),
+      );
+      if (data !== undefined) found.push({ file: place(three), data });
+    }
+    return found;
+  };
+
+  const manifest = each(versions, (one) => one!.manifest as Item | undefined);
+  if (manifest.ours ?? manifest.theirs) {
+    const shown = (manifest.ours ?? manifest.theirs)!.data;
+    const data = merger.object(
+      {
+        key: 'model',
+        about: {
+          kind: 'model',
+          id: text(shown, 'id'),
+          name: text(shown, 'name'),
+        },
+      },
+      each(manifest, (item) => item?.data),
+    );
+    if (data !== undefined) {
+      model.manifest = {
+        file: place(manifest),
+        data,
+      } as Model['manifest'] & {};
+    }
+  }
+  const lists = model as unknown as Record<string, Item[]>;
+  for (const [list, kind] of OBJECTS) {
+    lists[list] = merged(
+      each(versions, (one) => one![list] as readonly Item[]),
+      ({ data }) => idOf(data),
+      (id, three) =>
+        merger.object(
+          {
+            key: `${kind}:${id}`,
+            about: {
+              kind,
+              id,
+              name: text(three.ours ?? three.theirs, 'name'),
+            },
+          },
+          three,
+        ),
+    );
+  }
+  // The entries of a dictionary file are objects of their own; the file is not.
+  lists.dictionaries = merged(
+    each(versions, (one) => one!.dictionaries as readonly Item[]),
+    ({ file }, side) => inModel(side, file).path,
+    (_, three) => mergeEntries(merger, three),
+  );
+  // Where a box stands is not worth a question: ours, and theirs where ours left it.
+  const quiet = new Merger(new Map());
+  lists.layouts = merged(
+    each(versions, (one) => one!.layouts as readonly Item[]),
+    ({ data }) => text(data, 'subjectArea'),
+    (id, three) => {
+      const both = three.ours !== undefined && three.theirs !== undefined;
+      return both
+        ? quiet.object(
+            { key: id, about: { kind: 'model', id, name: '' } },
+            three,
+          )
+        : three.base !== undefined && same(three.base, three.ours)
+          ? undefined
+          : (three.ours ??
+            (three.base === undefined ? three.theirs : undefined));
+    },
+  );
+  pruned(model, [from, ours, theirs]);
+
+  const conflicts = [...merger.conflicts];
+  for (const one of missing(model, from, { ours, theirs })) {
+    if (conflicts.some(({ key }) => key === one.key)) continue;
+    const taken = take.get(one.key);
+    conflicts.push({ ...one, ...(taken && { taken }) });
+  }
+  return {
+    model: followParents(model, [ours, theirs]),
+    conflicts,
+    used: merger.used,
+  };
+}
+
+/**
+ * What one version removed, unchanged in the other, that the merged model
+ * still names: a new relationship to a removed entity, a key with a removed
+ * attribute, a use of a removed domain.
+ */
+function missing(
+  model: ReadonlyModel,
+  base: ReadonlyModel,
+  versions: Record<MergeSide, ReadonlyModel>,
+): MergeConflict[] {
+  const now = named(model);
+  const was = named(base);
+  const sides = { ours: named(versions.ours), theirs: named(versions.theirs) };
+  const found = new Map<string, MergeConflict>();
+  const need = (key: string | undefined) => {
+    if (key === undefined || now.has(key) || found.has(key)) return;
+    const before = was.get(key);
+    const ours = sides.ours.get(key);
+    const theirs = sides.theirs.get(key);
+    // What a relationship made is the relationship's.
+    if (!before || before.migrated || (ours && theirs) || !(ours ?? theirs))
+      return;
+    found.set(key, {
+      key,
+      ...before.about,
+      used: true,
+      base: before.data as JsonValue,
+      ...(ours && { ours: ours.data as JsonValue }),
+      ...(theirs && { theirs: theirs.data as JsonValue }),
+    });
+  };
+  const of = (kind: MergeKind, id: string | undefined) =>
+    id === undefined ? undefined : `${kind}:${id}`;
+  for (const { data } of model.relationships) {
+    need(of('entity', data.parent));
+    need(of('entity', data.child));
+    if (data.parentKey) need(`entity:${data.parent}/key:${data.parentKey}`);
+  }
+  for (const { data } of model.subtypes) {
+    need(of('entity', data.supertype));
+    for (const { entity } of data.members) need(of('entity', entity));
+    if (data.discriminator) {
+      need(`entity:${data.supertype}/attribute:${data.discriminator}`);
+    }
+  }
+  for (const { data } of model.entities) {
+    for (const { attributes } of data.keys ?? []) {
+      for (const id of attributes) need(`entity:${data.id}/attribute:${id}`);
+    }
+    for (const { domain, term } of data.attributes) {
+      need(of('domain', domain));
+      need(of('term', term));
+    }
+  }
+  for (const { data } of model.dictionaries) {
+    for (const { words = [], domain } of data.terms ?? []) {
+      need(of('domain', domain));
+      for (const word of words) need(of('word', word));
+    }
+  }
+  return [...found.values()];
+}
+
+/** The objects and parts of a model that others name, by key. */
+function named(model: ReadonlyModel) {
+  const all = new Map<
+    string,
+    { data: unknown; about: Place['about']; migrated?: boolean }
+  >();
+  for (const { data } of model.entities) {
+    const about = { kind: 'entity' as const, id: data.id, name: data.name };
+    all.set(`entity:${data.id}`, { data, about });
+    for (const one of data.attributes) {
+      all.set(`entity:${data.id}/attribute:${one.id}`, {
+        data: one,
+        about: {
+          ...about,
+          part: { kind: 'attribute', id: one.id, name: one.name },
+        },
+        migrated: (one.migratedFrom ?? []).length > 0,
+      });
+    }
+    for (const one of data.keys ?? []) {
+      all.set(`entity:${data.id}/key:${one.id}`, {
+        data: one,
+        about: {
+          ...about,
+          part: { kind: 'key', id: one.id, name: one.name ?? '' },
+        },
+      });
+    }
+  }
+  for (const { data } of model.dictionaries) {
+    for (const [list, kind] of ENTRIES) {
+      for (const one of data[list] ?? []) {
+        all.set(`${kind}:${one.id}`, {
+          data: one,
+          about: { kind, id: one.id, name: one.name },
+        });
+      }
+    }
+  }
+  return all;
+}
+
+const ENTRIES = [
+  ['words', 'word'],
+  ['terms', 'term'],
+  ['domains', 'domain'],
+] as const;
+
+function mergeEntries(merger: Merger, three: Three): unknown {
+  const files = each(three, (data) => (isPlain(data) ? data : {}));
+  const out: Record<string, unknown> = {};
+  for (const [list, kind] of ENTRIES) {
+    const entries = each(files, (file) =>
+      Array.isArray(file![list]) ? (file![list] as readonly unknown[]) : [],
+    );
+    const maps = each(
+      entries,
+      (one) => new Map(one!.map((entry) => [idOf(entry), entry])),
+    );
+    const found: unknown[] = [];
+    for (const id of new Set([...maps.ours.keys(), ...maps.theirs.keys()])) {
+      const versions = each(maps, (map) => map!.get(id));
+      const entry = merger.object(
+        {
+          key: `${kind}:${id}`,
+          about: {
+            kind,
+            id,
+            name: text(versions.ours ?? versions.theirs, 'name'),
+          },
+        },
+        versions,
+      );
+      if (entry !== undefined) found.push(entry);
+    }
+    if (found.length > 0 || files.ours[list] !== undefined) out[list] = found;
+  }
+  const ext = files.ours.ext ?? files.theirs.ext;
+  if (ext !== undefined) out.ext = ext;
+  const gone = three.ours === undefined || three.theirs === undefined;
+  // A file one version removed stays only for the entries that stay.
+  return gone && three.base !== undefined && Object.keys(out).length === 0
+    ? undefined
+    : out;
+}
