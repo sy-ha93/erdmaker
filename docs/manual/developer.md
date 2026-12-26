@@ -47,6 +47,8 @@ erdmaker validate ./mydb
 
 문제가 있으면 `파일:줄:칸: 문구 [규칙]`으로 나온다. 규칙 번호의 뜻은 [데이터 설계서](../design/data.md)에 있다.
 
+이름이 단어사전을 따르는지는 `erdmaker check-naming ./mydb`로 본다([표준 담당자 매뉴얼](./dictionary.md) 3절).
+
 ## 4. DDL 만들기
 
 화면에서도 된다([모델러 매뉴얼](./modeler.md)의 5절).
@@ -134,7 +136,15 @@ erdmaker diff ./old ./new              # 폴더 둘(Git이 없어도 된다)
   git add ./mydb && git commit
   ```
 
-  나머지를 한쪽으로 정하려면 `--ours`나 `--theirs`를 더한다. `git rebase` 중에는 `ours`가 옮겨 갈 브랜치, `theirs`가 내 커밋이다.
+  | 옵션 | 뜻 |
+  | --- | --- |
+  | `--take <열쇠>=<ours\|theirs>` | 하나를 정한다. 여러 번 쓸 수 있다. 열쇠는 앞의 출력에서 복사한다 |
+  | `--ours`, `--theirs` | 나머지를 모두 한쪽으로 |
+  | `--base <버전>` | 공통 조상이 여럿이거나 병합 커밋을 체리픽·되돌릴 때 어디서부터 볼지 |
+  | `--overwrite` | 병합이 멈춘 뒤 손으로 고친 파일도 덮는다. 없으면 쓰지 않고 멈춘다 |
+
+  - **`git rebase` 중에는 `ours`가 옮겨 갈 브랜치, `theirs`가 내 커밋이다.** 병합과 반대다. 끝나면 `git add` 뒤 `git rebase --continue`다.
+  - 종료 코드는 0 썼다(할 것이 없을 때도), 1 정할 것이나 읽지 못한 파일이 있어 쓰지 않았거나, 썼지만 합친 모델에 오류가 있다, 2 하지 못했다.
 - 병합 뒤에는 꼭 `validate`를 돌린다. Git이 충돌 없이 합쳐도 모델이 깨질 수 있다(한쪽이 지운 키를 다른 쪽이 참조하는 경우).
 - 파일을 손으로 고쳐도 된다. YAML 주석은 다음 저장 때 사라지므로 설명은 `definition`이나 `note`에 적는다.
 - `.erdmaker/`는 AI의 변경안이고 스스로 Git에서 빠진다.

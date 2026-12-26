@@ -30,6 +30,9 @@ pnpm --filter web dev
 | 형식에 필드 더하기 | `format/v0/schema/` | `pnpm --filter @erdmaker/core generate:schemas`, 형식 문서, 예제 |
 | 명령 더하기 | `packages/core/src/command/` | 스키마, 타입, 시험, `node scripts/api-tables.mjs` |
 | DBMS 방언 | `packages/core/src/ddl/` | `DdlDialect` 구현. 코어 밖에서도 넘길 수 있다 |
+| 병합의 규칙 | `packages/core/src/merge/` | 명령줄과 화면이 함께 쓴다. `mergeModels`는 규칙, `folder.ts`는 세 버전을 읽고 쓸 파일을 정하는 것 |
+| DB 합치기, `ALTER` 초안 | `packages/core/src/ddl-merge/`, `ddl-alter/` | `pnpm test:db`(`ALTER`). 주의의 `code`는 `web`의 `src/view/alter.ts`에도 |
+| 명령줄의 명령 | `packages/cli/src/` | 사용법 줄, `--help`, CLAUDE.md의 "명령" |
 | MCP 도구 | `packages/mcp/src/tools/`, `schemas/tools.ts` | 설명 글, 스펙 부록 A, `node scripts/api-tables.mjs` |
 | 화면의 계산 | `packages/web/src/view/` | 순수 함수와 단위 시험 |
 | 화면의 모양 | `packages/web/src/ui/`, `styles.css` | CLAUDE.md의 Design System, `data-testid` |
