@@ -369,6 +369,7 @@ export async function mergeMain(
     const pairs: {
       id: string;
       scope: string;
+      its: ReadonlySet<string>;
       base: ReadonlyModel | undefined;
       ours: ReadonlyModel;
       theirs: ReadonlyModel;
@@ -382,19 +383,25 @@ export async function mergeMain(
           `Nothing written: model ${id} is in ${ours.dir || '.'} in ours and in ${theirs.dir || '.'} in theirs. A folder that moved is not merged: move it in both versions first`,
         );
       }
+      // Only what it lists in a version: of the others it cannot say who moved them.
+      const its = new Set(
+        [ours, theirs, ...(base ? [base] : [])].flatMap((one) =>
+          one.dictionaries.map(({ file }) => file),
+        ),
+      );
       const full = {
         base:
           base &&
-          (await withDictionaries(versions.base, base, files, versions.base)),
-        ours: await withDictionaries(versions.ours, ours, files, versions.base),
+          (await withDictionaries(versions.base, base, its, versions.base)),
+        ours: await withDictionaries(versions.ours, ours, its, versions.base),
         theirs: await withDictionaries(
           versions.theirs,
           theirs,
-          files,
+          its,
           versions.base,
         ),
       };
-      pairs.push({ id, scope: several ? `${id}::` : '', ...full });
+      pairs.push({ id, scope: several ? `${id}::` : '', its, ...full });
     }
     // A dictionary's answers go for every model that has it, and those that
     // `--ours` or `--theirs` gives in one model too: until no more come.
@@ -421,8 +428,22 @@ export async function mergeMain(
         }
       }
     }
-    for (const [n, { scope, ...full }] of pairs.entries()) {
+    const made = new Map<string, unknown>();
+    const unlike = new Set<string>();
+    for (const [n, { scope, its, ...full }] of pairs.entries()) {
       const merged = results[n]!;
+      const has = new Map(
+        merged.model.dictionaries.map(({ file, data }) => [file, data]),
+      );
+      for (const file of new Set([...its, ...has.keys()])) {
+        if (
+          made.has(file) &&
+          !isDeepStrictEqual(made.get(file), has.get(file))
+        ) {
+          unlike.add(file);
+        }
+        made.set(file, has.get(file));
+      }
       for (const key of take.keys()) {
         const own = shared.has(key)
           ? key
@@ -449,18 +470,12 @@ export async function mergeMain(
       );
       for (const [path, text] of plan.write) {
         if ((write.get(path) ?? text) !== text || remove.has(path)) {
-          throw new Refused(
-            `Nothing written: two models make ${path} differently`,
-          );
+          unlike.add(path);
         }
         write.set(path, text);
       }
       for (const path of plan.remove) {
-        if (write.has(path)) {
-          throw new Refused(
-            `Nothing written: two models make ${path} differently`,
-          );
-        }
+        if (write.has(path)) unlike.add(path);
         remove.add(path);
       }
       for (const path of plan.edited) edited.add(path);
@@ -476,6 +491,11 @@ export async function mergeMain(
       }
       out('Give --take for each, or --ours or --theirs for all of them.');
       return 1;
+    }
+    if (unlike.size > 0) {
+      throw new Refused(
+        `Nothing written: two models make ${[...unlike].join(', ')} differently. Settle that file by hand`,
+      );
     }
     if (edited.size > 0 && !overwrite) {
       for (const path of edited) err(`${path}: changed by hand`);

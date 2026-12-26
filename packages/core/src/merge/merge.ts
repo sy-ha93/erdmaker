@@ -514,6 +514,104 @@ function dictionaryFile(
   return inside ? joinPath(dir, path) : path;
 }
 
+/**
+ * The versions with every entry of a dictionary in one file: where one moved
+ * it, or the file it is in, the others have it there too. Else a move looks
+ * like a removal here and something new there.
+ */
+function rehomed(
+  base: ReadonlyModel,
+  ours: ReadonlyModel,
+  theirs: ReadonlyModel,
+): { base: ReadonlyModel; ours: ReadonlyModel; theirs: ReadonlyModel } {
+  const versions = { base, ours, theirs };
+  const names = ['base', 'ours', 'theirs'] as const;
+  type Files = Map<string, Item>;
+  const files = {} as Record<(typeof names)[number], Files>;
+  const listed = {} as Record<(typeof names)[number], Map<string, string>>;
+  const entriesOf = (item: Item | undefined, list: string): unknown[] => {
+    const found = isPlain(item?.data) ? item.data[list] : undefined;
+    return Array.isArray(found) ? found : [];
+  };
+  for (const name of names) {
+    const model = versions[name];
+    const path = (file: string) => dictionaryFile(model, file, ours.dir);
+    files[name] = new Map(
+      (model.dictionaries as readonly Item[]).map((one) => [
+        path(one.file),
+        one,
+      ]),
+    );
+    listed[name] = new Map(
+      listedDictionaries(model).flatMap((one) =>
+        ENTRIES.flatMap(([list]) =>
+          entriesOf(one, list).map((entry) => [
+            `${list}:${idOf(entry)}`,
+            path(one.file),
+          ]),
+        ),
+      ),
+    );
+  }
+  const changed = new Set<(typeof names)[number]>();
+  const keys = new Set(names.flatMap((name) => [...listed[name].keys()]));
+  for (const key of keys) {
+    const at = key.indexOf(':');
+    const list = key.slice(0, at);
+    const id = key.slice(at + 1);
+    const holds = (name: (typeof names)[number], path: string) =>
+      entriesOf(files[name].get(path), list).some((one) => idOf(one) === id);
+    const was = listed.base.get(key);
+    // A file no longer listed still has what it had.
+    const homeOf = (name: 'ours' | 'theirs') =>
+      was !== undefined && holds(name, was) ? was : listed[name].get(key);
+    const homes = { base: was, ours: homeOf('ours'), theirs: homeOf('theirs') };
+    const target =
+      homes.ours === undefined || homes.ours === was
+        ? (homes.theirs ?? homes.ours)
+        : homes.ours;
+    if (target === undefined) continue;
+    for (const name of names) {
+      const home = homes[name];
+      if (home === undefined || home === target || holds(name, target)) {
+        continue;
+      }
+      changed.add(name);
+      const from = files[name].get(home)!;
+      const entry = entriesOf(from, list).find((one) => idOf(one) === id);
+      const rest = entriesOf(from, list).filter((one) => idOf(one) !== id);
+      const others = Object.fromEntries(
+        Object.entries(from.data as Plain).filter(([name]) => name !== list),
+      );
+      files[name].set(home, {
+        ...from,
+        data: rest.length > 0 ? { ...others, [list]: rest } : others,
+      });
+      const to = files[name].get(target);
+      const inside = inModel(ours, target);
+      files[name].set(target, {
+        file:
+          to?.file ??
+          (inside.inside ? joinPath(versions[name].dir, inside.path) : target),
+        data: {
+          ...(isPlain(to?.data) ? to.data : {}),
+          [list]: [...entriesOf(to, list), entry],
+        },
+      });
+    }
+  }
+  const model = (name: (typeof names)[number]): ReadonlyModel =>
+    changed.has(name)
+      ? {
+          ...versions[name],
+          dictionaries: [
+            ...files[name].values(),
+          ] as unknown as ReadonlyModel['dictionaries'],
+        }
+      : versions[name];
+  return { base: model('base'), ours: model('ours'), theirs: model('theirs') };
+}
+
 /** The ids of the relationships and the subtype members. */
 const linkIds = (model: ReadonlyModel): Set<string> =>
   new Set([
@@ -559,9 +657,25 @@ function withRestored(
   };
   for (const [key, side] of take) {
     const [, kind, id] =
-      /^(entity:|relationship:|subtype:[^/]+\/members:)([^/]+)$/.exec(key) ??
-      [];
+      /^(entity:|relationship:|subtype:(?:[^/]+\/members:)?)([^/]+)$/.exec(
+        key,
+      ) ?? [];
     if (id === undefined) continue;
+    if (kind !== 'entity:' && kind !== 'relationship:') {
+      const there = versions[side === 'ours' ? 'theirs' : 'ours'];
+      const subtype = kind === 'subtype:' ? id : key.slice(8, key.indexOf('/'));
+      const find = (model: ReadonlyModel) =>
+        model.subtypes.find(({ data }) => data.id === subtype)?.data;
+      const here = find(versions[side]);
+      if (here && !find(there)) {
+        // A member is nothing without its subtype.
+        add(`subtype:${subtype}`, side);
+        const links = new Set(here.members.map((member) => member.id));
+        madeBy(links, versions[side], there, side, add);
+        continue;
+      }
+      if (kind === 'subtype:') continue;
+    }
     if (kind !== 'entity:') {
       const has = (model: ReadonlyModel) => linkIds(model).has(id);
       const there = versions[side === 'ours' ? 'theirs' : 'ours'];
@@ -668,7 +782,9 @@ export function mergeModels(
   theirs: ReadonlyModel,
   options: ModelMergeOptions = {},
 ): MergeResult {
-  const from = base ?? EMPTY;
+  const homed = rehomed(base ?? EMPTY, ours, theirs);
+  const from = homed.base;
+  ({ ours, theirs } = homed);
   const take = new Map(options.take);
   let run = mergeOnce(from, ours, theirs, take);
   // What was asked for a removed object goes with the answer: it is told on.
@@ -693,6 +809,10 @@ export function mergeModels(
       conflicts.push({ ...one, taken });
     }
   }
+  /** A part of a whole that was answered for: asked with it, settled by it. */
+  const settledWithin = (key: string) =>
+    [...take.keys()].some((whole) => key.startsWith(`${whole}/`)) &&
+    [ours, theirs].some((one) => named(one, ours.dir).has(key));
   return {
     model: run.model,
     conflicts,
@@ -700,7 +820,8 @@ export function mergeModels(
     unknown: [...(options.take ?? new Map<string, MergeSide>()).keys()].filter(
       (key) =>
         !run.used.has(key) &&
-        !conflicts.some((conflict) => conflict.key === key),
+        !conflicts.some((conflict) => conflict.key === key) &&
+        !settledWithin(key),
     ),
   };
 }
@@ -834,10 +955,63 @@ function mergeOnce(
     conflicts.push({ ...one, ...(taken && { taken }) });
   }
   return {
-    model: withKept(followParents(model, [ours, theirs]), conflicts),
+    model: withKept(
+      followParents(
+        withoutDead(model, [from, ours, theirs], conflicts, given),
+        [ours, theirs],
+      ),
+      conflicts,
+    ),
     conflicts,
     used: merger.used,
   };
+}
+
+/**
+ * An attribute goes with the relationship or the subtype member that made it:
+ * one side removed that, the other had it make more. One asked about stays.
+ */
+function withoutDead(
+  model: Model,
+  versions: readonly ReadonlyModel[],
+  conflicts: readonly MergeConflict[],
+  take: ReadonlyMap<string, MergeSide>,
+): Model {
+  const now = linkIds(model);
+  const dead = new Set(
+    versions.flatMap((one) => [...linkIds(one)].filter((id) => !now.has(id))),
+  );
+  if (dead.size === 0) return model;
+  const asked = new Set([...conflicts.map(({ key }) => key), ...take.keys()]);
+  const entities = model.entities.map((item) => {
+    const gone = new Set<string>();
+    const attributes = item.data.attributes.flatMap((one) => {
+      const from = one.migratedFrom ?? [];
+      const live = from.filter(({ relationship }) => !dead.has(relationship));
+      if (
+        live.length === from.length ||
+        asked.has(`entity:${item.data.id}/attribute:${one.id}`)
+      ) {
+        return [one];
+      }
+      if (live.length > 0) return [{ ...one, migratedFrom: live }];
+      gone.add(one.id);
+      return [];
+    });
+    if (attributes.every((one, n) => one === item.data.attributes[n])) {
+      if (attributes.length === item.data.attributes.length) return item;
+    }
+    const { keys, ...rest } = item.data;
+    const left = keys?.flatMap((key) => {
+      const ids = key.attributes.filter((id) => !gone.has(id));
+      return ids.length === 0 ? [] : [{ ...key, attributes: ids }];
+    });
+    return {
+      ...item,
+      data: { ...rest, attributes, ...(left?.length && { keys: left }) },
+    };
+  });
+  return { ...model, entities };
 }
 
 /**
@@ -901,15 +1075,38 @@ function missing(
   versions: Record<MergeSide, ReadonlyModel>,
 ): MergeConflict[] {
   const dir = model.dir;
-  const now = named(model, dir);
+  const now = named(model, dir, true);
   const was = named(base, dir);
   const sides = {
     ours: named(versions.ours, dir),
     theirs: named(versions.theirs, dir),
   };
+  /** The file of each entry the merged model has, listed or not. */
+  const kept = new Map<string, string>(
+    model.dictionaries.flatMap(({ file, data }) =>
+      ENTRIES.flatMap(([list, kind]) =>
+        (data[list] ?? []).map(({ id }) => [`${kind}:${id}`, file] as const),
+      ),
+    ),
+  );
   const found = new Map<string, MergeConflict>();
-  const need = (key: string | undefined) => {
+  const need = (key: string | undefined): void => {
     if (key === undefined || now.has(key)) return;
+    // The whole is asked for first; its parts come with it.
+    const whole = /^entity:[^/]+(?=\/)/.exec(key)?.[0];
+    if (whole !== undefined && !now.has(whole)) return need(whole);
+    const unlisted = kept.get(key);
+    if (unlisted !== undefined) {
+      // It is there, in a file the model does not list any more.
+      const entry = [versions.ours, versions.theirs]
+        .flatMap(({ manifest }) => manifest?.data.dictionaries ?? [])
+        .find((one) =>
+          dictionaryFolders(dir, { data: { dictionaries: [one] } }).some(
+            (folder) => folder === '' || unlisted.startsWith(`${folder}/`),
+          ),
+        );
+      if (entry !== undefined) return need(`model/dictionaries:${entry}`);
+    }
     const before = was.get(key);
     const ours = sides.ours.get(key);
     const theirs = sides.theirs.get(key);
@@ -918,6 +1115,9 @@ function missing(
     if (before.madeBy) {
       for (const id of before.madeBy) need(`link:${id}`);
       return;
+    }
+    if (before.within !== undefined && !now.has(before.within)) {
+      return need(before.within);
     }
     const full = before.key ?? key;
     if (found.has(full)) return;
@@ -982,9 +1182,10 @@ function listedDictionaries(model: ReadonlyModel) {
 /**
  * The objects and parts of a model that others name: by key, and by a name
  * without its place where that is all a reference has (`domain:a`, `link:a`),
- * then with its `key`. The model's files as one in `dir` has them.
+ * then with its `key`. The model's files as one in `dir` has them; of what
+ * is in a file it does not list only without `listed`.
  */
-function named(model: ReadonlyModel, dir: string) {
+function named(model: ReadonlyModel, dir: string, listed = false) {
   const all = new Map<
     string,
     {
@@ -992,6 +1193,8 @@ function named(model: ReadonlyModel, dir: string) {
       key?: string;
       about: Place['about'] & { field?: string };
       madeBy?: readonly string[];
+      /** What it is a part of and nothing without. */
+      within?: string;
     }
   >();
   for (const { data } of model.relationships) {
@@ -1002,8 +1205,13 @@ function named(model: ReadonlyModel, dir: string) {
     });
   }
   for (const { data } of model.subtypes) {
+    all.set(`subtype:${data.id}`, {
+      data,
+      about: { kind: 'subtype', id: data.id, name: '' },
+    });
     for (const member of data.members) {
       all.set(`link:${member.id}`, {
+        within: `subtype:${data.id}`,
         key: `subtype:${data.id}/members:${member.id}`,
         data: member,
         about: {
@@ -1023,6 +1231,7 @@ function named(model: ReadonlyModel, dir: string) {
     if (data.schemas?.length) add('schemas', data.schemas);
     for (const one of data.schemas ?? []) add(`schemas:${one.name}`, one);
     for (const one of data.areaGroups ?? []) add(`areaGroups:${one.id}`, one);
+    for (const one of data.dictionaries ?? []) add(`dictionaries:${one}`, one);
   }
   for (const { data } of model.entities) {
     const about = { kind: 'entity' as const, id: data.id, name: data.name };
@@ -1049,7 +1258,11 @@ function named(model: ReadonlyModel, dir: string) {
       });
     }
   }
-  for (const { file, data } of listedDictionaries(model)) {
+  const own = listedDictionaries(model);
+  const others = listed
+    ? []
+    : model.dictionaries.filter((one) => !own.includes(one));
+  for (const { file, data } of [...others, ...own]) {
     const path = dictionaryFile(model, file, dir);
     for (const [list, kind] of ENTRIES) {
       for (const one of data[list] ?? []) {

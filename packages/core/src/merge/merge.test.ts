@@ -470,6 +470,193 @@ describe('mergeModels', () => {
     expect(diffModels(theirs, back.model).items).toEqual([]);
   });
 
+  /** The model with the entries `ids` of its dictionary in the file `to`, changed by `change`. */
+  const refiled = (
+    model: ReadonlyModel,
+    to: string,
+    ids: (id: string) => boolean = () => true,
+  ): ReadonlyModel => {
+    const [first] = model.dictionaries;
+    const part = (test: (id: string) => boolean) =>
+      Object.fromEntries(
+        (['words', 'terms', 'domains'] as const).flatMap((list) => {
+          const found = (first!.data[list] ?? []).filter(({ id }) => test(id));
+          return found.length === 0 ? [] : [[list, found]];
+        }),
+      );
+    const rest = part((id) => !ids(id));
+    return {
+      ...model,
+      dictionaries: [
+        ...(Object.keys(rest).length > 0 ? [{ ...first!, data: rest }] : []),
+        { file: to, data: part(ids) },
+      ],
+    };
+  };
+  const reworded = (model: ReadonlyModel, id: string): ReadonlyModel => ({
+    ...model,
+    dictionaries: model.dictionaries.map((item) => ({
+      ...item,
+      data: {
+        ...item.data,
+        ...(item.data.words && {
+          words: item.data.words.map((one) =>
+            one.id === id ? { ...one, abbreviation: 'NEW' } : one,
+          ),
+        }),
+      },
+    })),
+  });
+
+  test('a dictionary file both renamed, or one, and what else changed in it', () => {
+    const TO = 'dictionary/words.yaml';
+    const word = base.dictionaries[0]!.data.words![0]!.id;
+    const words = (model: ReadonlyModel) =>
+      model.dictionaries.flatMap(({ file, data }) =>
+        (data.words ?? []).map(({ id, abbreviation }) => [
+          file,
+          id,
+          abbreviation,
+        ]),
+      );
+    const without = refiled(base, TO);
+    without.dictionaries[0]!.data = {
+      ...without.dictionaries[0]!.data,
+      words: without.dictionaries[0]!.data.words!.filter(
+        ({ id }) => id !== word,
+      ),
+    } as never;
+    // Both renamed it; one took a word away. It does not come back.
+    for (const [ours, theirs] of [
+      [refiled(base, TO), without],
+      [without, refiled(base, TO)],
+    ] as const) {
+      const merged = mergeModels(base, ours, theirs);
+      expect(words(merged.model).map(([, id]) => id)).not.toContain(word);
+    }
+    // One renamed it, or moved the word; the other changed the word.
+    for (const moved of [
+      refiled(base, TO),
+      refiled(base, TO, (id) => id === word),
+    ]) {
+      for (const [ours, theirs] of [
+        [moved, reworded(base, word)],
+        [reworded(base, word), moved],
+      ] as const) {
+        const merged = mergeModels(base, ours, theirs);
+        expect(merged.conflicts).toEqual([]);
+        expect(errors(merged)).toEqual([]);
+        expect(words(merged.model).filter(([, id]) => id === word)).toEqual([
+          [TO, word, 'NEW'],
+        ]);
+      }
+    }
+  });
+
+  test('a dictionary one stops listing and the other newly uses is asked for as that', () => {
+    const extra = {
+      id: 'extra',
+      name: '추가',
+      type: { base: 'string', length: 5 },
+    };
+    const two = (listed: boolean): ReadonlyModel => ({
+      ...base,
+      manifest: {
+        ...base.manifest!,
+        data: {
+          ...base.manifest!.data,
+          dictionaries: ['dictionary', ...(listed ? ['two'] : [])],
+        },
+      },
+      dictionaries: [
+        ...base.dictionaries,
+        { file: 'two/a.yaml', data: { domains: [extra] } } as never,
+      ],
+    });
+    const theirs = after(two(true), {
+      type: 'attribute.update',
+      entity: 'customer',
+      id: 'email',
+      set: { domain: 'extra' },
+    });
+    const open = mergeModels(two(true), two(false), theirs);
+    expect(brief(open.conflicts)).toEqual(['model/dictionaries:two']);
+    const back = mergeModels(two(true), two(false), theirs, {
+      prefer: 'theirs',
+    });
+    expect(errors(back)).toEqual([]);
+    expect(back.model.manifest?.data.dictionaries).toEqual([
+      'dictionary',
+      'two',
+    ]);
+  });
+
+  test('a subtype comes back whole, and goes with what its new member made', () => {
+    const { data } = base.subtypes[0]!;
+    const gone = by({ type: 'subtype.delete', id: data.id });
+    const indexed = by({
+      type: 'key.create',
+      entity: 'corporate_customer',
+      id: 'ie_new',
+      kind: 'inversion',
+      attributes: ['cust_no'],
+    });
+    const open = mergeModels(base, gone, indexed);
+    expect(brief(open.conflicts)).toEqual([`subtype:${data.id}`]);
+    const back = mergeModels(base, gone, indexed, { prefer: 'theirs' });
+    expect(errors(back)).toEqual([]);
+    expect(diffModels(indexed, back.model).items).toEqual([]);
+
+    const more = by({
+      type: 'subtype.addMember',
+      subtype: data.id,
+      entity: 'tag',
+      discriminatorValue: 'T',
+    });
+    expect(attribute(more, 'tag', 'cust_no')).toBeDefined();
+    const removed = mergeModels(base, more, gone, { prefer: 'theirs' });
+    expect(brief(removed.conflicts)).toEqual([
+      [`subtype:${data.id}`, 'theirs'],
+    ]);
+    expect(errors(removed)).toEqual([]);
+    expect(attribute(removed.model, 'tag', 'cust_no')).toBeUndefined();
+  });
+
+  test('a part of an entity that is asked for is not asked, and may be given', () => {
+    const { data } = base.subtypes[0]!;
+    const ours = by({ type: 'entity.delete', id: 'customer' });
+    const theirs = by({
+      type: 'subtype.updateMember',
+      subtype: data.id,
+      id: data.members[0]!.id,
+      set: { discriminatorValue: 'Z' },
+    });
+    const keys = new Map<string, 'theirs'>();
+    for (let n = 0; n < 4; n += 1) {
+      const { conflicts, unknown } = mergeModels(base, ours, theirs, {
+        take: keys,
+      });
+      expect(unknown).toEqual([]);
+      const open = conflicts.filter(({ taken }) => !taken);
+      if (open.some(({ key }) => key === 'entity:customer')) {
+        expect(open.some(({ key }) => key.startsWith('entity:customer/'))).toBe(
+          false,
+        );
+      }
+      for (const { key } of open) keys.set(key, 'theirs');
+    }
+    keys.set('entity:customer/attribute:cust_type_cd', 'theirs');
+    const done = mergeModels(base, ours, theirs, { take: keys });
+    expect(done.unknown).toEqual([]);
+    expect(errors(done)).toEqual([]);
+    expect(diffModels(theirs, done.model).items).toEqual([]);
+    expect(
+      mergeModels(base, ours, theirs, {
+        take: new Map([...keys, ['entity:customer/attribute:none', 'ours']]),
+      }).unknown,
+    ).toEqual(['entity:customer/attribute:none']);
+  });
+
   test('each takes another away and none is left: asked', () => {
     const two = after(base, {
       type: 'key.create',

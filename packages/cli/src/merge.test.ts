@@ -620,6 +620,57 @@ describe('erdmaker merge', () => {
     }
   }, 60_000);
 
+  test.each(['side', 'main'])(
+    'a folder both moved, its dictionary used by another model: what %s removed stays removed',
+    async (who) => {
+      git('checkout', '-q', 'main');
+      const text = (await read('dictionary/standard.yaml')).replace(
+        /^domains:\n/m,
+        'domains:\n  - id: extra\n    name: 추가\n    type:\n      base: string\n      length: 5\n',
+      );
+      await writeFile(file('dictionary/standard.yaml'), text);
+      await cp(shop, join(repo, 'store'), { recursive: true });
+      await rm(join(repo, 'store/dictionary'), { recursive: true });
+      const manifest = await read('model.yaml');
+      const listing = (folder: string) =>
+        writeFile(
+          join(repo, 'store/model.yaml'),
+          `${manifest
+            .replace(/^id: .*$/m, 'id: store')
+            .replace(/^dictionaries:\n(?: +- .*\n)+/m, '')
+            .trimEnd()}\ndictionaries:\n  - ../${folder}/dictionary\n`,
+        );
+      await listing('shop');
+      commit('two');
+      git('branch', '-f', 'side');
+      const words = join(repo, 'moved/dictionary/standard.yaml');
+      for (const [branch, n] of [
+        ['side', 100],
+        ['main', 200],
+      ] as const) {
+        git('checkout', '-q', branch);
+        await length(n);
+        git('mv', 'shop', 'moved');
+        await listing('moved');
+        const now = await readFile(words, 'utf8');
+        await writeFile(
+          words,
+          branch === who
+            ? now.replace(/ {2}- id: extra\n(?: {4}.*\n)+/, '')
+            : now.replace(/abbreviation: .*/, 'abbreviation: AAA'),
+        );
+        commit(branch);
+      }
+      stops('merge', 'side');
+      const asked = await run('merge', repo);
+      expect(asked.out[0]).toMatch(/^1 conflict/);
+      expect((await run('merge', repo, '--ours')).code).toBe(0);
+      const merged = await readFile(words, 'utf8');
+      expect(merged).not.toContain('extra');
+      expect(merged).toContain('abbreviation: AAA');
+    },
+  );
+
   test('two models of one id, and a folder that moved, are refused', async () => {
     await length(100);
     git('mv', 'shop', 'moved');
