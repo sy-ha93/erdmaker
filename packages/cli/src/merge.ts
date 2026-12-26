@@ -189,17 +189,6 @@ function conflictLines(one: MergeConflict, key: string): string[] {
   ];
 }
 
-/** Every file of a version, by its path in the folder. */
-async function filesOf(fs: FileSystemAdapter, dir = ''): Promise<string[]> {
-  const found: string[] = [];
-  for (const { name, kind } of await fs.list(dir)) {
-    const path = dir === '' ? name : `${dir}/${name}`;
-    if (kind === 'file') found.push(path);
-    else found.push(...(await filesOf(fs, path)));
-  }
-  return found;
-}
-
 /** Line ends aside: Git may write CRLF where its own copy has LF. */
 const lines = (text: string) => text.replaceAll('\r\n', '\n');
 
@@ -488,12 +477,26 @@ export async function mergeMain(
     const guessed: string[] = [];
     const read = new Set(pairs.flatMap(({ its }) => [...its]));
     const named = new Map<string, string[]>();
-    for (const { fs: of } of [versions.ours, versions.theirs]) {
-      for (const path of await filesOf(of)) {
-        const name = posix.basename(path);
-        named.set(name, [...(named.get(name) ?? []), path]);
-      }
+    for (const path of git.versions) {
+      const name = posix.basename(path);
+      named.set(name, [...(named.get(name) ?? []), path]);
     }
+    const known = new Set(
+      pairs.flatMap(({ base, ours, theirs }) =>
+        [ours, theirs, ...(base ? [base] : [])].flatMap(({ dictionaries }) =>
+          dictionaries.flatMap(({ data }) =>
+            [data.words, data.terms, data.domains].flatMap((list) =>
+              (list ?? []).map(({ id }) => id),
+            ),
+          ),
+        ),
+      ),
+    );
+    /** Whether every entry in it is one the merge read; conflict marks may be in it. */
+    const isKnown = (text: string) =>
+      [...text.matchAll(/^\s*-\s+id:\s*(.*?)\s*$/gm)].every(([, id]) =>
+        known.has(id!.replace(/^(["'])(.*)\1$/, '$2')),
+      );
     const folders = results.flatMap(({ model }) =>
       (model.manifest?.data.dictionaries ?? ['dictionary']).map((entry) =>
         posix.join(model.dir, entry).replace(/\/$/, ''),
@@ -524,7 +527,8 @@ export async function mergeMain(
         texts.every((one) => one === undefined) &&
         current !== undefined &&
         left !== undefined &&
-        lines(left) === lines(current)
+        lines(left) === lines(current) &&
+        isKnown(current)
       ) {
         guessed.push(path);
         remove.add(path);

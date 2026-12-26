@@ -230,6 +230,8 @@ export interface StoppedMerge {
   left(path: string): string | undefined;
   /** The model files Git left, as `left` takes them; those of the folder only. */
   files: readonly string[];
+  /** Every file of `ours` and of `theirs`, the ones outside the folder with `../`. */
+  versions: readonly string[];
   /** Whether Git told what it left; an old Git does not, and `left` is no answer. */
   known: boolean;
 }
@@ -376,10 +378,26 @@ export async function stoppedMerge(
     wanted.map(([path], n) => [path, contents[n]?.toString('utf8')]),
   );
   const under = prefix;
+  const inVersions = new Set<string>();
+  for (const commit of [ours, found.theirs]) {
+    const listed =
+      (await text(
+        'ls-tree',
+        '-r',
+        '-z',
+        '--name-only',
+        '--full-tree',
+        commit,
+      )) ?? '';
+    for (const path of listed.split('\0')) {
+      if (path !== '') inVersions.add(posix.relative(under, path));
+    }
+  }
   return {
     ...found,
     ours,
     known: auto !== undefined,
+    versions: [...inVersions],
     files: [...texts.keys()].flatMap((path) => {
       const own = posix.relative(under, path);
       return own.startsWith('../') ? [] : [own];

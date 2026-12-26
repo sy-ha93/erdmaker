@@ -168,7 +168,11 @@ class Merger {
   constructor(
     private readonly take: ReadonlyMap<string, MergeSide>,
     /** The links that identify, in each version. */
-    private readonly identifying: Record<MergeSide, ReadonlySet<string>> = {
+    private readonly identifying: Record<
+      'base' | MergeSide,
+      ReadonlySet<string>
+    > = {
+      base: new Set(),
       ours: new Set(),
       theirs: new Set(),
     },
@@ -411,7 +415,10 @@ class Merger {
     return this.settle(place.key, three, () => {
       if (gone) {
         // Changed by its parent alone: the removal is all anyone did to it.
-        const links = this.identifying[ours === undefined ? 'theirs' : 'ours'];
+        const links = {
+          before: this.identifying.base,
+          after: this.identifying[ours === undefined ? 'theirs' : 'ours'],
+        };
         if (onlyFollowed(place, three.base, ours ?? theirs, links)) {
           return undefined;
         }
@@ -524,7 +531,7 @@ function onlyFollowed(
   place: Place,
   base: unknown,
   now: unknown,
-  identifying: ReadonlySet<string>,
+  links: { before: ReadonlySet<string>; after: ReadonlySet<string> },
 ): boolean {
   if (!isPlain(base) || !isPlain(now)) return false;
   const { kind, part } = place.about;
@@ -534,7 +541,7 @@ function onlyFollowed(
     Array.isArray(one[name]) ? (one[name] as readonly unknown[]) : [];
   const ids = (one: Plain) => new Set(listOf(one, 'attributes').map(idOf));
   const [before, after] = [ids(base), ids(now)];
-  const only = (one: Plain): Plain => {
+  const only = (one: Plain, identifying: ReadonlySet<string>): Plain => {
     // Came or went with a parent's key, and nothing was done to it.
     const dropped = new Set(
       listOf(one, 'attributes')
@@ -576,7 +583,7 @@ function onlyFollowed(
       ),
     };
   };
-  return same(only(base), only(now));
+  return same(only(base, links.before), only(now, links.after));
 }
 
 type ListName =
@@ -1089,6 +1096,7 @@ function mergeOnce(
       ),
     );
   const merger = new Merger(take, {
+    base: identifying(from),
     ours: identifying(ours),
     theirs: identifying(theirs),
   });
@@ -1469,6 +1477,12 @@ function offKeys(
   }
   return ({ id: entity, part, field, ours, theirs }) => {
     if (part?.kind !== 'key' || field !== 'attributes') return false;
+    const primary = sides.every(
+      (one) =>
+        one.entities.get(entity)?.keys?.find(({ id }) => id === part.id)
+          ?.kind === 'primary',
+    );
+    if (!primary) return false;
     const left = (list: JsonValue | undefined) =>
       Array.isArray(list)
         ? list.filter((id) => stays(entity, part.id, String(id)))

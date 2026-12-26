@@ -911,6 +911,34 @@ describe('erdmaker merge', () => {
     for (const path of placed) expect(existsSync(file(path))).toBe(true);
   });
 
+  test('a file Git moved in from outside the folder is left', async () => {
+    git('checkout', '-q', 'main');
+    git('config', 'merge.directoryRenames', 'true');
+    await mkdir(join(repo, 'gloss'));
+    for (const name of ['x', 'y']) {
+      await writeFile(
+        join(repo, `gloss/${name}.yaml`),
+        `words:\n${word(name.repeat(2))}`,
+      );
+    }
+    commit('gloss');
+    git('checkout', '-qB', 'side');
+    // The name of a dictionary of the model.
+    await writeFile(
+      join(repo, 'gloss/standard.yaml'),
+      `words:\n${word('new1')}`,
+    );
+    commit('side');
+    git('checkout', '-q', 'main');
+    git('mv', 'gloss', 'shop/gloss');
+    await listing('shop', 'dictionary', 'gloss');
+    commit('main');
+    attempt('merge', '--no-commit', '--no-ff', 'side');
+    expect(await read('gloss/standard.yaml')).toContain('new1');
+    expect((await merge()).code).toBe(0);
+    expect(await read('gloss/standard.yaml')).toContain('new1');
+  });
+
   test('a dictionary Git moved of a model only one version has is left', async () => {
     git('checkout', '-q', 'main');
     await cp(shop, join(repo, 'old/one'), { recursive: true });

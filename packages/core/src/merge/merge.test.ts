@@ -860,6 +860,39 @@ describe('mergeModels', () => {
         ({ kind }) => kind === 'primary',
       ) ?? false,
     ).toBe(false);
+
+    // Another key of the same two columns is a question still.
+    const start = by({
+      type: 'key.create',
+      entity: 'product_tag',
+      id: 'uq',
+      kind: 'alternate',
+      attributes: ['prod_no', 'tag_no'],
+    });
+    const each = (id: string, column: string) =>
+      after(
+        start,
+        {
+          type: 'relationship.update',
+          id,
+          set: { kind: 'non-identifying' },
+        },
+        {
+          type: 'key.update',
+          entity: 'product_tag',
+          id: 'uq',
+          set: { attributes: [column] },
+        },
+      );
+    expect(
+      brief(
+        mergeModels(
+          start,
+          each('product_tag_product', 'tag_no'),
+          each('product_tag_tag', 'prod_no'),
+        ).conflicts,
+      ),
+    ).toEqual(['entity:product_tag/key:uq/attributes']);
   });
 
   test('a column put in the key by hand is asked for when the other removes the entity', () => {
@@ -916,6 +949,10 @@ describe('mergeModels', () => {
         by({ type: 'relationship.delete', id: 'product_ordered_as_item' }),
       ],
       [wide, by({ type: 'entity.delete', id: 'order_item' })],
+      [
+        by({ type: 'relationship.delete', id: 'order_contains_item' }),
+        by({ type: 'entity.delete', id: 'order_item' }),
+      ],
     ] as const) {
       for (const [ours, theirs] of [
         [changed, gone],
