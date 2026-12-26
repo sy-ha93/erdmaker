@@ -97,9 +97,15 @@ const pg = postgresqlWords;
  * change without one does the same conversion and fails instead.
  */
 const cutsSilently = (from: string, to: string): boolean => {
-  const listed = /\]\s*$/.test(from);
-  if (listed !== /\]\s*$/.test(to)) return false;
-  if (/^(?:varchar|character varying|char|character|bpchar)\s*\(/i.test(to)) {
+  const listed = (type: string) => /\]\s*$/.test(type);
+  // Only a cast written out makes a list of a text.
+  if (listed(to) && !listed(from)) return false;
+  // `char` with no length has one of 1.
+  if (
+    /^(?:(?:varchar|character varying|bpchar)\s*\(|char(?:acter)?\b(?!\s+varying))/i.test(
+      to,
+    )
+  ) {
     return true;
   }
   return /^(?:bit|varbit)\b/i.test(from) && /^(?:bit|varbit)\b/i.test(to);

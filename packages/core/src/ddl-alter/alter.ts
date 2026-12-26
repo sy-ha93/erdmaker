@@ -869,7 +869,7 @@ const MOMENTS = /^(?:timestamp|timestamptz|datetime)\b/;
 /** Whether a DBMS rounds the values, or drops their time or date, and goes on. */
 function losesPart(from: string, to: string): boolean {
   const [x, y] = [from.trim().toLowerCase(), to.trim().toLowerCase()];
-  const name = SIZED.exec(y)?.[1];
+  const name = SIZED.exec(y.replace(/\s+(?:unsigned|zerofill)\b/g, ''))?.[1];
   const whole = INTEGERS.some((names) => name && names.includes(name));
   if (FLOATS.test(x)) return whole || DECIMALS.test(y);
   if (DECIMALS.test(x)) {

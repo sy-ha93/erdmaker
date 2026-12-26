@@ -204,6 +204,9 @@ describe('ALTER 초안: PostgreSQL', () => {
     ['text', 'char(5)', 'too long'],
     ['integer', 'varchar(5)', '1234567'],
     ['varchar(20)[]', 'varchar(5)[]', '{too long}'],
+    ['text[]', 'varchar(5)', '{red,green}'],
+    ['varchar(10)', 'char', 'YES'],
+    ['varchar(10)', 'character(2)', 'YES'],
     ['bit varying(8)', 'bit varying(3)', '10101'],
   ])('%s to %s cuts no value', async (from, to, value) => {
     const { client } = pg;

@@ -267,6 +267,19 @@ describe('ddlAlter', () => {
     ).toEqual(codes);
   });
 
+  test.each(['int unsigned', 'bigint unsigned zerofill', 'int'])(
+    'MySQL rounds a decimal into %s',
+    (to) => {
+      const of = (type: string) =>
+        importDdl(`CREATE TABLE t (a ${type});`, 'mysql', {
+          subjectAreas: false,
+        }).model!;
+      expect(
+        ddlAlter(of('decimal(10,2)'), of(to), 'mysql').warnings,
+      ).toMatchObject([{ code: 'values-cut' }]);
+    },
+  );
+
   test('a foreign key goes and comes back around a type it stands on', () => {
     const before = imported(BASE);
     const after = imported(
