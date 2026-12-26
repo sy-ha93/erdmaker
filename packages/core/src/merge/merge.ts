@@ -1098,14 +1098,51 @@ function missing(
     const unlisted = kept.get(key);
     if (unlisted !== undefined) {
       // It is there, in a file the model does not list any more.
+      // The whole manifest: one that is not valid lists the default folder.
       const entry = [versions.ours, versions.theirs]
-        .flatMap(({ manifest }) => manifest?.data.dictionaries ?? [])
-        .find((one) =>
-          dictionaryFolders(dir, { data: { dictionaries: [one] } }).some(
+        .flatMap(({ manifest }) =>
+          (manifest?.data.dictionaries ?? []).map((one) => ({
+            one,
+            data: { ...manifest!.data, dictionaries: [one] },
+          })),
+        )
+        .find(({ data }) =>
+          dictionaryFolders(dir, { data }).some(
             (folder) => folder === '' || unlisted.startsWith(`${folder}/`),
           ),
-        );
+        )?.one;
       if (entry !== undefined) return need(`model/dictionaries:${entry}`);
+      // No entry of a list has it: one side has no list, which is the default folder.
+      const { ours, theirs } = versions;
+      const bare = [ours, theirs].find(
+        (one) =>
+          one.manifest &&
+          one.manifest.data.dictionaries === undefined &&
+          dictionaryFolders(dir, one.manifest).some((folder) =>
+            unlisted.startsWith(`${folder}/`),
+          ),
+      );
+      const list = 'model/dictionaries';
+      if (bare?.manifest && !found.has(list)) {
+        const { id, name } = bare.manifest.data;
+        const has = each({ base, ours, theirs }, (one) =>
+          one?.manifest?.data.dictionaries === undefined
+            ? undefined
+            : [...one.manifest.data.dictionaries],
+        );
+        found.set(list, {
+          key: list,
+          kind: 'model',
+          id,
+          name,
+          field: 'dictionaries',
+          used: true,
+          ...(has.base && { base: has.base }),
+          ...(has.ours && { ours: has.ours }),
+          ...(has.theirs && { theirs: has.theirs }),
+        });
+      }
+      return;
     }
     const before = was.get(key);
     const ours = sides.ours.get(key);

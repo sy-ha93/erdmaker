@@ -519,13 +519,17 @@ describe('mergeModels', () => {
           abbreviation,
         ]),
       );
-    const without = refiled(base, TO);
-    without.dictionaries[0]!.data = {
-      ...without.dictionaries[0]!.data,
-      words: without.dictionaries[0]!.data.words!.filter(
-        ({ id }) => id !== word,
-      ),
-    } as never;
+    const renamed = refiled(base, TO);
+    const without: ReadonlyModel = {
+      ...renamed,
+      dictionaries: renamed.dictionaries.map((item) => ({
+        ...item,
+        data: {
+          ...item.data,
+          words: item.data.words!.filter(({ id }) => id !== word),
+        },
+      })),
+    };
     // Both renamed it; one took a word away. It does not come back.
     for (const [ours, theirs] of [
       [refiled(base, TO), without],
@@ -589,6 +593,36 @@ describe('mergeModels', () => {
       'dictionary',
       'two',
     ]);
+  });
+
+  test('the default dictionary folder one leaves out by listing another, newly used by the other', () => {
+    const { data } = base.manifest!;
+    const listing: ReadonlyModel = {
+      ...base,
+      manifest: {
+        ...base.manifest!,
+        data: { ...data, dictionaries: ['two'] },
+      },
+    };
+    const domain = base.dictionaries[0]!.data.domains![0]!.id;
+    const uses = by({
+      type: 'attribute.create',
+      entity: 'customer',
+      id: 'fresh',
+      name: '새것',
+      domain,
+    } as Command);
+    for (const [ours, theirs, side] of [
+      [listing, uses, 'theirs'],
+      [uses, listing, 'ours'],
+    ] as const) {
+      const open = mergeModels(base, ours, theirs);
+      expect(brief(open.conflicts)).toEqual(['model/dictionaries']);
+      const back = mergeModels(base, ours, theirs, { prefer: side });
+      expect(errors(back)).toEqual([]);
+      expect(back.model.manifest?.data.dictionaries).toBeUndefined();
+      expect(attribute(back.model, 'customer', 'fresh')?.domain).toBe(domain);
+    }
   });
 
   test('a subtype comes back whole, and goes with what its new member made', () => {
