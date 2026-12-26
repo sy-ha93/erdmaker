@@ -80,8 +80,8 @@ describe('ddlAlter', () => {
       'ALTER TABLE "orders" RENAME TO "purchase";',
       'ALTER TABLE "purchase" RENAME COLUMN "memo" TO "note";',
       // Names the model makes of the table's name follow it.
-      'ALTER TABLE "purchase" RENAME CONSTRAINT "orders_pk" TO "purchase_pk";',
       'ALTER INDEX "orders_ix1" RENAME TO "purchase_ix1";',
+      'ALTER TABLE "purchase" RENAME CONSTRAINT "orders_pk" TO "purchase_pk";',
       'ALTER TABLE "purchase" RENAME CONSTRAINT "orders_fk1" TO "purchase_fk1";',
     ]);
     expect(body(ddlAlter(before, after, 'mysql').text)).toEqual(

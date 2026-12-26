@@ -618,37 +618,52 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
             },
           },
         });
-        // Its file may not be written: a clash with another's, a folder gone.
-        const saved = () => {
-          const { save } = get().edit;
-          return save === 'saving'
-            ? undefined
-            : save !== 'failed' && save !== 'conflict';
+        if (!result.ok) return;
+        const { folder, model: dir } = get();
+        /** Whether there is nothing left to wait for. */
+        const settle = (): boolean => {
+          const now = get();
+          if (now.folder !== folder || now.model !== dir) return true;
+          const file = layoutDisplay(now.loaded?.model, tab);
+          // Undone, or another's taken: the browser's own stays.
+          if (file.names !== names || file.level !== level) return true;
+          // Its file may not be written yet, or not at first (a clash, a folder gone).
+          if (now.edit.save !== 'saved' && now.edit.save !== 'idle') {
+            return false;
+          }
+          // Gone on to another tab or value meanwhile: that stays.
+          if (
+            now.activeTab === tab &&
+            now.names === names &&
+            now.level === level
+          ) {
+            putDisplay(tab, {});
+          }
+          return true;
         };
-        const inFile = await new Promise<boolean>((resolve) => {
-          const first = saved();
-          if (first !== undefined) {
-            resolve(first);
+        await new Promise<void>((resolve) => {
+          if (settle()) {
+            resolve();
             return;
           }
-          const stop = api.subscribe(() => {
-            const done = saved();
-            if (done === undefined) return;
-            stop();
-            resolve(done);
-          });
+          let settling = false;
+          const look = () => {
+            // `settle` writes to the store, which comes back here.
+            if (settling) return;
+            settling = true;
+            if (settle()) {
+              stop();
+              resolve();
+            } else {
+              const { save } = get().edit;
+              // Not waited for any more, but a second try still counts.
+              if (save === 'failed' || save === 'conflict') resolve();
+            }
+            settling = false;
+          };
+          const stop = api.subscribe(look);
+          look();
         });
-        // Gone on to another tab or value while the permission was asked: that stays.
-        const now = get();
-        if (
-          result.ok &&
-          inFile &&
-          now.activeTab === tab &&
-          now.names === names &&
-          now.level === level
-        ) {
-          putDisplay(tab, {});
-        }
       },
 
       openTab(tab) {

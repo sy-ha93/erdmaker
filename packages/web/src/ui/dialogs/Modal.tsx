@@ -21,7 +21,7 @@ const stack: Open[] = [];
 
 /** What the Tab key goes round in a dialog. */
 const STOPS =
-  'button:not(:disabled), input:not([hidden]), select:not(:disabled), textarea, ul[tabindex]';
+  'summary, button:not(:disabled), input:not([hidden]), select:not(:disabled), textarea, ul[tabindex]';
 
 /** What can take the focus in the right panel (its first one is the fallback). */
 const FOCUSABLE =
@@ -133,7 +133,13 @@ export function Modal({
     const stops = [
       ...(box.current?.querySelectorAll<HTMLElement>(STOPS) ?? []),
       // A group of radios is one stop, at the chosen one.
-    ].filter(({ tabIndex }) => tabIndex >= 0);
+    ].filter(
+      (stop) =>
+        (stop.tabIndex >= 0 || stop.tagName === 'SUMMARY') &&
+        // Folded away, but for what unfolds it.
+        (stop.tagName === 'SUMMARY' ||
+          stop.closest('details:not([open])') === null),
+    );
     if (stops.length === 0) return;
     const at = stops.indexOf(document.activeElement as HTMLElement);
     const last = stops.length - 1;

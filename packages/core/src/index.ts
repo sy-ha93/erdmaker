@@ -50,7 +50,12 @@ export {
   type DocsOptions,
   exportDocs,
 } from './docs/export.js';
-export { markedDefault, markedList, markedValidValues } from './docs/facts.js';
+export {
+  markedDefault,
+  markedList,
+  markedValidValues,
+  markedWords,
+} from './docs/facts.js';
 export { docsTemplate } from './docs/template.js';
 export {
   readWorkbook,

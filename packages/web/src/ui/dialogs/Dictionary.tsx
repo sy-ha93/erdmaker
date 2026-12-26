@@ -15,6 +15,7 @@ import {
   planImport,
   readSheets,
   type SheetsRead,
+  tooLarge,
   type ImportChoice,
   type ImportChoices,
   type ImportPlan,
@@ -75,11 +76,15 @@ export function DictionaryDialog() {
     [model, read, choices, overwrite],
   );
   const count = plan === null ? 0 : plan.counts.add + plan.counts.update;
+  const large = useMemo(() => plan !== null && tooLarge(plan), [plan]);
 
   const take = async (file: File) => {
     asked.current += 1;
     const mine = asked.current;
+    // What the file before said goes: this one may not be read.
     setProblem(null);
+    setRead(null);
+    setChoices(null);
     let bytes: Uint8Array;
     try {
       bytes = new Uint8Array(await file.arrayBuffer());
@@ -121,7 +126,7 @@ export function DictionaryDialog() {
   };
   const apply = async () => {
     const command = plan?.command ?? null;
-    if (command === null || busy || !editable || count > LIMIT) return;
+    if (command === null || busy || !editable || count > LIMIT || large) return;
     setBusy(true);
     // Drawn before a large batch holds the page.
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -185,6 +190,11 @@ export function DictionaryDialog() {
               나눠 주세요.
             </p>
           )}
+          {large && count <= LIMIT && (
+            <p className="field-error" role="alert">
+              한 번에 넣기에는 글이 너무 많습니다. 파일을 나눠 주세요.
+            </p>
+          )}
         </>
       )}
       {problem !== null && (
@@ -229,7 +239,7 @@ export function DictionaryDialog() {
             type="button"
             className="button primary"
             data-testid="import-apply"
-            disabled={!editable || count === 0 || count > LIMIT}
+            disabled={!editable || count === 0 || count > LIMIT || large}
             onClick={() => void apply()}
           >
             {busy ? '넣는 중' : `${count.toLocaleString()}건 넣기`}

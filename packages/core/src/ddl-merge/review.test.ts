@@ -244,4 +244,66 @@ describe('planDdlMerge, reviewed', () => {
       'modified attribute t.a',
     ]);
   });
+
+  test('a new table’s foreign key waits for the name another has in MySQL', () => {
+    const read = (text: string) => {
+      const { model, issues } = importDdl(text, 'mysql', {
+        subjectAreas: false,
+      });
+      if (!model) throw new Error(JSON.stringify(issues));
+      return model;
+    };
+    const parent = 'CREATE TABLE p (id int PRIMARY KEY);';
+    const child = (name: string, more = '') =>
+      `CREATE TABLE ${name} (a int${more});`;
+    const link = ', CONSTRAINT fk FOREIGN KEY (a) REFERENCES p (id)';
+    const now = read(parent + child('oldc', link));
+    const next = read(parent + child('oldc') + child('newc', link));
+    const { items } = planDdlMerge(now, next, 'mysql');
+    const linkOf = (change: string) =>
+      items.find(
+        (one) => one.kind === 'relationship' && one.change === change,
+      )!;
+    expect(linkOf('added').needs).toContain(linkOf('removed').id);
+  });
+
+  test('a foreign key goes over to the other key of its columns', () => {
+    const base = (keys: string) =>
+      `CREATE TABLE p (x integer${keys}); CREATE TABLE c (x integer, CONSTRAINT f FOREIGN KEY (x) REFERENCES p (x));`;
+    const now = imported(
+      base(', CONSTRAINT ux UNIQUE (x), CONSTRAINT u2 UNIQUE (x)'),
+    );
+    const next = imported(base(', CONSTRAINT u2 UNIQUE (x)'));
+    expect(short(now, next).length).toBeGreaterThan(0);
+    expect(short(merged(now, next), next)).toEqual([]);
+  });
+
+  test('a key a logical relationship refers to is not suggested to become an index', () => {
+    const plain = imported(
+      `CREATE TABLE p (x integer, CONSTRAINT ux UNIQUE (x)); CREATE TABLE c (x integer, CONSTRAINT f FOREIGN KEY (x) REFERENCES p (x));`,
+    );
+    const now = edited(plain, {
+      type: 'relationship.update',
+      id: plain.relationships[0]!.data.id,
+      set: { scope: 'logical' },
+    });
+    const next = imported(
+      'CREATE TABLE p (x integer); CREATE INDEX ux ON p (x); CREATE TABLE c (x integer);',
+    );
+    const item = planDdlMerge(now, next, 'postgresql').items.find(
+      ({ kind }) => kind === 'key',
+    );
+    expect(item).toMatchObject({
+      suggested: false,
+      usedBy: [expect.anything()],
+    });
+  });
+
+  test('a default in dollar quotes is compared as it is written', () => {
+    const call = (text: string) =>
+      imported(`CREATE TABLE t (a text DEFAULT concat($$${text}$$, $$!$$));`);
+    expect(short(call('HELLO'), call('hello'))).toEqual([
+      'modified attribute t.a',
+    ]);
+  });
 });

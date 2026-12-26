@@ -40,13 +40,20 @@ const unescaped = (text: string): string =>
     .replace(/\r\n?/g, '\n');
 
 /** What a number format shows of a serial number: its day, its time, or both. */
-type DateParts = { day: boolean; time: boolean };
+type DateParts = {
+  day: boolean;
+  time: boolean;
+  /** Hours counted on past a day (`[h]`). */
+  elapsed?: boolean;
+  /** Digits after the second. */
+  digits?: number;
+};
 
 /** Which of Excel's own formats, by id, are dates. */
 function builtInDate(id: number): DateParts | undefined {
   if (id === 22) return { day: true, time: true };
   if ((id >= 18 && id <= 21) || (id >= 45 && id <= 47)) {
-    return { day: false, time: true };
+    return { day: false, time: true, elapsed: id === 46 };
   }
   if (
     (id >= 14 && id <= 17) ||
@@ -67,7 +74,13 @@ function customDate(code: string): DateParts | undefined {
   if (/general/i.test(plain)) return undefined;
   const day = /[yd]/i.test(plain) || /^[^hs]*m[^hs]*$/i.test(plain);
   const time = /[hs]/i.test(plain);
-  return day || time ? { day, time } : undefined;
+  if (!day && !time) return undefined;
+  return {
+    day,
+    time,
+    elapsed: /\[[hms]+\]/i.test(plain),
+    digits: Math.min(/s\]?\.(0+)/i.exec(plain)?.[1]!.length ?? 0, 3),
+  };
 }
 
 /** By the number of a cell's style, how a date in it is shown. */
@@ -94,17 +107,24 @@ function dateStyles(styles: string): (DateParts | undefined)[] {
 /** `2024-01-01`, `09:30:00` or both, of a serial number of days. */
 function dateText(
   serial: number,
-  { day, time }: DateParts,
+  { day, time, elapsed = false, digits = 0 }: DateParts,
   from1904: boolean,
 ): string | undefined {
   if (serial < 0 || serial > 2_958_466) return undefined;
   // Excel's 1900 has a February 29th.
   const days = from1904 ? serial + 1462 : serial < 60 ? serial + 1 : serial;
-  const at = new Date(Math.round((days - 25_569) * 86_400) * 1000);
+  const unit = 1000 / 10 ** digits;
+  const rounded = (count: number) =>
+    Math.round((count * 86_400_000) / unit) * unit;
+  const at = new Date(rounded(days - 25_569));
   const [date, rest] = at.toISOString().split('T');
-  const clock = rest!.slice(0, 8);
+  const clock = rest!.slice(0, digits === 0 ? 8 : 9 + digits);
+  if (elapsed && !day) {
+    const hours = Math.floor(rounded(serial) / 3_600_000);
+    return `${String(hours).padStart(2, '0')}${clock.slice(2)}`;
+  }
   if (!day) return clock;
-  return time || clock !== '00:00:00' ? `${date} ${clock}` : date;
+  return time || !/^[0:.]*$/.test(clock) ? `${date} ${clock}` : date;
 }
 
 /** The sheets of an `.xlsx` file as text (`docs/specs/dictionary-import.md` FR-01): a formula's last result, a number as written short, a date as `2024-01-01`. */

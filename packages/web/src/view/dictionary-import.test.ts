@@ -361,6 +361,7 @@ describe('리뷰에서 나온 것 (2026-12-26)', () => {
       { default: { expression: "now() + interval '1 day'" } },
       { default: 'now()' },
       { default: '-' },
+      { default: '1e-7' },
       { default: "it's" },
       {
         validValues: [
@@ -394,6 +395,38 @@ describe('리뷰에서 나온 것 (2026-12-26)', () => {
     const [term] = termsOf(back);
     expect(term!.words).toHaveLength(2);
     expect(term).not.toHaveProperty('physicalName');
+  });
+
+  test('a word named as two others, a number in powers, a value with a break', () => {
+    const had = applied(empty, plan(empty, '단어명,약어\nA,A\nB,B\nA + B,AB'));
+    const full = applied(had, {
+      rows: [],
+      counts: { add: 0, update: 0, same: 0, skip: 0, error: 0 },
+      command: {
+        type: 'term.create',
+        id: 't',
+        name: '셋째',
+        words: [wordsOf(had)[2]!.id],
+      },
+    });
+    const back = applied(empty, plan(empty, workbook(full)));
+    expect(termsOf(back)[0]!.words).toEqual([wordsOf(back)[2]!.id]);
+    const small = withDomain({ base: 'float' }, { default: 1e-7 });
+    expect(
+      domainsOf(applied(empty, plan(empty, workbook(small))))[0]!.default,
+    ).toBe(1e-7);
+    const broken = withDomain(
+      { base: 'string' },
+      { validValues: [{ value: 'A\n B' }] },
+    );
+    expect(plan(broken, workbook(broken), true).command).toBeNull();
+  });
+
+  test('more marks in a text than in the heads do not take their place', () => {
+    expect(csvRows('단어명,정의\n고객,검색;수정;삭제;더')[1]!.cells).toEqual([
+      '고객',
+      '검색;수정;삭제;더',
+    ]);
   });
 
   test('a title above the heads does not hide the separator; 영문명 is no physical name', () => {

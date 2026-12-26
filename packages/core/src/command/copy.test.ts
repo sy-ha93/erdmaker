@@ -250,44 +250,44 @@ describe('믿을 수 없는 입력: 복사', () => {
   });
 
   test('limits are reported depth, then values, then text, within one visit', () => {
-    // The 600001st value is also the one past 12000000 characters: values.
+    // The 400001st value is also the one past 4000000 characters: values.
     expect(
       refusal(
         withExt({
-          ...manyKeys(600_001 - 3 - 1, 0),
-          long: 'x'.repeat(12_000_000),
+          ...manyKeys(400_001 - 3 - 1, 0),
+          long: 'x'.repeat(4_000_000),
         }),
       ),
-    ).toBe('command has more than 600000 values');
-    // The key that reaches level 33 also passes 12000000 characters: depth.
-    expect(refusal(withExt(nested(32, 'x'.repeat(12_000_000))))).toBe(
+    ).toBe('command has more than 400000 values');
+    // The key that reaches level 33 also passes 4000000 characters: depth.
+    expect(refusal(withExt(nested(32, 'x'.repeat(4_000_000))))).toBe(
       'command is nested more than 32 levels deep',
     );
     // A key's length counts as text, whatever its value.
-    expect(refusal(withExt({ ['k'.repeat(12_000_000)]: undefined }))).toBe(
-      'command has more than 12000000 characters of text',
+    expect(refusal(withExt({ ['k'.repeat(4_000_000)]: undefined }))).toBe(
+      'command has more than 4000000 characters of text',
     );
     // A failing value at the place a limit is passed: the limit.
-    expect(refusal(withExt({ ['k'.repeat(12_000_000)]: NaN }))).toBe(
-      'command has more than 12000000 characters of text',
+    expect(refusal(withExt({ ['k'.repeat(4_000_000)]: NaN }))).toBe(
+      'command has more than 4000000 characters of text',
     );
     expect(
-      refusal(withExt({ ...manyKeys(600_001 - 3 - 1, 0), d: new Date(0) })),
-    ).toBe('command has more than 600000 values');
+      refusal(withExt({ ...manyKeys(400_001 - 3 - 1, 0), d: new Date(0) })),
+    ).toBe('command has more than 400000 values');
   });
 
   test('counts an array item and a key as one value each', () => {
-    // type, name, ext, list, then 599996 items: 600000.
-    expect(copyCommand(withExt({ list: new Array(599_996).fill(0) })).ok).toBe(
+    // type, name, ext, list, then 399996 items: 400000.
+    expect(copyCommand(withExt({ list: new Array(399_996).fill(0) })).ok).toBe(
       true,
     );
-    expect(refusal(withExt({ list: new Array(599_997).fill(0) }))).toBe(
-      'command has more than 600000 values',
+    expect(refusal(withExt({ list: new Array(399_997).fill(0) }))).toBe(
+      'command has more than 400000 values',
     );
   });
 
   test('a very deep or very long input is refused without growing the call stack', () => {
-    expect(refusal(withExt(nested(600_000)))).toBe(
+    expect(refusal(withExt(nested(200_000)))).toBe(
       'command is nested more than 32 levels deep',
     );
     expect(refusal(withExt({ list: new Array(10_000_000) }))).toBe(

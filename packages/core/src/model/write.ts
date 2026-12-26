@@ -2,6 +2,16 @@ import { FileNotFoundError, type FileSystemAdapter } from '../fs/adapter.js';
 import { serializeModel } from './serialize.js';
 import type { ReadonlyModel } from './types.js';
 
+async function isThere(fs: FileSystemAdapter, file: string): Promise<boolean> {
+  try {
+    await fs.readText(file);
+    return true;
+  } catch (error) {
+    if (error instanceof FileNotFoundError) return false;
+    throw error;
+  }
+}
+
 /**
  * Writes the files of `serializeModel(model)` whose text differs from the
  * file there, or that are not there yet (spec FR-06), and returns their
@@ -40,6 +50,12 @@ export async function writeModel(
     }
     if (current !== file.text) changed.push(file);
   }
-  for (const { file, text } of changed) await fs.writeText(file, text);
+  for (const { file, text } of changed) {
+    // Asked again: the others took their time. An adapter cannot do both at once.
+    if (options.fresh && (await isThere(fs, file))) {
+      throw new Error(`${file} is already there`);
+    }
+    await fs.writeText(file, text);
+  }
   return changed.map(({ file }) => file);
 }

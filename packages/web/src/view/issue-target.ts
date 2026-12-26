@@ -47,7 +47,13 @@ function targetsOf(model: ReadonlyModel): Targets {
     targets.set(file, (issue) => {
       const at = DOMAIN_PATH.exec(issue.path)?.[1];
       const id = at === undefined ? undefined : data.domains?.[Number(at)]?.id;
-      return id === undefined ? null : { kind: 'domain', id };
+      if (id === undefined) return null;
+      // Two of one id (R01): the screen would open the first for either.
+      const twice =
+        model.dictionaries
+          .flatMap(({ data: one }) => one.domains ?? [])
+          .filter((one) => one.id === id).length > 1;
+      return twice ? null : { kind: 'domain', id };
     });
   }
   for (const { file, data } of model.entities) {

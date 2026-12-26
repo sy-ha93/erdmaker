@@ -30,6 +30,8 @@ interface TablePair {
   dropKeys: AlterKey[];
   addKeys: AlterKey[];
   renameKeys: [AlterKey, AlterKey][];
+  /** Those that stay with their name. */
+  sameKeys: [AlterKey, AlterKey][];
   changes: ColumnChange[];
 }
 
@@ -254,11 +256,19 @@ class Draft {
       renameKeys,
     } of pairs) {
       for (const [x, y] of renameKeys) {
+        // A constraint's goes with the foreign keys' below: one group.
+        if (words.renamesForeignKey && x.kind !== 'index') continue;
         this.#run(words.renameKey(table, x, y.name));
       }
     }
     for (const { table, key } of after.tables) {
-      const renames = links.rename.filter(([, y]) => placeKey(y.table) === key);
+      const own = pairs.find(({ after: one }) => one.key === key);
+      const renames = [
+        ...(words.renamesForeignKey ? (own?.renameKeys ?? []) : []).filter(
+          ([x]) => x.kind !== 'index',
+        ),
+        ...links.rename.filter(([, y]) => placeKey(y.table) === key),
+      ];
       this.#rename(
         renames.map(([x, y]) => ({
           from: { name: x.name },
@@ -307,8 +317,8 @@ class Draft {
 
   /** Which name it is for the DBMS. */
   #key({ schema, name }: Place): string {
-    const { nameKey } = this.words;
-    return JSON.stringify([nameKey(schema ?? ''), nameKey(name)]);
+    const { nameKey, schemaOf } = this.words;
+    return JSON.stringify([nameKey(schemaOf(schema)), nameKey(name)]);
   }
 
   /** A new name for each of `removed` whose name one of `after` takes: it stays until its `DROP` runs. */
@@ -371,7 +381,7 @@ class Draft {
       const steps = [from];
       if (
         this.words.movesApart &&
-        from.schema !== to.schema &&
+        schemaOf(from.schema) !== schemaOf(to.schema) &&
         from.name !== to.name
       ) {
         const renamed = { ...from, name: to.name };
@@ -388,7 +398,11 @@ class Draft {
         this.#run(...write(steps[at - 1]!, steps[at]!));
       }
     };
-    let left = list.filter(({ from, to }) => placeKey(from) !== placeKey(to));
+    const { schemaOf } = this.words;
+    let left = list.filter(
+      ({ from, to }) =>
+        from.name !== to.name || schemaOf(from.schema) !== schemaOf(to.schema),
+    );
     while (left.length > 0) {
       const taken = new Set(left.map(({ from }) => key(from)));
       const free = left.filter(
@@ -718,6 +732,7 @@ function pairOf(
     dropKeys: [],
     addKeys: [],
     renameKeys: [],
+    sameKeys: [],
     changes: columns.flatMap(([x, y]) => {
       const change: ColumnChange = {
         before: x,
@@ -748,7 +763,10 @@ function pairOf(
       continue;
     }
     free.splice(free.indexOf(found), 1);
-    if (found.name !== key.name) pair.renameKeys.push([found, key]);
+    (found.name === key.name ? pair.sameKeys : pair.renameKeys).push([
+      found,
+      key,
+    ]);
   }
   pair.dropKeys = free;
   return pair;
@@ -763,7 +781,7 @@ function keepKeyNames(
 ): void {
   const nameIn = (schema: string | undefined, table: string, name: string) =>
     JSON.stringify([
-      words.keyNamesInSchema ? (schema ?? '') : table,
+      words.keyNamesInSchema ? words.schemaOf(schema) : table,
       words.nameKey(name),
     ]);
   const taken = new Set(
@@ -776,11 +794,33 @@ function keepKeyNames(
       ? after.tables.map(({ table }) => nameIn(table.schema, '', table.name))
       : [],
   );
+  // A table takes its keys along to another schema, where one may be in the way.
+  const thereNow = new Set(
+    before.tables.map(({ table }) => nameIn(table.schema, '', table.name)),
+  );
   for (const pair of pairs) {
     const { table, key } = pair.before;
+    const { schema } = pair.after.table;
+    const moves =
+      words.keyNamesInSchema &&
+      words.schemaOf(schema) !== words.schemaOf(table.schema);
+    const blocked = (name: string) => {
+      const there = nameIn(schema, key, name);
+      return (
+        moves && (taken.has(there) || tables.has(there) || thereNow.has(there))
+      );
+    };
+    pair.sameKeys = pair.sameKeys.filter(([x, y]) => {
+      if (!blocked(x.name)) return true;
+      pair.dropKeys.push(x);
+      pair.addKeys.push(y);
+      return false;
+    });
     pair.renameKeys = pair.renameKeys.filter(([x, y]) => {
       if (x.kind === 'primary' && !words.namesPrimaryKey) return false;
       if (
+        !blocked(x.name) &&
+        !blocked(y.name) &&
         !taken.has(nameIn(table.schema, key, y.name)) &&
         !tables.has(nameIn(table.schema, '', x.name))
       ) {

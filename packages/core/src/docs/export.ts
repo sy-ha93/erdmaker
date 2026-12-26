@@ -6,6 +6,7 @@ import {
   markedDefault,
   markedList,
   markedValidValues,
+  markedWords,
   type AttributeFacts,
   type DocsDialect,
   type EntityFacts,
@@ -315,9 +316,13 @@ function templateData(
               : index.terms.get(term.id)?.physicalName) ??
             term.physicalName ??
             '',
-          words: (term.words ?? [])
-            .map((id) => wordNames.get(id) ?? id)
-            .join(' + '),
+          words: readBack
+            ? markedWords(
+                (term.words ?? []).map((id) => wordNames.get(id) ?? id),
+              )
+            : (term.words ?? [])
+                .map((id) => wordNames.get(id) ?? id)
+                .join(' + '),
           domain:
             term.domain === undefined
               ? ''

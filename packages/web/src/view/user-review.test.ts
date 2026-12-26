@@ -295,7 +295,7 @@ describe('Codex 리뷰에서 나온 것 (2026-12-26)', () => {
       physical: { name: 'A', types: { mysql: 'bigint' } },
     });
     expect(typeCommand(model, 'e', had, 'int').command).toMatchObject({
-      unset: ['physical.types'],
+      unset: ['domain', 'physical.types'],
     });
   });
 });

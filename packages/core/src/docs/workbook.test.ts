@@ -88,6 +88,16 @@ describe('readWorkbook', () => {
     expect(from1904[0]!.rows[0]!.cells).toEqual(['2024-01-01']);
   });
 
+  test('hours past a day and parts of a second', () => {
+    const styles =
+      '<numFmts><numFmt numFmtId="164" formatCode="[h]:mm"/><numFmt numFmtId="165" formatCode="hh:mm:ss.000"/></numFmts><cellXfs><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs>';
+    const row = `<row r="1"><c s="0"><v>1.5</v></c><c s="1"><v>${0.5 + 0.75 / 86_400}</v></c></row>`;
+    expect(rowsOf(excel(row, '', { styles }))[0]!.rows[0]!.cells).toEqual([
+      '36:00:00',
+      '12:00:00.750',
+    ]);
+  });
+
   test('a hidden sheet says so, and an empty run of a cell adds nothing', () => {
     const [sheet] = rowsOf(
       excel(

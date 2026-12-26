@@ -1465,6 +1465,10 @@ describe('AC-15 표시 설정 (FR-12)', () => {
     await h.settle();
     expect(edit(h)).toMatchObject({ save: 'failed' });
     expect(app(h).display).toEqual({ catalog: { names: 'physical' } });
+    await app(h).retrySave();
+    await h.settle();
+    expect(edit(h)).toMatchObject({ save: 'saved' });
+    expect(app(h).display).toEqual({});
   });
 
   test('saveDisplay on party makes layouts/party.json with no nodes; the whole model has no subjectArea', async () => {

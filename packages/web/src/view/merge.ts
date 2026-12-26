@@ -64,12 +64,21 @@ export function mergeFieldText(
 }
 
 /** Why an item is left for a person to choose, where a glance at it does not say. */
-export function mergeCaution({ loses, missingSchema }: MergeItem): string[] {
+export function mergeCaution({
+  loses,
+  missingSchema,
+  usedBy,
+}: MergeItem): string[] {
   return [
     ...(loses === undefined
       ? []
       : [
           `고르면 논리 관계나 서브타입이 준 속성도 지워집니다: ${loses.join(', ')}`,
+        ]),
+    ...(usedBy === undefined
+      ? []
+      : [
+          `논리 관계가 이 키를 가리켜, 그 관계를 먼저 고쳐야 합칠 수 있습니다: ${usedBy.join(', ')}`,
         ]),
     ...(missingSchema === undefined
       ? []

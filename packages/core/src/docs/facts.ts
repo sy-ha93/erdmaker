@@ -99,7 +99,7 @@ const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
 const readsOtherwise = (text: string, base: string | undefined): boolean =>
   text.trim() !== text ||
   /^(?:$|-$|[='])|^(?:current_\w+|[a-z_]\w*\(.*\))$/i.test(text) ||
-  (base !== 'string' && /^(?:-?\d+(?:\.\d+)?|true|false)$/i.test(text));
+  (base !== 'string' && /^(?:-?\d+(?:\.\d+)?(?:e[-+]?\d+)?|true|false)$/i.test(text));
 
 /**
  * The texts of a dictionary's workbook that is read back
@@ -137,6 +137,14 @@ export const markedList = (texts: readonly string[] | undefined): string =>
       /[,;\n"]/.test(one) ? `"${one.replaceAll('"', '""')}"` : one,
     )
     .join(', ');
+
+/** The words of a term: `고객 + 번호`, a name with a mark in it quoted. */
+export const markedWords = (names: readonly string[]): string =>
+  names
+    .map((one) =>
+      /[+,;\n"]/.test(one) ? `"${one.replaceAll('"', '""')}"` : one,
+    )
+    .join(' + ');
 
 /** The first of the model's targets that is one of the two; else PostgreSQL. */
 export function dialectOf(model: ReadonlyModel): DocsDialect {

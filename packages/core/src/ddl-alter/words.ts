@@ -44,6 +44,8 @@ export interface AlterWords {
   keyNamesInSchema: boolean;
   namesPrimaryKey: boolean;
   renamesForeignKey: boolean;
+  /** A schema as it is compared. */
+  schemaOf(schema: string | undefined): string;
   /** A table moves to another schema and to another name in two statements. */
   movesApart: boolean;
   /** A removed column goes on counting until its `DROP` runs. */
@@ -119,6 +121,10 @@ const pgDropKey = (key: AlterKey, table: Place): string =>
 const place = ({ schema, name }: Place): Place =>
   schema === undefined ? { name } : { schema, name };
 
+/** The schema a name without one is taken to be in: the DDL's `public`. */
+const schemaOfPg = (schema: string | undefined): string =>
+  schema === 'public' ? '' : (schema ?? '');
+
 const postgresqlAlter: AlterWords = {
   keysFirst: true,
   mergesKeys: true,
@@ -126,6 +132,7 @@ const postgresqlAlter: AlterWords = {
   keyNamesInSchema: true,
   namesPrimaryKey: true,
   renamesForeignKey: true,
+  schemaOf: schemaOfPg,
   movesApart: true,
   keepsCounting: true,
   impliedSize: new Map([
@@ -148,7 +155,7 @@ const postgresqlAlter: AlterWords = {
   dropKeys: (table, keys) => keys.map((key) => pgDropKey(key, table)),
   // One of the two at a time (`movesApart`).
   renameTable: (from, to) => [
-    from.schema === to.schema
+    schemaOfPg(from.schema) === schemaOfPg(to.schema)
       ? `ALTER TABLE ${pg.qualified(from)} RENAME TO ${pg.quote(to.name)}`
       : `ALTER TABLE ${pg.qualified(from)} SET SCHEMA ${pg.quote(to.schema ?? 'public')}`,
   ],
@@ -167,6 +174,8 @@ const postgresqlAlter: AlterWords = {
     const parts: string[] = [];
     const counting: DdlColumn[] = [];
     const identities: DdlColumn[] = [];
+    /** `serial` to `bigserial`: its sequence goes on, with the new range. */
+    const widened: ColumnChange[] = [];
     for (const change of changes) {
       const { before: x, after: y } = change;
       const column = `ALTER COLUMN ${pg.quote(y.name)}`;
@@ -179,7 +188,8 @@ const postgresqlAlter: AlterWords = {
       // The same sequence goes on: another mode or type does not start it anew.
       const stays =
         was !== undefined && now !== undefined && was.options === now.options;
-      if (change.type && auto[0] && !stays) {
+      const serials = auto[0] && auto[1] && !was && !now;
+      if (change.type && auto[0] && !stays && !serials) {
         const clause = IDENTITY.exec(x.type)?.[1];
         parts.push(
           clause === undefined
@@ -208,6 +218,8 @@ const postgresqlAlter: AlterWords = {
       } else if (change.type && clause !== undefined) {
         parts.push(`${column} ADD ${clause}`);
         identities.push(y);
+      } else if (change.type && serials) {
+        widened.push(change);
       } else if (change.type && auto[1]) {
         counting.push(y);
       }
@@ -227,6 +239,14 @@ const postgresqlAlter: AlterWords = {
       out.push(
         `CREATE INDEX ${pg.quote(key.name)} ON ${table} (${pg.list(key.columns)})`,
       );
+    }
+    for (const { before: x, after: y } of widened) {
+      // Named as the earlier DDL made it; it moved with its table.
+      const sequence = pg.qualified({
+        ...place(after),
+        name: `${before.name}_${x.name}_seq`,
+      });
+      out.push(`ALTER SEQUENCE ${sequence} AS ${pgBase(y.type)}`);
     }
     for (const { name, type } of identities) {
       const options = identityOf(type)?.options ?? '';
@@ -285,6 +305,7 @@ const mysqlAlter: AlterWords = {
   keyNamesInSchema: false,
   namesPrimaryKey: false,
   renamesForeignKey: false,
+  schemaOf: (schema) => schema ?? '',
   movesApart: false,
   keepsCounting: false,
   impliedSize: new Map([

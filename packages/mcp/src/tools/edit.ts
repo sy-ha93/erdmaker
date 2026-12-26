@@ -184,11 +184,11 @@ function withoutOldTypes(input: Json, view: ReadonlyModel): Json {
     ?.data.attributes?.find((item) => item.id === input.id);
   const now = attribute as Json | undefined;
   // The type or domain it has already, said again, changes nothing.
-  const retyped = ['type', 'domain'].some(
-    (key) =>
-      (set[key] !== undefined && !same(set[key], now?.[key])) ||
-      (unset.includes(key) && now?.[key] !== undefined),
-  );
+  // The core takes `unset` first, then `set`.
+  const retyped = ['type', 'domain'].some((key) => {
+    const next = set[key] ?? (unset.includes(key) ? undefined : now?.[key]);
+    return !same(next, now?.[key]);
+  });
   // A migrated one is the core's to refuse for its type alone.
   if (
     !retyped ||

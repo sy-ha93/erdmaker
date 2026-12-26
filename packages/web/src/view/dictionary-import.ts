@@ -2,6 +2,7 @@ import {
   markedDefault,
   markedList,
   markedValidValues,
+  markedWords,
   readWorkbook,
   slugify,
   type Command,
@@ -185,16 +186,32 @@ export function readSheets(name: string, bytes: Uint8Array): SheetsRead {
   };
 }
 
+/** How far down a row of heads is looked for. */
+const HEAD_ROWS = 30;
+
 /** The rows of a CSV text; numbered as Excel numbers them, a break in a cell adding none. */
 export function csvRows(text: string): WorkbookRow[] {
-  // Of the rows at the top, whichever has the most: the first may be a title.
+  // The mark the heads are read with, else the one most in the first row:
+  // the first may be a title, and a text below may have more of another.
   const top = text
     .slice(0, 20_000)
-    .replace(/"[^"]*"/g, '')
+    .replace(/"((?:[^"]|"")*)"/g, (_, inside: string) =>
+      inside.replace(/[,;\t\r\n]/g, ' '),
+    )
     .split(/\r\n?|\n/)
-    .slice(0, 10);
+    .slice(0, HEAD_ROWS);
+  const heads = (mark: string) =>
+    Math.max(
+      ...top.flatMap((line, at) =>
+        IMPORT_KINDS.map((kind) => {
+          const row = { number: at + 1, cells: line.split(mark) };
+          const columns = columnsOf(kind, row);
+          return columns.name === undefined ? 0 : Object.keys(columns).length;
+        }),
+      ),
+    );
   const count = (mark: string) =>
-    Math.max(...top.map((line) => line.split(mark).length));
+    heads(mark) * 100_000 + top[0]!.split(mark).length;
   const mark = [',', '\t', ';'].reduce((best, one) =>
     count(one) > count(best) ? one : best,
   );
@@ -261,9 +278,6 @@ function columnsOf(kind: DictionaryKind, row: WorkbookRow): ImportColumns {
   return columns;
 }
 
-/** How far down a row of heads is looked for. */
-const HEAD_ROWS = 30;
-
 /** The choice for `kind` in a sheet: the row with the most heads of it, or the first. */
 export function choiceIn(
   sheets: readonly WorkbookSheet[],
@@ -323,6 +337,27 @@ export function guessChoices(sheets: readonly WorkbookSheet[]): ImportChoices {
     choices[kind] = choiceIn(sheets, at, kind);
   }
   return choices;
+}
+
+/** Under what the core takes in one command (`copy.ts`: values and characters of text). */
+const MOST_VALUES = 390_000;
+const MOST_TEXT = 3_900_000;
+
+/** Whether the rows are more than one edit holds, so that the file must be split. */
+export function tooLarge({ command }: ImportPlan): boolean {
+  let values = 0;
+  let text = 0;
+  const walk = (value: unknown) => {
+    if (typeof value === 'string') text += value.length;
+    if (typeof value !== 'object' || value === null) return;
+    for (const [key, inside] of Object.entries(value)) {
+      values += 1;
+      if (!Array.isArray(value)) text += key.length;
+      walk(inside);
+    }
+  };
+  walk(command);
+  return values > MOST_VALUES || text > MOST_TEXT;
 }
 
 export type ImportState = 'add' | 'update' | 'same' | 'skip' | 'error';
@@ -525,17 +560,25 @@ export function planImport(
       set.physicalName = physicalName;
     }
     const text = get('words');
-    const before = (old.words ?? [])
-      .map((id, k) => parts[k]?.name ?? id)
-      .join(' + ');
-    if (text !== '' && text !== before) {
+    const had = (old.words ?? []).map((id, k) => parts[k]?.name ?? id);
+    if (
+      text !== '' &&
+      text !== had.join(' + ') &&
+      text !== markedWords(had).trim()
+    ) {
       const split = (by: RegExp) =>
         text
           .split(by)
           .flatMap((one) => (one.trim() === '' ? [] : [one.trim()]));
       // As the workbook writes them first: a word's name may have a `+`.
-      let names = split(/ \+ /);
-      if (names.some((name) => wordNames.named(name).length === 0)) {
+      const marked = [
+        ...text.matchAll(/\s*"((?:[^"]|"")*)"\s*(?=\+|$)|[^+]+/g),
+      ].map(([whole, quoted]) => quoted?.replaceAll('""', '"') ?? whole.trim());
+      let names = text.includes('"') ? marked : split(/ \+ /);
+      if (
+        !text.includes('"') &&
+        names.some((name) => wordNames.named(name).length === 0)
+      ) {
         names = split(/[+,;\n]/);
       }
       if (names.length === 1 && wordNames.named(names[0]!).length === 0) {
@@ -641,8 +684,13 @@ export function planImport(
       set.default = read.value;
     }
     const lines = linesOf(get('validValues'));
+    // Whole first: a value with a break in it is not one of its lines.
+    const whole = markedValidValues(old.validValues, base)
+      .replace(/\r\n?/g, '\n')
+      .trim();
     if (
       lines.length > 0 &&
+      get('validValues') !== whole &&
       lines.join('\n') !== validValuesText(old.validValues) &&
       lines.join('\n') !== markedValidValues(old.validValues, base)
     ) {

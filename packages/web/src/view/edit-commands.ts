@@ -347,11 +347,11 @@ function valueOf(
   if (
     base !== undefined &&
     NUMERIC.has(base) &&
-    /^-?\d+(?:\.\d+)?$/.test(text) &&
+    /^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/.test(text) &&
     // As written, but for zeros at the end (`1.00`): `0010` and digits a
     // number cannot hold stay a text.
     String(Number(text)) ===
-      (text.includes('.') ? text.replace(/\.?0+$/, '') : text)
+      (/^[^e]*\.[^e]*$/.test(text) ? text.replace(/\.?0+$/, '') : text)
   ) {
     return Number(text);
   }

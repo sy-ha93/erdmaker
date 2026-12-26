@@ -131,11 +131,15 @@ function KeyForm({
     if (command?.type === 'key.update' && keyData && was) {
       const mine = command.set ?? {};
       const moved =
-        ('kind' in mine && keyData.kind !== was.kind) ||
+        ('kind' in mine &&
+          keyData.kind !== was.kind &&
+          keyData.kind !== kind) ||
         ('attributes' in mine &&
-          keyData.attributes.join('\n') !== was.attributes.join('\n')) ||
+          keyData.attributes.join('\n') !== was.attributes.join('\n') &&
+          keyData.attributes.join('\n') !== attributes.join('\n')) ||
         (('physical' in mine || command.unset !== undefined) &&
-          keyData.physical?.name !== was.physical?.name);
+          keyData.physical?.name !== was.physical?.name &&
+          (keyData.physical?.name ?? '') !== physicalName.trim());
       setClash(moved);
       if (moved) return;
     }

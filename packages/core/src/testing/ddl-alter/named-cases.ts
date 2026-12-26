@@ -146,6 +146,61 @@ export const NAMED_CASES: readonly NamedCase[] = [
     ],
   },
   {
+    name: 'a table takes its index to a schema where the name is taken',
+    dialects: PG,
+    before: `CREATE SCHEMA a; CREATE SCHEMA b;
+      CREATE TABLE a.t (x integer); CREATE INDEX taken ON a.t (x); CREATE TABLE b.taken (y integer);`,
+    commands: [
+      renameTable('t', 't', 'b'),
+      {
+        type: 'key.update',
+        entity: 't',
+        id: 'taken',
+        set: { physical: { name: 'next' } },
+      },
+    ],
+  },
+  {
+    name: 'a unique key and a foreign key change names',
+    dialects: PG,
+    before: `CREATE TABLE p (id integer, CONSTRAINT p_pk PRIMARY KEY (id));
+      CREATE TABLE c (x integer, y integer, CONSTRAINT u UNIQUE (y), CONSTRAINT f FOREIGN KEY (x) REFERENCES p (id));`,
+    commands: [
+      {
+        type: 'key.update',
+        entity: 'c',
+        id: 'u',
+        set: { physical: { name: 'f' } },
+      },
+      renameLink('f', 'u'),
+    ],
+  },
+  {
+    name: 'a name with public and one without are in one schema',
+    dialects: PG,
+    before: `CREATE TABLE public.a (x integer); CREATE TABLE b (y integer);`,
+    commands: [
+      renameTable('a', 'tmp', 'public'),
+      renameTable('b', 'a'),
+      renameTable('a', 'b', 'public'),
+    ],
+  },
+  {
+    name: 'a serial becomes a bigserial and goes on counting',
+    dialects: PG,
+    before: `CREATE TABLE t (id serial, x integer, CONSTRAINT t_pk PRIMARY KEY (id));`,
+    commands: [
+      {
+        type: 'attribute.update',
+        entity: 't',
+        id: 'id',
+        set: { physical: { types: { postgresql: 'bigserial' } } },
+      },
+    ],
+    insert: `INSERT INTO t (x) VALUES (1), (2);`,
+    then: `INSERT INTO t (x) VALUES (3);`,
+  },
+  {
     name: 'an identity gets another mode and goes on counting',
     dialects: PG,
     before: `CREATE TABLE t (id integer GENERATED ALWAYS AS IDENTITY, x integer, CONSTRAINT t_pk PRIMARY KEY (id));`,

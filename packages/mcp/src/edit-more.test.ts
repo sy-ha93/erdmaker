@@ -64,6 +64,25 @@ const ROWS: readonly Row[] = [
     ],
   },
   {
+    name: 'a type unset and set again to itself leaves the DBMS types',
+    tool: 'update_attribute',
+    input: {
+      entity: 'product',
+      id: 'spec',
+      unset: ['type'],
+      set: { type: { base: 'json' } },
+    },
+    added: [
+      {
+        type: 'attribute.update',
+        entity: 'product',
+        id: 'spec',
+        unset: ['type'],
+        set: { type: { base: 'json' } },
+      },
+    ],
+  },
+  {
     name: 'a type and a default of an attribute',
     tool: 'update_attribute',
     input: {
