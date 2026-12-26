@@ -51,11 +51,23 @@ runs:
         code=0
         if [ -d "$MODEL_PATH" ]; then
           (cd "$MODEL_PATH" && node "$cli" report "$BASE" . ${DIALECT:+"--dialect=$DIALECT"}) > "$file" || code=$?
-        elif git cat-file -e "$BASE:./${MODEL_PATH#./}" 2>/dev/null; then
-          printf '## ERD report\n\nThe model folder is not there any more: removed or moved.\n' > "$file"
         else
-          echo "::error::No such folder, in the earlier version either: $MODEL_PATH"
-          code=2
+          # Ask Git from the nearest folder that is still there.
+          near="${MODEL_PATH%/}"
+          rest=''
+          while [ ! -d "$near" ]; do
+            rest="$(basename "$near")${rest:+/$rest}"
+            near="$(dirname "$near")"
+          done
+          if ! git -C "$near" rev-parse --verify --quiet "$BASE^{commit}" > /dev/null; then
+            echo "::error::No such version: $BASE. Is the repository checked out with fetch-depth: 2?"
+            code=2
+          elif git -C "$near" cat-file -e "$BASE:./$rest" 2>/dev/null; then
+            printf '## ERD report\n\nThe model folder is not there any more: removed or moved.\n' > "$file"
+          else
+            echo "::error::No such folder, in the earlier version either: $MODEL_PATH"
+            code=2
+          fi
         fi
         if [ "$code" -gt 1 ] || [ ! -s "$file" ]; then
           [ "$code" -eq 0 ] && code=2
@@ -74,15 +86,16 @@ runs:
         KEY: ${{ inputs.id || inputs.path }}
       run: |
         said="No comment was written; the report is in the summary of this job. A pull request from a fork, or a token without pull-requests: write, cannot comment."
-        key="$(printf '%s' "$KEY" | tr -c 'A-Za-z0-9._/' '_')"
+        # The hash tells apart what the readable part cannot, such as Korean names.
+        key="$(printf '%s' "$KEY" | tr -c 'A-Za-z0-9._/' '_') $(printf '%s' "$KEY" | sha256sum | cut -c1-12)"
         export MARKER="<!-- erdmaker-report $key -->"
         body="$RUNNER_TEMP/erdmaker-comment.md"
         { echo "$MARKER"; cat "$REPORT"; } > "$body"
-        # The job's own token has no user to ask for.
-        if LOGIN="$(gh api user --jq .login 2>/dev/null)"; then :; else LOGIN='github-actions[bot]'; fi
+        # The token of the job or of an App has no user to ask for: a bot wrote its comments.
+        LOGIN="$(gh api user --jq .login 2>/dev/null)" || LOGIN=''
         export LOGIN
         comments="repos/$GITHUB_REPOSITORY/issues/$PULL/comments"
-        if ! ids="$(gh api --paginate "$comments" --jq '.[] | select(.user.login == env.LOGIN and (.body | startswith(env.MARKER))) | .id')"; then
+        if ! ids="$(gh api --paginate "$comments" --jq '.[] | select((if env.LOGIN == "" then .user.type == "Bot" else .user.login == env.LOGIN end) and (.body | startswith(env.MARKER))) | .id')"; then
           echo "::warning::$said"
           exit 0
         fi

@@ -264,7 +264,7 @@ function namingParts(
   if (now === undefined && fresh.length === 0) return [];
   if (!comparable) {
     return [
-      `**Naming**: ${now ?? 'none'} of attributes comply. What is new is not known, as the earlier version has errors.`,
+      `**Naming**: ${now === undefined ? '' : `${now} of attributes comply. `}What is new is not known, as the earlier version has errors.`,
     ];
   }
   const rates =
