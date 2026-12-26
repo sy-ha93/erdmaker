@@ -171,3 +171,15 @@ export {
   type MergeResult,
   type MergeSide,
 } from './merge/merge.js';
+export {
+  type FolderConflict,
+  type FolderMerge,
+  type FolderMergePlan,
+  type FolderMergeResult,
+  type MergeLeft,
+  type MergeRead,
+  MergeRefused,
+  type MergeRefusalCode,
+  type MergeVersions,
+  readMergeVersions,
+} from './merge/folder.js';

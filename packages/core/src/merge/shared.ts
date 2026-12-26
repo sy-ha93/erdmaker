@@ -1,5 +1,5 @@
-import { isDeepStrictEqual } from 'node:util';
-import type { Model, ReadonlyModel } from '@erdmaker/core';
+import { same } from '../diff/diff.js';
+import type { Model, ReadonlyModel } from '../model/types.js';
 
 type Data = Record<string, unknown>;
 
@@ -47,7 +47,7 @@ export function sharedAlike(parts: readonly SharedPart[]): Set<string> {
       its.has(file) || has[n]!.has(file) ? [n] : [],
     );
     const made = those.map((n) => has[n]!.get(file));
-    if (made.every((one) => isDeepStrictEqual(one, made[0]))) continue;
+    if (made.every((one) => same(one, made[0]))) continue;
     const data: Data = {};
     let settled = true;
     for (const list of LISTS) {
@@ -60,13 +60,10 @@ export function sharedAlike(parts: readonly SharedPart[]): Set<string> {
         const known = values.filter((_, at) =>
           knows[those[at]!]!.has(`${list}:${id}`),
         );
-        const say = values.every((one) => isDeepStrictEqual(one, values[0]))
+        const say = values.every((one) => same(one, values[0]))
           ? values
           : known;
-        if (
-          say.length === 0 ||
-          !say.every((one) => isDeepStrictEqual(one, say[0]))
-        ) {
+        if (say.length === 0 || !say.every((one) => same(one, say[0]))) {
           settled = false;
         } else if (say[0] !== undefined) found.push(say[0]);
       }
@@ -75,7 +72,7 @@ export function sharedAlike(parts: readonly SharedPart[]): Set<string> {
     const exts = made.flatMap((one) =>
       one === undefined ? [] : [(one as Data).ext],
     );
-    if (!settled || !exts.every((one) => isDeepStrictEqual(one, exts[0]))) {
+    if (!settled || !exts.every((one) => same(one, exts[0]))) {
       unlike.add(file);
       continue;
     }
