@@ -12,8 +12,15 @@ pnpm --filter web dev      # http://localhost:4310, Chrome이나 Edge
 
 첫 화면의 "예제 모델 열기"로 바로 써 볼 수 있다.
 
-- [모델러 매뉴얼](docs/manual/modeler.md)
-- [AI 사용 매뉴얼](docs/manual/ai.md)
-- [모든 문서](docs/README.md)
+| 하려는 것            | 매뉴얼                                   |
+| -------------------- | ---------------------------------------- |
+| 화면에서 ERD 그리기  | [모델러](docs/manual/modeler.md)         |
+| 받은 HTML 파일 보기  | [뷰어](docs/manual/viewer.md)            |
+| 단어사전과 표준 관리 | [표준 담당자](docs/manual/dictionary.md) |
+| 명령줄, CI, Git      | [개발자](docs/manual/developer.md)       |
+| AI로 설계하기        | [AI 사용](docs/manual/ai.md)             |
+| erdmaker 고치기      | [기여자](docs/manual/contributor.md)     |
+
+지금 어디까지 됐는지는 [상태 문서](docs/status.md), 나머지는 [문서 목록](docs/README.md)에 있다.
 
 License: Apache-2.0
