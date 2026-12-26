@@ -325,4 +325,78 @@ describe('ddlAlter', () => {
       ).toBe(true);
     }
   });
+
+  test('PostgreSQL: a name with a CR stays inside the comment', () => {
+    const before = imported(
+      'CREATE TABLE t (a integer, "old\rextra" integer);',
+    );
+    const id = before.entities[0]!.data.attributes[1]!.id;
+    const after = changed(before, {
+      type: 'attribute.delete',
+      entity: 't',
+      id,
+    });
+    const { text } = ddlAlter(before, after, 'postgresql');
+    expect(text).toContain('DROP COLUMN "old\r-- extra"');
+    expect(
+      text.split(/\r|\n/).filter((line) => line.startsWith('extra')),
+    ).toEqual([]);
+  });
+
+  test.each([
+    ['mysql', 'datetime(6)', 'datetime', ['length-reduced']],
+    ['mysql', 'datetime', 'datetime(6)', []],
+    ['mysql', 'decimal(12,2)', 'decimal', ['length-reduced']],
+    ['mysql', 'decimal', 'decimal(12,2)', []],
+    ['postgresql', 'numeric(12,2)', 'numeric', []],
+    ['postgresql', 'timestamp', 'timestamp(3)', ['length-reduced']],
+  ] as const)('%s: %s to %s warns %j', (dialect, from, to, codes) => {
+    const before = imported(`CREATE TABLE t (a ${from});`, dialect);
+    const after = changed(before, {
+      type: 'attribute.update',
+      entity: 't',
+      id: 'a',
+      set: { physical: { types: { [dialect]: to } } },
+    });
+    const { warnings } = ddlAlter(before, after, dialect);
+    expect(warnings.map(({ code }) => code)).toEqual(codes);
+  });
+
+  test('MySQL: a removed counting column stops counting, and new rows need a value', () => {
+    const before = imported(
+      'CREATE TABLE t (id int NOT NULL AUTO_INCREMENT, code int NOT NULL, PRIMARY KEY (id));',
+      'mysql',
+    );
+    const after = changed(before, {
+      type: 'attribute.delete',
+      entity: 't',
+      id: 'id',
+    });
+    const { warnings } = ddlAlter(before, after, 'mysql');
+    expect(warnings).toContainEqual(
+      expect.objectContaining({ code: 'kept-not-null', name: 'id' }),
+    );
+  });
+
+  test('an empty schema is no schema', () => {
+    const before = structuredClone(imported(BASE)) as unknown as {
+      entities: {
+        data: { id: string; physical?: { schema?: string; name?: string } };
+      }[];
+    };
+    const one = before.entities.find(({ data }) => data.id === 'orders')!;
+    one.data.physical = { name: 'orders', schema: '' };
+    const after = changed(imported(BASE), {
+      type: 'entity.update',
+      id: 'orders',
+      set: { physical: { name: 'purchase' } },
+    });
+    const { text } = ddlAlter(
+      before as unknown as ReadonlyModel,
+      after,
+      'postgresql',
+    );
+    expect(text).not.toContain('CREATE TABLE');
+    expect(text).toContain('RENAME TO "purchase"');
+  });
 });

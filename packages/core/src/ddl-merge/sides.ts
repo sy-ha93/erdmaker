@@ -63,6 +63,8 @@ export interface ForeignKey {
 export interface Side {
   readonly tables: Table[];
   readonly foreignKeys: ForeignKey[];
+  /** Whether the domain has a default its attributes take. */
+  domainDefault(id: string): boolean;
 }
 
 /** An action as text; no action written is what `NO ACTION` says, and in MySQL `RESTRICT` too. */
@@ -202,7 +204,11 @@ export function sideOf(
       link(member.id, data.supertype, member.entity, undefined);
     }
   }
-  return { tables, foreignKeys };
+  return {
+    tables,
+    foreignKeys,
+    domainDefault: (id) => domains.get(id)?.default !== undefined,
+  };
 }
 
 function defaultText(value: ReturnType<typeof ddlDefault>): string {

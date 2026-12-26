@@ -243,13 +243,25 @@ export function ddlMergeCommand(
   for (const { item, now, next } of attributes) {
     if (!now || !next) continue;
     const fields = new Set(item.fields.map(({ field }) => field));
+    // A default the domain gives goes, or stays, with the domain.
+    const inherits =
+      now.data.default === undefined && now.default !== undefined;
+    if (inherits && fields.has('type') && next.data.default !== undefined) {
+      fields.add('default');
+    }
+    const leaves =
+      now.data.domain !== undefined &&
+      now.data.migratedFrom === undefined &&
+      fields.has('default') &&
+      next.data.default === undefined &&
+      found.now.domainDefault(now.data.domain);
     const set: Record<string, unknown> = {};
     if (fields.has('physical.name')) {
       wanted.set(now, next.name);
       set.physical = { name: next.name };
     }
     const unset: string[] = [];
-    if (fields.has('type')) {
+    if (fields.has('type') || leaves) {
       const change = typeChange(now.data, next.data);
       set.physical = { ...(set.physical as object), ...change.set.physical };
       if (Object.keys(set.physical as object).length === 0) delete set.physical;
@@ -261,8 +273,9 @@ export function ddlMergeCommand(
       else unset.push('nullable');
     }
     if (fields.has('default')) {
-      if (next.data.default === undefined) unset.push('default');
-      else set.default = next.data.default;
+      if (next.data.default === undefined) {
+        if (now.data.default !== undefined) unset.push('default');
+      } else set.default = next.data.default;
     }
     if (Object.keys(set).length === 0 && unset.length === 0) continue;
     commands.push({

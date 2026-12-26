@@ -12,6 +12,7 @@ import {
   keysOf,
   labelOf,
   paired,
+  placeKey,
   required,
 } from './pairs.js';
 import type { AlterWarning, AlterWarningCode, DdlAlter } from './types.js';
@@ -119,7 +120,8 @@ class Draft {
   /** A statement that loses data: a person takes the `-- ` away. */
   #comment(statement: string): void {
     this.#lines.push(
-      ...`${statement};`.split('\n').map((line) => `-- ${line}`),
+      // PostgreSQL ends a comment at a lone CR too; a name may have one.
+      `-- ${statement};`.replace(/\r\n|\r|\n/g, (end) => `${end}-- `),
     );
     this.commented += 1;
   }
@@ -161,11 +163,11 @@ class Draft {
       before.tables,
       after.tables,
       ({ id }) => id,
-      ({ label }) => label,
+      ({ key }) => key,
     );
     const pairs = tables.pairs.map(([x, y]) => pairOf(x, y, words));
-    keepKeyNames(before, pairs, words);
-    const laterOf = new Map(pairs.map((pair) => [pair.before.label, pair]));
+    keepKeyNames(before, after, pairs, words);
+    const laterOf = new Map(pairs.map((pair) => [pair.before.key, pair]));
     const links = this.#foreignKeys(before, after, laterOf);
 
     // 1. What stands in the way, under the earlier names.
@@ -180,32 +182,57 @@ class Draft {
       }
     }
 
-    // 2. Names.
+    // 2. Names. In PostgreSQL tables and their keys are one group.
+    const namesOf = (side: readonly AlterTable[]): Place[] =>
+      side.flatMap(({ table }) => [
+        placeOf(table),
+        ...(words.keyNamesInSchema
+          ? keysOf(table).map(({ name }) => ({ ...placeOf(table), name }))
+          : []),
+      ]);
+    const wantedNames = namesOf(after.tables);
+    const there = namesOf(before.tables);
+    for (const { table, label } of words.keyNamesInSchema
+      ? tables.removed
+      : []) {
+      const keys = keysOf(table);
+      const aside = this.#aside(
+        keys.map(({ name }) => ({ ...placeOf(table), name })),
+        wantedNames,
+        there,
+        () => label,
+      );
+      for (const { from, to } of aside) {
+        there.push(to);
+        const key = keys.find(({ name }) => name === from.name)!;
+        this.#run(words.renameKey(table, key, to.name));
+      }
+    }
     const tablesAside = this.#aside(
-      tables.removed.map(({ table }) => table),
-      after.tables.map(({ table }) => table),
+      tables.removed.map(({ table }) => placeOf(table)),
+      wantedNames,
+      there,
       labelOf,
-      (label, name) => ({ table: label, name }),
     );
     this.#rename(
       [
         ...pairs.map(({ before: x, after: y }) => ({
-          from: x.table as Place,
-          to: y.table as Place,
+          from: placeOf(x.table),
+          to: placeOf(y.table),
         })),
         ...tablesAside,
       ],
-      (place) => labelOf(place),
+      [...there, ...wantedNames],
       (from, to) => words.renameTable(from, to),
     );
-    const columnsAside = new Map<TablePair, Aside<Place>[]>();
+    const columnsAside = new Map<TablePair, Aside[]>();
     for (const pair of pairs) {
       const { table, label } = pair.after;
       const aside = this.#aside(
-        pair.removed,
-        table.columns,
-        ({ name }) => name,
-        (_, name) => ({ table: label, name }),
+        pair.removed.map(({ name }) => ({ name })),
+        table.columns.map(({ name }) => ({ name })),
+        [],
+        () => label,
       );
       columnsAside.set(pair, aside);
       this.#rename(
@@ -216,7 +243,9 @@ class Draft {
           })),
           ...aside,
         ],
-        ({ name }) => name,
+        [...pair.before.table.columns, ...table.columns].map(({ name }) => ({
+          name,
+        })),
         (from, to) => [words.renameColumn(table, from.name, to.name)],
       );
     }
@@ -228,8 +257,20 @@ class Draft {
         this.#run(words.renameKey(table, x, y.name));
       }
     }
-    for (const [x, y] of links.rename) {
-      this.#run(words.renameConstraint(y.table, x.name, y.name));
+    for (const { table, key } of after.tables) {
+      const renames = links.rename.filter(([, y]) => placeKey(y.table) === key);
+      this.#rename(
+        renames.map(([x, y]) => ({
+          from: { name: x.name },
+          to: { name: y.name },
+        })),
+        [
+          ...[...before.foreignKeys, ...after.foreignKeys],
+          ...before.tables.flatMap((one) => keysOf(one.table)),
+          ...keysOf(table),
+        ].map(({ name }) => ({ name })),
+        (from, to) => [words.renameConstraint(table, from.name, to.name)],
+      );
     }
 
     // 3. Tables, columns, keys.
@@ -249,10 +290,10 @@ class Draft {
     );
 
     // 5. Foreign keys, once every column has its type.
-    const old = new Set(pairs.map(({ after: { label } }) => label));
+    const old = new Set(pairs.map(({ after: { key } }) => key));
     for (const { key, again } of links.add) {
       const label = labelOf(key.table);
-      if (!again && old.has(label)) {
+      if (!again && old.has(placeKey(key.table))) {
         this.warn(
           'add-foreign-key',
           label,
@@ -264,66 +305,109 @@ class Draft {
     }
   }
 
+  /** Which name it is for the DBMS. */
+  #key({ schema, name }: Place): string {
+    const { nameKey } = this.words;
+    return JSON.stringify([nameKey(schema ?? ''), nameKey(name)]);
+  }
+
   /** A new name for each of `removed` whose name one of `after` takes: it stays until its `DROP` runs. */
-  #aside<T extends Place>(
-    removed: readonly T[],
-    after: readonly T[],
-    labelled: (one: Place) => string,
-    where: (label: string, name: string) => { table: string; name: string },
-  ): Aside<Place>[] {
-    const { nameKey, identifierLimit: limit } = ddlDialects[this.dialect];
-    const key = (one: Place) => nameKey(labelled(one));
-    const taken = new Set([...removed, ...after].map(key));
-    const wanted = new Set(after.map(key));
+  #aside(
+    removed: readonly Place[],
+    after: readonly Place[],
+    there: readonly Place[],
+    tableOf: (one: Place) => string,
+  ): Aside[] {
+    const { identifierLimit: limit } = ddlDialects[this.dialect];
+    const taken = new Set(
+      [...removed, ...after, ...there].map((one) => this.#key(one)),
+    );
+    const wanted = new Set(after.map((one) => this.#key(one)));
     return removed
-      .filter((one) => wanted.has(key(one)))
-      .map((one) => {
-        const bytes = utf8Length(one.name);
-        const base = bytes + 8 > limit.max ? 'erdmaker' : one.name;
-        const from: Place = { name: one.name };
-        if (one.schema !== undefined) from.schema = one.schema;
+      .filter((one) => wanted.has(this.#key(one)))
+      .map((from) => {
+        const base =
+          utf8Length(from.name) + 8 > limit.max ? 'erdmaker' : from.name;
         let to = { ...from, name: `${base}_old` };
-        for (let n = 2; taken.has(key(to)); n += 1) {
+        for (let n = 2; taken.has(this.#key(to)); n += 1) {
           to = { ...from, name: `${base}_old${n}` };
         }
-        taken.add(key(to));
-        const at = where(labelled(one), one.name);
+        taken.add(this.#key(to));
+        const table = tableOf(from);
+        const name = labelOf(from) === table ? table : from.name;
         this.warn(
           'name-in-use',
-          at.table,
-          `another takes the name ${at.table === at.name ? '' : `${at.table}.`}${at.name}; the removed one is ${to.name} until it is dropped`,
-          { name: at.name, to: to.name },
+          table,
+          `another takes the name ${table === name ? '' : `${table}.`}${name}; the removed one is ${to.name} until it is dropped`,
+          { name, to: to.name },
         );
         return { from, to };
       });
   }
 
-  /** Renames in an order where no name is taken twice, through a passing name for a circle. */
-  #rename<T extends { schema?: string; name: string }>(
-    list: readonly { from: T; to: T }[],
-    labelled: (one: T) => string,
-    write: (from: T, to: T) => string[],
+  /**
+   * Renames in an order where no name is taken twice, through a passing name
+   * for a circle. `names`: every name there is or will be, never a passing one.
+   */
+  #rename(
+    list: readonly Aside[],
+    names: readonly Place[],
+    write: (from: Place, to: Place) => string[],
   ): void {
-    const key = (one: T) => this.words.nameKey(labelled(one));
-    let left = list.filter(({ from, to }) => labelled(from) !== labelled(to));
+    const key = (one: Place) => this.#key(one);
+    const used = new Set(names.map(key));
+    for (const { from, to } of list) used.add(key(from)).add(key(to));
+    /** A name free in the schemas of all of `places`. */
+    const passing = (from: number, ...places: Place[]): string => {
+      for (let n = from; ; n += 1) {
+        const name = `erdmaker_tmp_${n}`;
+        const keys = places.map((one) => key({ ...one, name }));
+        if (keys.some((one) => used.has(one))) continue;
+        for (const one of keys) used.add(one);
+        return name;
+      }
+    };
+    const run = (from: Place, to: Place) => {
+      const steps = [from];
+      if (
+        this.words.movesApart &&
+        from.schema !== to.schema &&
+        from.name !== to.name
+      ) {
+        const renamed = { ...from, name: to.name };
+        const moved = { ...to, name: from.name };
+        if (!used.has(key(renamed))) steps.push(renamed);
+        else if (!used.has(key(moved))) steps.push(moved);
+        else {
+          const name = passing(1, from, to);
+          steps.push({ ...from, name }, { ...to, name });
+        }
+      }
+      steps.push(to);
+      for (let at = 1; at < steps.length; at += 1) {
+        this.#run(...write(steps[at - 1]!, steps[at]!));
+      }
+    };
+    let left = list.filter(({ from, to }) => placeKey(from) !== placeKey(to));
     while (left.length > 0) {
       const taken = new Set(left.map(({ from }) => key(from)));
       const free = left.filter(
         ({ from, to }) => key(from) === key(to) || !taken.has(key(to)),
       );
       if (free.length > 0) {
-        for (const { from, to } of free) this.#run(...write(from, to));
+        for (const { from, to } of free) run(from, to);
         left = left.filter((one) => !free.includes(one));
         continue;
       }
       const [first, ...rest] = left;
-      const passing = { ...first!.from, name: `erdmaker_tmp_${left.length}` };
-      this.#run(...write(first!.from, passing));
-      left = [...rest, { from: passing, to: first!.to }];
+      const { from, to } = first!;
+      const aside = { ...from, name: passing(left.length, from) };
+      run(from, aside);
+      left = [...rest, { from: aside, to }];
     }
   }
 
-  #alter(pair: TablePair, aside: readonly Aside<Place>[]): void {
+  #alter(pair: TablePair, aside: readonly Aside[]): void {
     const { before, after, changes, added, addKeys } = pair;
     const { table, label } = after;
     for (const { before: x, after: y, type, notNull } of changes) {
@@ -333,6 +417,7 @@ class Draft {
         const kind = typeChange(
           this.words.bareType(x.type),
           this.words.bareType(y.type),
+          this.words.impliedSize,
         );
         if (kind !== 'wider') {
           this.warn(
@@ -399,7 +484,7 @@ class Draft {
     );
   }
 
-  #dropColumns(pair: TablePair, aside: readonly Aside<Place>[]): void {
+  #dropColumns(pair: TablePair, aside: readonly Aside[]): void {
     const { label, table } = pair.after;
     for (const column of pair.removed) {
       const name = laterName(column, aside);
@@ -412,7 +497,7 @@ class Draft {
       if (
         required(pair.before.table, column) &&
         column.default === undefined &&
-        !this.words.isAuto(column.type)
+        !(this.words.keepsCounting && this.words.isAuto(column.type))
       ) {
         this.warn(
           'kept-not-null',
@@ -428,27 +513,30 @@ class Draft {
   /** The removed tables, and before them the foreign keys between them. */
   #dropTables(
     removed: readonly AlterTable[],
-    aside: readonly Aside<Place>[],
+    aside: readonly Aside[],
     foreignKeys: readonly DdlForeignKey[],
   ): void {
-    const now = new Map<string, Place>(
-      removed.map(({ label, table }) => [
-        label,
-        aside.find(({ from }) => labelOf(from) === label)?.to ?? table,
+    const now = new Map<string, { label: string; at: Place }>(
+      removed.map(({ key, label, table }) => [
+        key,
+        {
+          label,
+          at: aside.find(({ from }) => placeKey(from) === key)?.to ?? table,
+        },
       ]),
     );
     for (const key of foreignKeys) {
-      const table = now.get(labelOf(key.table));
-      if (table === undefined || !now.has(labelOf(key.references))) continue;
-      this.#comment(this.words.dropForeignKey(table, key.name));
+      const table = now.get(placeKey(key.table));
+      if (table === undefined || !now.has(placeKey(key.references))) continue;
+      this.#comment(this.words.dropForeignKey(table.at, key.name));
     }
-    for (const [label, place] of now) {
+    for (const { label, at } of now.values()) {
       this.warn(
         'drop-table',
         label,
         `${label} is not in the model any more; dropping it loses its data`,
       );
-      this.#comment(`DROP TABLE ${this.words.qualified(place)}`);
+      this.#comment(`DROP TABLE ${this.words.qualified(at)}`);
     }
   }
 
@@ -466,12 +554,12 @@ class Draft {
     const textOf = (key: DdlForeignKey, moved: boolean) => {
       const place = (at: DdlForeignKey['table']) =>
         moved
-          ? (laterOf.get(labelOf(at))?.after.label ?? labelOf(at))
-          : labelOf(at);
+          ? (laterOf.get(placeKey(at))?.after.key ?? placeKey(at))
+          : placeKey(at);
       const names = (at: DdlForeignKey['table'], list: readonly string[]) =>
         moved
           ? list.map((name) => {
-              const pair = laterOf.get(labelOf(at));
+              const pair = laterOf.get(placeKey(at));
               return pair ? (pair.later.get(name) ?? [name]) : name;
             })
           : list;
@@ -496,8 +584,8 @@ class Draft {
     }
 
     const disturbed = (key: DdlForeignKey): boolean => {
-      const child = laterOf.get(labelOf(key.table));
-      const parent = laterOf.get(labelOf(key.references));
+      const child = laterOf.get(placeKey(key.table));
+      const parent = laterOf.get(placeKey(key.references));
       const cut = (pair: TablePair | undefined, columns: readonly string[]) =>
         pair?.dropKeys.some((one) =>
           one.columns.some((name) => columns.includes(name)),
@@ -517,16 +605,41 @@ class Draft {
         changed(parent, key.referencedColumns)
       );
     };
+    // MySQL: the names of foreign keys are one group in a database, and
+    // those named after their table change with its name.
+    const nameOf = (key: DdlForeignKey) =>
+      this.#key({ ...placeOf(key.table), name: key.name });
+    const names = new Set(after.foreignKeys.map(nameOf));
+    const tableNames = new Set(
+      after.tables.map(({ table }) => this.#key(table)),
+    );
+    const inTheWay = (key: DdlForeignKey): boolean => {
+      if (words.renamesForeignKey) return false;
+      const pair = laterOf.get(placeKey(key.table));
+      const renamed =
+        pair === undefined
+          ? tableNames.has(this.#key(key.table))
+          : pair.after.table.name !== key.table.name;
+      const own = `${key.table.name}_ibfk_`.toLowerCase();
+      return (
+        (pair === undefined && names.has(nameOf(key))) ||
+        (renamed && key.name.toLowerCase().startsWith(own))
+      );
+    };
     const implicit = words.implicitIndexes(before);
     const going = new Set(
       before.foreignKeys.filter((key) => {
         const kept = same.get(key);
         if (kept === undefined) {
           // A removed table's own goes with it, unless it stands in the way.
-          return laterOf.has(labelOf(key.table)) || disturbed(key);
+          return (
+            laterOf.has(placeKey(key.table)) || disturbed(key) || inTheWay(key)
+          );
         }
         return (
-          disturbed(key) || (kept.name !== key.name && !words.renamesForeignKey)
+          disturbed(key) ||
+          inTheWay(key) ||
+          (kept.name !== key.name && !words.renamesForeignKey)
         );
       }),
     );
@@ -560,16 +673,17 @@ class Draft {
 
 type Place = { schema?: string; name: string };
 
+const placeOf = ({ schema, name }: Place): Place =>
+  schema === undefined || schema === '' ? { name } : { schema, name };
+
 /** What takes another name until it is dropped. */
-interface Aside<T> {
-  from: T;
-  to: T;
+interface Aside {
+  from: Place;
+  to: Place;
 }
 
-const laterName = (
-  { name }: DdlColumn,
-  aside: readonly Aside<Place>[],
-): string => aside.find(({ from }) => from.name === name)?.to.name ?? name;
+const laterName = ({ name }: DdlColumn, aside: readonly Aside[]): string =>
+  aside.find(({ from }) => from.name === name)?.to.name ?? name;
 
 interface Links {
   drop: { key: DdlForeignKey; implicit: boolean }[];
@@ -640,9 +754,10 @@ function pairOf(
   return pair;
 }
 
-/** A key's new name another key has now: dropped and made again instead of renamed. */
+/** A key's new name another key has now, or whose own a table takes: dropped and made again instead of renamed. */
 function keepKeyNames(
   before: AlterSide,
+  after: AlterSide,
   pairs: readonly TablePair[],
   words: AlterWords,
 ): void {
@@ -652,15 +767,25 @@ function keepKeyNames(
       words.nameKey(name),
     ]);
   const taken = new Set(
-    before.tables.flatMap(({ table, label }) =>
-      keysOf(table).map(({ name }) => nameIn(table.schema, label, name)),
+    before.tables.flatMap(({ table, key }) =>
+      keysOf(table).map(({ name }) => nameIn(table.schema, key, name)),
     ),
   );
+  const tables = new Set(
+    words.keyNamesInSchema
+      ? after.tables.map(({ table }) => nameIn(table.schema, '', table.name))
+      : [],
+  );
   for (const pair of pairs) {
-    const { table, label } = pair.before;
+    const { table, key } = pair.before;
     pair.renameKeys = pair.renameKeys.filter(([x, y]) => {
       if (x.kind === 'primary' && !words.namesPrimaryKey) return false;
-      if (!taken.has(nameIn(table.schema, label, y.name))) return true;
+      if (
+        !taken.has(nameIn(table.schema, key, y.name)) &&
+        !tables.has(nameIn(table.schema, '', x.name))
+      ) {
+        return true;
+      }
       pair.dropKeys.push(x);
       pair.addKeys.push(y);
       return false;
@@ -681,6 +806,7 @@ const INTEGERS = [
 function typeChange(
   from: string,
   to: string,
+  implied: ReadonlyMap<string, readonly [number, number]>,
 ): 'wider' | 'length-reduced' | 'type-changed' {
   if (from.trim().toLowerCase() === to.trim().toLowerCase()) return 'wider';
   const x = SIZED.exec(from.trim().toLowerCase());
@@ -695,12 +821,16 @@ function typeChange(
   if (x[1] === 'varchar' && texts.includes(y[1]!)) return 'wider';
   if (texts.includes(x[1]!) && y[1] === 'varchar') return 'length-reduced';
   if (x[1] !== y[1]) return 'type-changed';
-  // No size is as wide as the DBMS goes, but for MySQL's `decimal`.
-  if (x[2] === undefined) return 'length-reduced';
-  if (y[2] === undefined) return 'wider';
-  const scale = (one: RegExpExecArray) => Number(one[3] ?? 0);
-  const whole = (one: RegExpExecArray) => Number(one[2]) - scale(one);
-  return whole(y) >= whole(x) && scale(y) >= scale(x)
+  const sizeOf = (one: RegExpExecArray) =>
+    one[2] === undefined
+      ? implied.get(one[1]!)
+      : ([Number(one[2]), Number(one[3] ?? 0)] as const);
+  const was = sizeOf(x);
+  const now = sizeOf(y);
+  // No size, and none the DBMS takes for it, is as wide as it goes.
+  if (was === undefined) return now === undefined ? 'wider' : 'length-reduced';
+  if (now === undefined) return 'wider';
+  return now[0] - now[1] >= was[0] - was[1] && now[1] >= was[1]
     ? 'wider'
     : 'length-reduced';
 }

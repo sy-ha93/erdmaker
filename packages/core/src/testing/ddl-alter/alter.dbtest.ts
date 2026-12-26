@@ -18,6 +18,7 @@ import {
   resetPostgres,
 } from '../ddl-import/catalog.js';
 import { alterText, ddlOf, versions } from './cases.js';
+import { NAMED_CASES, namedVersions } from './named-cases.js';
 
 /**
  * `docs/specs/ddl-alter.md` AC-1: a database of the earlier version after the
@@ -94,15 +95,21 @@ async function mysqlAll() {
   };
 }
 
-async function postgresBecomes(before: ReadonlyModel, after: ReadonlyModel) {
+async function postgresBecomes(
+  before: ReadonlyModel,
+  after: ReadonlyModel,
+  schemas = '',
+) {
   const { client } = pg;
   const query = (text: string) => client.query(text);
   await resetPostgres(client);
+  await client.query(schemas);
   await run(query, ddlOf(before, 'postgresql'));
   const text = alterText(before, after, 'postgresql');
   await run(query, text);
   const altered = await postgresAll();
   await resetPostgres(client);
+  await client.query(schemas);
   await run(query, ddlOf(after, 'postgresql'));
   expect(altered, text).toEqual(await postgresAll());
 }
@@ -184,6 +191,28 @@ describe('ALTER 초안: PostgreSQL', () => {
     expect((await client.query(KEPT)).rows).toEqual(EXPECTED);
   });
 
+  test.each(
+    NAMED_CASES.filter(({ dialects }) => dialects.includes('postgresql')),
+  )('$name', async (one) => {
+    const { before, after } = namedVersions(one, 'postgresql');
+    const schemas = one.before.match(/CREATE SCHEMA [^;]*;/g) ?? [];
+    await postgresBecomes(before, after, schemas.join('\n'));
+  });
+
+  test.each(NAMED_CASES.filter(({ then }) => then !== undefined))(
+    '$name, with rows',
+    async (one) => {
+      const { client } = pg;
+      const { before, after } = namedVersions(one, 'postgresql');
+      await resetPostgres(client);
+      const { text } = ddlAlter(before, after, 'postgresql');
+      await run(
+        (sql) => client.query(sql),
+        [ddlOf(before, 'postgresql'), one.insert, text, one.then].join('\n'),
+      );
+    },
+  );
+
   test.each(seeds(40))('seed %i, there and back', async (seed) => {
     const { before, after } = versions('postgresql', seed);
     await postgresBecomes(before, after);
@@ -199,6 +228,14 @@ describe('ALTER 초안: MySQL', () => {
     const [rows] = await client.query(KEPT);
     expect(rows).toEqual(EXPECTED);
   });
+
+  test.each(NAMED_CASES.filter(({ dialects }) => dialects.includes('mysql')))(
+    '$name',
+    async (one) => {
+      const { before, after } = namedVersions(one, 'mysql');
+      await mysqlBecomes(before, after);
+    },
+  );
 
   test.each(seeds(8))('seed %i, there and back', async (seed) => {
     const { before, after } = versions('mysql', seed);

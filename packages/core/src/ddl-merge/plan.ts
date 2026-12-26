@@ -34,6 +34,22 @@ export interface MergeItem {
    * others, and many databases have no foreign keys.
    */
   suggested: boolean;
+  /**
+   * Of a key: the attributes (`table.column`) that go with it, given by a
+   * link this merge does not compare (a logical one, a subtype's). Not suggested.
+   */
+  loses?: string[];
+  /** Of a table: its schema, which `model.yaml` does not list. Refused until it does. */
+  missingSchema?: string;
+}
+
+/** What differs and cannot be taken: a foreign key's column has the type of the parent's in the model. */
+export interface MergeNote {
+  table: string;
+  name: string;
+  field: 'type';
+  before: string | undefined;
+  after: string | undefined;
 }
 
 /** An object of the model said to be another name in the DDL. */
@@ -57,6 +73,7 @@ export interface MergePlan {
   /** By table, then as listed: the table, its columns, keys, foreign keys. */
   items: MergeItem[];
   candidates: MergeCandidate[];
+  notes: MergeNote[];
 }
 
 export interface MergeOptions {
@@ -97,7 +114,9 @@ const itemId = (
 ) => `${change} ${kind} ${JSON.stringify([table, name])}`;
 
 const names = (columns: readonly Column[]) =>
-  columns.map((column) => column.name).join(', ');
+  columns
+    .map(({ name }) => (/[\s,"]/.test(name) ? JSON.stringify(name) : name))
+    .join(', ');
 
 const inPrimary = (columns: readonly Column[], table: Table): boolean => {
   const primary = table.keys.find((key) => key.kind === 'primary');
@@ -226,15 +245,22 @@ export function findMerge(
     list.push(table);
     byName.set(fold(table.name), list);
   }
-  for (const table of now.tables) {
-    if (tables.has(table)) continue;
-    const found = (byName.get(fold(table.name)) ?? []).filter(
-      (other) =>
-        !tablesBack.has(other) &&
-        (other.schema === undefined || table.schema === undefined),
+  const left = now.tables.filter((table) => !tables.has(table));
+  const alike = (table: Table, other: Table) =>
+    fold(table.name) === fold(other.name) &&
+    (other.schema === undefined || table.schema === undefined);
+  // Only where each is the other's one choice.
+  const pairsByName = left.flatMap((table) => {
+    const found = (byName.get(fold(table.name)) ?? []).filter((other) =>
+      alike(table, other),
     );
-    if (found.length === 1) pairTables(table, found[0]!);
-  }
+    if (found.length !== 1) return [];
+    const [other] = found;
+    return left.filter((one) => alike(one, other!)).length === 1
+      ? [[table, other!] as const]
+      : [];
+  });
+  for (const [table, other] of pairsByName) pairTables(table, other);
 
   const columns = new Map<Column, Column>();
   const columnsBack = new Map<Column, Column>();
@@ -259,7 +285,7 @@ export function findMerge(
   }
 
   const found: Found = {
-    plan: { items: [], candidates: [] },
+    plan: { items: [], candidates: [], notes: [] },
     dialect,
     now,
     next,
@@ -331,13 +357,22 @@ export function findMerge(
   const lost: ForeignKey[] = [];
   // Migrated by a link this merge does not touch: a subtype member's.
   const held = new Set<Column>();
+  // Those of the same name first: another over the same columns may not take it.
+  const matched = new Map<ForeignKey, ForeignKey>();
+  for (const named of [true, false]) {
+    for (const fk of now.foreignKeys) {
+      if (matched.has(fk)) continue;
+      const other = (waiting.get(signature(fk, nowKey)) ?? []).find(
+        (one) =>
+          !usedNext.has(one) && (!named || fold(one.name) === fold(fk.name)),
+      );
+      if (!other) continue;
+      usedNext.add(other);
+      matched.set(fk, other);
+    }
+  }
   for (const fk of now.foreignKeys) {
-    const list = (waiting.get(signature(fk, nowKey)) ?? []).filter(
-      (one) => !usedNext.has(one),
-    );
-    const other =
-      list.find((one) => fold(one.name) === fold(fk.name)) ?? list[0];
-    if (other) usedNext.add(other);
+    const other = matched.get(fk);
     if (!fk.relationship) {
       for (const [, column] of fk.pairs) held.add(column);
       continue;
@@ -383,6 +418,8 @@ export function findMerge(
     now.foreignKeys.some(
       (one) =>
         !one.relationship &&
+        // Its own is there: this is another between the same tables.
+        !matched.has(one) &&
         tables.get(one.child) === fk.child &&
         tables.get(one.parent) === fk.parent,
     );
@@ -443,6 +480,32 @@ export function findMerge(
     });
   }
   for (const change of changes) found.foreignKeys.set(change.item.id, change);
+  // A name another has until that one goes or gets its own new name.
+  const nameScope = (fk: ForeignKey, table: Table) =>
+    JSON.stringify([
+      dialectId === 'mysql' ? fold(table.schema ?? '') : table.data.id,
+      fold(fk.name),
+    ]);
+  const holders = new Map<string, FkChange>();
+  for (const change of changes) {
+    if (change.now) {
+      holders.set(nameScope(change.now, change.now.child), change);
+    }
+  }
+  for (const change of changes) {
+    const child = change.next && tablesBack.get(change.next.child);
+    if (!child) continue;
+    const holder = holders.get(nameScope(change.next!, child));
+    if (holder && holder !== change) change.item.needs.push(holder.item.id);
+  }
+  const listed = new Set(
+    model.manifest?.data.schemas?.map(({ name }) => name) ?? [],
+  );
+  const unlisted = (item: MergeItem, schema: string | undefined) => {
+    if (schema === undefined || listed.size === 0 || listed.has(schema)) return;
+    item.missingSchema = schema;
+    item.suggested = false;
+  };
   /** The changes that take the links of a column of the model away, all of them. */
   const releases = (column: Column) =>
     changes.filter(
@@ -489,6 +552,9 @@ export function findMerge(
     if (renamed.length > 0) {
       const item = make('modified', 'entity', table.label, table.name, renamed);
       found.entities.set(item.id, { item, now: table, next: other });
+      if (renamed.some(({ field }) => field === 'physical.schema')) {
+        unlisted(item, other.schema);
+      }
     }
     for (const column of table.columns) {
       const match = columns.get(column);
@@ -560,7 +626,78 @@ export function findMerge(
       { field: 'columns', after: names(table.columns) },
     ]);
     found.entities.set(item.id, { item, next: table });
+    unlisted(item, table.schema);
   }
+
+  // A foreign key's column of another type than the parent's: said, not taken.
+  for (const fk of next.foreignKeys) {
+    for (const [parent, child] of fk.pairs) {
+      const [own, column] = [columnsBack.get(parent), columnsBack.get(child)];
+      if (!own || !column || column.data.migratedFrom === undefined) continue;
+      if (column.type === child.type || own.type !== parent.type) continue;
+      const note: MergeNote = {
+        table: column.table.label,
+        name: column.name,
+        field: 'type',
+        before: column.type,
+        after: child.type,
+      };
+      const same = found.plan.notes.some(
+        ({ table, name }) => table === note.table && name === note.name,
+      );
+      if (!same) found.plan.notes.push(note);
+    }
+  }
+  const compared = new Set(
+    now.foreignKeys.flatMap(({ id, relationship }) =>
+      relationship === undefined ? [] : [id],
+    ),
+  );
+  /** What links not compared took from `key` and lose when it goes or holds others. */
+  const losesOf = (key: TableKey, after: readonly Column[]): string[] => {
+    const gone = new Set(
+      key.data.attributes.filter((id) => {
+        const column = key.table.byId.get(id);
+        return !column || !after.includes(columns.get(column)!);
+      }),
+    );
+    const links = new Set<string>();
+    for (const { data } of model.relationships) {
+      if (data.parent !== key.table.data.id || compared.has(data.id)) continue;
+      const used = 'parentKey' in data ? data.parentKey : undefined;
+      if (used === undefined ? key.kind === 'primary' : used === key.data.id) {
+        links.add(data.id);
+      }
+    }
+    for (const { data } of model.subtypes) {
+      if (data.supertype !== key.table.data.id || key.kind !== 'primary') {
+        continue;
+      }
+      for (const { id } of data.members) links.add(id);
+    }
+    if (gone.size === 0 || links.size === 0) return [];
+    return model.entities.flatMap(({ data }) =>
+      data.attributes
+        .filter(
+          ({ migratedFrom }) =>
+            migratedFrom !== undefined &&
+            migratedFrom.length > 0 &&
+            migratedFrom.every(
+              ({ relationship, attribute }) =>
+                links.has(relationship) && gone.has(attribute),
+            ),
+        )
+        .map(
+          (one) =>
+            `${data.name ?? data.physical?.name ?? data.id}.${one.name ?? one.physical?.name ?? one.id}`,
+        ),
+    );
+  };
+  const mark = (item: MergeItem, loses: string[]) => {
+    if (loses.length === 0) return;
+    item.loses = loses;
+    item.suggested = false;
+  };
 
   // Keys: the primary keys, then by name, then by what they hold.
   const newColumns = new Map<Column, MergeItem>();
@@ -639,7 +776,10 @@ export function findMerge(
       if (fields.length === 0) continue;
       const item = make('modified', 'key', table.label, a.name, fields);
       found.keys.set(item.id, { item, now: a, next: b });
-      if (!holds(a, b)) item.needs.push(...linksOf(a, b), ...added(b));
+      const unlinks = a.kind !== b.kind && b.kind === 'inversion';
+      if (!holds(a, b) || unlinks) item.needs.push(...linksOf(a, b));
+      if (!holds(a, b)) item.needs.push(...added(b));
+      if (!holds(a, b) || unlinks) mark(item, losesOf(a, b.columns));
     }
     for (const key of left) {
       const item = make('removed', 'key', table.label, key.name, [
@@ -648,6 +788,7 @@ export function findMerge(
       ]);
       found.keys.set(item.id, { item, now: key });
       item.needs.push(...linksOf(key, undefined));
+      mark(item, losesOf(key, []));
     }
     for (const key of right) {
       const item = make('added', 'key', table.label, key.name, [
@@ -684,6 +825,18 @@ export function findMerge(
       const own = after.child.keys.find((key) => key.kind === 'primary');
       const one = own && keyItems.get(own);
       if (one) needs.add(one.id);
+    } else {
+      // Its columns make the primary key now: that goes or changes first.
+      const own = tablesBack
+        .get(after.child)
+        ?.keys.find((key) => key.kind === 'primary');
+      const inOwn = after.pairs.every(([, column]) => {
+        const same = columnsBack.get(column);
+        return same !== undefined && own?.columns.includes(same);
+      });
+      for (const { item: key, now: was } of found.keys.values()) {
+        if (inOwn && was === own) needs.add(key.id);
+      }
     }
     item.needs.push(...needs);
   }
@@ -730,7 +883,8 @@ export function findMerge(
 function sameDefault(a: string | undefined, b: string | undefined): boolean {
   if (a === b) return true;
   if (a === undefined || b === undefined) return false;
-  if (a.includes("'") || b.includes("'")) return false;
+  // A quoted name says which one by its case too.
+  if (/['"`]/.test(a + b)) return false;
   return a.toLowerCase() === b.toLowerCase();
 }
 
