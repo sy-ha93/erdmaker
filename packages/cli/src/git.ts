@@ -276,6 +276,17 @@ export async function stoppedMerge(
     return { problem: `Not a version Git has: ${givenBase}` };
   }
   if (merging !== undefined) {
+    if (chosen !== undefined) {
+      for (const tip of [ours, merging]) {
+        if (
+          (await text('merge-base', '--is-ancestor', chosen, tip)) ===
+            undefined ||
+          chosen === tip
+        ) {
+          return { problem: `Not a version both have: ${givenBase!}` };
+        }
+      }
+    }
     const bases = (await text('merge-base', '--all', ours, merging)) ?? '';
     const all = bases.split('\n').filter((line) => line !== '');
     if (all.length > 1 && chosen === undefined) {
@@ -295,7 +306,14 @@ export async function stoppedMerge(
       const kind =
         one === rebased ? 'rebase' : reverting ? 'revert' : 'cherry-pick';
       let parent = parents[0];
-      if (parents.length > 1) {
+      if (chosen !== undefined) {
+        if (!parents.includes(chosen)) {
+          return {
+            problem: `Not a parent of the commit of the ${kind}: ${givenBase!}`,
+          };
+        }
+        parent = chosen;
+      } else if (parents.length > 1) {
         // `-m` is kept nowhere: Git's index has the files of the parent it took.
         const stage = await staged(text, reverting ? '3' : '1');
         const fits: string[] = [];
@@ -312,9 +330,9 @@ export async function stoppedMerge(
           }
           if (all) fits.push(candidate);
         }
-        if (fits.length !== 1 && chosen === undefined) {
+        if (fits.length !== 1) {
           return {
-            problem: `Cannot tell which parent of the merge ${one.slice(0, 12)} the ${kind} is from`,
+            problem: `Cannot tell which parent of the merge ${one.slice(0, 12)} the ${kind} is from: name it with --base`,
           };
         }
         parent = fits[0];
@@ -324,7 +342,7 @@ export async function stoppedMerge(
       }
       found = reverting
         ? { kind, base: one, theirs: parent! }
-        : { kind, base: chosen ?? parent, theirs: one };
+        : { kind, base: parent, theirs: one };
     }
   }
   if (!found) {

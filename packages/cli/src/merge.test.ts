@@ -361,6 +361,265 @@ describe('erdmaker merge', () => {
     },
   );
 
+  test('own dictionaries of two models, one in the folder of the project', async () => {
+    git('checkout', '-q', 'main');
+    // `.` lists dictionary/, `shop` its own shop/dictionary/ and the shared one.
+    await cp(shop, join(repo, 'store'), { recursive: true });
+    const manifest = await read('model.yaml');
+    await writeFile(
+      join(repo, 'store/model.yaml'),
+      manifest.replace(/^id: .*$/m, 'id: store'),
+    );
+    await mkdir(join(repo, 'dictionary'));
+    await writeFile(
+      join(repo, 'dictionary/standard.yaml'),
+      'words:\n  - id: extra\n    name: 추가\n    abbreviation: EXT\n',
+    );
+    const both = `${manifest.replace(/^dictionaries:\n(?: +- .*\n)+/m, '').trimEnd()}\ndictionaries:\n  - dictionary\n  - ../dictionary\n`;
+    await writeFile(file('model.yaml'), both);
+    commit('two');
+    git('branch', '-f', 'side');
+    const words = (dir: string) => join(repo, dir, 'dictionary/standard.yaml');
+    const set = async (dir: string, to: string) =>
+      writeFile(
+        words(dir),
+        (await readFile(words(dir), 'utf8')).replace(
+          /abbreviation: .*/,
+          `abbreviation: ${to}`,
+        ),
+      );
+    git('checkout', '-q', 'side');
+    for (const dir of ['shop', 'store', '.']) await set(dir, 'AAA');
+    commit('side');
+    git('checkout', '-q', 'main');
+    for (const dir of ['shop', 'store', '.']) await set(dir, 'BBB');
+    commit('main');
+    stops('merge', 'side');
+    const asked = await run('merge', repo);
+    const keys = asked.out.flatMap(
+      (line) => /--take '(.*)=</.exec(line)?.[1] ?? [],
+    );
+    expect(keys.map((key) => key.split('::')[0]).sort()).toEqual([
+      'dictionary/standard.yaml',
+      'shop/dictionary/standard.yaml',
+      'store/dictionary/standard.yaml',
+    ]);
+    const one = await run('merge', repo, '--take', `${keys[0]!}=ours`);
+    expect(one.out[0]).toMatch(/^2 conflict/);
+    const done = await run(
+      'merge',
+      repo,
+      ...keys.flatMap((key) => [
+        '--take',
+        `${key}=${key.startsWith('shop') ? 'theirs' : 'ours'}`,
+      ]),
+    );
+    expect(done.code).toBe(0);
+    expect(await readFile(words('shop'), 'utf8')).toContain('AAA');
+    expect(await readFile(words('store'), 'utf8')).toContain('BBB');
+    expect(await readFile(words('.'), 'utf8')).toContain('BBB');
+  });
+
+  test('--theirs brings a shared domain back for every model', async () => {
+    await twoModels();
+    const words = join(repo, 'dictionary/standard.yaml');
+    const text = await readFile(words, 'utf8');
+    const extra = `${text.trimEnd()}\n`.replace(
+      /^domains:\n/m,
+      'domains:\n  - id: extra\n    name: 추가\n    type:\n      base: string\n      length: 5\n',
+    );
+    await writeFile(words, extra);
+    commit('extra');
+    git('branch', '-f', 'main', 'side');
+    await writeFile(
+      words,
+      extra.replace(/abbreviation: .*/, 'abbreviation: AAA'),
+    );
+    await edit(
+      'entities/customer.yaml',
+      /type:\n +base: string\n +length: \d+/,
+      'domain: extra',
+    );
+    commit('side');
+    git('checkout', '-q', 'main');
+    await writeFile(
+      words,
+      text.replace(/abbreviation: .*/, 'abbreviation: BBB'),
+    );
+    commit('main');
+    stops('merge', 'side');
+    expect(await run('merge', repo, '--theirs')).toMatchObject({
+      code: 0,
+      err: [],
+    });
+    expect(await readFile(words, 'utf8')).toContain('id: extra');
+  });
+
+  test('a folder both have moved is merged', async () => {
+    git('checkout', '-q', 'main');
+    for (const [branch, n] of [
+      ['side', 100],
+      ['main', 200],
+    ] as const) {
+      git('checkout', '-q', branch);
+      await length(n);
+      git('add', '-A');
+      git('mv', 'shop', 'store');
+      commit(branch);
+    }
+    stops('merge', 'side');
+    expect((await run('merge', repo, '--theirs')).code).toBe(0);
+    expect(
+      await readFile(join(repo, 'store/entities/customer.yaml'), 'utf8'),
+    ).toContain('length: 100');
+  });
+
+  test('a revert of a merge: its parent is asked for, and must be one', async () => {
+    await edit('entities/tag.yaml', /^name: .*$/m, 'name: 꼬리표');
+    commit('side');
+    git('checkout', '-q', 'main');
+    await edit('entities/product.yaml', /^name: .*$/m, 'name: 물건');
+    commit('main');
+    git('merge', '-q', '--no-edit', 'side');
+    await edit('entities/product.yaml', '물건', '상품들');
+    commit('later');
+    // Against the second parent: what `main` did goes.
+    stops('revert', '--no-edit', '-m', '2', 'HEAD~1');
+    expect((await merge('--base', 'HEAD')).err[0]).toContain(
+      'Not a parent of the commit of the revert',
+    );
+    const done = await merge('--theirs', '--base', 'side');
+    expect(done.code).toBe(0);
+    expect(await read('entities/product.yaml')).not.toMatch(/물건|상품들/);
+    expect(await read('entities/tag.yaml')).toContain('꼬리표');
+  });
+
+  test('random changes in two models and three dictionaries: every value is the one asked for', async () => {
+    git('checkout', '-q', 'main');
+    await cp(shop, join(repo, 'store'), { recursive: true });
+    const manifest = await read('model.yaml');
+    const lists = `${manifest.replace(/^dictionaries:\n(?: +- .*\n)+/m, '').trimEnd()}\ndictionaries:\n  - dictionary\n  - ../dictionary\n`;
+    await writeFile(file('model.yaml'), lists);
+    await writeFile(
+      join(repo, 'store/model.yaml'),
+      lists.replace(/^id: .*$/m, 'id: store'),
+    );
+    await mkdir(join(repo, 'dictionary'));
+    await writeFile(
+      join(repo, 'dictionary/standard.yaml'),
+      'words:\n  - id: extra\n    name: 추가\n    abbreviation: EXT\n  - id: more\n    name: 더\n    abbreviation: MORE\n',
+    );
+    commit('two');
+    git('tag', 'start');
+    const slots = [
+      ...['shop', 'store'].flatMap((dir) => [
+        {
+          path: `${dir}/entities/customer.yaml`,
+          what: /length: \d+/g,
+          n: 0,
+          to: (v: number) => `length: ${v}`,
+        },
+        {
+          path: `${dir}/entities/tag.yaml`,
+          what: /^name: .*$/gm,
+          n: 0,
+          to: (v: number) => `name: N${v}`,
+        },
+      ]),
+      ...['shop/', 'store/', ''].flatMap((dir) =>
+        [0, 1].map((n) => ({
+          path: `${dir}dictionary/standard.yaml`,
+          what: /abbreviation: .*/g,
+          n,
+          to: (v: number) => `abbreviation: A${v}`,
+        })),
+      ),
+    ];
+    const text = (path: string) => readFile(join(repo, path), 'utf8');
+    const get = async ({ path, what, n }: (typeof slots)[number]) =>
+      [...(await text(path)).matchAll(what)][n]![0];
+    let seed = 7;
+    const random = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    for (let round = 0; round < 6; round += 1) {
+      git('checkout', '-q', '-f', '-B', 'main', 'start');
+      git('clean', '-qfd');
+      const before = await Promise.all(slots.map(get));
+      const sides: Record<string, string[]> = {};
+      for (const [side, base] of [
+        ['side', 100],
+        ['main', 200],
+      ] as const) {
+        git('checkout', '-q', '-B', side, 'start');
+        for (const [at, slot] of slots.entries()) {
+          // The first differs always, so that Git stops.
+          if (at > 0 && random(3) === 0) continue;
+          let seen = -1;
+          const changed = (await text(slot.path)).replace(slot.what, (old) =>
+            (seen += 1) === slot.n ? slot.to(base + at) : old,
+          );
+          await writeFile(join(repo, slot.path), changed);
+        }
+        sides[side] = await Promise.all(slots.map(get));
+        commit(side);
+      }
+      stops('merge', 'side');
+      const asked = await run('merge', repo);
+      const takes: string[] = [];
+      const chosen = new Map<string, string>();
+      for (const line of asked.out) {
+        const key = /--take '(.*)=</.exec(line)?.[1];
+        if (key === undefined) continue;
+        const take = random(2) === 0 ? 'ours' : 'theirs';
+        takes.push('--take', `${key}=${take}`);
+        chosen.set(key, take);
+      }
+      const differ = slots.filter(
+        (_, at) =>
+          sides.main![at] !== before[at] && sides.side![at] !== before[at],
+      );
+      expect(chosen.size).toBe(differ.length);
+      expect(await run('merge', repo, ...takes)).toMatchObject({
+        code: 0,
+        err: [],
+      });
+      for (const [at, slot] of slots.entries()) {
+        const [was, main, side] = [
+          before[at]!,
+          sides.main![at]!,
+          sides.side![at]!,
+        ];
+        let expected = main === was ? side : main;
+        if (main !== was && side !== was) {
+          const dir = slot.path.split('/')[0]!;
+          const word = [...(await text(slot.path)).matchAll(/- id: (.*)/g)][
+            slot.n
+          ]?.[1];
+          const key = slot.path.includes('dictionary/')
+            ? `${slot.path}::word:${word!}/abbreviation`
+            : slot.path.endsWith('tag.yaml')
+              ? `${dir}::entity:tag/name`
+              : `${dir}::${TYPE}`;
+          expect([...chosen.keys()]).toContain(key);
+          expected = chosen.get(key) === 'ours' ? main : side;
+        }
+        expect({
+          round,
+          slot: slot.path,
+          n: slot.n,
+          value: await get(slot),
+        }).toEqual({
+          round,
+          slot: slot.path,
+          n: slot.n,
+          value: expected,
+        });
+      }
+    }
+  }, 60_000);
+
   test('two models of one id, and a folder that moved, are refused', async () => {
     await length(100);
     git('mv', 'shop', 'moved');
@@ -447,6 +706,9 @@ describe('erdmaker merge', () => {
     const refused = await merge('--ours');
     expect(refused.code).toBe(2);
     expect(refused.err[0]).toContain('--base');
+    expect((await merge('--ours', '--base', 'main')).err[0]).toBe(
+      'Not a version both have: main',
+    );
     expect((await merge('--ours', '--base', 'a')).code).toBe(0);
     expect(await read('entities/customer.yaml')).toContain('length: 300');
   });

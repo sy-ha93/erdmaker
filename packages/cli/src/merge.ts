@@ -6,6 +6,7 @@ import {
   type LoadResult,
   type MergeConflict,
   mergeModels,
+  type MergeResult,
   type MergeSide,
   type Model,
   type ReadonlyModel,
@@ -356,7 +357,7 @@ export async function mergeMain(
       }
     }
     const files = dictionaryFiles(versions);
-    // With several models a key says whose it is: a model's id, or a dictionary file.
+    // With several models a key says whose it is; a dictionary's says its file always.
     const several =
       Math.max(...Object.values(versions).map(({ models }) => models.length)) >
       1;
@@ -365,41 +366,21 @@ export async function mergeMain(
     const write = new Map<string, string>();
     const remove = new Set<string>();
     const edited = new Set<string>();
+    const pairs: {
+      id: string;
+      scope: string;
+      base: ReadonlyModel | undefined;
+      ours: ReadonlyModel;
+      theirs: ReadonlyModel;
+    }[] = [];
     for (const ours of both) {
       const id = idOf(ours);
       const theirs = find('theirs', id)!;
       const base = find('base', id);
-      const dirs = [ours, theirs, ...(base ? [base] : [])].map(
-        (one) => one.dir,
-      );
-      if (new Set(dirs).size > 1) {
+      if (ours.dir !== theirs.dir) {
         throw new Refused(
-          `Nothing written: model ${id} is in ${[...new Set(dirs)].map((one) => one || '.').join(' and ')}. A folder that moved is not merged: move it in both versions first`,
+          `Nothing written: model ${id} is in ${ours.dir || '.'} in ours and in ${theirs.dir || '.'} in theirs. A folder that moved is not merged: move it in both versions first`,
         );
-      }
-      const scopeOf = (one: MergeConflict) =>
-        !several
-          ? ''
-          : one.file === undefined
-            ? `${id}::`
-            : `${joined(ours.dir, one.file, files)}::`;
-      const inside = new Map<string, MergeSide>();
-      const names = new Map<string, string>();
-      for (const [key, side] of take) {
-        const at = several ? key.indexOf('::') : -2;
-        const scope = key.slice(0, Math.max(at, 0));
-        const own = at === -2 ? key : key.slice(at + 2);
-        if (several && at < 0) continue;
-        if (several && scope !== id && !files.has(scope)) continue;
-        if (
-          scope !== '' &&
-          scope !== id &&
-          !/^(?:word|term|domain|dictionary):/.test(own)
-        ) {
-          continue;
-        }
-        inside.set(own, side);
-        names.set(own, key);
       }
       const full = {
         base:
@@ -413,15 +394,47 @@ export async function mergeMain(
           versions.base,
         ),
       };
-      const merged = mergeModels(full.base, full.ours, full.theirs, {
-        take: inside,
-        ...(prefer && { prefer }),
+      pairs.push({ id, scope: several ? `${id}::` : '', ...full });
+    }
+    // A dictionary's answers go for every model that has it, and those that
+    // `--ours` or `--theirs` gives in one model too: until no more come.
+    const shared = new Map(
+      [...take].filter(([key]) => files.has(key.slice(0, key.indexOf('::')))),
+    );
+    let results: MergeResult[] = [];
+    for (let before = -1; before !== shared.size;) {
+      before = shared.size;
+      results = pairs.map(({ scope, base, ours, theirs }) => {
+        const own = [...take].flatMap(([key, side]): [string, MergeSide][] =>
+          !shared.has(key) && key.startsWith(scope)
+            ? [[key.slice(scope.length), side]]
+            : [],
+        );
+        return mergeModels(base, ours, theirs, {
+          take: new Map([...own, ...shared]),
+          ...(prefer && { prefer }),
+        });
       });
-      for (const [own, key] of names) {
-        if (!merged.unknown.includes(own)) matched.add(key);
+      for (const one of results.flatMap(({ conflicts }) => conflicts)) {
+        if (one.file !== undefined && one.taken && !shared.has(one.key)) {
+          shared.set(one.key, one.taken);
+        }
+      }
+    }
+    for (const [n, { scope, ...full }] of pairs.entries()) {
+      const merged = results[n]!;
+      for (const key of take.keys()) {
+        const own = shared.has(key)
+          ? key
+          : key.startsWith(scope)
+            ? key.slice(scope.length)
+            : undefined;
+        if (own !== undefined && !merged.unknown.includes(own))
+          matched.add(key);
       }
       for (const one of merged.conflicts) {
-        if (!one.taken) open_.set(`${scopeOf(one)}${one.key}`, one);
+        if (one.taken) continue;
+        open_.set(one.file === undefined ? `${scope}${one.key}` : one.key, one);
       }
       const plan = await planOf(
         fs,
@@ -499,10 +512,4 @@ export async function mergeMain(
     output.err(oneLine(error.message));
     return 2;
   }
-}
-
-/** The dictionary file `file` of a model in `dir`, as the opened folder names it. */
-function joined(dir: string, file: string, files: ReadonlySet<string>): string {
-  const inside = dir === '' ? file : `${dir}/${file}`;
-  return files.has(inside) ? inside : file;
 }

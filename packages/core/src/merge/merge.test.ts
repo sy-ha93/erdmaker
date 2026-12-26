@@ -343,7 +343,9 @@ describe('mergeModels', () => {
       { type: 'word.update', id: word!.id, set: { abbreviation: 'BBB' } },
     );
     const merged = mergeModels(base, ours, theirs);
-    expect(brief(merged.conflicts)).toEqual([`word:${word!.id}/abbreviation`]);
+    expect(brief(merged.conflicts)).toEqual([
+      `dictionary/standard.yaml::word:${word!.id}/abbreviation`,
+    ]);
     const names = merged.model.dictionaries.flatMap(({ data }) =>
       (data.words ?? []).map(({ name }) => name),
     );
@@ -420,6 +422,50 @@ describe('mergeModels', () => {
     expect(open.conflicts.map(({ key }) => key)).toContain(
       'relationship:customer_places_order',
     );
+    expect(errors(back)).toEqual([]);
+    expect(diffModels(theirs, back.model).items).toEqual([]);
+  });
+
+  test('a kept column is a plain one when its relationship is gone', () => {
+    const ours = by({
+      type: 'attribute.update',
+      entity: 'order',
+      id: 'bill_addr_no',
+      set: { definition: '청구지' },
+    });
+    const theirs = by({ type: 'relationship.delete', id: 'order_bills_to' });
+    const merged = mergeModels(base, ours, theirs, { prefer: 'ours' });
+    expect(brief(merged.conflicts)).toEqual([
+      ['entity:order/attribute:bill_addr_no', 'ours'],
+    ]);
+    expect(errors(merged)).toEqual([]);
+    expect(attribute(merged.model, 'order', 'bill_addr_no')).toMatchObject({
+      definition: '청구지',
+    });
+  });
+
+  test('a key on what a removed subtype member made asks for the member', () => {
+    const { data } = base.subtypes[0]!;
+    const member = data.members.find(
+      ({ entity: of }) => of === 'corporate_customer',
+    )!;
+    const ours = by({
+      type: 'subtype.removeMember',
+      subtype: data.id,
+      id: member.id,
+    });
+    const theirs = by({
+      type: 'key.create',
+      entity: 'corporate_customer',
+      id: 'ie_new',
+      kind: 'inversion',
+      attributes: ['cust_no'],
+    });
+    const open = mergeModels(base, ours, theirs);
+    expect(open.conflicts.map(({ key }) => key)).toContain(
+      `subtype:${data.id}/members:${member.id}`,
+    );
+    const back = mergeModels(base, ours, theirs, { prefer: 'theirs' });
     expect(errors(back)).toEqual([]);
     expect(diffModels(theirs, back.model).items).toEqual([]);
   });
