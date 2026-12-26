@@ -125,7 +125,7 @@ erdmaker diff ./old ./new              # 폴더 둘(Git이 없어도 된다)
 첫 줄이 요약(`Summary: 1 entity added, 1 attribute changed (1 type)`)이고 아래가 상세다. 차이가 있어도 종료 코드는 0이다.
 
 - 엔터티 하나가 파일 하나라 서로 다른 엔터티를 고치면 충돌이 나지 않는다.
-- **충돌이 나면** 표시(`<<<<<<<`)를 손으로 고치지 말고 `erdmaker merge`를 쓴다. 다른 곳을 고친 것은 알아서 합치고, 같은 값을 다르게 고친 것만 묻는다([규칙](../specs/model-merge.md)).
+- **충돌이 나면** 표시(`<<<<<<<`)를 손으로 고치지 말고 `erdmaker merge`를 쓴다. 다른 곳을 고친 것은 알아서 합치고, 같은 값을 다르게 고친 것만 묻는다([규칙](../specs/model-merge.md)). 화면에서도 된다([모델러 매뉴얼](./modeler.md) 7절).
 
   ```bash
   git merge feature/coupon                 # CONFLICT로 멈춘다

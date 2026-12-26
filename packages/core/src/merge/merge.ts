@@ -168,11 +168,7 @@ class Merger {
   constructor(
     private readonly take: ReadonlyMap<string, MergeSide>,
     /** The links that identify, in each version. */
-    private readonly identifying: Record<
-      'base' | MergeSide,
-      ReadonlySet<string>
-    > = {
-      base: new Set(),
+    private readonly identifying: Record<MergeSide, ReadonlySet<string>> = {
       ours: new Set(),
       theirs: new Set(),
     },
@@ -281,7 +277,10 @@ class Merger {
             each(three as Three<Plain>, (value) => value),
             `${name}.`,
           );
-          return Object.keys(inside).length > 0 ? inside : undefined;
+          // A layout has its boxes, if none.
+          return Object.keys(inside).length > 0 || name === 'nodes'
+            ? inside
+            : undefined;
         }
         if (listed && isIn(Array.isArray)) {
           const lists = three as Three<readonly unknown[]>;
@@ -415,10 +414,7 @@ class Merger {
     return this.settle(place.key, three, () => {
       if (gone) {
         // Changed by its parent alone: the removal is all anyone did to it.
-        const links = {
-          before: this.identifying.base,
-          after: this.identifying[ours === undefined ? 'theirs' : 'ours'],
-        };
+        const links = this.identifying[ours === undefined ? 'theirs' : 'ours'];
         if (onlyFollowed(place, three.base, ours ?? theirs, links)) {
           return undefined;
         }
@@ -531,7 +527,7 @@ function onlyFollowed(
   place: Place,
   base: unknown,
   now: unknown,
-  links: { before: ReadonlySet<string>; after: ReadonlySet<string> },
+  identifying: ReadonlySet<string>,
 ): boolean {
   if (!isPlain(base) || !isPlain(now)) return false;
   const { kind, part } = place.about;
@@ -541,7 +537,7 @@ function onlyFollowed(
     Array.isArray(one[name]) ? (one[name] as readonly unknown[]) : [];
   const ids = (one: Plain) => new Set(listOf(one, 'attributes').map(idOf));
   const [before, after] = [ids(base), ids(now)];
-  const only = (one: Plain, identifying: ReadonlySet<string>): Plain => {
+  const only = (one: Plain): Plain => {
     // Came or went with a parent's key, and nothing was done to it.
     const dropped = new Set(
       listOf(one, 'attributes')
@@ -554,7 +550,8 @@ function onlyFollowed(
         )
         .map(idOf),
     );
-    // Of these the relationship put in the key; any other a person did.
+    // Of these the relationship put in the key; any other a person did. One
+    // that went is in no key now, whoever put it there.
     const placed = new Set(
       listOf(one, 'attributes')
         .filter(
@@ -576,14 +573,16 @@ function onlyFollowed(
           ? {
               ...key,
               attributes: listOf(key, 'attributes').filter(
-                (id) => !dropped.has(String(id)) || !placed.has(String(id)),
+                (id) =>
+                  !dropped.has(String(id)) ||
+                  !(one === base || placed.has(String(id))),
               ),
             }
           : key,
       ),
     };
   };
-  return same(only(base, links.before), only(now, links.after));
+  return same(only(base), only(now));
 }
 
 type ListName =
@@ -1039,6 +1038,19 @@ export function mergeModels(
       conflicts.push({ ...one, taken });
     }
   }
+  // One that came up with another answer goes with its own, and its answer
+  // does what it did: it is told as long as it would be asked without that.
+  for (const [key, taken] of take) {
+    // One the merge never looked at does nothing.
+    if (!run.used.has(key)) continue;
+    if (conflicts.some((one) => one.key === key)) continue;
+    const others = new Map(take);
+    others.delete(key);
+    const asked = mergeOnce(from, ours, theirs, others).conflicts.find(
+      (one) => one.key === key,
+    );
+    if (asked) conflicts.push({ ...asked, taken });
+  }
   /**
    * A part of a whole that was answered for: with the same side, or with the
    * one that removed the whole and so the part.
@@ -1096,7 +1108,6 @@ function mergeOnce(
       ),
     );
   const merger = new Merger(take, {
-    base: identifying(from),
     ours: identifying(ours),
     theirs: identifying(theirs),
   });

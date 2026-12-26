@@ -1,4 +1,5 @@
 import type { ReadonlyModel } from '@erdmaker/core';
+import type { StoppedKind } from '../fs/git';
 import { normalizeSegments } from '../fs/path';
 
 /** The notice bands under the top bar (FR-10, appendix D). */
@@ -13,7 +14,8 @@ export type NoticeKind =
   | 'drop-readonly'
   | 'save-failed'
   | 'save-partial'
-  | 'external-change';
+  | 'external-change'
+  | 'merge-stopped';
 
 export const NOTICE_KINDS: readonly NoticeKind[] = [
   'dictionary',
@@ -27,6 +29,7 @@ export const NOTICE_KINDS: readonly NoticeKind[] = [
   'save-failed',
   'save-partial',
   'external-change',
+  'merge-stopped',
 ];
 
 /** A notice and what its text needs. */
@@ -53,7 +56,9 @@ export type Notice =
   /** A write stopped halfway; the folder was read again (F10 FR-06). */
   | { kind: 'save-partial'; reason: string }
   /** The folder changed outside and the undo history was cleared (F10 FR-07). */
-  | { kind: 'external-change' };
+  | { kind: 'external-change' }
+  /** Git stopped in a merge that waits to be settled (merge-screen FR-01). */
+  | { kind: 'merge-stopped'; what: StoppedKind };
 
 /** How much of an error's text a band shows (F10 appendix E.2 `<이유>`). */
 export const REASON_LENGTH = 200;

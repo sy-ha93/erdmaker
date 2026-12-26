@@ -1,5 +1,11 @@
 import type { DictionaryKind } from '../view/dictionary';
-import type { Command, Issue, ReadonlyModel } from '@erdmaker/core';
+import type {
+  Command,
+  FolderMergePlan,
+  FolderMergeResult,
+  Issue,
+  ReadonlyModel,
+} from '@erdmaker/core';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   isSupported,
@@ -32,6 +38,13 @@ import {
   type RevealOptions,
 } from './reveal';
 import { own, withOwn } from './own';
+import type {
+  MergeOpened,
+  MergePlanned,
+  MergeSession,
+  MergeWritten,
+  StoppedInfo,
+} from './stopped-merge';
 import { ALL_TAB, layoutDisplay, tabDisplay } from './tabs';
 
 /** Which screen the app is on (FR-08). */
@@ -147,6 +160,26 @@ export interface AppActions {
    * written (F14). `text` is what the person saw: another text is refused.
    */
   acceptChangeset(id: string, text: string): Promise<void>;
+  /**
+   * Reads the merge Git stopped in, from `start` when there are several to
+   * start from (merge-screen FR-02). Never rejects.
+   */
+  openMerge(start?: string): Promise<MergeOpened>;
+  /** What writing `merged` would do to the folder. */
+  planMerge(
+    session: MergeSession,
+    merged: FolderMergeResult,
+  ): Promise<MergePlanned>;
+  /**
+   * Writes `merged` when that still does what `shown` says. Call it within
+   * the click: it may ask for the write permission.
+   */
+  writeMerge(
+    session: MergeSession,
+    merged: FolderMergeResult,
+    shown: FolderMergePlan,
+  ): Promise<MergeWritten>;
+
   /** Removes the changeset's file, the text being the one seen (F14). */
   rejectChangeset(id: string, text: string): Promise<void>;
 }
@@ -291,6 +324,10 @@ export interface AppState extends AppActions {
   compareError: string | null;
   /** The versions to compare with: `null` not read yet, `none` no repository here. */
   versions: GitVersions | 'none' | null;
+  /** The merge the repository is stopped in, if any. */
+  stoppedMerge: StoppedInfo | null;
+  /** The dialog that settles it is open. */
+  merging: boolean;
   /** The open model's changeset files, by id. */
   changesets: readonly ChangesetFile[];
   /** The paths a new file must avoid: a changeset is run as the editor will run it. */
@@ -335,6 +372,8 @@ export interface AppState extends AppActions {
   previewChangeset(id: string): void;
   /** Back to the model as it is. */
   endCompare(): void;
+  /** Opens or closes the dialog that settles the stopped merge. */
+  setMerging(merging: boolean): void;
   /** Opens the DDL dialog on a side, or closes it. */
   setDdl(
     ddl: 'export' | 'import' | 'merge' | 'new' | 'dictionary' | null,
@@ -509,6 +548,8 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       comparing: false,
       compareError: null,
       versions: null,
+      stoppedMerge: null,
+      merging: false,
       changesets: [],
       takenFiles: [],
 
@@ -540,6 +581,15 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
       compareWith: actions.compareWith ?? nothing,
       refreshChangesets: actions.refreshChangesets ?? nothing,
       acceptChangeset: actions.acceptChangeset ?? nothing,
+      openMerge:
+        actions.openMerge ??
+        (() => Promise.resolve({ ok: false, message: '' })),
+      planMerge:
+        actions.planMerge ??
+        (() => Promise.resolve({ ok: false, message: '' })),
+      writeMerge:
+        actions.writeMerge ??
+        (() => Promise.resolve({ ok: false, message: '' })),
       rejectChangeset: actions.rejectChangeset ?? nothing,
 
       previewChangeset(id) {
@@ -552,6 +602,7 @@ export function createAppStore(deps: AppStoreDeps): AppStore {
         keepSelection();
       },
 
+      setMerging: (merging) => set({ merging }),
       endCompare() {
         if (get().compare === null) return;
         set({ compare: null });

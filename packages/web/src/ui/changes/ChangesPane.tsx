@@ -12,6 +12,7 @@ import {
   summaryText,
 } from '../../view/compare';
 import { refusalText } from '../../view/refusal-text';
+import { STOPPED_LABEL } from '../../view/stopped-merge';
 import { UNTITLED } from './untitled';
 import { focusNext } from '../right/focus-next';
 import { useApp } from '../store-context';
@@ -25,10 +26,38 @@ export function ChangesPane() {
   if (model === undefined) return null;
   return (
     <div className="changes-pane" data-testid="changes-pane">
+      <Stopped />
       <Versions />
       <Changes />
       <Changesets />
     </div>
+  );
+}
+
+/** The merge Git is stopped in, for as long as it is. */
+function Stopped() {
+  const stopped = useApp((state) => state.stoppedMerge);
+  const setMerging = useApp((state) => state.setMerging);
+  if (stopped === null) return null;
+  return (
+    <section data-testid="stopped-merge">
+      <h3 className="panel-section-title">
+        멈춘 {STOPPED_LABEL[stopped.kind]}
+      </h3>
+      <p className="changeset-text">
+        Git이 {STOPPED_LABEL[stopped.kind]} 도중에 멈춰 커밋을 기다립니다.
+      </p>
+      <div className="form-actions">
+        <button
+          type="button"
+          className="button"
+          data-testid="stopped-merge-open"
+          onClick={() => setMerging(true)}
+        >
+          모델 합치기
+        </button>
+      </div>
+    </section>
   );
 }
 

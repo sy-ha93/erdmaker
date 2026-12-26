@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CanvasBridgeContext, createCanvasBridge } from './canvas/bridge';
 import { Canvas } from './canvas/Canvas';
 import { ConflictDialog } from './dialogs/Conflict';
+import { StoppedMergeDialog } from './dialogs/StoppedMerge';
 import { UnsavedDialog } from './dialogs/Unsaved';
 import { DictionaryPane, itemShown } from './dictionary/DictionaryPane';
 import { LeftPanel } from './LeftPanel';
@@ -31,6 +32,7 @@ export function Shell() {
         </main>
         <RightPanel />
       </div>
+      <StoppedMergeDialog />
       <ConflictDialog />
       <UnsavedDialog />
     </div>
