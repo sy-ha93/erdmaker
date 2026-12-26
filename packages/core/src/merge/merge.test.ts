@@ -843,6 +843,64 @@ describe('mergeModels', () => {
     }
   });
 
+  test('a question another answer brought up is told on once it is answered', () => {
+    const ours = by({ type: 'entity.delete', id: 'category' });
+    const theirs = by({
+      type: 'relationship.update',
+      id: 'category_classifies_product',
+      set: { name: 'other' },
+    });
+    const link = 'relationship:category_classifies_product';
+    const asked = mergeModels(base, ours, theirs, {
+      take: new Map([[link, 'theirs']]),
+    });
+    expect(
+      new Map(asked.conflicts.map(({ key, taken }) => [key, taken])),
+    ).toEqual(
+      new Map([
+        [link, 'theirs'],
+        ['entity:category', undefined],
+      ]),
+    );
+    const take = new Map([
+      [link, 'theirs'],
+      ['entity:category', 'theirs'],
+    ] as const);
+    const both = mergeModels(base, ours, theirs, { take });
+    expect(
+      new Map(both.conflicts.map(({ key, taken }) => [key, taken])),
+    ).toEqual(take);
+  });
+
+  test('a layout whose one box goes here and moves there has none', () => {
+    const start = by(
+      { type: 'entity.create', id: 'lone', name: 'lone' },
+      {
+        type: 'subjectArea.create',
+        id: 'far',
+        name: 'far',
+        entities: ['lone'],
+      },
+      {
+        type: 'layout.placeNodes',
+        subjectArea: 'far',
+        nodes: { lone: { x: 0, y: 0 } },
+      },
+    );
+    const gone = after(start, { type: 'entity.delete', id: 'lone' });
+    const moved = after(start, {
+      type: 'layout.placeNodes',
+      subjectArea: 'far',
+      nodes: { lone: { x: 40, y: 40 } },
+    });
+    for (const [ours, theirs] of [
+      [gone, moved],
+      [moved, gone],
+    ] as const) {
+      expect(errors(mergeModels(start, ours, theirs))).toEqual([]);
+    }
+  });
+
   test('two relationships of a key made non-identifying, one by each: no key and no question', () => {
     const [ours, theirs] = ['product_tag_product', 'product_tag_tag'].map(
       (id) =>

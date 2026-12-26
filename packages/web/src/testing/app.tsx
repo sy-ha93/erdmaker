@@ -53,7 +53,7 @@ export async function openApp(
         gitVersions: () => Promise.resolve(git.versions),
         gitVersion: () => Promise.resolve(git.version),
       }),
-      ...(merge && { gitMerge: () => Promise.resolve(merge()) }),
+      ...(merge && { gitMerge: async () => Promise.resolve(merge()) }),
     },
   });
   openedApps.push(h);

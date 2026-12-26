@@ -25,6 +25,22 @@ export const SIDE_LABEL: Record<StoppedKind, Record<MergeSide, string>> = {
   revert: { ours: '지금 브랜치', theirs: '되돌린 뒤' },
 };
 
+/** The commit of the other side, by its own name: reverting, it is what goes. */
+export const COMMIT_LABEL: Record<StoppedKind, string> = {
+  merge: '상대 것',
+  rebase: '내 커밋',
+  'cherry-pick': '가져올 커밋',
+  revert: '되돌릴 커밋',
+};
+
+/** The version the two are compared with. */
+export const BASE_LABEL: Record<StoppedKind, string> = {
+  merge: '갈라지기 전',
+  rebase: '내 커밋의 앞',
+  'cherry-pick': '가져올 커밋의 앞',
+  revert: '되돌릴 커밋',
+};
+
 /** What is left to do in Git once the files are written. */
 export const NEXT_STEP: Record<StoppedKind, string> = {
   merge: 'git add로 올리고 git commit으로 병합을 끝내세요.',
@@ -100,12 +116,20 @@ function sideValue(one: MergeConflict, side: 'base' | MergeSide): string {
     return value.length === 0 ? '비어 있음' : value.join(', ');
   }
   const last = one.field?.split('/').at(-1) ?? '';
-  return valueText(value, last);
+  // In full: where two differ may be at the end.
+  return valueText(value, last, Infinity);
 }
 
 /** What the version has, or did. */
 export function sideText(one: MergeConflict, side: MergeSide): string {
-  if (one.field !== undefined && !one.used) return sideValue(one, side);
+  if (one.field !== undefined && !one.used) {
+    const text = sideValue(one, side);
+    // Two that look the same are told as they are written.
+    return sideValue(one, side === 'ours' ? 'theirs' : 'ours') === text &&
+      one[side] !== undefined
+      ? JSON.stringify(one[side])
+      : text;
+  }
   if (one[side] === undefined) return '지움';
   return one.used ? '새로 씀' : '고침';
 }
@@ -116,9 +140,14 @@ export const beforeText = (one: MergeConflict): string | undefined =>
 
 export type Answers = ReadonlyMap<string, MergeSide>;
 
+const byKey = (a: FolderConflict, b: FolderConflict) =>
+  a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+
 /**
- * Merges with the answers that still name something: an answer about a whole
- * takes the questions about its parts away.
+ * Merges with the answers whose question is there to be seen: an answer about
+ * a whole, or another one, takes questions away, and theirs must not go on
+ * unseen. One at a time, the last first: without one the other may be asked.
+ * The questions are in the order of their keys, whatever is answered.
  */
 export function mergeWith(
   folder: FolderMerge,
@@ -127,9 +156,15 @@ export function mergeWith(
   let answers = given;
   for (;;) {
     const merged = folder.merge({ take: answers });
-    if (merged.unknown.length === 0) return { answers, merged };
-    const gone = new Set(merged.unknown);
-    answers = new Map([...answers].filter(([key]) => !gone.has(key)));
+    const shown = new Set(merged.conflicts.map(({ key }) => key));
+    const unseen = [...answers.keys()].filter((key) => !shown.has(key)).pop();
+    if (unseen === undefined) {
+      const conflicts = [...merged.conflicts].sort(byKey);
+      return { answers, merged: { ...merged, conflicts } };
+    }
+    const kept = new Map(answers);
+    kept.delete(unseen);
+    answers = kept;
   }
 }
 

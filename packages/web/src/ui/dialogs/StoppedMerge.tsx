@@ -14,6 +14,8 @@ import {
 import { issueText } from '../../view/issue-text';
 import {
   answerRest,
+  BASE_LABEL,
+  COMMIT_LABEL,
   type Answers,
   beforeText,
   conflictTitle,
@@ -25,12 +27,14 @@ import {
   undecided,
 } from '../../view/stopped-merge';
 import { Check } from '../right/Check';
+import { focusNext } from '../right/focus-next';
 import { useApp } from '../store-context';
 import { Modal } from './Modal';
 
 const SIDES = ['ours', 'theirs'] as const;
-/** The most paths named. */
-const PATH_LIMIT = 10;
+
+const sideName = (kind: StoppedKind, side: 'base' | MergeSide) =>
+  side === 'base' ? BASE_LABEL[kind] : SIDE_LABEL[kind][side];
 
 const short = ({ id }: GitCommit) => id.slice(0, 7);
 
@@ -85,6 +89,7 @@ function Merging() {
               onChoose={(id) => {
                 setOpened(null);
                 setStart(id);
+                focusNext('dialog-stopped-merge');
               }}
             />
           ) : (
@@ -96,16 +101,16 @@ function Merging() {
               >
                 {opened.message}
               </p>
-              {opened.issues !== undefined && (
+              {opened.unread !== undefined && (
                 <ul
                   className="ddl-issues"
                   tabIndex={0}
                   aria-label="읽지 못한 것"
                 >
-                  {opened.issues.map(({ side, issue }, k) => (
+                  {opened.unread.issues.map(({ side, issue }, k) => (
                     <li key={k}>
-                      {SIDE_NAMES[side]} · {issue.file}:{issue.line}{' '}
-                      <IssueWords issue={issue} />
+                      {sideName(opened.unread!.kind, side)} · {issue.file}:
+                      {issue.line} <IssueWords issue={issue} />
                     </li>
                   ))}
                 </ul>
@@ -127,12 +132,6 @@ function Merging() {
     </Modal>
   );
 }
-
-const SIDE_NAMES = {
-  base: '갈라지기 전',
-  ours: '지금 브랜치',
-  theirs: '상대 커밋',
-} as const;
 
 /** Several versions to start from: which one is a person's to say. */
 function Starts({
@@ -199,9 +198,11 @@ function Settle({
   } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [overwrite, setOverwrite] = useState(false);
-  const [done, setDone] = useState<{ written: number; removed: number } | null>(
-    null,
-  );
+  const [done, setDone] = useState<{
+    written: number;
+    removed: number;
+    guessed: readonly string[];
+  } | null>(null);
   useEffect(() => {
     if (left > 0) return;
     let current = true;
@@ -241,7 +242,8 @@ function Settle({
     const result = await writeMerge(session, merged, plan);
     setBusy(false);
     if (result.ok) {
-      setDone(result);
+      setDone({ ...result, guessed: plan.guessed });
+      focusNext('stopped-merge-close');
       return;
     }
     setProblem(result.message);
@@ -262,6 +264,7 @@ function Settle({
           합쳤습니다. 파일 {done.written}개를 쓰고 {done.removed}개를
           지웠습니다. 모델을 살펴본 뒤 {NEXT_STEP[kind]}
         </p>
+        {done.guessed.length > 0 && <Guessed paths={done.guessed} />}
         {errors.length > 0 && <Errors errors={errors} />}
         <div className="dialog-actions">
           <button
@@ -287,7 +290,7 @@ function Settle({
       <dl className="merge-sides">
         {SIDES.map((side) => (
           <div key={side}>
-            <dt>{labels[side]}</dt>
+            <dt>{side === 'theirs' ? COMMIT_LABEL[kind] : labels[side]}</dt>
             <dd>
               {side === 'ours' && branch !== null && `${branch} · `}
               <code>{short(session[side])}</code> {session[side].subject}
@@ -314,7 +317,11 @@ function Settle({
               type="button"
               className="button small"
               data-testid={`stopped-merge-rest-${side}`}
-              onClick={() => answer(answerRest(folder, answers, side))}
+              onClick={() => {
+                answer(answerRest(folder, answers, side));
+                // This button goes with the last question.
+                focusNext('stopped-merge-write');
+              }}
             >
               나머지는 {labels[side]}
             </button>
@@ -331,7 +338,7 @@ function Settle({
             <Conflict
               key={one.key}
               one={one}
-              labels={labels}
+              kind={kind}
               model={models.length > 1 ? one.model : undefined}
               onAnswer={(side) => answer(new Map(answers).set(one.key, side))}
             />
@@ -346,14 +353,13 @@ function Settle({
             : `파일 ${plan.write.size}개를 쓰고 ${plan.remove.size}개를 지웁니다.`}
         </p>
       )}
+      {plan !== undefined && left === 0 && plan.guessed.length > 0 && (
+        <Guessed paths={plan.guessed} />
+      )}
       {edited.length > 0 && left === 0 && (
         <div className="merge-edited" data-testid="stopped-merge-edited">
-          <p>
-            Git이 둔 뒤에 바뀐 파일입니다. 합치면 고친 것이 사라집니다:{' '}
-            <code>{edited.slice(0, PATH_LIMIT).join(', ')}</code>
-            {edited.length > PATH_LIMIT &&
-              ` 외 ${edited.length - PATH_LIMIT}개`}
-          </p>
+          <p>Git이 둔 뒤에 바뀐 파일입니다. 합치면 고친 것이 사라집니다.</p>
+          <Paths paths={edited} label="덮어쓸 파일" />
           <label className="merge-row">
             <Check
               data-testid="stopped-merge-overwrite"
@@ -399,6 +405,31 @@ function Settle({
   );
 }
 
+/** The dictionaries that go, which no person put there. */
+function Guessed({ paths }: { paths: readonly string[] }) {
+  return (
+    <div data-testid="stopped-merge-guessed">
+      <p className="dialog-text">
+        이름이 바뀐 폴더로 Git이 옮겨 둔 사전 파일은 지웁니다. 담긴 항목은 합친
+        사전에 있습니다.
+      </p>
+      <Paths paths={paths} label="지우는 사전 파일" />
+    </div>
+  );
+}
+
+function Paths({ paths, label }: { paths: readonly string[]; label: string }) {
+  return (
+    <ul className="ddl-issues" tabIndex={0} aria-label={label}>
+      {paths.map((path) => (
+        <li key={path}>
+          <code>{path}</code>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function IssueWords({ issue }: { issue: Issue }) {
   const { text, detail } = issueText(issue);
   return (
@@ -428,15 +459,16 @@ function Errors({ errors }: { errors: ReturnType<typeof mergedErrors> }) {
 
 function Conflict({
   one: { key, conflict },
-  labels,
+  kind,
   model,
   onAnswer,
 }: {
   one: FolderConflict;
-  labels: Record<MergeSide, string>;
+  kind: StoppedKind;
   model: string | undefined;
   onAnswer(side: MergeSide): void;
 }) {
+  const labels = SIDE_LABEL[kind];
   const before = beforeText(conflict);
   return (
     <li>
@@ -450,7 +482,9 @@ function Conflict({
           {conflictTitle(conflict)}
         </legend>
         {before !== undefined && (
-          <p className="merge-before">갈라지기 전: {before}</p>
+          <p className="merge-before">
+            {BASE_LABEL[kind]}: {before}
+          </p>
         )}
         {SIDES.map((side) => (
           <label key={side} className="merge-choice">

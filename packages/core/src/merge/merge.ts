@@ -277,7 +277,10 @@ class Merger {
             each(three as Three<Plain>, (value) => value),
             `${name}.`,
           );
-          return Object.keys(inside).length > 0 ? inside : undefined;
+          // A layout has its boxes, if none.
+          return Object.keys(inside).length > 0 || name === 'nodes'
+            ? inside
+            : undefined;
         }
         if (listed && isIn(Array.isArray)) {
           const lists = three as Three<readonly unknown[]>;
@@ -1034,6 +1037,17 @@ export function mergeModels(
     if (taken && !conflicts.some(({ key }) => key === one.key)) {
       conflicts.push({ ...one, taken });
     }
+  }
+  // One that came up with another answer goes with its own, and its answer
+  // does what it did: it is told as long as it would be asked without that.
+  for (const [key, taken] of take) {
+    if (conflicts.some((one) => one.key === key)) continue;
+    const others = new Map(take);
+    others.delete(key);
+    const asked = mergeOnce(from, ours, theirs, others).conflicts.find(
+      (one) => one.key === key,
+    );
+    if (asked) conflicts.push({ ...asked, taken });
   }
   /**
    * A part of a whole that was answered for: with the same side, or with the

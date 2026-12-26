@@ -391,12 +391,27 @@ async function mergeBases(
   return best;
 }
 
-/** The merge, rebase, cherry-pick or revert the repository is stopped in, or `null`. */
+/** Git is stopped in a merge that cannot be read here (objects in another repository, SHA-256). */
+export class UnreadMerge extends Error {
+  constructor(
+    readonly kind: StoppedKind,
+    readonly theirs: string,
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'UnreadMerge';
+  }
+}
+
+/**
+ * The merge, rebase, cherry-pick or revert the repository is stopped in, or
+ * `null`. Throws `UnreadMerge` when it is in one that cannot be read.
+ */
 export async function readStoppedMerge(
   root: FileSystemDirectoryHandle,
 ): Promise<StoppedMerge | null> {
   const opened = openRepository(root);
-  const { fs, repository, folder, filesOf } = opened;
+  const { fs } = opened;
   /** The first line of a file of `.git`, or `undefined`. */
   const line = async (name: string) => {
     try {
@@ -420,10 +435,20 @@ export async function readStoppedMerge(
         : reverted !== undefined
           ? 'revert'
           : 'rebase';
-  const ours = await resolveRef({ ...repository, ref: 'HEAD' }).catch(
-    () => undefined,
-  );
-  if (ours === undefined) return null;
+  try {
+    return await readStopped(opened, line, kind, theirs);
+  } catch (error) {
+    throw new UnreadMerge(kind, theirs, error);
+  }
+}
+
+async function readStopped(
+  { fs, repository, folder, filesOf }: Repository,
+  line: (name: string) => Promise<string | undefined>,
+  kind: StoppedKind,
+  theirs: string,
+): Promise<StoppedMerge> {
+  const ours = await resolveRef({ ...repository, ref: 'HEAD' });
   // A shallow clone ends at these: their parents are not there.
   const ends = new Set(
     String(
@@ -470,13 +495,15 @@ export async function readStoppedMerge(
       const [from, to] = kind === 'revert' ? [theirs, start!] : [start, theirs];
       const trees = { ours: await treeOf(ours), theirs: await treeOf(to) };
       const auto = await line('AUTO_MERGE');
-      const placed = auto === undefined ? undefined : folder(auto);
-      const files =
+      // One left of an older merge may be gone: then nothing is known of it.
+      const all =
         auto === undefined
-          ? []
-          : (await filesOf(auto)).filter((path) =>
-              /\.(?:ya?ml|json)$/.test(path),
-            );
+          ? undefined
+          : await filesOf(auto).catch(() => undefined);
+      const placed = all && folder(auto!);
+      const files = (all ?? []).filter((path) =>
+        /\.(?:ya?ml|json)$/.test(path),
+      );
       const has = new Set(files);
       return {
         versions: {

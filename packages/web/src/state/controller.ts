@@ -19,6 +19,7 @@ import {
   openGitVersion,
   readGitVersions,
   readStoppedMerge,
+  UnreadMerge,
   type GitVersions,
   type StoppedMerge,
 } from '../fs/git';
@@ -104,6 +105,7 @@ import {
   openStoppedMerge,
   planStoppedMerge,
   samePlan,
+  unreadText,
   writePlan,
   type MergeOpened,
   type MergePlanned,
@@ -1470,8 +1472,14 @@ export function createController(deps: ControllerDeps): Controller {
    * out, but a merge changes the model's files too, or the tab is opened.
    */
   async function lookForMerge(s: Session): Promise<void> {
-    // A repository that cannot be read tells of no merge; the tab says why.
-    const found = await files.gitMerge(s.root).catch(() => null);
+    const found = await files.gitMerge(s.root).then(
+      (merge) => merge && { kind: merge.kind, key: keyOf(merge) },
+      // Told too: the dialog says why, and what to do instead.
+      (error: unknown) =>
+        error instanceof UnreadMerge
+          ? { kind: error.kind, key: `${error.kind}:unread:${error.theirs}` }
+          : null,
+    );
     if (disposed || session !== s) return;
     const { stoppedMerge, notices } = store.getState();
     if (found === null) {
@@ -1484,7 +1492,7 @@ export function createController(deps: ControllerDeps): Controller {
       }
       return;
     }
-    const key = keyOf(found);
+    const { key } = found;
     if (stoppedMerge?.key !== key) {
       store.setState({ stoppedMerge: { kind: found.kind, key } });
     }
@@ -1512,10 +1520,7 @@ export function createController(deps: ControllerDeps): Controller {
     } catch (error) {
       return {
         ok: false,
-        message:
-          error instanceof Stale
-            ? NO_FOLDER
-            : `Git 저장소를 읽지 못했습니다: ${noticeReason(error)}`,
+        message: error instanceof Stale ? NO_FOLDER : unreadText(error),
       };
     }
   }

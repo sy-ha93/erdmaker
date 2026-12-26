@@ -20,7 +20,13 @@ export function App({
 }) {
   return (
     <StoreContext value={store}>
-      <ErrorBoundary onReread={() => void store.getState().reread()}>
+      <ErrorBoundary
+        onReread={() => {
+          // Drawn again, it could fail again.
+          store.getState().setMerging(false);
+          void store.getState().reread();
+        }}
+      >
         <ChatContext value={chat}>
           <Screen />
         </ChatContext>

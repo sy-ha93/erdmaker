@@ -204,6 +204,9 @@ export async function mergeMain(
     return 0;
   } catch (error) {
     if (error instanceof MergeRefused) {
+      for (const { side, issue } of error.issues) {
+        err(`${side}: ${issueLine(issue)}`);
+      }
       err(
         error.code === 'no-common'
           ? `No model is in both versions of ${at}`

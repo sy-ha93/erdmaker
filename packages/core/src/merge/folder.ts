@@ -55,6 +55,8 @@ export class MergeRefused extends Error {
     readonly code: MergeRefusalCode,
     readonly details: readonly string[],
     message: string,
+    /** What could not be read before that was found. */
+    readonly issues: MergeRead['issues'] = [],
   ) {
     super(message);
     this.name = 'MergeRefused';
@@ -311,6 +313,7 @@ export async function readMergeVersions(
           'duplicate-id',
           [id],
           `Nothing written: ${side} has two models with the id ${id}`,
+          issues,
         );
       }
       ids.add(id);

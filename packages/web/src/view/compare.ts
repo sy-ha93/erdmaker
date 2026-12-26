@@ -348,7 +348,11 @@ export const FIELD_LABEL: Readonly<Record<string, string>> = {
 /** The most characters of a value shown. */
 const VALUE_LIMIT = 80;
 
-export function valueText(value: DiffField['before'], field: string): string {
+export function valueText(
+  value: DiffField['before'],
+  field: string,
+  limit = VALUE_LIMIT,
+): string {
   if (value === undefined) return '없음';
   let text: string;
   if (
@@ -364,9 +368,7 @@ export function valueText(value: DiffField['before'], field: string): string {
     text = typeof value === 'string' ? value : JSON.stringify(value);
   }
   const chars = [...text];
-  return chars.length > VALUE_LIMIT
-    ? `${chars.slice(0, VALUE_LIMIT).join('')}…`
-    : text;
+  return chars.length > limit ? `${chars.slice(0, limit).join('')}…` : text;
 }
 
 const isNames = (value: unknown): boolean =>

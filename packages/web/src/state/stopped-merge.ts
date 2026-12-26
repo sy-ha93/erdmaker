@@ -39,7 +39,12 @@ export type MergeOpened =
   | { ok: true; session: MergeSession }
   /** Which version to start from is a person's to say. */
   | { ok: false; kind: StoppedKind; starts: GitCommit[] }
-  | { ok: false; message: string; issues?: MergeRead['issues'] };
+  | {
+      ok: false;
+      message: string;
+      /** What a version has that cannot be read. */
+      unread?: { kind: StoppedKind; issues: MergeRead['issues'] };
+    };
 
 export type MergePlanned =
   { ok: true; plan: FolderMergePlan } | { ok: false; message: string };
@@ -68,10 +73,12 @@ function readOnce(fs: FileSystemAdapter): FileSystemAdapter {
   };
 }
 
+/** Git's files could not be read here: Git itself can. */
+export const unreadText = (error: unknown): string =>
+  `Git 저장소를 읽지 못했습니다: ${noticeReason(error)}. 명령줄의 erdmaker merge로 합칠 수 있습니다.`;
+
 const problem = (error: unknown): string =>
-  error instanceof MergeRefused
-    ? refusedText(error)
-    : `Git 저장소를 읽지 못했습니다: ${noticeReason(error)}`;
+  error instanceof MergeRefused ? refusedText(error) : unreadText(error);
 
 /** Reads the three versions of the merge `found`, from the start chosen. */
 export async function openStoppedMerge(
@@ -99,8 +106,8 @@ export async function openStoppedMerge(
       return {
         ok: false,
         message:
-          '읽지 못한 파일이 있는 버전은 합칠 수 없습니다. 그 브랜치에서 먼저 고치세요.',
-        issues: read.issues,
+          '읽지 못한 파일이 있는 버전은 합칠 수 없습니다. 그 파일을 그쪽에서 고쳐 커밋한 뒤 다시 하세요.',
+        unread: { kind, issues: read.issues },
       };
     }
     return {

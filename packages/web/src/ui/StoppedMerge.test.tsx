@@ -1,4 +1,10 @@
-import { createMemoryFileSystem, type FileSystemAdapter } from '@erdmaker/core';
+import {
+  createEditor,
+  createMemoryFileSystem,
+  loadModel,
+  serializeModel,
+  type FileSystemAdapter,
+} from '@erdmaker/core';
 import {
   act,
   cleanup,
@@ -7,7 +13,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { StoppedMerge } from '../fs/git';
+import { UnreadMerge, type StoppedMerge } from '../fs/git';
 import { example, openApp, renderWith, tearDownApps } from '../testing/app';
 import { App } from './App';
 
@@ -273,6 +279,80 @@ describe('멈춘 병합 (merge-screen)', () => {
     tearDownApps();
     await opened({ ...given, theirs: { ...given.theirs, [PRODUCT]: 'id: [' } });
     expect(by('stopped-merge-problem').textContent).toContain('읽지 못한 파일');
-    expect(screen.getByText(/상대 커밋/).textContent).toContain(PRODUCT);
+    expect(screen.getByText(/상대 것 ·/).textContent).toContain(PRODUCT);
+  });
+
+  test('an answer is seen as long as it does something', async () => {
+    const base = example();
+    const link = 'relationships/category_classifies_product.yaml';
+    const drop = async (...commands: unknown[]) => {
+      const fs = createMemoryFileSystem(base);
+      const { model } = await loadModel(fs, '');
+      const editor = createEditor(model);
+      for (const command of commands) {
+        expect(editor.execute(command)).toMatchObject({ ok: true });
+      }
+      const files: Files = {};
+      for (const { file, text } of serializeModel(editor.model)) {
+        files[file] = text;
+      }
+      return files;
+    };
+    const ours = await drop({ type: 'entity.delete', id: 'category' });
+    const theirs = await drop({
+      type: 'relationship.update',
+      id: 'category_classifies_product',
+      set: { name: 'other' },
+    });
+    expect(theirs[link]).toBeDefined();
+    const { fs } = await opened({ base, ours, theirs, left: ours });
+    const asked = 'conflict-relationship:category_classifies_product';
+    click(`${asked}-theirs`);
+    click('conflict-entity:category-theirs');
+    // Still there to be seen, and to be changed.
+    expect(
+      (by('conflict-entity:category-theirs') as HTMLInputElement).checked,
+    ).toBe(true);
+    click(`${asked}-ours`);
+    await waitFor(() => by('stopped-merge-plan'));
+    // That question is gone, and what was answered to it.
+    expect(has('conflict-entity:category')).toBe(false);
+    expect(by('stopped-merge-plan').textContent).toContain('이미 합친');
+    expect(await fs.list('entities')).not.toContainEqual({
+      name: 'category.yaml',
+      kind: 'file',
+    });
+  });
+
+  test('two long values that differ at the end are told apart', async () => {
+    const long = '가'.repeat(120);
+    const base = example();
+    const [ours, theirs] = ['5년', '3년'].map((end) =>
+      put(base, PRODUCT, 'name: 상품\n', `name: 상품\nnote: ${long} ${end}\n`),
+    );
+    await opened({ base, ours: ours!, theirs: theirs!, left: ours! });
+    const text = by('conflict-entity:product/note').textContent;
+    expect(text).toContain('5년');
+    expect(text).toContain('3년');
+  });
+
+  test('one that cannot be read here is told of, and where to go', async () => {
+    const h = await openApp(example(), {
+      merge: () => {
+        throw new UnreadMerge('merge', 'b'.repeat(40), new Error('no object'));
+      },
+    });
+    renderWith(h, <App store={h.store} />);
+    click('notice-merge-stopped-action');
+    await waitFor(() => by('stopped-merge-problem'));
+    expect(by('stopped-merge-problem').textContent).toContain('erdmaker merge');
+  });
+
+  test('a revert names the commit that goes', async () => {
+    await opened(both(), { more: { kind: 'revert' } });
+    const text = by('dialog-stopped-merge').textContent;
+    expect(text).toContain('되돌릴 커밋bbbbbbb');
+    expect(by(TYPE).textContent).toContain('되돌릴 커밋: string(320)');
+    expect(by(TYPE).textContent).toContain('되돌린 뒤string(200)');
   });
 });

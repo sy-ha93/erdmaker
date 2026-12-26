@@ -3446,6 +3446,7 @@ button.change-row:focus-visible {
 
 .merge-choice-value {
   min-width: 0;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -3462,6 +3463,12 @@ button.change-row:focus-visible {
 
 .merge-edited p {
   margin: 0 0 4px;
+}
+
+.merge-edited .ddl-issues {
+  margin-bottom: 4px;
+  background: var(--white);
+  color: var(--foreground);
 }
 
 .import-source {
