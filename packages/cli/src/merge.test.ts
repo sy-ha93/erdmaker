@@ -808,6 +808,86 @@ describe('erdmaker merge', () => {
     },
   );
 
+  test('words moved into a folder the other renamed go along, and what it says', async () => {
+    git('checkout', '-q', 'main');
+    await mkdir(file('old'));
+    await writeFile(file('old/o.yaml'), `words:\n${word('o1')}${word('o2')}`);
+    const manifest = await read('model.yaml');
+    await listing('shop', 'dictionary', 'old');
+    commit('old');
+    git('checkout', '-qB', 'side');
+    git('mv', 'shop/dictionary', 'shop/std');
+    await writeFile(file('model.yaml'), manifest);
+    await listing('shop', 'std', 'old');
+    commit('side');
+    git('checkout', '-q', 'main');
+    git('rm', '-q', 'shop/old/o.yaml');
+    await writeFile(file('model.yaml'), manifest);
+    await listing('shop', 'dictionary');
+    await edit(
+      'dictionary/standard.yaml',
+      /^terms:/m,
+      `${word('o1')}${word('o2')}terms:`,
+    );
+    await writeFile(
+      file('dictionary/standard.yaml'),
+      `${await read('dictionary/standard.yaml')}ext:\n  owner: me\n`,
+    );
+    commit('main');
+    for (const [on, other] of [
+      ['main', 'side'],
+      ['side', 'main'],
+    ] as const) {
+      git('checkout', '-qf', on);
+      attempt('merge', '--no-commit', '--no-ff', other);
+      const asked = await merge();
+      expect(asked).toMatchObject({ code: 0, err: [] });
+      expect((await run('validate', shop)).out[0]).toContain('7 words');
+      expect(await read('std/standard.yaml')).toContain('owner: me');
+      git('reset', '-q', '--hard');
+      git('clean', '-qfd');
+    }
+  });
+
+  test('two models with a dictionary each: one word gone in both, an answer in a renamed folder', async () => {
+    git('checkout', '-q', 'main');
+    await writeFile(file('dictionary/x.yaml'), `words:\n${word('x1')}`);
+    for (const name of ['m', 'n']) {
+      await cp(shop, join(repo, name), { recursive: true });
+      await edit(`../${name}/model.yaml`, /^id: .*$/m, `id: ${name}`);
+    }
+    await rm(shop, { recursive: true });
+    commit('two');
+    git('checkout', '-qB', 'side');
+    await rm(join(repo, 'n/dictionary/x.yaml'));
+    commit('n');
+    git('checkout', '-q', 'main');
+    await rm(join(repo, 'm/dictionary/x.yaml'));
+    commit('m');
+    git('merge', '--no-commit', '--no-ff', 'side');
+    expect(await run('merge', repo)).toMatchObject({ code: 0, err: [] });
+    git('reset', '-q', '--hard');
+
+    git('checkout', '-qB', 'side', 'main~1');
+    await edit('../m/dictionary/x.yaml', 'name: x1', 'name: 바꿈');
+    commit('edited');
+    git('checkout', '-qB', 'main', 'main~1');
+    git('rm', '-q', 'm/dictionary/x.yaml');
+    git('mv', 'm/dictionary', 'm/std');
+    await listing('m', 'std');
+    commit('renamed');
+    attempt('merge', '--no-commit', '--no-ff', 'side');
+    const key = 'm/std/x.yaml::word:x1';
+    expect((await run('merge', repo)).out.join('\n')).toContain(key);
+    expect(await run('merge', repo, '--take', `${key}=theirs`)).toMatchObject({
+      code: 0,
+      err: [],
+    });
+    expect(await readFile(join(repo, 'm/std/x.yaml'), 'utf8')).toContain(
+      '바꿈',
+    );
+  });
+
   test('a dictionary Git moved of a model only one version has is left', async () => {
     git('checkout', '-q', 'main');
     await cp(shop, join(repo, 'old/one'), { recursive: true });

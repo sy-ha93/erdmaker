@@ -103,14 +103,6 @@ async function readVersion(
 
 const idOf = (model: ReadonlyModel) => model.manifest?.data.id ?? model.dir;
 
-/** The dictionary files of every model of every version. */
-const dictionaryFiles = (versions: Record<Name, Version>): Set<string> =>
-  new Set(
-    Object.values(versions).flatMap(({ models }) =>
-      models.flatMap(({ model }) => model.dictionaries.map(({ file }) => file)),
-    ),
-  );
-
 /**
  * The model with every dictionary file its version has, listed by it or not:
  * a file it stopped listing is not a file someone removed. A file no model of
@@ -361,7 +353,6 @@ export async function mergeMain(
         for (const item of model.dictionaries) placed.add(item.file);
       }
     }
-    const files = dictionaryFiles(versions);
     // With several models a key says whose it is; a dictionary's says its file always.
     const several =
       Math.max(...Object.values(versions).map(({ models }) => models.length)) >
@@ -412,7 +403,10 @@ export async function mergeMain(
     // A dictionary's answers go for every model that has it, and those that
     // `--ours` or `--theirs` gives in one model too: until no more come.
     const shared = new Map(
-      [...take].filter(([key]) => files.has(key.slice(0, key.indexOf('::')))),
+      [...take].filter(([key]) =>
+        // By its form: the file may be one of no version, where a folder was renamed.
+        /^.+?::(?:(?:word|term|domain):|dictionary(?:\/|$))/.test(key),
+      ),
     );
     let results: MergeResult[] = [];
     for (let before = -1; before !== shared.size;) {
@@ -534,9 +528,12 @@ export async function mergeMain(
       );
     }
     const lost = lostByBoth(
-      pairs.map(({ ours }) => ours),
-      pairs.map(({ theirs }) => theirs),
-      results.map(({ model }) => model),
+      pairs.map(({ base, ours, theirs }, n) => ({
+        base,
+        ours,
+        theirs,
+        merged: results[n]!.model,
+      })),
     );
     if (lost.length > 0) {
       throw new Refused(

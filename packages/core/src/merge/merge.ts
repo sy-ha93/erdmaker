@@ -656,11 +656,11 @@ function rehomed(
     const holds = (name: (typeof names)[number], path: string) =>
       entriesOf(files[name].get(path), list).some((one) => idOf(one) === id);
     // One that both still have where it was is no longer listed on purpose.
-    const alone = homes.ours === undefined || homes.theirs === undefined;
+    const still = homes.ours === homes.base && homes.theirs === homes.base;
     const target =
-      found ??
-      (first !== undefined && alone ? along(first) : undefined) ??
-      first;
+      first === undefined || isWithin(folders, first)
+        ? first
+        : ((still ? undefined : along(first)) ?? found ?? first);
     if (target === undefined) continue;
     for (const name of names) {
       const home = homes[name];
@@ -688,6 +688,26 @@ function rehomed(
           ...(isPlain(to?.data) ? to.data : {}),
           [list]: [...entriesOf(to, list), entry],
         },
+      });
+    }
+  }
+  // What else a file says goes with it.
+  for (const name of names) {
+    for (const [path, item] of [...files[name]]) {
+      if (isWithin(folders, path) || !isPlain(item.data)) continue;
+      const { ext, ...others } = item.data;
+      const to = ext === undefined ? undefined : along(path);
+      if (to === undefined) continue;
+      const there = files[name].get(to);
+      if (isPlain(there?.data) && there.data.ext !== undefined) continue;
+      changed.add(name);
+      const inside = inModel(ours, to);
+      files[name].set(path, { ...item, data: others });
+      files[name].set(to, {
+        file:
+          there?.file ??
+          (inside.inside ? joinPath(versions[name].dir, inside.path) : to),
+        data: { ...(isPlain(there?.data) ? there.data : {}), ext },
       });
     }
   }
@@ -1031,6 +1051,8 @@ function mergeOnce(
       } as Model['manifest'] & {};
     }
   }
+  const [mine, other] = [ours, theirs].map((one) => named(one, ours.dir, true));
+  const inBoth = new Set([...mine!.keys()].filter((key) => other!.has(key)));
   versions = rehomed(
     from,
     ours,
@@ -1087,7 +1109,7 @@ function mergeOnce(
   pruned(model, [from, ours, theirs]);
 
   const conflicts = [...merger.conflicts];
-  for (const one of missing(model, from, { ours, theirs })) {
+  for (const one of missing(model, from, { ours, theirs }, inBoth)) {
     if (conflicts.some(({ key }) => key === one.key)) continue;
     const taken = take.get(one.key);
     conflicts.push({ ...one, ...(taken && { taken }) });
@@ -1095,7 +1117,11 @@ function mergeOnce(
   return {
     model: withKept(
       followParents(
-        withoutDead(model, [from, ours, theirs], conflicts, given),
+        withPlain(
+          withoutDead(model, [from, ours, theirs], conflicts, given),
+          conflicts,
+          lostWork(model, from, [ours, theirs]),
+        ),
         [ours, theirs],
       ),
       conflicts,
@@ -1149,6 +1175,49 @@ function withoutDead(
       data: { ...rest, attributes, ...(left?.length && { keys: left }) },
     };
   });
+  return { ...model, entities };
+}
+
+/**
+ * A column the parent's key no longer makes, and that is to stay: a plain one
+ * before the keys follow the parents, so that they keep it.
+ */
+function withPlain(
+  model: Model,
+  conflicts: readonly MergeConflict[],
+  lost: ReturnType<typeof lostWork>,
+): Model {
+  const going = new Set(
+    lost.flatMap(({ entity, attribute, roots }) =>
+      roots.has(ITSELF) ? [`${entity}/${attribute}`] : [],
+    ),
+  );
+  const stay = new Set(
+    conflicts.flatMap(({ part, id, field, used, taken, ...one }) =>
+      part?.kind === 'attribute' &&
+      field === undefined &&
+      !used &&
+      going.has(`${id}/${part.id}`) &&
+      one[taken ?? 'ours'] !== undefined &&
+      (one.ours === undefined || one.theirs === undefined)
+        ? [`${id}/${part.id}`]
+        : [],
+    ),
+  );
+  if (stay.size === 0) return model;
+  const entities = model.entities.map((item) => ({
+    ...item,
+    data: {
+      ...item.data,
+      attributes: item.data.attributes.map((one) => {
+        if (!stay.has(`${item.data.id}/${one.id}`)) return one;
+        const plain = { ...one };
+        delete plain.migratedFrom;
+        delete plain.rolenamed;
+        return plain;
+      }),
+    },
+  }));
   return { ...model, entities };
 }
 
@@ -1211,6 +1280,8 @@ function missing(
   model: ReadonlyModel,
   base: ReadonlyModel,
   versions: Record<MergeSide, ReadonlyModel>,
+  /** What both versions listed, each in its own way. */
+  inBoth: ReadonlySet<string>,
 ): MergeConflict[] {
   const dir = model.dir;
   const now = named(model, dir, true);
@@ -1317,11 +1388,30 @@ function missing(
     const has = named(version, dir, true);
     for (const key of kept.keys()) {
       const one = has.get(key);
-      if (one && !same(one.data, before.get(key)?.data)) need(key);
+      if (inBoth.has(key) || (one && !same(one.data, before.get(key)?.data))) {
+        need(key);
+      }
     }
   }
-  for (const link of lostWork(model, [base, versions.ours, versions.theirs]))
-    need(`link:${link}`);
+  for (const { entity, attribute, roots } of lostWork(model, base, [
+    versions.ours,
+    versions.theirs,
+  ])) {
+    for (const root of roots) {
+      if (root !== ITSELF) need(root);
+    }
+    // Its place in the parent's key is gone, not the column there: asked as it is.
+    const key = `entity:${entity}/attribute:${attribute}`;
+    const [ours, theirs] = [sides.ours.get(key), sides.theirs.get(key)];
+    const has = ours ?? theirs;
+    if (!roots.has(ITSELF) || !has || found.has(key)) continue;
+    found.set(key, {
+      key,
+      ...has.about,
+      ...(ours && { ours: ours.data as JsonValue }),
+      ...(theirs && { theirs: theirs.data as JsonValue }),
+    });
+  }
   return [...found.values()];
 }
 
@@ -1340,50 +1430,81 @@ const MADE = new Set([
   'rolenamed',
 ]);
 
+/** A root of its own: nothing that can be brought back made the column go. */
+const ITSELF = '';
+
 /**
- * The relationships and members that are gone although an attribute they alone
- * made is used: in a key made by hand, as a discriminator, with a definition.
- * An attribute made from such an attribute goes with it too. The first of the
- * `versions` is the common one.
+ * The attributes a relationship made that go although a version uses them: in a key made by hand, as a discriminator, with a
+ * definition. With why they go (`roots`, as `missing` names them): the
+ * relationship is gone, or the parent's column is, or it is in the parent's
+ * key no more. An attribute made from such an attribute goes with it.
  */
 function lostWork(
   model: ReadonlyModel,
+  base: ReadonlyModel,
   versions: readonly ReadonlyModel[],
-): ReadonlySet<string> {
+): { entity: string; attribute: string; roots: ReadonlySet<string> }[] {
   const now = linkIds(model);
-  const dead = new Set(
-    versions.flatMap((one) => [...linkIds(one)].filter((id) => !now.has(id))),
-  );
-  if (dead.size === 0) return dead;
-  const parents = new Map<string, string>();
-  const identifying = new Set<string>();
-  for (const one of [...versions, model]) {
+  /** Of each link the parent, the key it takes, and whether it is in the child's key. */
+  const links = new Map<
+    string,
+    { parent: string; key?: string; placed: boolean }
+  >();
+  for (const one of [base, ...versions, model]) {
     for (const { data } of one.relationships) {
-      parents.set(data.id, data.parent);
-      if (data.kind === 'identifying') identifying.add(data.id);
+      links.set(data.id, {
+        parent: data.parent,
+        placed: data.kind === 'identifying',
+        ...(data.parentKey && { key: data.parentKey }),
+      });
     }
     for (const { data } of one.subtypes) {
       for (const { id } of data.members) {
-        parents.set(id, data.supertype);
-        identifying.add(id);
+        links.set(id, { parent: data.supertype, placed: true });
       }
     }
   }
-  /** `entity/attribute` to the gone links it hangs on. */
-  const doomed = new Map<string, Set<string>>();
+  const entities = new Map(model.entities.map(({ data }) => [data.id, data]));
+  const were = new Map<
+    string,
+    (typeof base.entities)[number]['data']['attributes'][number]
+  >(
+    base.entities.flatMap(({ data }) =>
+      data.attributes.map((one) => [`${data.id}/${one.id}`, one] as const),
+    ),
+  );
+  const doomed = new Map<string, ReadonlySet<string>>();
+  const whyGone = (relationship: string, attribute: string): string[] => {
+    if (!now.has(relationship)) return [`link:${relationship}`];
+    const link = links.get(relationship)!;
+    const at = `${link.parent}/${attribute}`;
+    const parent = entities.get(link.parent);
+    if (!parent) return [];
+    if (!parent.attributes.some(({ id }) => id === attribute)) {
+      const made = were.get(at)?.migratedFrom ?? [];
+      if (were.has(at) && made.length === 0) {
+        return [`entity:${link.parent}/attribute:${attribute}`];
+      }
+      const dead = made.filter((from) => !now.has(from.relationship));
+      return dead.length > 0
+        ? dead.map((from) => `link:${from.relationship}`)
+        : [ITSELF];
+    }
+    const roots = doomed.get(at);
+    if (roots) return [...roots];
+    const key = parent.keys?.find(({ id, kind }) =>
+      link.key === undefined ? kind === 'primary' : id === link.key,
+    );
+    return key && !key.attributes.includes(attribute) ? [ITSELF] : [];
+  };
   for (let before = -1; before !== doomed.size;) {
     before = doomed.size;
-    for (const { data } of model.entities) {
-      for (const { id, migratedFrom = [] } of data.attributes) {
-        const at = `${data.id}/${id}`;
+    for (const { id: entity, attributes } of entities.values()) {
+      for (const { id, migratedFrom = [] } of attributes) {
+        const at = `${entity}/${id}`;
         if (migratedFrom.length === 0 || doomed.has(at)) continue;
-        const roots = migratedFrom.map(({ relationship, attribute }) =>
-          dead.has(relationship)
-            ? [relationship]
-            : [
-                ...(doomed.get(`${parents.get(relationship)}/${attribute}`) ??
-                  []),
-              ],
+        const roots = migratedFrom.map((from) =>
+          whyGone(from.relationship, from.attribute),
         );
         if (roots.every((one) => one.length > 0)) {
           doomed.set(at, new Set(roots.flat()));
@@ -1391,32 +1512,35 @@ function lostWork(
       }
     }
   }
-  const known = named(versions[0]!, model.dir);
-  const lost = new Set<string>();
-  for (const { data } of model.entities) {
-    for (const one of data.attributes) {
-      const roots = doomed.get(`${data.id}/${one.id}`);
-      // One that was there before is asked for by itself.
-      if (!roots || known.has(`entity:${data.id}/attribute:${one.id}`)) {
+  const lost = [];
+  for (const { id: entity, attributes, keys = [] } of entities.values()) {
+    for (const one of attributes) {
+      const roots = doomed.get(`${entity}/${one.id}`);
+      if (!roots) continue;
+      // One that was there before went with its own relationship: asked by itself.
+      if (
+        were.has(`${entity}/${one.id}`) &&
+        (one.migratedFrom ?? []).some((from) => !now.has(from.relationship))
+      ) {
         continue;
       }
-      const placed = (one.migratedFrom ?? []).some(({ relationship }) =>
-        identifying.has(relationship),
+      const placed = (one.migratedFrom ?? []).some(
+        ({ relationship }) => links.get(relationship)?.placed,
       );
       const worked =
         Object.keys(one).some((name) => !MADE.has(name)) ||
         Object.keys(one.physical ?? {}).some(
           (name) => name !== 'name' && name !== 'types',
         ) ||
-        (data.keys ?? []).some(
-          ({ kind, attributes }) =>
-            attributes.includes(one.id) && !(kind === 'primary' && placed),
+        keys.some(
+          ({ kind, attributes: held }) =>
+            held.includes(one.id) && !(kind === 'primary' && placed),
         ) ||
         model.subtypes.some(
           ({ data: { supertype, discriminator } }) =>
-            supertype === data.id && discriminator === one.id,
+            supertype === entity && discriminator === one.id,
         );
-      if (worked) for (const root of roots) lost.add(root);
+      if (worked) lost.push({ entity, attribute: one.id, roots });
     }
   }
   return lost;

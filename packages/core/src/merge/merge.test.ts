@@ -682,6 +682,136 @@ describe('mergeModels', () => {
     }
   });
 
+  test('a column made further up that goes is asked for where it is used', () => {
+    const column = (of: string, id: string): Command => ({
+      type: 'attribute.create',
+      entity: of,
+      id,
+      name: id,
+      domain: 'number',
+    });
+    const child = (id: string, own: string): Command[] => [
+      { type: 'entity.create', id, name: id },
+      column(id, own),
+      {
+        type: 'key.create',
+        entity: id,
+        id: 'pk',
+        kind: 'primary',
+        attributes: [own],
+      },
+    ];
+    const link = (
+      id: string,
+      kind: 'identifying' | 'non-identifying',
+      parent: string,
+      to: string,
+    ): Command => ({
+      type: 'relationship.create',
+      id,
+      kind,
+      parent,
+      child: to,
+    });
+    const made = (first: string): Command[] => [
+      {
+        type: 'key.create',
+        entity: 'leaf',
+        id: 'uq',
+        kind: 'alternate',
+        attributes: [first, 'l_no'],
+      },
+      {
+        type: 'attribute.update',
+        entity: 'leaf',
+        id: first,
+        set: { definition: '적은 것' },
+      },
+    ];
+    const remove = (id: string): Command => ({
+      type: 'relationship.delete',
+      id,
+    });
+    const chain = by(
+      ...child('detail', 'd_no'),
+      link('item_detail', 'identifying', 'order_item', 'detail'),
+      ...child('leaf', 'l_no'),
+    );
+    const leaf = link('detail_leaf', 'non-identifying', 'detail', 'leaf');
+    const wide = by(
+      column('product', 'zone'),
+      widen('product', ['prod_no', 'zone']),
+      ...child('leaf', 'l_no'),
+    );
+    const hung = after(
+      wide,
+      link('p_leaf', 'non-identifying', 'product', 'leaf'),
+      ...made('zone'),
+    );
+    const linked = after(chain, leaf);
+    for (const [from, gone, used, column, first] of [
+      [
+        linked,
+        after(linked, remove('item_detail'), remove('detail_leaf')),
+        after(linked, ...made('line_no')),
+        'line_no',
+        undefined,
+      ],
+      [
+        chain,
+        after(chain, remove('item_detail')),
+        after(chain, leaf, ...made('line_no')),
+        'line_no',
+        'relationship:item_detail',
+      ],
+      [
+        wide,
+        after(wide, widen('product', ['prod_no'])),
+        hung,
+        'zone',
+        'entity:leaf/attribute:zone',
+      ],
+      [
+        wide,
+        after(wide, {
+          type: 'attribute.delete',
+          entity: 'product',
+          id: 'zone',
+        }),
+        hung,
+        'zone',
+        'entity:product/attribute:zone',
+      ],
+    ] as const) {
+      for (const [ours, theirs, side] of [
+        [gone, used, 'theirs'],
+        [used, gone, 'ours'],
+      ] as const) {
+        const open = mergeModels(from, ours, theirs);
+        if (first) expect(brief(open.conflicts)).toEqual([first]);
+        else expect(open.conflicts.length).toBeGreaterThan(0);
+        const back = mergeModels(from, ours, theirs, { prefer: side });
+        expect(errors(back)).toEqual([]);
+        expect(
+          entity(back.model, 'leaf')?.keys?.find(({ id }) => id === 'uq')
+            ?.attributes,
+        ).toEqual([column, 'l_no']);
+        expect(attribute(back.model, 'leaf', column)?.definition).toBe(
+          '적은 것',
+        );
+        const other = mergeModels(from, ours, theirs, {
+          prefer: side === 'ours' ? 'theirs' : 'ours',
+        });
+        // A column that was there before stays named in the new key: told.
+        expect(errors(other)).toEqual(
+          first !== undefined && first.startsWith('relationship:')
+            ? []
+            : expect.any(Array),
+        );
+      }
+    }
+  });
+
   test('a dictionary folder one renamed: what the other did there goes along', () => {
     const { data } = base.dictionaries[0]!;
     const { words = [], ...rest } = data;

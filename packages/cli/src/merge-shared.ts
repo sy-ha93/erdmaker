@@ -95,28 +95,47 @@ export function sharedAlike(parts: readonly SharedPart[]): Set<string> {
   return unlike;
 }
 
-const idsOf = (models: readonly ReadonlyModel[]): Set<string> =>
-  new Set(
-    models.flatMap(({ dictionaries }) =>
-      dictionaries.flatMap(({ data }) =>
-        LISTS.flatMap((list) =>
-          entriesOf(data, list).map(({ id }) => `${list.slice(0, -1)} ${id}`),
-        ),
-      ),
-    ),
-  );
+/** The files each entry is in. */
+function placesOf(models: readonly ReadonlyModel[]): Map<string, Set<string>> {
+  const places = new Map<string, Set<string>>();
+  for (const { file, data } of models.flatMap((one) => one.dictionaries)) {
+    for (const list of LISTS) {
+      for (const { id } of entriesOf(data, list)) {
+        const key = `${list.slice(0, -1)} ${id}`;
+        places.set(key, (places.get(key) ?? new Set()).add(file));
+      }
+    }
+  }
+  return places;
+}
 
 /**
- * What both versions still have somewhere and no merged model has: moved out
- * of a shared dictionary into one model here and into another there, so that
+ * What was in a shared dictionary and is in no merged model, though both
+ * versions have it: moved into one model here and into another there, so that
  * to each of the two it looks removed.
  */
 export function lostByBoth(
-  ours: readonly ReadonlyModel[],
-  theirs: readonly ReadonlyModel[],
-  merged: readonly ReadonlyModel[],
+  parts: readonly {
+    base: ReadonlyModel | undefined;
+    ours: ReadonlyModel;
+    theirs: ReadonlyModel;
+    merged: ReadonlyModel;
+  }[],
 ): string[] {
-  const there = idsOf(theirs);
-  const now = idsOf(merged);
-  return [...idsOf(ours)].filter((one) => there.has(one) && !now.has(one));
+  const before = placesOf(parts.flatMap(({ base }) => (base ? [base] : [])));
+  const ours = placesOf(parts.map((one) => one.ours));
+  const theirs = placesOf(parts.map((one) => one.theirs));
+  const now = placesOf(parts.map(({ merged }) => merged));
+  const users = new Map<string, number>();
+  for (const { base } of parts) {
+    for (const { file } of base?.dictionaries ?? []) {
+      users.set(file, (users.get(file) ?? 0) + 1);
+    }
+  }
+  return [...before].flatMap(([key, was]) => {
+    const moved = (places: Map<string, Set<string>>) =>
+      [...(places.get(key) ?? [])].some((file) => !was.has(file));
+    const shared = [...was].some((file) => (users.get(file) ?? 0) > 1);
+    return shared && !now.has(key) && moved(ours) && moved(theirs) ? [key] : [];
+  });
 }
