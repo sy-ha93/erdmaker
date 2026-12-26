@@ -17,6 +17,7 @@ import {
   BASE_LABEL,
   COMMIT_LABEL,
   type Answers,
+  type Asked,
   beforeText,
   conflictTitle,
   mergeWith,
@@ -183,10 +184,13 @@ function Settle({
   const writeMerge = useApp((state) => state.writeMerge);
   const { folder, kind, branch, oneSided } = session;
   const labels = SIDE_LABEL[kind];
-  const [given, setGiven] = useState<Answers>(new Map());
+  const [{ given, asked }, setGiven] = useState<{
+    given: Answers;
+    asked: Asked;
+  }>({ given: new Map(), asked: new Map() });
   const { answers, merged } = useMemo(
-    () => mergeWith(folder, given),
-    [folder, given],
+    () => mergeWith(folder, given, asked),
+    [folder, given, asked],
   );
   const { conflicts } = merged;
   const left = undecided(merged).length;
@@ -229,9 +233,10 @@ function Settle({
     (edited.length === 0 || overwrite) &&
     !busy;
 
-  const answer = (next: Answers) => {
+  const answer = (next: Answers, met: Asked = new Map()) => {
     if (busy) return;
-    setGiven(next);
+    const seen = conflicts.map((one) => [one.key, one] as const);
+    setGiven({ given: next, asked: new Map([...asked, ...seen, ...met]) });
     setProblem(null);
     setOverwrite(false);
   };
@@ -318,7 +323,8 @@ function Settle({
               className="button small"
               data-testid={`stopped-merge-rest-${side}`}
               onClick={() => {
-                answer(answerRest(folder, answers, side));
+                const rest = answerRest(folder, answers, side);
+                answer(rest.answers, rest.asked);
                 // This button goes with the last question.
                 focusNext('stopped-merge-write');
               }}

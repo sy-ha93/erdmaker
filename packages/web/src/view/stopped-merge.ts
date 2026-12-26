@@ -140,50 +140,81 @@ export const beforeText = (one: MergeConflict): string | undefined =>
 
 export type Answers = ReadonlyMap<string, MergeSide>;
 
+/** The questions met so far, by key: an answer may take its own away. */
+export type Asked = ReadonlyMap<string, FolderConflict>;
+
 const byKey = (a: FolderConflict, b: FolderConflict) =>
   a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 
+export const undecided = ({ conflicts }: FolderMergeResult): FolderConflict[] =>
+  conflicts.filter(({ conflict }) => conflict.taken === undefined);
+
+/** What a person would get and still be asked. */
+const outcome = (merged: FolderMergeResult): string =>
+  JSON.stringify([
+    merged.results.map(({ model }) => model),
+    undecided(merged).map(({ key }) => key),
+  ]);
+
 /**
- * Merges with the answers whose question is there to be seen: an answer about
- * a whole, or another one, takes questions away, and theirs must not go on
- * unseen. One at a time, the last first: without one the other may be asked.
- * The questions are in the order of their keys, whatever is answered.
+ * Merges with the answers, each of them there to be seen. Answers can take
+ * each other's questions away: one whose question is gone is dropped if it
+ * does nothing any more (it was about a part of what is answered as a whole),
+ * and is told as `asked` had it if it does. The questions are in the order of
+ * their keys, whatever is answered.
  */
 export function mergeWith(
   folder: FolderMerge,
   given: Answers,
+  asked: Asked = new Map(),
 ): { answers: Answers; merged: FolderMergeResult } {
+  const without = (from: Answers, keys: readonly string[]): Answers =>
+    new Map([...from].filter(([key]) => !keys.includes(key)));
   let answers = given;
-  for (;;) {
-    const merged = folder.merge({ take: answers });
+  let merged = folder.merge({ take: answers });
+  const unseen = () => {
     const shown = new Set(merged.conflicts.map(({ key }) => key));
-    const unseen = [...answers.keys()].filter((key) => !shown.has(key)).pop();
-    if (unseen === undefined) {
-      const conflicts = [...merged.conflicts].sort(byKey);
-      return { answers, merged: { ...merged, conflicts } };
-    }
-    const kept = new Map(answers);
-    kept.delete(unseen);
-    answers = kept;
+    return [...answers.keys()].filter((key) => !shown.has(key)).reverse();
+  };
+  /** Drops them if nothing comes of it. */
+  const drop = (keys: readonly string[]): boolean => {
+    const fewer = without(answers, keys);
+    const next = folder.merge({ take: fewer });
+    if (outcome(next) !== outcome(merged)) return false;
+    [answers, merged] = [fewer, next];
+    return true;
+  };
+  const gone = unseen();
+  if (gone.length > 0 && !drop(gone)) {
+    for (const key of gone) drop([key]);
   }
+  const kept = unseen().flatMap((key): FolderConflict[] => {
+    const one = asked.get(key);
+    const taken = answers.get(key)!;
+    return one ? [{ ...one, conflict: { ...one.conflict, taken } }] : [];
+  });
+  const conflicts = [...merged.conflicts, ...kept].sort(byKey);
+  return { answers, merged: { ...merged, conflicts } };
 }
-
-export const undecided = ({ conflicts }: FolderMergeResult): FolderConflict[] =>
-  conflicts.filter(({ conflict }) => conflict.taken === undefined);
 
 /** The answers with `side` for every question left, those that come up on the way too. */
 export function answerRest(
   folder: FolderMerge,
   given: Answers,
   side: MergeSide,
-): Answers {
-  const { conflicts } = folder.merge({ take: given, prefer: side });
-  return new Map([
-    ...given,
-    ...conflicts.map(
-      ({ key, conflict }) => [key, conflict.taken ?? side] as const,
-    ),
-  ]);
+): { answers: Answers; asked: Asked } {
+  const answers = new Map(given);
+  const asked = new Map<string, FolderConflict>();
+  for (;;) {
+    const left = undecided(folder.merge({ take: answers })).filter(
+      ({ key }) => !answers.has(key),
+    );
+    if (left.length === 0) return { answers, asked };
+    for (const one of left) {
+      answers.set(one.key, side);
+      asked.set(one.key, one);
+    }
+  }
 }
 
 /** Why the core refused, in words. */

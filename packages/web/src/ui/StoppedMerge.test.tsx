@@ -314,12 +314,43 @@ describe('멈춘 병합 (merge-screen)', () => {
       (by('conflict-entity:category-theirs') as HTMLInputElement).checked,
     ).toBe(true);
     click(`${asked}-ours`);
+    // It still brings the entity back, so it still says so.
+    expect(
+      (by('conflict-entity:category-theirs') as HTMLInputElement).checked,
+    ).toBe(true);
+    click('conflict-entity:category-ours');
     await waitFor(() => by('stopped-merge-plan'));
-    // That question is gone, and what was answered to it.
+    // Now it does nothing, and is gone.
     expect(has('conflict-entity:category')).toBe(false);
     expect(by('stopped-merge-plan').textContent).toContain('이미 합친');
     expect(await fs.list('entities')).not.toContainEqual({
       name: 'category.yaml',
+      kind: 'file',
+    });
+  });
+
+  test('the rest goes to one side even where the answers hide each other', async () => {
+    const base = example();
+    const gone = async (id: string) => {
+      const { model } = await loadModel(createMemoryFileSystem(base), '');
+      const editor = createEditor(model);
+      expect(editor.execute({ type: 'entity.delete', id })).toMatchObject({
+        ok: true,
+      });
+      return Object.fromEntries(
+        serializeModel(editor.model).map(({ file, text }) => [file, text]),
+      );
+    };
+    const ours = await gone('corporate_customer');
+    const theirs = await gone('personal_customer');
+    const { fs } = await opened({ base, ours, theirs, left: ours });
+    click('stopped-merge-rest-theirs');
+    expect(by('stopped-merge-count').textContent).toContain('남은 것 0');
+    await waitFor(() => expect(locked('stopped-merge-write')).toBe(false));
+    click('stopped-merge-write');
+    await waitFor(() => by('stopped-merge-done'));
+    expect(await fs.list('entities')).toContainEqual({
+      name: 'corporate_customer.yaml',
       kind: 'file',
     });
   });

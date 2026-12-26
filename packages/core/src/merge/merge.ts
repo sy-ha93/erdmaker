@@ -1041,6 +1041,8 @@ export function mergeModels(
   // One that came up with another answer goes with its own, and its answer
   // does what it did: it is told as long as it would be asked without that.
   for (const [key, taken] of take) {
+    // One the merge never looked at does nothing.
+    if (!run.used.has(key)) continue;
     if (conflicts.some((one) => one.key === key)) continue;
     const others = new Map(take);
     others.delete(key);
