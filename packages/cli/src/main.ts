@@ -41,6 +41,7 @@ import {
   IMPORT_DBML_USAGE,
   isDocument,
 } from './documents.js';
+import { REPORT_USAGE, reportMain } from './report.js';
 import { openSides } from './sides.js';
 
 export {
@@ -69,7 +70,7 @@ const IMPORT_KINDS = [IMPORT_USAGE, IMPORT_DBML_USAGE]
   .map(withoutUsage)
   .join(' | ');
 /** The usage without a command, or with one it does not know. */
-const USAGE = `Usage: erdmaker <validate|check-naming> <dir> | ${EXPORT_KINDS} | ${IMPORT_KINDS} | ${withoutUsage(DIFF_USAGE)}`;
+const USAGE = `Usage: erdmaker <validate|check-naming> <dir> | ${EXPORT_KINDS} | ${IMPORT_KINDS} | ${withoutUsage(DIFF_USAGE)} | ${withoutUsage(REPORT_USAGE)}`;
 /** What `--help` prints: a line for each command. */
 const HELP = [
   'Usage: erdmaker <command>',
@@ -82,6 +83,7 @@ const HELP = [
     IMPORT_USAGE,
     IMPORT_DBML_USAGE,
     DIFF_USAGE,
+    REPORT_USAGE,
   ].map((line) => `  ${withoutUsage(line)}`),
   '',
   '<dir> is a model folder (with model.yaml) or a project folder with models in it.',
@@ -491,6 +493,7 @@ export async function main(
     return 2;
   }
   if (command === 'diff') return diffMain(args.slice(1), output, open);
+  if (command === 'report') return reportMain(args.slice(1), output, open);
   if (!isCommand(command)) {
     err(`Unknown command: ${command}. ${USAGE}`);
     return 2;

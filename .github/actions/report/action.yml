@@ -1,0 +1,113 @@
+name: ERD report
+description: What a pull request changes in the ERD models, as a comment on it and in the job's summary.
+# docs/specs/pr-report.md. Check the repository out with `fetch-depth: 2` first.
+inputs:
+  path:
+    description: The model folder, or a folder with models in it.
+    default: .
+  base:
+    description: The version to compare with. A pull request is checked out as the merge, whose first parent is the branch it goes to.
+    default: HEAD^1
+  id:
+    description: Tells the comments of several uses on one pull request apart. By default the path.
+    default: ''
+  dialect:
+    description: mysql or postgresql. By default the DBMS the model names.
+    default: ''
+  comment:
+    description: "'false' writes the job's summary only."
+    default: 'true'
+  token:
+    description: 'Needs `pull-requests: write` to comment.'
+    default: ${{ github.token }}
+outputs:
+  file:
+    description: The report, a Markdown file.
+    value: ${{ steps.report.outputs.file }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        package-manager-cache: false
+    - name: Build the command
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH/../../.."
+        corepack enable pnpm
+        pnpm install --frozen-lockfile --filter '@erdmaker/cli...'
+        pnpm --filter '@erdmaker/cli...' build
+    - name: Write the report
+      id: report
+      shell: bash
+      env:
+        MODEL_PATH: ${{ inputs.path }}
+        BASE: ${{ inputs.base }}
+        DIALECT: ${{ inputs.dialect }}
+      run: |
+        file="$RUNNER_TEMP/erdmaker-report.md"
+        cli="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)/packages/cli/dist/bin.js"
+        code=0
+        if [ -d "$MODEL_PATH" ]; then
+          (cd "$MODEL_PATH" && node "$cli" report "$BASE" . ${DIALECT:+"--dialect=$DIALECT"}) > "$file" || code=$?
+        else
+          # Ask Git from the nearest folder that is still there.
+          near="${MODEL_PATH%/}"
+          rest=''
+          while [ ! -d "$near" ]; do
+            rest="$(basename "$near")${rest:+/$rest}"
+            near="$(dirname "$near")"
+          done
+          if ! git -C "$near" rev-parse --verify --quiet "$BASE^{commit}" > /dev/null; then
+            echo "::error::No such version: $BASE. Is the repository checked out with fetch-depth: 2?"
+            code=2
+          elif git -C "$near" cat-file -e "$BASE:./$rest" 2>/dev/null; then
+            printf '## ERD report\n\nThe model folder is not there any more: removed or moved.\n' > "$file"
+          else
+            echo "::error::No such folder, in the earlier version either: $MODEL_PATH"
+            code=2
+          fi
+        fi
+        if [ "$code" -gt 1 ] || [ ! -s "$file" ]; then
+          [ "$code" -eq 0 ] && code=2
+          printf '## ERD report\n\n❌ The report could not be made. The log of the job tells why.\n' > "$file"
+        fi
+        echo "file=$file" >> "$GITHUB_OUTPUT"
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        cat "$file" >> "$GITHUB_STEP_SUMMARY"
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPORT: ${{ steps.report.outputs.file }}
+        PULL: ${{ github.event.pull_request.number }}
+        KEY: ${{ inputs.id || inputs.path }}
+      run: |
+        said="No comment was written; the report is in the summary of this job. A pull request from a fork, or a token without pull-requests: write, cannot comment."
+        # The hash tells apart what the readable part cannot, such as Korean names.
+        key="$(printf '%s' "$KEY" | tr -c 'A-Za-z0-9._/' '_') $(printf '%s' "$KEY" | sha256sum | cut -c1-12)"
+        export MARKER="<!-- erdmaker-report $key -->"
+        body="$RUNNER_TEMP/erdmaker-comment.md"
+        { echo "$MARKER"; cat "$REPORT"; } > "$body"
+        # The token of the job or of an App has no user to ask for: a bot wrote its comments.
+        LOGIN="$(gh api user --jq .login 2>/dev/null)" || LOGIN=''
+        export LOGIN
+        comments="repos/$GITHUB_REPOSITORY/issues/$PULL/comments"
+        if ! ids="$(gh api --paginate "$comments" --jq '.[] | select((if env.LOGIN == "" then .user.type == "Bot" else .user.login == env.LOGIN end) and (.body | startswith(env.MARKER))) | .id')"; then
+          echo "::warning::$said"
+          exit 0
+        fi
+        id="${ids%%$'\n'*}"
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$body" --silent || echo "::warning::$said"
+        else
+          gh api "$comments" -F "body=@$body" --silent || echo "::warning::$said"
+        fi
+    - name: Fail when the model has errors or there is no report
+      if: steps.report.outputs.code != '0'
+      shell: bash
+      env:
+        CODE: ${{ steps.report.outputs.code }}
+      run: exit "$CODE"
