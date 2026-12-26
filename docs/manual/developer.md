@@ -85,6 +85,9 @@ on: pull_request
 permissions:
   contents: read
   pull-requests: write
+concurrency:
+  group: erd-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   report:
     runs-on: ubuntu-latest
@@ -98,7 +101,7 @@ jobs:
           dialect: postgresql   # 없으면 모델의 targets
 ```
 
-- `path`는 모델 폴더나 모델이 여럿인 폴더다.
+- `path`는 모델 폴더나 모델이 여럿인 폴더다. 한 PR에서 여러 번 부르면 `path`마다 댓글이 하나씩 생긴다(`id`로 이름을 줄 수도 있다).
 - 포크에서 온 PR에는 댓글을 달지 못한다. 그 작업의 요약(Summary)에 있다.
 - npm에 올리기 전이라 돌 때마다 erdmaker를 빌드한다. 제품 이름이 바뀌면 `uses`의 주소도 바뀐다.
 

@@ -68,8 +68,11 @@ interface Side {
   errors: number;
 }
 
-/** Part of the report: `folded` is left out, and said so, where there is no room. */
-type Part = string | { title: string; folded: string };
+/**
+ * Part of the report: `folded` is left out, and said so, where there is no
+ * room. What is `open` tells of a problem and gets the room before the rest.
+ */
+type Part = string | { title: string; folded: string; open: boolean };
 
 const isError = ({ severity }: { severity: string }) => severity === 'error';
 const counted = (n: number, one: string, many = `${one}s`) =>
@@ -100,6 +103,7 @@ function fenced(language: string, lines: readonly string[], most: number) {
 
 const folded = (title: string, body: string, open = false): Part => ({
   title,
+  open,
   folded: `<details${open ? ' open' : ''}>\n<summary>${title}</summary>\n\n${body}\n\n</details>`,
 });
 
@@ -136,7 +140,15 @@ function pairsOf(before: Side, after: Side): [Loaded?, Loaded?][] {
   const left = [...before.models];
   const alone = before.models.length === 1 && after.models.length === 1;
   const pairs = after.models.map((model): [Loaded?, Loaded?] => {
-    const at = alone ? 0 : left.findIndex((one) => idOf(one) === idOf(model));
+    let at = alone ? 0 : left.findIndex((one) => idOf(one) === idOf(model));
+    // A `model.yaml` that cannot be read has no id: the folder tells.
+    if (at < 0) {
+      at = left.findIndex(
+        (one) =>
+          one.model.dir === model.model.dir &&
+          !(one.model.manifest && model.model.manifest),
+      );
+    }
     return [at < 0 ? undefined : left.splice(at, 1)[0], model];
   });
   return [...pairs, ...left.map((model): [Loaded?, Loaded?] => [model])];
@@ -157,18 +169,26 @@ function drawing(model: Model, { items }: ModelDiff): Part[] {
     if (!changed.has(`relationship ${data.id}`)) continue;
     ids.add(data.parent).add(data.child);
   }
-  if (ids.size === 0 || ids.size > MOST_DRAWN) return [];
-  const text = exportMermaid({
-    ...model,
-    entities: model.entities.filter(({ data }) => ids.has(data.id)),
-    relationships: model.relationships.filter(
-      ({ data }) => ids.has(data.parent) && ids.has(data.child),
-    ),
-    subtypes: [],
-  });
+  const found = model.entities.filter(({ data }) => ids.has(data.id));
+  // The names of the logical model, unless only the physical one changed.
+  const logical = found.filter(({ data }) => data.scope !== 'physical');
+  const entities = logical.length > 0 ? logical : found;
+  if (entities.length === 0 || entities.length > MOST_DRAWN) return [];
+  const names = logical.length > 0 ? 'logical' : 'physical';
+  const text = exportMermaid(
+    {
+      ...model,
+      entities,
+      relationships: model.relationships.filter(
+        ({ data }) => ids.has(data.parent) && ids.has(data.child),
+      ),
+      subtypes: [],
+    },
+    { names },
+  );
   return [
     folded(
-      `Diagram of the changed entities (${ids.size})`,
+      `Diagram of the changed entities (${entities.length})`,
       fenced('mermaid', text.trimEnd().split('\n'), Infinity),
     ),
   ];
@@ -232,6 +252,7 @@ const violationKey = (one: NamingViolation): string =>
 function namingParts(
   before: NamingReport | undefined,
   after: NamingReport,
+  comparable: boolean,
 ): Part[] {
   const known = new Set(before?.violations.map(violationKey));
   const fresh = after.violations.filter(
@@ -241,6 +262,11 @@ function namingParts(
     report?.rate == null ? undefined : `${report.rate.toFixed(1)}%`;
   const [was, now] = [rate(before), rate(after)];
   if (now === undefined && fresh.length === 0) return [];
+  if (!comparable) {
+    return [
+      `**Naming**: ${now ?? 'none'} of attributes comply. What is new is not known, as the earlier version has errors.`,
+    ];
+  }
   const rates =
     now === undefined
       ? ''
@@ -330,6 +356,7 @@ function modelParts(
     ...namingParts(
       before?.passed ? checkNaming(before.model, before.positions) : undefined,
       checkNaming(model, after.positions),
+      before === undefined || before.passed,
     ),
   );
   return { parts, same: false };
@@ -348,14 +375,24 @@ function laidOut(parts: readonly Part[]): string {
         2,
       0,
     );
-  return parts
-    .map((part) => {
-      if (typeof part === 'string') return part;
+  const kept = new Set<Part>();
+  for (const open of [true, false]) {
+    for (const part of parts) {
+      if (typeof part === 'string' || part.open !== open) continue;
       const more = part.folded.length - missing(part.title).length;
-      if (more > room) return missing(part.title);
+      if (more > room) continue;
       room -= more;
-      return part.folded;
-    })
+      kept.add(part);
+    }
+  }
+  return parts
+    .map((part) =>
+      typeof part === 'string'
+        ? part
+        : kept.has(part)
+          ? part.folded
+          : missing(part.title),
+    )
     .join('\n\n');
 }
 
@@ -370,10 +407,21 @@ function reportText(
     '## ERD report',
     `${inline(names[0])} → ${inline(names[1])}`,
   ];
+  if (after.errors > 0) {
+    parts.push(`❌ ${counted(after.errors, 'error')} in this version.`);
+  }
   let same = 0;
   let shown = 0;
   let more = 0;
-  for (const [old, now] of pairsOf(before, after)) {
+  let broken = 0;
+  const hasError = (one: Loaded | undefined) =>
+    one?.found.some(isError) === true;
+  // Those with errors first: they are never the ones cut off.
+  const pairs = pairsOf(before, after);
+  for (const [old, now] of [
+    ...pairs.filter(([, one]) => hasError(one)),
+    ...pairs.filter(([, one]) => !hasError(one)),
+  ]) {
     const one = now
       ? modelParts(old, now, dialect)
       : {
@@ -381,11 +429,16 @@ function reportText(
           same: false,
         };
     if (one.same) same += 1;
-    else if (shown === MOST_MODELS) more += 1;
-    else {
+    else if (shown === MOST_MODELS) {
+      if (hasError(now)) broken += 1;
+      else more += 1;
+    } else {
       shown += 1;
       parts.push(...one.parts);
     }
+  }
+  if (broken > 0) {
+    parts.push(`❌ … ${counted(broken, 'more model')} with errors.`);
   }
   if (more > 0) parts.push(`… ${counted(more, 'more model')} with changes.`);
   if (same > 0) parts.push(`✅ ${counted(same, 'model')} without changes.`);

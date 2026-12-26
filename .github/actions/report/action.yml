@@ -8,6 +8,9 @@ inputs:
   base:
     description: The version to compare with. A pull request is checked out as the merge, whose first parent is the branch it goes to.
     default: HEAD^1
+  id:
+    description: Tells the comments of several uses on one pull request apart. By default the path.
+    default: ''
   dialect:
     description: mysql or postgresql. By default the DBMS the model names.
     default: ''
@@ -27,6 +30,7 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: 22
+        package-manager-cache: false
     - name: Build the command
       shell: bash
       run: |
@@ -45,27 +49,50 @@ runs:
         file="$RUNNER_TEMP/erdmaker-report.md"
         cli="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)/packages/cli/dist/bin.js"
         code=0
-        (cd "$MODEL_PATH" && node "$cli" report "$BASE" . ${DIALECT:+"--dialect=$DIALECT"}) > "$file" || code=$?
+        if [ -d "$MODEL_PATH" ]; then
+          (cd "$MODEL_PATH" && node "$cli" report "$BASE" . ${DIALECT:+"--dialect=$DIALECT"}) > "$file" || code=$?
+        elif git cat-file -e "$BASE:./${MODEL_PATH#./}" 2>/dev/null; then
+          printf '## ERD report\n\nThe model folder is not there any more: removed or moved.\n' > "$file"
+        else
+          echo "::error::No such folder, in the earlier version either: $MODEL_PATH"
+          code=2
+        fi
+        if [ "$code" -gt 1 ] || [ ! -s "$file" ]; then
+          [ "$code" -eq 0 ] && code=2
+          printf '## ERD report\n\n❌ The report could not be made. The log of the job tells why.\n' > "$file"
+        fi
         echo "file=$file" >> "$GITHUB_OUTPUT"
         echo "code=$code" >> "$GITHUB_OUTPUT"
         cat "$file" >> "$GITHUB_STEP_SUMMARY"
     - name: Comment on the pull request
-      if: inputs.comment == 'true' && github.event_name == 'pull_request' && steps.report.outputs.code != '2'
+      if: inputs.comment == 'true' && github.event_name == 'pull_request'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
         REPORT: ${{ steps.report.outputs.file }}
         PULL: ${{ github.event.pull_request.number }}
+        KEY: ${{ inputs.id || inputs.path }}
       run: |
-        said="A pull request from a fork, or a token without pull-requests: write, cannot comment. The report is in the summary of this job."
-        id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PULL/comments" \
-          --jq '.[] | select(.user.type == "Bot" and (.body | startswith("<!-- erdmaker-report -->"))) | .id' | head -n 1)" || id=''
-        if [ -n "$id" ]; then
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$REPORT" --silent || echo "::warning::$said"
-        else
-          gh api "repos/$GITHUB_REPOSITORY/issues/$PULL/comments" -F "body=@$REPORT" --silent || echo "::warning::$said"
+        said="No comment was written; the report is in the summary of this job. A pull request from a fork, or a token without pull-requests: write, cannot comment."
+        key="$(printf '%s' "$KEY" | tr -c 'A-Za-z0-9._/' '_')"
+        export MARKER="<!-- erdmaker-report $key -->"
+        body="$RUNNER_TEMP/erdmaker-comment.md"
+        { echo "$MARKER"; cat "$REPORT"; } > "$body"
+        # The job's own token has no user to ask for.
+        if LOGIN="$(gh api user --jq .login 2>/dev/null)"; then :; else LOGIN='github-actions[bot]'; fi
+        export LOGIN
+        comments="repos/$GITHUB_REPOSITORY/issues/$PULL/comments"
+        if ! ids="$(gh api --paginate "$comments" --jq '.[] | select(.user.login == env.LOGIN and (.body | startswith(env.MARKER))) | .id')"; then
+          echo "::warning::$said"
+          exit 0
         fi
-    - name: Fail when the model has errors
+        id="${ids%%$'\n'*}"
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$body" --silent || echo "::warning::$said"
+        else
+          gh api "$comments" -F "body=@$body" --silent || echo "::warning::$said"
+        fi
+    - name: Fail when the model has errors or there is no report
       if: steps.report.outputs.code != '0'
       shell: bash
       env:

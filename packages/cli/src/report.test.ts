@@ -1,5 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -128,6 +135,77 @@ describe('erdmaker report', () => {
     expect(added).toContain('✅ 1 model without changes.');
     expect((await run(two, one)).text).toContain(
       '### `more`\n\n**Changes**: model removed',
+    );
+  });
+
+  /** A project of the example under several ids, each in a folder of its name. */
+  const project = async (name: string, ids: readonly string[]) => {
+    const dir = join(repo, name);
+    for (const id of ids) {
+      await cp(SHOP, join(dir, id), { recursive: true });
+      const file = join(dir, id, 'model.yaml');
+      const text = await readFile(file, 'utf8');
+      await writeFile(file, text.replace(/^id: .*$/m, `id: ${id}`));
+    }
+    return dir;
+  };
+  const change = async (dir: string, from: string, to: string) => {
+    const file = join(dir, 'entities/customer.yaml');
+    await writeFile(file, (await readFile(file, 'utf8')).replace(from, to));
+  };
+
+  test('a model with an error comes first, however many changed', async () => {
+    const ids = Array.from({ length: 53 }, (_, n) => `m${n + 10}`);
+    const one = await project('one', ids);
+    const two = await project('two', ids);
+    for (const id of ids) {
+      await change(
+        join(two, id),
+        'length: 320',
+        id === 'm62' ? 'length: -1' : 'length: 100',
+      );
+    }
+    const { code, text } = await run(one, two);
+    expect(code).toBe(1);
+    expect(text).toMatch(/❌ \d+ errors? in this version\./);
+    expect(text.indexOf('### `m62`')).toBeLessThan(text.indexOf('### `m10`'));
+    expect(text).toContain('<summary>Problems</summary>');
+    expect(text).toContain('… 3 more models with changes.');
+    expect(text.length).toBeLessThan(60_001);
+  }, 30_000);
+
+  test('a model.yaml that cannot be read is not a removed model', async () => {
+    const one = await project('one', ['a', 'b']);
+    const two = await project('two', ['a', 'b']);
+    await writeFile(join(two, 'b/model.yaml'), 'id: [');
+    const broken = (await run(one, two)).text;
+    expect(broken).not.toContain('model removed');
+    expect(broken).toContain('not compared, as this version has files');
+    expect((await run(two, one)).text).not.toContain('new model');
+  });
+
+  test('old violations are not new because the earlier version had an error', async () => {
+    const bad = join(repo, 'bad');
+    await cp(SHOP, bad, { recursive: true });
+    const [link] = (await readdir(join(bad, 'relationships'))).sort();
+    const file = join(bad, 'relationships', link!);
+    await writeFile(
+      file,
+      (await readFile(file, 'utf8')).replace(/^parent: .*$/m, 'parent: nobody'),
+    );
+    const { code, text } = await run(bad, SHOP);
+    expect(code).toBe(0);
+    expect(text).toContain('What is new is not known');
+    expect(text).not.toContain('new violation');
+  });
+
+  test('an entity of the physical model alone is drawn by its physical name', async () => {
+    const file = join(shop, 'entities/product_tag.yaml');
+    const text = await readFile(file, 'utf8');
+    expect(text).toContain('scope: physical');
+    await writeFile(file, `${text.trimEnd()}\nnote: changed\n`);
+    expect((await run(SHOP, shop)).text).toMatch(
+      /changed entities \(1\)<\/summary>\n\n```mermaid\nerDiagram\n {2}"product_tag"/,
     );
   });
 
