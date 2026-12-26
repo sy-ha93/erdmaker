@@ -3316,6 +3316,154 @@ button.change-row:focus-visible {
   color: var(--warning-text);
 }
 
+/* The merge Git stopped in (docs/specs/merge-screen.md) */
+.merge-sides {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.merge-sides > div {
+  display: flex;
+  gap: 8px;
+}
+
+.merge-sides dt {
+  flex: none;
+  width: 96px;
+  font-weight: 600;
+}
+
+.merge-sides dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.merge-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+  margin: 16px 0 8px;
+  font-weight: 600;
+}
+
+.merge-bar > span {
+  margin-right: auto;
+}
+
+.merge-starts {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.merge-starts .button {
+  width: 100%;
+  overflow: hidden;
+  justify-content: flex-start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.merge-list.conflicts {
+  margin-bottom: 8px;
+}
+
+.merge-list.conflicts li + li {
+  border-top: 1px solid var(--border);
+}
+
+.merge-conflict {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0;
+  border: none;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.merge-conflict legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.merge-before {
+  clear: both;
+  margin: 0;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.merge-choice {
+  display: flex;
+  clear: both;
+  gap: 8px;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.merge-choice:hover {
+  background: var(--hover);
+}
+
+.merge-choice:has(input:checked) {
+  background: var(--selected);
+}
+
+.merge-choice input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.merge-choice input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.merge-choice-side {
+  flex: none;
+  width: 96px;
+  font-weight: 600;
+}
+
+.merge-choice-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.merge-edited {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--warning-back);
+  color: var(--warning-text);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.merge-edited p {
+  margin: 0 0 4px;
+}
+
 .import-source {
   margin: 0 0 8px;
   padding: 8px 12px;

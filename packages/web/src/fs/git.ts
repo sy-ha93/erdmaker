@@ -3,6 +3,8 @@ import {
   FileNotFoundError,
   type FileEntry,
   type FileSystemAdapter,
+  type MergeLeft,
+  type MergeVersions,
 } from '@erdmaker/core';
 import {
   currentBranch,
@@ -16,10 +18,10 @@ import {
 } from 'isomorphic-git';
 import { locate, normalizeSegments } from './path';
 
-/** A version to compare with: a branch, a remote's branch or a tag. */
 /** Whether an entry of a folder is the repository's own. */
 export const isGitFolder = (name: string): boolean => name === '.git';
 
+/** A version to compare with: a branch, a remote's branch or a tag. */
 export interface GitVersion {
   /** The full name: `refs/heads/main`, or `HEAD`. */
   ref: string;
@@ -194,23 +196,10 @@ interface TreeItem {
   kind: 'file' | 'directory';
 }
 
-/**
- * The opened folder as the version `ref` has it, read only: the same paths
- * as the folder's own adapter. Only the folders and files asked for are read.
- */
-export async function openGitVersion(
-  root: FileSystemDirectoryHandle,
-  ref: string,
-): Promise<FileSystemAdapter> {
-  const repository = {
-    fs: readOnlyFiles(root),
-    gitdir: GITDIR,
-    cache: {},
-  };
-  const { commit } = await readCommit({
-    ...repository,
-    oid: await resolveRef({ ...repository, ref }),
-  });
+/** The repository of `root`: its trees as folders, each read once. */
+function openRepository(root: FileSystemDirectoryHandle) {
+  const fs = readOnlyFiles(root);
+  const repository = { fs, gitdir: GITDIR, cache: {} };
   const trees = new Map<string, Promise<Map<string, TreeItem>>>();
   const treeOf = (oid: string) => {
     let read = trees.get(oid);
@@ -230,9 +219,38 @@ export async function openGitVersion(
     }
     return read;
   };
+  /** Every file of the tree, by its path. */
+  const filesOf = async (tree: string, dir = ''): Promise<string[]> => {
+    const found: string[] = [];
+    for (const [name, { oid, kind }] of await treeOf(tree)) {
+      if (kind === 'file') found.push(`${dir}${name}`);
+      else {
+        for (const path of await filesOf(oid, `${dir}${name}/`)) {
+          found.push(path);
+        }
+      }
+    }
+    return found;
+  };
+  return {
+    fs,
+    repository,
+    filesOf,
+    folder: (tree: string) => treeFolder(repository, treeOf, tree),
+  };
+}
+
+type Repository = ReturnType<typeof openRepository>;
+
+/** The tree `root` as a folder, read only: only the folders and files asked for are read. */
+function treeFolder(
+  repository: Repository['repository'],
+  treeOf: (oid: string) => Promise<Map<string, TreeItem>>,
+  root: string,
+): FileSystemAdapter {
   /** The items of the folder at `names`, or `undefined` when there is none. */
   const folderAt = async (names: readonly string[]) => {
-    let items = await treeOf(commit.tree);
+    let items = await treeOf(root);
     for (const name of names) {
       const next = items.get(name);
       if (next?.kind !== 'directory') return undefined;
@@ -263,5 +281,224 @@ export async function openGitVersion(
     },
     writeText: refuse,
     remove: refuse,
+  };
+}
+
+/**
+ * The opened folder as the version `ref` has it, read only: the same paths
+ * as the folder's own adapter.
+ */
+export async function openGitVersion(
+  root: FileSystemDirectoryHandle,
+  ref: string,
+): Promise<FileSystemAdapter> {
+  const { repository, folder } = openRepository(root);
+  const { commit } = await readCommit({
+    ...repository,
+    oid: await resolveRef({ ...repository, ref }),
+  });
+  return folder(commit.tree);
+}
+
+/** A commit, as a person knows it. */
+export interface GitCommit {
+  id: string;
+  /** The first line of its message. */
+  subject: string;
+}
+
+export type StoppedKind = 'merge' | 'rebase' | 'cherry-pick' | 'revert';
+
+/** What Git stopped in, waiting for the conflicts to be settled. */
+export interface StoppedMerge {
+  kind: StoppedKind;
+  /** The branch checked out; `null` in a rebase, or without one. */
+  branch: string | null;
+  ours: GitCommit;
+  /** The commit merged in, or the one picked, rebased or reverted. */
+  theirs: GitCommit;
+  /**
+   * What it may start from: the common versions of the two of a merge, the
+   * parents of the commit otherwise. With more than one a person says which.
+   */
+  starts: GitCommit[];
+  /**
+   * The three versions, from the start `start` (an id of `starts`), and what
+   * Git left in the folder. Reads all of the repository's folders.
+   */
+  open(start?: string): Promise<{ versions: MergeVersions; left: MergeLeft }>;
+}
+
+/** What the walk back needs of a commit. */
+interface Walked {
+  id: string;
+  time: number;
+  parents: string[];
+}
+
+const [OURS, THEIRS, STALE] = [1, 2, 4];
+
+/**
+ * The best common ancestors of two commits, as `git merge-base --all` gives
+ * them: those that are no ancestor of another.
+ */
+async function mergeBases(
+  read: (id: string) => Promise<Walked>,
+  ours: string,
+  theirs: string,
+): Promise<string[]> {
+  /** Walks back from both, newest first, until all that is left is common. */
+  const common = async (a: string, b: string): Promise<string[]> => {
+    const flags = new Map<string, number>();
+    const queue: Walked[] = [];
+    const found = new Set<string>();
+    const mark = async (id: string, flag: number) => {
+      const had = flags.get(id) ?? 0;
+      if ((had & flag) === flag) return;
+      flags.set(id, had | flag);
+      if (queue.some((one) => one.id === id)) return;
+      const commit = await read(id);
+      let at = queue.length;
+      while (at > 0 && queue[at - 1]!.time < commit.time) at -= 1;
+      queue.splice(at, 0, commit);
+    };
+    await mark(a, OURS);
+    await mark(b, THEIRS);
+    while (queue.some(({ id }) => !(flags.get(id)! & STALE))) {
+      const { id, parents } = queue.shift()!;
+      let flag = flags.get(id)!;
+      if ((flag & (OURS | THEIRS)) === (OURS | THEIRS)) {
+        if (!(flag & STALE)) found.add(id);
+        flag |= STALE;
+      }
+      for (const parent of parents) await mark(parent, flag);
+    }
+    return [...found].filter((id) => !(flags.get(id)! & STALE));
+  };
+  if (ours === theirs) return [ours];
+  const found = await common(ours, theirs);
+  if (found.length < 2) return found;
+  // Clocks that went back may leave one that is another's ancestor.
+  const best: string[] = [];
+  for (const one of found) {
+    let isOld = false;
+    for (const other of found) {
+      if (other === one || isOld) continue;
+      isOld = (await common(one, other)).includes(one);
+    }
+    if (!isOld) best.push(one);
+  }
+  return best;
+}
+
+/** The merge, rebase, cherry-pick or revert the repository is stopped in, or `null`. */
+export async function readStoppedMerge(
+  root: FileSystemDirectoryHandle,
+): Promise<StoppedMerge | null> {
+  const opened = openRepository(root);
+  const { fs, repository, folder, filesOf } = opened;
+  /** The first line of a file of `.git`, or `undefined`. */
+  const line = async (name: string) => {
+    try {
+      const text = await fs.promises.readFile(`${GITDIR}/${name}`, 'utf8');
+      return String(text).split('\n')[0]!.trim() || undefined;
+    } catch (error) {
+      if ((error as { code?: unknown }).code === 'ENOENT') return undefined;
+      throw error;
+    }
+  };
+  const merging = await line('MERGE_HEAD');
+  const picked = await line('CHERRY_PICK_HEAD');
+  const reverted = await line('REVERT_HEAD');
+  const theirs = merging ?? picked ?? reverted ?? (await line('REBASE_HEAD'));
+  if (theirs === undefined) return null;
+  const kind: StoppedKind =
+    merging !== undefined
+      ? 'merge'
+      : picked !== undefined
+        ? 'cherry-pick'
+        : reverted !== undefined
+          ? 'revert'
+          : 'rebase';
+  const ours = await resolveRef({ ...repository, ref: 'HEAD' }).catch(
+    () => undefined,
+  );
+  if (ours === undefined) return null;
+  // A shallow clone ends at these: their parents are not there.
+  const ends = new Set(
+    String(
+      await fs.promises.readFile(`${GITDIR}/shallow`, 'utf8').catch(() => ''),
+    ).split('\n'),
+  );
+  const commits = new Map<string, Promise<Walked & { subject: string }>>();
+  const read = (id: string) => {
+    let commit = commits.get(id);
+    if (commit === undefined) {
+      commit = readCommit({ ...repository, oid: id }).then(
+        ({ commit: { parent, committer, message } }) => ({
+          id,
+          time: committer.timestamp,
+          parents: ends.has(id) ? [] : parent,
+          subject: message.trimStart().split('\n')[0]!,
+        }),
+      );
+      commits.set(id, commit);
+    }
+    return commit;
+  };
+  const named = async (id: string): Promise<GitCommit> => ({
+    id,
+    subject: (await read(id)).subject,
+  });
+  const starts =
+    kind === 'merge'
+      ? await mergeBases(read, ours, theirs)
+      : (await read(theirs)).parents;
+  return {
+    kind,
+    branch: (await currentBranch({ ...repository, test: false })) ?? null,
+    ours: await named(ours),
+    theirs: await named(theirs),
+    starts: await Promise.all(starts.map(named)),
+    async open(start = starts[0]) {
+      const treeOf = async (id: string) =>
+        (await readCommit({ ...repository, oid: id })).commit.tree;
+      if (start === undefined && kind === 'revert') {
+        throw new Error('the first commit cannot be reverted');
+      }
+      // Reverting takes the commit away: from it to its parent.
+      const [from, to] = kind === 'revert' ? [theirs, start!] : [start, theirs];
+      const trees = { ours: await treeOf(ours), theirs: await treeOf(to) };
+      const auto = await line('AUTO_MERGE');
+      const placed = auto === undefined ? undefined : folder(auto);
+      const files =
+        auto === undefined
+          ? []
+          : (await filesOf(auto)).filter((path) =>
+              /\.(?:ya?ml|json)$/.test(path),
+            );
+      const has = new Set(files);
+      return {
+        versions: {
+          ...(from !== undefined && { base: folder(await treeOf(from)) }),
+          ours: folder(trees.ours),
+          theirs: folder(trees.theirs),
+        },
+        left: {
+          known: placed !== undefined,
+          files,
+          versions: [
+            ...new Set([
+              ...(await filesOf(trees.ours)),
+              ...(await filesOf(trees.theirs)),
+            ]),
+          ],
+          left: (path) =>
+            placed !== undefined && has.has(path)
+              ? placed.readText(path)
+              : undefined,
+        },
+      };
+    },
   };
 }

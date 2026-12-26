@@ -168,11 +168,7 @@ class Merger {
   constructor(
     private readonly take: ReadonlyMap<string, MergeSide>,
     /** The links that identify, in each version. */
-    private readonly identifying: Record<
-      'base' | MergeSide,
-      ReadonlySet<string>
-    > = {
-      base: new Set(),
+    private readonly identifying: Record<MergeSide, ReadonlySet<string>> = {
       ours: new Set(),
       theirs: new Set(),
     },
@@ -415,10 +411,7 @@ class Merger {
     return this.settle(place.key, three, () => {
       if (gone) {
         // Changed by its parent alone: the removal is all anyone did to it.
-        const links = {
-          before: this.identifying.base,
-          after: this.identifying[ours === undefined ? 'theirs' : 'ours'],
-        };
+        const links = this.identifying[ours === undefined ? 'theirs' : 'ours'];
         if (onlyFollowed(place, three.base, ours ?? theirs, links)) {
           return undefined;
         }
@@ -531,7 +524,7 @@ function onlyFollowed(
   place: Place,
   base: unknown,
   now: unknown,
-  links: { before: ReadonlySet<string>; after: ReadonlySet<string> },
+  identifying: ReadonlySet<string>,
 ): boolean {
   if (!isPlain(base) || !isPlain(now)) return false;
   const { kind, part } = place.about;
@@ -541,7 +534,7 @@ function onlyFollowed(
     Array.isArray(one[name]) ? (one[name] as readonly unknown[]) : [];
   const ids = (one: Plain) => new Set(listOf(one, 'attributes').map(idOf));
   const [before, after] = [ids(base), ids(now)];
-  const only = (one: Plain, identifying: ReadonlySet<string>): Plain => {
+  const only = (one: Plain): Plain => {
     // Came or went with a parent's key, and nothing was done to it.
     const dropped = new Set(
       listOf(one, 'attributes')
@@ -554,7 +547,8 @@ function onlyFollowed(
         )
         .map(idOf),
     );
-    // Of these the relationship put in the key; any other a person did.
+    // Of these the relationship put in the key; any other a person did. One
+    // that went is in no key now, whoever put it there.
     const placed = new Set(
       listOf(one, 'attributes')
         .filter(
@@ -576,14 +570,16 @@ function onlyFollowed(
           ? {
               ...key,
               attributes: listOf(key, 'attributes').filter(
-                (id) => !dropped.has(String(id)) || !placed.has(String(id)),
+                (id) =>
+                  !dropped.has(String(id)) ||
+                  !(one === base || placed.has(String(id))),
               ),
             }
           : key,
       ),
     };
   };
-  return same(only(base, links.before), only(now, links.after));
+  return same(only(base), only(now));
 }
 
 type ListName =
@@ -1096,7 +1092,6 @@ function mergeOnce(
       ),
     );
   const merger = new Merger(take, {
-    base: identifying(from),
     ours: identifying(ours),
     theirs: identifying(theirs),
   });

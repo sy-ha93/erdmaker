@@ -924,6 +924,23 @@ describe('mergeModels', () => {
       );
     }
     expect(mergeModels(start, wide, gone).conflicts).toEqual([]);
+
+    // Put there before the two parted, and gone with its relationship.
+    const held = after(
+      start,
+      widen('order_item', [...pk.attributes, 'prod_no']),
+    );
+    const unlinked = after(held, {
+      type: 'relationship.delete',
+      id: 'product_ordered_as_item',
+    });
+    const removed = after(held, { type: 'entity.delete', id: 'order_item' });
+    for (const [ours, theirs] of [
+      [unlinked, removed],
+      [removed, unlinked],
+    ] as const) {
+      expect(mergeModels(held, ours, theirs).conflicts).toEqual([]);
+    }
   });
 
   test('what only a parent changed is no question when the other removes it', () => {

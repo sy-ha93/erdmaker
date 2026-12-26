@@ -324,7 +324,7 @@ export function summaryText({ items, counts }: ModelDiff): string {
   return parts.join(', ');
 }
 
-const FIELD_LABEL: Readonly<Record<string, string>> = {
+export const FIELD_LABEL: Readonly<Record<string, string>> = {
   name: '논리명',
   'physical.name': '물리명',
   'physical.schema': '스키마',
@@ -348,7 +348,7 @@ const FIELD_LABEL: Readonly<Record<string, string>> = {
 /** The most characters of a value shown. */
 const VALUE_LIMIT = 80;
 
-function valueText(value: DiffField['before'], field: string): string {
+export function valueText(value: DiffField['before'], field: string): string {
   if (value === undefined) return '없음';
   let text: string;
   if (

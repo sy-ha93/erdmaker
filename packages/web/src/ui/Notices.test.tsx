@@ -19,6 +19,7 @@ const ALL: Notice[] = [
   { kind: 'save-failed', reason: 'disk full' },
   { kind: 'save-partial', reason: 'cut off' },
   { kind: 'external-change' },
+  { kind: 'merge-stopped', what: 'merge' },
 ];
 
 async function shown(notices: Notice[]) {
@@ -51,6 +52,7 @@ describe('알림 띠', () => {
       'permission',
       'drop-readonly',
       'save-failed',
+      'merge-stopped',
     ]);
   });
 

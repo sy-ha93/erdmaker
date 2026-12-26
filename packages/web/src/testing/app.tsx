@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { GitVersions } from '../fs/git';
+import type { GitVersions, StoppedMerge } from '../fs/git';
 import type { WriteAccess } from '../fs/permission';
 import { StoreContext } from '../ui/store-context';
 import { fakeHandle, setUpController, type Harness } from './controller';
@@ -41,19 +41,20 @@ export async function openApp(
     writeAnswer?: WriteAccess;
     /** The folder's repository: its versions, and the files any of them has. */
     git?: { versions: GitVersions; version: FileSystemAdapter };
+    /** The merge its repository is stopped in, asked each time. */
+    merge?: () => StoppedMerge | null;
   } = {},
 ): Promise<Harness> {
-  const { git } = options;
+  const { git, merge } = options;
   const h = setUpController({
     hash: options.hash,
-    ...(git === undefined
-      ? {}
-      : {
-          files: {
-            gitVersions: () => Promise.resolve(git.versions),
-            gitVersion: () => Promise.resolve(git.version),
-          },
-        }),
+    files: {
+      ...(git && {
+        gitVersions: () => Promise.resolve(git.versions),
+        gitVersion: () => Promise.resolve(git.version),
+      }),
+      ...(merge && { gitMerge: () => Promise.resolve(merge()) }),
+    },
   });
   openedApps.push(h);
   const root = fakeHandle(options.name ?? 'shop');

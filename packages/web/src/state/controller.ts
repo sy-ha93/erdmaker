@@ -4,6 +4,8 @@ import {
   loadModel,
   validateModel,
   type FileSystemAdapter,
+  type FolderMergePlan,
+  type FolderMergeResult,
   type FoundModels,
   type Issue,
   type ReadonlyModel,
@@ -13,7 +15,13 @@ import {
   readChangesetText,
   removeChangeset,
 } from '@erdmaker/mcp/changeset';
-import { openGitVersion, readGitVersions, type GitVersions } from '../fs/git';
+import {
+  openGitVersion,
+  readGitVersions,
+  readStoppedMerge,
+  type GitVersions,
+  type StoppedMerge,
+} from '../fs/git';
 import { createHandleFileSystem } from '../fs/handle-fs';
 import {
   copyExample,
@@ -91,6 +99,17 @@ import { defaultTab, isTab, modelLabel, tabDisplay } from './tabs';
 import { createModelFolder, type CreateResult } from './create';
 import { formatAddress, parseAddress, type Address } from './url';
 import { modelAt } from './versions';
+import {
+  keyOf,
+  openStoppedMerge,
+  planStoppedMerge,
+  samePlan,
+  writePlan,
+  type MergeOpened,
+  type MergePlanned,
+  type MergeSession,
+  type MergeWritten,
+} from './stopped-merge';
 import { evaluateChangeset } from '../view/compare';
 
 /** How long a failed read waits before its one more try (FR-07). */
@@ -135,6 +154,7 @@ export interface ControllerFiles {
     root: FileSystemDirectoryHandle,
     ref: string,
   ): Promise<FileSystemAdapter>;
+  gitMerge(root: FileSystemDirectoryHandle): Promise<StoppedMerge | null>;
 }
 
 const defaultFiles: ControllerFiles = {
@@ -154,6 +174,7 @@ const defaultFiles: ControllerFiles = {
   askWritePermission,
   gitVersions: readGitVersions,
   gitVersion: openGitVersion,
+  gitMerge: readStoppedMerge,
 };
 
 /** What the controller reads and writes of the address bar (FR-09). */
@@ -256,6 +277,8 @@ interface Session {
   lastRead?: string;
   stopWatch?: () => void;
   collector?: SignalCollector;
+  /** The stopped merge last told of: each is told once. */
+  mergeTold?: string;
   /** Notice kinds the user closed while this folder is open. */
   closed: Set<NoticeKind>;
 }
@@ -442,6 +465,8 @@ const clearedModel = (): Partial<AppState> => ({
   folderLost: false,
   ...NO_COMPARISON,
   versions: null,
+  stoppedMerge: null,
+  merging: false,
 });
 
 /**
@@ -537,6 +562,10 @@ export function createController(deps: ControllerDeps): Controller {
       acceptChangeset: settled((id: string, text: string) =>
         acceptChangeset(id, text),
       ),
+      // Not `settled`: they answer with the result, and never reject.
+      openMerge: (start) => openMerge(start),
+      planMerge: (merge, merged) => planMerge(merge, merged),
+      writeMerge: (merge, merged, shown) => writeMerge(merge, merged, shown),
       rejectChangeset: settled((id: string, text: string) =>
         rejectChangeset(id, text),
       ),
@@ -1289,7 +1318,9 @@ export function createController(deps: ControllerDeps): Controller {
           rightPanelOpen: s.memory.rightPanelOpen ?? true,
         });
       });
-      if (begun) await openModels(held, s);
+      if (!begun) return;
+      await openModels(held, s);
+      await lookForMerge(s);
     } catch (error) {
       // Never thrown on: `onFolderGranted` calls this with `void` (FR-07).
       failed(held, error);
@@ -1419,6 +1450,7 @@ export function createController(deps: ControllerDeps): Controller {
     const s = session;
     if (s === null) return;
     const held = gens.current();
+    void track(held, () => lookForMerge(s));
     try {
       const versions = await track(held, () => files.gitVersions(s.root));
       commit(held, () => store.setState({ versions: versions ?? 'none' }));
@@ -1431,6 +1463,126 @@ export function createController(deps: ControllerDeps): Controller {
       );
     }
   }
+
+  /**
+   * Whether Git waits in a merge (merge-screen FR-01): told once in a band,
+   * and in the changes tab as long as it waits. The watcher leaves `.git`
+   * out, but a merge changes the model's files too, or the tab is opened.
+   */
+  async function lookForMerge(s: Session): Promise<void> {
+    // A repository that cannot be read tells of no merge; the tab says why.
+    const found = await files.gitMerge(s.root).catch(() => null);
+    if (disposed || session !== s) return;
+    const { stoppedMerge, notices } = store.getState();
+    if (found === null) {
+      s.mergeTold = undefined;
+      if (stoppedMerge !== null) {
+        store.setState({
+          stoppedMerge: null,
+          notices: closeNotice(notices, 'merge-stopped'),
+        });
+      }
+      return;
+    }
+    const key = keyOf(found);
+    if (stoppedMerge?.key !== key) {
+      store.setState({ stoppedMerge: { kind: found.kind, key } });
+    }
+    if (s.mergeTold === key || s.memory.mergeDone === key) return;
+    s.mergeTold = key;
+    store.setState({
+      notices: showNotice(store.getState().notices, {
+        kind: 'merge-stopped',
+        what: found.kind,
+      }),
+    });
+  }
+
+  const NO_FOLDER = '폴더가 닫혔거나 다른 것을 열었습니다.';
+
+  /** `work` on the opened folder; its answer when the folder was left meanwhile, or it failed. */
+  async function merging<T>(
+    work: (s: Session, held: Held) => Promise<T>,
+  ): Promise<T | { ok: false; message: string }> {
+    const s = session;
+    if (s === null) return { ok: false, message: NO_FOLDER };
+    const held = gens.current();
+    try {
+      return await track(held, () => work(s, held));
+    } catch (error) {
+      return {
+        ok: false,
+        message:
+          error instanceof Stale
+            ? NO_FOLDER
+            : `Git 저장소를 읽지 못했습니다: ${noticeReason(error)}`,
+      };
+    }
+  }
+
+  const openMerge = (start?: string): Promise<MergeOpened> =>
+    merging(async (s) => openStoppedMerge(await files.gitMerge(s.root), start));
+
+  const planMerge = (
+    merge: MergeSession,
+    merged: FolderMergeResult,
+  ): Promise<MergePlanned> =>
+    merging((s) => planStoppedMerge(merge, merged, s.fs));
+
+  const writeMerge = (
+    merge: MergeSession,
+    merged: FolderMergeResult,
+    shown: FolderMergePlan,
+  ): Promise<MergeWritten> =>
+    merging(async (s, held): Promise<MergeWritten> => {
+      // First, within the click.
+      if (!(await writable(s, held))) {
+        return { ok: false, message: '이 폴더에 쓸 권한이 없습니다.' };
+      }
+      // No edit comes between what is looked at here and the writing.
+      editing.block(true);
+      try {
+        while (editing.busy()) await editing.idle();
+        if (editing.pending() || editing.halted()) {
+          return {
+            ok: false,
+            message: '저장하지 못한 편집이 있습니다. 먼저 저장하세요.',
+          };
+        }
+        const now = await files.gitMerge(s.root);
+        if (now === null || keyOf(now) !== merge.key) {
+          return {
+            ok: false,
+            message:
+              'Git의 병합이 그 사이에 끝났거나 바뀌었습니다. 창을 닫고 다시 여세요.',
+          };
+        }
+        const planned = await planStoppedMerge(merge, merged, s.fs);
+        if (!planned.ok) return planned;
+        if (!samePlan(planned.plan, shown)) {
+          return {
+            ok: false,
+            message:
+              '폴더의 파일이 그 사이에 바뀌었습니다. 쓸 파일을 다시 확인하세요.',
+            plan: planned.plan,
+          };
+        }
+        check(held);
+        const written = await writePlan(planned.plan, s.fs);
+        if (session !== s) return written;
+        if (written.ok) {
+          s.memory.mergeDone = merge.key;
+          remember();
+          store.setState({
+            notices: closeNotice(store.getState().notices, 'merge-stopped'),
+          });
+        }
+        return written;
+      } finally {
+        editing.block(false);
+        s.collector?.signal();
+      }
+    });
 
   // The comparison asked last: one that took longer to read is dropped.
   let comparisonsAsked = 0;
@@ -1891,6 +2043,7 @@ export function createController(deps: ControllerDeps): Controller {
     if (gens.isCurrent(held) && overtaken(begun)) return;
     const read = result;
     commit(held, () => applyReload(s, task, read));
+    await lookForMerge(s);
   }
 
   /** Whether a reload holding `held` is overtaken; one dropped for a newer model counts as a signal (FR-08). */

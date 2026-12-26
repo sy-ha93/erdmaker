@@ -3,6 +3,7 @@ import { CompareBand } from './changes/CompareBand';
 import { CloseIcon } from './icons';
 import { focusNext } from './right/focus-next';
 import { useApp } from './store-context';
+import { STOPPED_LABEL } from '../view/stopped-merge';
 
 // With their particles, as appendix B writes the bands.
 const URL_TARGETS = { model: '모델을', area: '주제영역을', entity: '엔터티를' };
@@ -29,6 +30,7 @@ function NoticeBand({ notice }: { notice: Notice }) {
   const openFolder = useApp((state) => state.openFolder);
   const reopenLost = useApp((state) => state.reopenLost);
   const retrySave = useApp((state) => state.retrySave);
+  const setMerging = useApp((state) => state.setMerging);
   const id = `notice-${notice.kind}`;
   let text: string;
   let actions = null;
@@ -120,6 +122,19 @@ function NoticeBand({ notice }: { notice: Notice }) {
     case 'external-change':
       text =
         '폴더의 파일이 밖에서 바뀌어 다시 읽었습니다. 실행 취소 기록을 비웠습니다.';
+      break;
+    case 'merge-stopped':
+      text = `Git이 ${STOPPED_LABEL[notice.what]} 도중에 멈춰 있습니다. 모델을 여기서 합칠 수 있습니다.`;
+      actions = (
+        <button
+          type="button"
+          className="button small"
+          data-testid={`${id}-action`}
+          onClick={() => setMerging(true)}
+        >
+          모델 합치기
+        </button>
+      );
       break;
   }
   return (
