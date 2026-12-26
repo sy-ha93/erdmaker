@@ -514,15 +514,42 @@ function dictionaryFile(
   return inside ? joinPath(dir, path) : path;
 }
 
+/** The folder a manifest without a list of dictionaries has. */
+const DEFAULT_LIST: readonly string[] = ['dictionary'];
+
+/** With the default folder written out where another version has a list: a list is merged by its entries. */
+function withLists(versions: Three<ReadonlyModel>): Three<ReadonlyModel> {
+  const lists = (model: ReadonlyModel | undefined) =>
+    model?.manifest?.data.dictionaries;
+  if (!Object.values(versions).some((one) => lists(one))) return versions;
+  return each(versions, (model) =>
+    model?.manifest && !lists(model)
+      ? {
+          ...model,
+          manifest: {
+            ...model.manifest,
+            data: { ...model.manifest.data, dictionaries: [...DEFAULT_LIST] },
+          },
+        }
+      : model,
+  );
+}
+
+const isWithin = (folders: readonly string[], path: string): boolean =>
+  folders.some((folder) => folder === '' || path.startsWith(`${folder}/`));
+
 /**
  * The versions with every entry of a dictionary in one file: where one moved
  * it, or the file it is in, the others have it there too. Else a move looks
- * like a removal here and something new there.
+ * like a removal here and something new there. The file is in one of
+ * `folders`, those the merged model lists, when any version has it there; a
+ * new entry goes along when what was beside it moved.
  */
 function rehomed(
   base: ReadonlyModel,
   ours: ReadonlyModel,
   theirs: ReadonlyModel,
+  folders: readonly string[],
 ): { base: ReadonlyModel; ours: ReadonlyModel; theirs: ReadonlyModel } {
   const versions = { base, ours, theirs };
   const names = ['base', 'ours', 'theirs'] as const;
@@ -555,21 +582,85 @@ function rehomed(
   }
   const changed = new Set<(typeof names)[number]>();
   const keys = new Set(names.flatMap((name) => [...listed[name].keys()]));
-  for (const key of keys) {
+  const split = (key: string) => {
     const at = key.indexOf(':');
-    const list = key.slice(0, at);
-    const id = key.slice(at + 1);
-    const holds = (name: (typeof names)[number], path: string) =>
-      entriesOf(files[name].get(path), list).some((one) => idOf(one) === id);
+    return { list: key.slice(0, at), id: key.slice(at + 1) };
+  };
+  const held = {} as Record<(typeof names)[number], Set<string>>;
+  for (const name of names) {
+    held[name] = new Set(
+      [...files[name]].flatMap(([path, item]) =>
+        ENTRIES.flatMap(([list]) =>
+          entriesOf(item, list).map((one) => `${path}\n${list}:${idOf(one)}`),
+        ),
+      ),
+    );
+  }
+  const homesOf = (key: string) => {
     const was = listed.base.get(key);
     // A file no longer listed still has what it had.
     const homeOf = (name: 'ours' | 'theirs') =>
-      was !== undefined && holds(name, was) ? was : listed[name].get(key);
-    const homes = { base: was, ours: homeOf('ours'), theirs: homeOf('theirs') };
-    const target =
-      homes.ours === undefined || homes.ours === was
+      was !== undefined && held[name].has(`${was}\n${key}`)
+        ? was
+        : listed[name].get(key);
+    return { base: was, ours: homeOf('ours'), theirs: homeOf('theirs') };
+  };
+  const all = [...keys].map((key) => {
+    const homes = homesOf(key);
+    const first =
+      homes.ours === undefined || homes.ours === homes.base
         ? (homes.theirs ?? homes.ours)
         : homes.ours;
+    const target = [first, homes.ours, homes.theirs].find(
+      (path) => path !== undefined && isWithin(folders, path),
+    );
+    return { key, homes, first, target };
+  });
+  // Where the files and the folders of the entries went, by how many went there.
+  const went = new Map<string, Map<string, number>>();
+  const vote = (from: string, to: string) => {
+    const votes = went.get(from) ?? new Map<string, number>();
+    votes.set(to, (votes.get(to) ?? 0) + 1);
+    went.set(from, votes);
+  };
+  for (const { homes, target } of all) {
+    if (target === undefined) continue;
+    for (const home of new Set(Object.values(homes))) {
+      if (home === undefined || isWithin(folders, home)) continue;
+      vote(home, target);
+      // `old/x/a.yaml` to `new/x/a.yaml`: `old/x` to `new/x`, `old` to `new`.
+      const from = home.split('/');
+      const to = target.split('/');
+      while (from.length > 1 && to.length > 1 && from.at(-1) === to.at(-1)) {
+        from.pop();
+        to.pop();
+        vote(`${from.join('/')}/`, `${to.join('/')}/`);
+      }
+    }
+  }
+  const most = (from: string) =>
+    [...(went.get(from) ?? [])].sort(([, a], [, b]) => b - a)[0]?.[0];
+  const along = (path: string): string | undefined => {
+    const file = most(path);
+    if (file !== undefined) return file;
+    for (let at = path.lastIndexOf('/'); at > 0;) {
+      const folder = most(path.slice(0, at + 1));
+      const to = folder && `${folder}${path.slice(at + 1)}`;
+      if (to && isWithin(folders, to)) return to;
+      at = path.lastIndexOf('/', at - 1);
+    }
+    return undefined;
+  };
+  for (const { key, homes, first, target: found } of all) {
+    const { list, id } = split(key);
+    const holds = (name: (typeof names)[number], path: string) =>
+      entriesOf(files[name].get(path), list).some((one) => idOf(one) === id);
+    // One that both still have where it was is no longer listed on purpose.
+    const alone = homes.ours === undefined || homes.theirs === undefined;
+    const target =
+      found ??
+      (first !== undefined && alone ? along(first) : undefined) ??
+      first;
     if (target === undefined) continue;
     for (const name of names) {
       const home = homes[name];
@@ -598,6 +689,17 @@ function rehomed(
           [list]: [...entriesOf(to, list), entry],
         },
       });
+    }
+  }
+  // A file all of whose entries are elsewhere now is not one.
+  for (const name of changed) {
+    for (const [path, { data }] of files[name]) {
+      const original = versions[name].dictionaries.some(
+        (one) => (one.data as unknown) === data,
+      );
+      if (!original && isPlain(data) && Object.keys(data).length === 0) {
+        files[name].delete(path);
+      }
     }
   }
   const model = (name: (typeof names)[number]): ReadonlyModel =>
@@ -782,9 +884,11 @@ export function mergeModels(
   theirs: ReadonlyModel,
   options: ModelMergeOptions = {},
 ): MergeResult {
-  const homed = rehomed(base ?? EMPTY, ours, theirs);
-  const from = homed.base;
-  ({ ours, theirs } = homed);
+  const bare = ours.manifest?.data.dictionaries === undefined;
+  const full = withLists({ base: base ?? EMPTY, ours, theirs });
+  const from = full.base!;
+  ours = full.ours!;
+  theirs = full.theirs!;
   const take = new Map(options.take);
   let run = mergeOnce(from, ours, theirs, take);
   // What was asked for a removed object goes with the answer: it is told on.
@@ -809,14 +913,39 @@ export function mergeModels(
       conflicts.push({ ...one, taken });
     }
   }
-  /** A part of a whole that was answered for: asked with it, settled by it. */
-  const settledWithin = (key: string) =>
-    [...take.keys()].some((whole) => key.startsWith(`${whole}/`)) &&
-    [ours, theirs].some((one) => named(one, ours.dir).has(key));
+  /**
+   * A part of a whole that was answered for: with the same side, or with the
+   * one that removed the whole and so the part.
+   */
+  const settledWithin = (key: string) => {
+    const sides = {
+      ours: named(ours, ours.dir),
+      theirs: named(theirs, ours.dir),
+    };
+    return (
+      (sides.ours.has(key) || sides.theirs.has(key)) &&
+      [...take].some(
+        ([whole, side]) =>
+          key.startsWith(`${whole}/`) &&
+          (side === take.get(key) || !sides[side].has(whole)),
+      )
+    );
+  };
+  const { model } = run;
+  const listed = model.manifest?.data.dictionaries;
+  if (bare && model.manifest && listed && same(listed, DEFAULT_LIST)) {
+    const data = { ...model.manifest.data };
+    delete data.dictionaries;
+    model.manifest = { ...model.manifest, data };
+  }
   return {
-    model: run.model,
+    model,
     conflicts,
-    issues: validateModel(run.model),
+    // As it is read again: without the files it does not list.
+    issues: validateModel({
+      ...model,
+      dictionaries: listedDictionaries(model),
+    }),
     unknown: [...(options.take ?? new Map<string, MergeSide>()).keys()].filter(
       (key) =>
         !run.used.has(key) &&
@@ -832,7 +961,7 @@ function mergeOnce(
   theirs: ReadonlyModel,
   given: ReadonlyMap<string, MergeSide>,
 ): { model: Model; conflicts: MergeConflict[]; used: ReadonlySet<string> } {
-  const versions: Three<ReadonlyModel> = { base: from, ours, theirs };
+  let versions: Three<ReadonlyModel> = { base: from, ours, theirs };
   const take = withRestored(given, { ours, theirs });
   const merger = new Merger(take);
   const model: Model = { ...EMPTY, dir: ours.dir };
@@ -902,6 +1031,15 @@ function mergeOnce(
       } as Model['manifest'] & {};
     }
   }
+  versions = rehomed(
+    from,
+    ours,
+    theirs,
+    dictionaryFolders(ours.dir, model.manifest),
+  );
+  from = versions.base!;
+  ours = versions.ours!;
+  theirs = versions.theirs!;
   const lists = model as unknown as Record<string, Item[]>;
   for (const [list, kind] of OBJECTS) {
     lists[list] = merged(
@@ -1107,41 +1245,9 @@ function missing(
           })),
         )
         .find(({ data }) =>
-          dictionaryFolders(dir, { data }).some(
-            (folder) => folder === '' || unlisted.startsWith(`${folder}/`),
-          ),
+          isWithin(dictionaryFolders(dir, { data }), unlisted),
         )?.one;
       if (entry !== undefined) return need(`model/dictionaries:${entry}`);
-      // No entry of a list has it: one side has no list, which is the default folder.
-      const { ours, theirs } = versions;
-      const bare = [ours, theirs].find(
-        (one) =>
-          one.manifest &&
-          one.manifest.data.dictionaries === undefined &&
-          dictionaryFolders(dir, one.manifest).some((folder) =>
-            unlisted.startsWith(`${folder}/`),
-          ),
-      );
-      const list = 'model/dictionaries';
-      if (bare?.manifest && !found.has(list)) {
-        const { id, name } = bare.manifest.data;
-        const has = each({ base, ours, theirs }, (one) =>
-          one?.manifest?.data.dictionaries === undefined
-            ? undefined
-            : [...one.manifest.data.dictionaries],
-        );
-        found.set(list, {
-          key: list,
-          kind: 'model',
-          id,
-          name,
-          field: 'dictionaries',
-          used: true,
-          ...(has.base && { base: has.base }),
-          ...(has.ours && { ours: has.ours }),
-          ...(has.theirs && { theirs: has.theirs }),
-        });
-      }
       return;
     }
     const before = was.get(key);
@@ -1205,15 +1311,121 @@ function missing(
       for (const word of words) need(of('word', word));
     }
   }
+  // What one side added or changed in a file the model does not list any more.
+  const before = named(base, dir, true);
+  for (const version of [versions.ours, versions.theirs]) {
+    const has = named(version, dir, true);
+    for (const key of kept.keys()) {
+      const one = has.get(key);
+      if (one && !same(one.data, before.get(key)?.data)) need(key);
+    }
+  }
+  for (const link of lostWork(model, [base, versions.ours, versions.theirs]))
+    need(`link:${link}`);
   return [...found.values()];
+}
+
+/** What an attribute has that a relationship did not give it. */
+const MADE = new Set([
+  'id',
+  'name',
+  'nameSource',
+  'term',
+  'domain',
+  'type',
+  'physical',
+  'nullable',
+  'scope',
+  'migratedFrom',
+  'rolenamed',
+]);
+
+/**
+ * The relationships and members that are gone although an attribute they alone
+ * made is used: in a key made by hand, as a discriminator, with a definition.
+ * An attribute made from such an attribute goes with it too. The first of the
+ * `versions` is the common one.
+ */
+function lostWork(
+  model: ReadonlyModel,
+  versions: readonly ReadonlyModel[],
+): ReadonlySet<string> {
+  const now = linkIds(model);
+  const dead = new Set(
+    versions.flatMap((one) => [...linkIds(one)].filter((id) => !now.has(id))),
+  );
+  if (dead.size === 0) return dead;
+  const parents = new Map<string, string>();
+  const identifying = new Set<string>();
+  for (const one of [...versions, model]) {
+    for (const { data } of one.relationships) {
+      parents.set(data.id, data.parent);
+      if (data.kind === 'identifying') identifying.add(data.id);
+    }
+    for (const { data } of one.subtypes) {
+      for (const { id } of data.members) {
+        parents.set(id, data.supertype);
+        identifying.add(id);
+      }
+    }
+  }
+  /** `entity/attribute` to the gone links it hangs on. */
+  const doomed = new Map<string, Set<string>>();
+  for (let before = -1; before !== doomed.size;) {
+    before = doomed.size;
+    for (const { data } of model.entities) {
+      for (const { id, migratedFrom = [] } of data.attributes) {
+        const at = `${data.id}/${id}`;
+        if (migratedFrom.length === 0 || doomed.has(at)) continue;
+        const roots = migratedFrom.map(({ relationship, attribute }) =>
+          dead.has(relationship)
+            ? [relationship]
+            : [
+                ...(doomed.get(`${parents.get(relationship)}/${attribute}`) ??
+                  []),
+              ],
+        );
+        if (roots.every((one) => one.length > 0)) {
+          doomed.set(at, new Set(roots.flat()));
+        }
+      }
+    }
+  }
+  const known = named(versions[0]!, model.dir);
+  const lost = new Set<string>();
+  for (const { data } of model.entities) {
+    for (const one of data.attributes) {
+      const roots = doomed.get(`${data.id}/${one.id}`);
+      // One that was there before is asked for by itself.
+      if (!roots || known.has(`entity:${data.id}/attribute:${one.id}`)) {
+        continue;
+      }
+      const placed = (one.migratedFrom ?? []).some(({ relationship }) =>
+        identifying.has(relationship),
+      );
+      const worked =
+        Object.keys(one).some((name) => !MADE.has(name)) ||
+        Object.keys(one.physical ?? {}).some(
+          (name) => name !== 'name' && name !== 'types',
+        ) ||
+        (data.keys ?? []).some(
+          ({ kind, attributes }) =>
+            attributes.includes(one.id) && !(kind === 'primary' && placed),
+        ) ||
+        model.subtypes.some(
+          ({ data: { supertype, discriminator } }) =>
+            supertype === data.id && discriminator === one.id,
+        );
+      if (worked) for (const root of roots) lost.add(root);
+    }
+  }
+  return lost;
 }
 
 /** The dictionary files the model lists; it may have been given others. */
 function listedDictionaries(model: ReadonlyModel) {
   const folders = dictionaryFolders(model.dir, model.manifest);
-  return model.dictionaries.filter(({ file }) =>
-    folders.some((folder) => folder === '' || file.startsWith(`${folder}/`)),
-  );
+  return model.dictionaries.filter(({ file }) => isWithin(folders, file));
 }
 
 /**

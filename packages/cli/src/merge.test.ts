@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +37,14 @@ function git(...args: string[]): string {
 }
 /** A Git command that stops in a conflict. */
 const stops = (...args: string[]) => expect(() => git(...args)).toThrow();
+/** Git may stop at it by itself, or not. */
+const attempt = (...args: string[]) => {
+  try {
+    git(...args);
+  } catch {
+    // It is in the middle of the merge either way.
+  }
+};
 const commit = (message: string) => {
   git('add', '-A');
   git('commit', '-qm', message);
@@ -670,6 +679,155 @@ describe('erdmaker merge', () => {
       expect(merged).toContain('abbreviation: AAA');
     },
   );
+
+  /** `list` as the dictionaries of the model, its own dictionary in `std/` when that is there. */
+  const listing = async (folder: string, ...list: string[]) =>
+    writeFile(
+      join(repo, folder, 'model.yaml'),
+      `${(await readFile(join(repo, folder, 'model.yaml'), 'utf8')).trimEnd()}\ndictionaries:\n${list
+        .map((one) => `  - ${one}\n`)
+        .join('')}`,
+    );
+  const word = (id: string, name = id) =>
+    `  - id: ${id}\n    name: ${name}\n    abbreviation: ${id.toUpperCase()}\n`;
+
+  test.each(['true', 'false'])(
+    'a dictionary folder renamed and a file or a word there (directory renames: %s)',
+    async (guess) => {
+      git('config', 'merge.directoryRenames', guess);
+      git('checkout', '-q', 'main');
+      await writeFile(
+        file('dictionary/extra.yaml'),
+        `words:\n${word('extra')}${word('more')}`,
+      );
+      commit('extra');
+      git('checkout', '-qB', 'side');
+      git('mv', 'shop/dictionary/extra.yaml', 'shop/dictionary/words2.yaml');
+      await edit(
+        'dictionary/standard.yaml',
+        /^terms:/m,
+        `${word('fresh')}terms:`,
+      );
+      commit('side');
+      git('checkout', '-q', 'main');
+      git('mv', 'shop/dictionary', 'shop/std');
+      await listing('shop', 'std');
+      commit('main');
+      for (const [on, other] of [
+        ['main', 'side'],
+        ['side', 'main'],
+      ] as const) {
+        git('checkout', '-qf', on);
+        attempt('merge', '--no-commit', '--no-ff', other);
+        expect(await merge()).toMatchObject({ code: 0, err: [] });
+        const [ok] = (await run('validate', shop)).out;
+        expect(ok).toContain('8 words');
+        expect(await read('std/standard.yaml')).toContain('id: fresh');
+        const left = existsSync(file('dictionary'))
+          ? readdirSync(file('dictionary'))
+          : [];
+        expect(left).toEqual([]);
+        git('reset', '-q', '--hard');
+        git('clean', '-qfd');
+      }
+    },
+  );
+
+  test.each(['last', 'order', 'edited', 'apart'])(
+    'a word moved between a shared dictionary and one of a model: %s',
+    async (how) => {
+      git('checkout', '-q', 'main');
+      const own = join(repo, 'a/dictionary/standard.yaml');
+      const common = join(repo, 'shared/s.yaml');
+      for (const name of ['a', 'b']) {
+        await cp(shop, join(repo, name), { recursive: true });
+        await writeFile(
+          join(repo, name, 'model.yaml'),
+          (await read('model.yaml')).replace(/^id: .*$/m, `id: ${name}`),
+        );
+        await listing(name, 'dictionary', '../shared');
+      }
+      await rm(shop, { recursive: true });
+      await mkdir(join(repo, 'shared'));
+      const plain = await readFile(own, 'utf8');
+      const having = plain.replace(/^terms:/m, `${word('w1')}terms:`);
+      const domains =
+        'domains:\n  - id: d1\n    name: d1\n    type:\n      base: integer\n';
+      const start =
+        how === 'last' || how === 'apart'
+          ? `words:\n${word('w1')}${domains}`
+          : `words:\n${word('old')}`;
+      await writeFile(common, start);
+      if (how === 'order' || how === 'edited') await writeFile(own, having);
+      commit('two');
+      git('checkout', '-qB', 'side');
+      if (how === 'last' || how === 'apart') {
+        await writeFile(common, domains);
+        await writeFile(own, having);
+      } else {
+        await writeFile(
+          common,
+          `${start}${how === 'order' ? word('zz') : ''}${word('w1')}`,
+        );
+        await writeFile(own, plain);
+      }
+      commit('side');
+      git('checkout', '-q', 'main');
+      if (how === 'last') {
+        await writeFile(common, start.replace('name: d1', 'name: OURS'));
+      } else if (how === 'apart') {
+        await writeFile(common, domains);
+        await writeFile(join(repo, 'b/dictionary/standard.yaml'), having);
+      } else if (how === 'order') {
+        await writeFile(common, `${start}${word('yy')}`);
+      } else
+        await writeFile(
+          own,
+          plain.replace(/^terms:/m, `${word('w1', 'OURS')}terms:`),
+        );
+      commit('main');
+      attempt('merge', '--no-commit', '--no-ff', 'side');
+      if (how === 'apart') {
+        // Moved into `a` by one and into `b` by the other.
+        const { code, err } = await run('merge', repo);
+        expect(code).toBe(2);
+        expect(err[0]).toContain('moved word w1 to dictionaries of different');
+        return;
+      }
+      expect(await run('merge', repo)).toMatchObject({ code: 0, err: [] });
+      const [mine, both] = [
+        await readFile(own, 'utf8'),
+        await readFile(common, 'utf8'),
+      ];
+      expect(mine.includes('id: w1')).toBe(how === 'last');
+      expect(both.includes('id: w1')).toBe(how !== 'last');
+      if (how === 'order') {
+        expect(both).toContain('id: yy');
+        expect(both).toContain('id: zz');
+      } else expect(both).toContain('name: OURS');
+    },
+  );
+
+  test('a dictionary Git moved of a model only one version has is left', async () => {
+    git('checkout', '-q', 'main');
+    await cp(shop, join(repo, 'old/one'), { recursive: true });
+    await edit('../old/one/model.yaml', /^id: .*$/m, 'id: one');
+    commit('one');
+    git('checkout', '-qB', 'side');
+    await cp(shop, join(repo, 'old/two'), { recursive: true });
+    await edit('../old/two/model.yaml', /^id: .*$/m, 'id: two');
+    commit('two');
+    git('checkout', '-q', 'main');
+    git('rm', '-qr', 'old/one');
+    await length(100);
+    commit('main');
+    git('config', 'merge.directoryRenames', 'true');
+    git('merge', '--no-commit', '--no-ff', 'side');
+    expect((await run('merge', repo)).code).toBe(0);
+    expect(existsSync(join(repo, 'old/two/dictionary/standard.yaml'))).toBe(
+      true,
+    );
+  });
 
   test('two models of one id, and a folder that moved, are refused', async () => {
     await length(100);

@@ -617,12 +617,180 @@ describe('mergeModels', () => {
       [uses, listing, 'ours'],
     ] as const) {
       const open = mergeModels(base, ours, theirs);
-      expect(brief(open.conflicts)).toEqual(['model/dictionaries']);
+      expect(brief(open.conflicts)).toEqual(['model/dictionaries:dictionary']);
       const back = mergeModels(base, ours, theirs, { prefer: side });
       expect(errors(back)).toEqual([]);
-      expect(back.model.manifest?.data.dictionaries).toBeUndefined();
+      // Both folders: taking the one does not put the other away.
+      expect([...back.model.manifest!.data.dictionaries!].sort()).toEqual([
+        'dictionary',
+        'two',
+      ]);
       expect(attribute(back.model, 'customer', 'fresh')?.domain).toBe(domain);
     }
+  });
+
+  test('what is made of a column whose relationship the other removed is asked for', () => {
+    const id = 'product_ordered_as_item';
+    const gone = by({ type: 'relationship.delete', id });
+    const wide = by(
+      {
+        type: 'attribute.create',
+        entity: 'product',
+        id: 'zone',
+        name: '구역',
+        domain: 'number',
+      },
+      widen('product', ['prod_no', 'zone']),
+    );
+    const key = (kind: 'alternate' | 'inversion', attributes: string[]) =>
+      after(wide, {
+        type: 'key.create',
+        entity: 'order_item',
+        id: 'made',
+        kind,
+        attributes,
+      });
+    // Nothing made of it: it goes with the relationship.
+    const plain = mergeModels(base, gone, wide);
+    expect(plain.conflicts).toEqual([]);
+    expect(attribute(plain.model, 'order_item', 'zone')).toBeUndefined();
+    for (const used of [
+      key('alternate', ['zone', 'qty']),
+      key('inversion', ['zone']),
+      after(wide, {
+        type: 'attribute.update',
+        entity: 'order_item',
+        id: 'zone',
+        set: { definition: '적은 것' },
+      }),
+    ]) {
+      for (const [ours, theirs, side] of [
+        [gone, used, 'theirs'],
+        [used, gone, 'ours'],
+      ] as const) {
+        const open = mergeModels(base, ours, theirs);
+        expect(brief(open.conflicts)).toEqual([`relationship:${id}`]);
+        const back = mergeModels(base, ours, theirs, { prefer: side });
+        expect(errors(back)).toEqual([]);
+        expect(diffModels(used, back.model).items).toEqual([]);
+        const other = mergeModels(base, ours, theirs, {
+          prefer: side === 'ours' ? 'theirs' : 'ours',
+        });
+        expect(errors(other)).toEqual([]);
+        expect(attribute(other.model, 'order_item', 'zone')).toBeUndefined();
+      }
+    }
+  });
+
+  test('a dictionary folder one renamed: what the other did there goes along', () => {
+    const { data } = base.dictionaries[0]!;
+    const { words = [], ...rest } = data;
+    const placed = (
+      files: Record<string, unknown>,
+      listed?: string[],
+    ): ReadonlyModel => ({
+      ...base,
+      manifest: {
+        ...base.manifest!,
+        data: {
+          ...base.manifest!.data,
+          ...(listed && { dictionaries: listed }),
+        },
+      },
+      dictionaries: Object.entries(files).map(
+        ([file, one]) => ({ file, data: one }) as never,
+      ),
+    });
+    const fresh = { id: 'fresh', name: '새것', abbreviation: 'FRS' };
+    const files = (folder: string, name = 'words') => ({
+      [`${folder}/${name}.yaml`]: { words },
+      [`${folder}/rest.yaml`]: rest,
+    });
+    const from = placed(files('dictionary'));
+    const std = placed(files('std'), ['std']);
+    const where = (model: ReadonlyModel) =>
+      model.dictionaries.flatMap(({ file, data }) =>
+        (data.words ?? []).map(({ id }) => `${file} ${id}`),
+      );
+    const ids = words.map(({ id }) => id);
+    for (const [other, expected] of [
+      // A new word in a file there was, and in a new one.
+      [
+        placed({
+          ...files('dictionary'),
+          'dictionary/words.yaml': { words: [...words, fresh] },
+        }),
+        [...ids, 'fresh'].map((id) => `std/words.yaml ${id}`),
+      ],
+      [
+        placed({
+          ...files('dictionary'),
+          'dictionary/new.yaml': { words: [fresh] },
+        }),
+        [...ids.map((id) => `std/words.yaml ${id}`), 'std/new.yaml fresh'],
+      ],
+      // The file renamed.
+      [
+        placed(files('dictionary', 'renamed')),
+        ids.map((id) => `std/words.yaml ${id}`),
+      ],
+    ] as const) {
+      for (const [ours, theirs] of [
+        [std, other],
+        [other, std],
+      ] as const) {
+        const merged = mergeModels(from, ours, theirs);
+        expect(merged.conflicts).toEqual([]);
+        expect(errors(merged)).toEqual([]);
+        expect(where(merged.model).sort()).toEqual([...expected].sort());
+        expect(merged.model.manifest?.data.dictionaries).toEqual(['std']);
+      }
+    }
+  });
+
+  test('a new word in a folder the other no longer lists is asked for, used or not', () => {
+    const extra = (ids: string[]) => ({
+      file: 'two/a.yaml',
+      data: { words: ids.map((id) => ({ id, name: id, abbreviation: 'X' })) },
+    });
+    const of = (list: string[], ids: string[]): ReadonlyModel => ({
+      ...base,
+      manifest: {
+        ...base.manifest!,
+        data: { ...base.manifest!.data, dictionaries: list },
+      },
+      dictionaries: [...base.dictionaries, extra(ids) as never],
+    });
+    const from = of(['dictionary', 'two'], ['a']);
+    const dropped = of(['dictionary'], ['a']);
+    const more = of(['dictionary', 'two'], ['a', 'b']);
+    expect(mergeModels(from, dropped, from).conflicts).toEqual([]);
+    for (const [ours, theirs] of [
+      [dropped, more],
+      [more, dropped],
+    ] as const) {
+      expect(brief(mergeModels(from, ours, theirs).conflicts)).toEqual([
+        'model/dictionaries:two',
+      ]);
+    }
+  });
+
+  test('a whole from one side and a part of it from the other is no answer', () => {
+    const ours = by(rename('customer', 'A'), retype('customer', 'email', 100));
+    const theirs = by(
+      rename('customer', 'B'),
+      retype('customer', 'email', 200),
+    );
+    const part = 'entity:customer/attribute:email';
+    const both = (side: MergeSide) =>
+      mergeModels(base, ours, theirs, {
+        take: new Map([
+          ['entity:customer', 'theirs'],
+          [part, side],
+        ]),
+      }).unknown;
+    expect(both('theirs')).toEqual([]);
+    expect(both('ours')).toEqual([part]);
   });
 
   test('a subtype comes back whole, and goes with what its new member made', () => {

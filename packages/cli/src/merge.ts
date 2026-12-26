@@ -14,6 +14,7 @@ import {
   validateProject,
 } from '@erdmaker/core';
 import { isDeepStrictEqual } from 'node:util';
+import { lostByBoth, sharedAlike } from './merge-shared.js';
 import {
   describeError,
   folderProblem,
@@ -351,9 +352,13 @@ export async function mergeMain(
     const fs = open(dir);
     /** What the folder says now; a file with conflict marks says nothing. */
     const now = new Map<string, unknown>();
-    for (const model of (await findModels(fs, '')).models) {
-      for (const item of itemsOf((await loadModel(fs, model)).model)) {
-        now.set(item.file, item.data);
+    /** The dictionary files of the models merged here, as the folder has them. */
+    const placed = new Set<string>();
+    for (const dir of (await findModels(fs, '')).models) {
+      const { model } = await loadModel(fs, dir);
+      for (const item of itemsOf(model)) now.set(item.file, item.data);
+      if (both.some((one) => idOf(one) === idOf(model))) {
+        for (const item of model.dictionaries) placed.add(item.file);
       }
     }
     const files = dictionaryFiles(versions);
@@ -366,6 +371,7 @@ export async function mergeMain(
     const write = new Map<string, string>();
     const remove = new Set<string>();
     const edited = new Set<string>();
+    const kept = new Set<string>();
     const pairs: {
       id: string;
       scope: string;
@@ -428,22 +434,15 @@ export async function mergeMain(
         }
       }
     }
-    const made = new Map<string, unknown>();
-    const unlike = new Set<string>();
-    for (const [n, { scope, its, ...full }] of pairs.entries()) {
+    const unlike = sharedAlike(
+      pairs.map(({ its, base }, n) => ({
+        its,
+        base,
+        model: results[n]!.model,
+      })),
+    );
+    for (const [n, { scope, ...full }] of pairs.entries()) {
       const merged = results[n]!;
-      const has = new Map(
-        merged.model.dictionaries.map(({ file, data }) => [file, data]),
-      );
-      for (const file of new Set([...its, ...has.keys()])) {
-        if (
-          made.has(file) &&
-          !isDeepStrictEqual(made.get(file), has.get(file))
-        ) {
-          unlike.add(file);
-        }
-        made.set(file, has.get(file));
-      }
       for (const key of take.keys()) {
         const own = shared.has(key)
           ? key
@@ -479,9 +478,46 @@ export async function mergeMain(
         remove.add(path);
       }
       for (const path of plan.edited) edited.add(path);
+      for (const { file } of itemsOf(merged.model)) kept.add(file);
+    }
+    // A dictionary Git put where a folder was renamed, as it guessed: in no version,
+    // and still as Git wrote it. All that is in it is in the merged model.
+    for (const path of placed) {
+      if (!git.known || kept.has(path) || remove.has(path)) continue;
+      const texts = await Promise.all(
+        [...Object.values(versions).map((one) => one.fs), fs].map(
+          async (of) => {
+            try {
+              return await of.readText(path);
+            } catch (error) {
+              if (error instanceof FileNotFoundError) return undefined;
+              throw error;
+            }
+          },
+        ),
+      );
+      const current = texts.pop();
+      const left = git.left(path);
+      if (
+        texts.every((one) => one === undefined) &&
+        current !== undefined &&
+        left !== undefined &&
+        lines(left) === lines(current)
+      ) {
+        remove.add(path);
+      }
     }
     const nothing = [...take.keys()].find((key) => !matched.has(key));
-    if (nothing !== undefined) throw new Refused(`Nothing is named ${nothing}`);
+    if (nothing !== undefined) {
+      const whole = [...take.keys()].find((key) =>
+        nothing.startsWith(`${key}/`),
+      );
+      throw new Refused(
+        whole === undefined
+          ? `Nothing is named ${nothing}`
+          : `Nothing written: ${nothing} is in ${whole}, which --take gives as a whole. Give one of the two`,
+      );
+    }
     if (open_.size > 0) {
       out(
         `${open_.size} conflict(s) to decide; nothing written (ours: ${git.kind === 'rebase' ? 'the branch rebased onto' : 'HEAD'}, theirs: ${git.kind === 'merge' ? 'the branch merged in' : `the commit of the ${git.kind}`})`,
@@ -495,6 +531,16 @@ export async function mergeMain(
     if (unlike.size > 0) {
       throw new Refused(
         `Nothing written: two models make ${[...unlike].join(', ')} differently. Settle that file by hand`,
+      );
+    }
+    const lost = lostByBoth(
+      pairs.map(({ ours }) => ours),
+      pairs.map(({ theirs }) => theirs),
+      results.map(({ model }) => model),
+    );
+    if (lost.length > 0) {
+      throw new Refused(
+        `Nothing written: ours and theirs moved ${lost.join(', ')} to dictionaries of different models. Settle the place by hand`,
       );
     }
     if (edited.size > 0 && !overwrite) {
