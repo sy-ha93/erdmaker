@@ -222,6 +222,19 @@ describe('ALTER 초안: PostgreSQL', () => {
     await client.query(text);
   });
 
+  test('a longer bit(n) takes the values there', async () => {
+    const { client } = pg;
+    await resetPostgres(client);
+    const of = (type: string) => `CREATE TABLE t (a ${type});`;
+    const read = (type: string) =>
+      importDdl(of(type), 'postgresql', { subjectAreas: false }).model!;
+    const { text } = ddlAlter(read('bit(4)'), read('bit(8)'), 'postgresql');
+    await client.query(`${of('bit(4)')} INSERT INTO t VALUES ('1010');`);
+    await client.query(text);
+    const { rows } = await client.query('SELECT a::text FROM t');
+    expect(rows).toEqual([{ a: '10100000' }]);
+  });
+
   test.each(NAMED_CASES.filter(({ then }) => then !== undefined))(
     '$name, with rows',
     async (one) => {

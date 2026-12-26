@@ -92,6 +92,12 @@ const statement = (table: string, parts: readonly string[]): string[] =>
 const pg = postgresqlWords;
 
 /** `GENERATED … AS IDENTITY` of a type text. */
+/** The length of a `bit(n)`; `undefined` for a `bit varying`. */
+const fixedBits = (type: string): number | undefined => {
+  const found = /^bit\s*(?:\(\s*(\d+)\s*\))?\s*$/i.exec(type.trim());
+  return found ? Number(found[1] ?? 1) : undefined;
+};
+
 /**
  * Whether a cast written out would cut a longer value without an error. The
  * change without one does the same conversion and fails instead.
@@ -101,14 +107,19 @@ const cutsSilently = (from: string, to: string): boolean => {
   // Only a cast written out makes a list of a text.
   if (listed(to) && !listed(from)) return false;
   // `char` with no length has one of 1.
+  const text = to.trim().replace(/^national\s+/i, '');
   if (
-    /^(?:(?:varchar|character varying|bpchar)\s*\(|char(?:acter)?\b(?!\s+varying))/i.test(
-      to,
-    )
+    /^(?:varchar|bpchar|n?char(?:acter)?(?:\s+varying)?)\s*\(/i.test(text) ||
+    /^(?:n?char|character)\s*(?:\[\s*\]\s*)*$/i.test(text)
   ) {
     return true;
   }
-  return /^(?:bit|varbit)\b/i.test(from) && /^(?:bit|varbit)\b/i.test(to);
+  if (!/^(?:bit|varbit)\b/i.test(from) || !/^(?:bit|varbit)\b/i.test(to)) {
+    return false;
+  }
+  // Every value of a `bit(n)` is as long as it: only the cast makes one longer.
+  const [was, now] = [fixedBits(from), fixedBits(to)];
+  return was === undefined || now === undefined || now < was;
 };
 
 const IDENTITY =

@@ -440,11 +440,7 @@ class Draft {
           this.warn(
             kind,
             label,
-            kind === 'length-reduced'
-              ? `${at}: ${x.type} becomes ${y.type}; a longer value fails or is cut`
-              : kind === 'values-cut'
-                ? `${at}: ${x.type} becomes ${y.type}; values are rounded or lose a part, with no error`
-                : `${at}: ${x.type} becomes ${y.type}; a value that does not convert fails`,
+            `${at}: ${x.type} becomes ${y.type}; ${CHANGE[kind]}`,
             more,
           );
         }
@@ -864,14 +860,28 @@ const INTEGERS = [
 
 const FLOATS = /^(?:float|float4|float8|double|double precision|real)\b/;
 const DECIMALS = /^(?:decimal|numeric|dec)\b/;
-const MOMENTS = /^(?:timestamp|timestamptz|datetime)\b/;
+const DOUBLES = /^(?:double|double precision|float8)\b/;
+const SINGLES = /^(?:real|float4|float)\b/;
+const MOMENTS = /^(?:timestamp|timestamptz|datetime)\b/i;
+/** MySQL's `timestamp` is one instant too, and its `datetime` is not. */
+const kindOfMoment = (type: string) =>
+  /^timestamptz\b|with time zone/i.test(type)
+    ? 'zoned'
+    : /^datetime\b/i.test(type)
+      ? 'datetime'
+      : 'timestamp';
 
 /** Whether a DBMS rounds the values, or drops their time or date, and goes on. */
 function losesPart(from: string, to: string): boolean {
   const [x, y] = [from.trim().toLowerCase(), to.trim().toLowerCase()];
   const name = SIZED.exec(y.replace(/\s+(?:unsigned|zerofill)\b/g, ''))?.[1];
   const whole = INTEGERS.some((names) => name && names.includes(name));
-  if (FLOATS.test(x)) return whole || DECIMALS.test(y);
+  if (FLOATS.test(x)) {
+    return whole || DECIMALS.test(y) || (DOUBLES.test(x) && SINGLES.test(y));
+  }
+  // More digits than one holds.
+  if (/^(?:bigint|int8)\b/.test(x)) return FLOATS.test(y);
+  if (/^(?:int|integer|int4)\b/.test(x)) return SINGLES.test(y);
   if (DECIMALS.test(x)) {
     // One written with no scale has none, but for PostgreSQL's bare `numeric`.
     const none = /\(\s*\d+\s*(?:,\s*0+\s*)?\)/.test(x);
@@ -880,16 +890,38 @@ function losesPart(from: string, to: string): boolean {
   return MOMENTS.test(x) && /^(?:date|time|timetz)\b/.test(y);
 }
 
+/** What a change of type may do to the values there. */
+const CHANGE = {
+  'length-reduced': 'a longer value fails or is cut',
+  'values-cut': 'values are rounded or lose a part, with no error',
+  'time-zone':
+    "values are read or written in the session's time zone, with no error",
+  'zeros-added': 'values get zeros on the right, with no error',
+  'type-changed': 'a value that does not convert fails',
+} as const;
+
 /** How safe a change of type is for the values there. */
 function typeChange(
-  from: string,
-  to: string,
+  before: string,
+  after: string,
   implied: ReadonlyMap<string, readonly [number, number]>,
-): 'wider' | 'length-reduced' | 'values-cut' | 'type-changed' {
+): 'wider' | keyof typeof CHANGE {
+  const unsigned = /\s+(?:unsigned|zerofill)\b/gi;
+  const both = /\bunsigned\b/i.test(before) && /\bunsigned\b/i.test(after);
+  const [from, to] = both
+    ? [before.replace(unsigned, ''), after.replace(unsigned, '')]
+    : [before, after];
   if (from.trim().toLowerCase() === to.trim().toLowerCase()) return 'wider';
   const x = SIZED.exec(from.trim().toLowerCase());
   const y = SIZED.exec(to.trim().toLowerCase());
   if (losesPart(from, to)) return 'values-cut';
+  if (
+    MOMENTS.test(from) &&
+    MOMENTS.test(to) &&
+    kindOfMoment(from) !== kindOfMoment(to)
+  ) {
+    return 'time-zone';
+  }
   if (!x || !y) return 'type-changed';
   const rank = (name: string) =>
     INTEGERS.findIndex((names) => names.includes(name));
@@ -910,7 +942,9 @@ function typeChange(
   if (was === undefined) return now === undefined ? 'wider' : 'length-reduced';
   if (now === undefined) return 'wider';
   return now[0] - now[1] >= was[0] - was[1] && now[1] >= was[1]
-    ? 'wider'
+    ? x[1] === 'bit' && now[0] > was[0]
+      ? 'zeros-added'
+      : 'wider'
     : 'length-reduced';
 }
 

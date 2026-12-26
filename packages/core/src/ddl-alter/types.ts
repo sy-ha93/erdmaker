@@ -15,6 +15,10 @@ export type AlterWarningCode =
   | 'length-reduced'
   /** Values are rounded or lose a part, and nothing fails. */
   | 'values-cut'
+  /** Values are read or written in the session's time zone. */
+  | 'time-zone'
+  /** Values become longer: zeros are added on the right. */
+  | 'zeros-added'
   /** Values are converted, or it fails. */
   | 'type-changed'
   /** Fails when rows have the same values. */

@@ -258,12 +258,35 @@ describe('ddlAlter', () => {
     ['numeric(10,0)', 'bigint', ['type-changed']],
     ['double precision', 'numeric(10,2)', ['values-cut']],
     ['timestamp', 'date', ['values-cut']],
+    ['timestamp', 'timestamptz', ['time-zone']],
+    ['timestamp with time zone', 'timestamp', ['time-zone']],
+    ['timestamp(3)', 'timestamp(6)', []],
+    ['double precision', 'real', ['values-cut']],
+    ['bigint', 'real', ['values-cut']],
+    ['bit(8)', 'bit(16)', ['zeros-added']],
+    ['bit(8)', 'bit(4)', ['length-reduced']],
     ['integer', 'serial', ['auto-increment', 'set-not-null']],
   ])('%s to %s', (from, to, codes) => {
     const of = (type: string) =>
       imported(`CREATE TABLE t (id integer PRIMARY KEY, a ${type});`);
     expect(
       ddlAlter(of(from), of(to), 'postgresql').warnings.map(({ code }) => code),
+    ).toEqual(codes);
+  });
+
+  test.each([
+    ['int unsigned', 'bigint unsigned', []],
+    ['bigint unsigned', 'int unsigned', ['length-reduced']],
+    ['int', 'int unsigned', ['type-changed']],
+    ['datetime', 'timestamp', ['time-zone']],
+    ['double', 'float', ['values-cut']],
+  ])('MySQL: %s to %s', (from, to, codes) => {
+    const of = (type: string) =>
+      importDdl(`CREATE TABLE t (a ${type} NULL);`, 'mysql', {
+        subjectAreas: false,
+      }).model!;
+    expect(
+      ddlAlter(of(from), of(to), 'mysql').warnings.map(({ code }) => code),
     ).toEqual(codes);
   });
 
